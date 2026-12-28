@@ -79,6 +79,76 @@ function Store.IsUsableConversation(conversation)
   return type(conversation) == "table" and type(conversation.messages) == "table"
 end
 
+-- A message entry the store can read and write: a table. A hand-edited or
+-- truncated saved conversation can hold a non-table entry ("garbage", 42)
+-- inside its messages array — the record passes IsUsableConversation, then the
+-- entry raises in the retention sweeps and on append (W-01). Every entry
+-- reader checks this, and Store.SanitizeMessages moves bad entries aside.
+function Store.IsUsableMessage(entry)
+  return type(entry) == "table"
+end
+
+-- Removes every non-table entry from conversation.messages in place (the
+-- usable entries keep their order) and returns the bad entries as an array,
+-- or nil when every entry is usable. The bad entries are never dropped by the
+-- store: the caller quarantines them under the _corrupt convention.
+function Store.SanitizeMessages(conversation)
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return nil
+  end
+  local messages = conversation.messages
+  local total = #messages
+  local kept, bad = {}, nil
+  for index = 1, total do
+    local entry = messages[index]
+    if Store.IsUsableMessage(entry) then
+      kept[#kept + 1] = entry
+    else
+      bad = bad or {}
+      bad[#bad + 1] = entry
+    end
+  end
+  if bad == nil then
+    return nil
+  end
+  for index = 1, #kept do
+    messages[index] = kept[index]
+  end
+  for index = #kept + 1, total do
+    messages[index] = nil
+  end
+  return bad
+end
+
+-- A bad message entry met at run time (a record that reached the store
+-- without the Enable sweep) is quarantined the same way a malformed record
+-- is: state.onCorruptMessages(key, entries) collects it (Core wires that to
+-- account._corrupt.messageEntries), otherwise it is kept under
+-- state.corruptMessageEntries. Returns true when entries were removed.
+local function quarantineBadMessages(state, key, conversation)
+  local bad = Store.SanitizeMessages(conversation)
+  if bad == nil then
+    return false
+  end
+  if type(state) == "table" and type(state.onCorruptMessages) == "function" then
+    state.onCorruptMessages(key, bad)
+    return true
+  end
+  if type(state) == "table" then
+    state.corruptMessageEntries = type(state.corruptMessageEntries) == "table" and state.corruptMessageEntries or {}
+    local collected = state.corruptMessageEntries[key]
+    if type(collected) ~= "table" then
+      collected = {}
+      state.corruptMessageEntries[key] = collected
+    end
+    for _, entry in ipairs(bad) do
+      collected[#collected + 1] = entry
+    end
+  end
+  return true
+end
+Store.QuarantineBadMessages = quarantineBadMessages
+
 function Store.Find(state, key)
   if type(state) ~= "table" or key == nil then
     return nil
@@ -155,11 +225,11 @@ Store.MessageMetadata = MessageMetadata
 local WHISPER_CHANNELS = { WOW = true, BN = true }
 
 function MessageMetadata.IsIncomingUser(message)
-  return message ~= nil and message.kind == "user" and message.direction == "in"
+  return type(message) == "table" and message.kind == "user" and message.direction == "in"
 end
 
 function MessageMetadata.IsOutgoingUser(message)
-  return message ~= nil and message.kind == "user" and message.direction == "out"
+  return type(message) == "table" and message.kind == "user" and message.direction == "out"
 end
 
 -- A character's line kept in its Battle.net friend's chat keeps what marks it
@@ -210,7 +280,7 @@ local function keepEarlierClass(conversation, newClassTag)
     return
   end
   for _, line in ipairs(conversation.messages or {}) do
-    if line.direction == "in" and line.kind == "user" and line.classTag == nil then
+    if type(line) == "table" and line.direction == "in" and line.kind == "user" and line.classTag == nil then
       line.classTag = oldClassTag
     end
   end
@@ -394,7 +464,9 @@ end
 local function findMessageRetentionBoundary(conversation, maxAge)
   local boundary
   for _, message in ipairs(conversation.messages or {}) do
-    boundary = earlierBoundary(boundary, message.sentAt, maxAge)
+    if type(message) == "table" then
+      boundary = earlierBoundary(boundary, message.sentAt, maxAge)
+    end
   end
   return boundary or math.huge
 end
@@ -447,6 +519,8 @@ function StoreRetention.AfterAppend(state, key, conversation, message)
     if not Store.IsUsableConversation(candidate) then
       return
     end
+    -- A non-table message entry is quarantined aside too, never raised on (W-01).
+    quarantineBadMessages(state, conversationKey, candidate)
     if conversationKey ~= key and StoreRetention.IsExpired(state, candidate, candidate.lastActivityAt, now) then
       expired[#expired + 1] = conversationKey
     else
@@ -475,6 +549,8 @@ function StoreRetention.Apply(state, now, protectedKey)
     if not Store.IsUsableConversation(conversation) then
       return
     end
+    -- A non-table message entry is quarantined aside before the limits read it (W-01).
+    quarantineBadMessages(state, key, conversation)
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
@@ -508,6 +584,8 @@ function StoreRetention.ExpireAll(state, now)
     if not Store.IsUsableConversation(conversation) then
       return
     end
+    -- A non-table message entry is quarantined aside before the limits read it (W-01).
+    quarantineBadMessages(state, key, conversation)
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
@@ -533,11 +611,13 @@ function ChronologicalInsert.FindIndex(messages, sentAt, lineID)
   lineID = tonumber(lineID)
   local insertAt = #messages + 1
   for index, existing in ipairs(messages) do
-    local existingSentAt = tonumber(existing.sentAt) or 0
-    local existingLineID = tonumber(existing.lineID)
-    if existingSentAt > sentAt or (existingSentAt == sentAt and lineID and existingLineID and existingLineID > lineID) then
-      insertAt = index
-      break
+    if type(existing) == "table" then
+      local existingSentAt = tonumber(existing.sentAt) or 0
+      local existingLineID = tonumber(existing.lineID)
+      if existingSentAt > sentAt or (existingSentAt == sentAt and lineID and existingLineID and existingLineID > lineID) then
+        insertAt = index
+        break
+      end
     end
   end
   return insertAt, insertAt == #messages + 1
@@ -613,6 +693,9 @@ function Store.EnsureConversation(state, key, metadata)
   local conversation = bucket[key]
   if conversation ~= nil then
     if Store.IsUsableConversation(conversation) then
+      -- A non-table entry left in the array is quarantined aside before the
+      -- append reads or extends the transcript (W-01).
+      quarantineBadMessages(state, key, conversation)
       return conversation, false
     end
     -- A malformed record (see Store.IsUsableConversation) cannot be written
@@ -640,7 +723,7 @@ function Store.HasMessageId(conversation, id)
     return false
   end
   for _, existing in ipairs(conversation.messages or {}) do
-    if existing.id == id then
+    if type(existing) == "table" and existing.id == id then
       return true
     end
   end
@@ -854,8 +937,10 @@ function Store.MigrateConversation(state, fromKey, toKey)
     target = Store.EnsureConversation(state, toKey, metadata)
   end
 
+  -- A non-table entry in the source is quarantined aside before the merge (W-01).
+  quarantineBadMessages(state, fromKey, source)
   for _, message in ipairs(source.messages or {}) do
-    if not Store.HasMessageId(target, message.id) then
+    if type(message) == "table" and not Store.HasMessageId(target, message.id) then
       local insertAt = ChronologicalInsert.FindIndex(target.messages, message.sentAt, message.lineID)
       table.insert(target.messages, insertAt, message)
     end

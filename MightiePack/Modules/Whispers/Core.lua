@@ -420,6 +420,49 @@ function W.QuarantineMalformedConversations(account)
   return count
 end
 
+-- A saved conversation's messages array can hold a non-table entry (a
+-- hand-edited or truncated MightiePackWhisperDB: { {...}, "garbage", 42 }).
+-- The record passes Store.IsUsableConversation, then the entry raises inside
+-- the Enable-time ExpireAll and on append (W-01). Each bad entry is kept
+-- under MightiePackWhisperDB._corrupt.messageEntries[key] and removed from
+-- the array, reported once; the valid lines stay in order.
+function W.QuarantineMalformedMessages(account)
+  local bad, count = nil, 0
+  for key, conversation in pairs(account.conversations) do
+    if Store.IsUsableConversation(conversation) then
+      local entries = Store.SanitizeMessages(conversation)
+      if entries ~= nil then
+        bad = bad or {}
+        bad[key] = entries
+        count = count + #entries
+      end
+    end
+  end
+  if bad == nil then
+    return 0
+  end
+  if type(account._corrupt) ~= "table" then
+    account._corrupt = {}
+  end
+  if type(account._corrupt.messageEntries) ~= "table" then
+    account._corrupt.messageEntries = {}
+  end
+  for key, entries in pairs(bad) do
+    local collected = account._corrupt.messageEntries[key]
+    if type(collected) ~= "table" then
+      collected = {}
+      account._corrupt.messageEntries[key] = collected
+    end
+    for _, entry in ipairs(entries) do
+      collected[#collected + 1] = entry
+    end
+  end
+  pkg.Print("MightiePackWhisperDB.conversations held " .. count
+    .. " malformed message entr" .. (count == 1 and "y" or "ies")
+    .. "; each was kept under MightiePackWhisperDB._corrupt.messageEntries and dropped.")
+  return count
+end
+
 -- Seeds the account store's shape without replacing a saved value.
 function W.SeedAccountStore(account)
   if account.schemaVersion == nil then
@@ -443,6 +486,7 @@ function W.SeedAccountStore(account)
     account.settings = {}
   end
   W.QuarantineMalformedConversations(account)
+  W.QuarantineMalformedMessages(account)
   return account
 end
 
@@ -775,6 +819,25 @@ function W.BuildRuntime(opts)
     end
     account._corrupt.conversationRecords[key] = record
   end
+  -- A bad message entry met at run time (a record that reached the store
+  -- without the Enable sweep) is kept under the same _corrupt.messageEntries
+  -- map the Enable sweep fills, never discarded (W-01).
+  store.onCorruptMessages = function(key, entries)
+    if type(account._corrupt) ~= "table" then
+      account._corrupt = {}
+    end
+    if type(account._corrupt.messageEntries) ~= "table" then
+      account._corrupt.messageEntries = {}
+    end
+    local collected = account._corrupt.messageEntries[key]
+    if type(collected) ~= "table" then
+      collected = {}
+      account._corrupt.messageEntries[key] = collected
+    end
+    for _, entry in ipairs(entries) do
+      collected[#collected + 1] = entry
+    end
+  end
   rt.store = store
 
   rt.onConversationRemoved = function(key, conversation, reason)
@@ -987,11 +1050,13 @@ function W.Enable(def)
   W.FillCharacterDefaults(character)
   W.FillSettingsDefaults(account.settings)
 
-  -- 4. Runtime
+  -- 4. Runtime — published as W.runtime only at step 9, after every init
+  -- step has succeeded (W-01: the early return above trusts W.runtime ~= nil
+  -- to mean a complete Enable).
   local rt = W.BuildRuntime({ accountState = account, characterState = character })
-  W.runtime = rt
 
-  -- 5. One full expire pass at load
+  -- 5. One full expire pass at load. A throw here leaves W.runtime nil, so the
+  -- module is not half-initialized and a later Enable really retries.
   Store.ExpireAll(rt.store, rt.now())
 
   -- 5b. P1b: the window binds the §6 callbacks (Window.lua loads after this
@@ -1005,5 +1070,8 @@ function W.Enable(def)
   Ingest.CreateEventFrame(rt)
   W.RegisterSlash()
   Filters.Sync(rt)
+
+  -- 9. Publish the runtime last: only a fully initialized module is "running".
+  W.runtime = rt
   return true
 end

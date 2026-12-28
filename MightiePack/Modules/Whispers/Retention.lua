@@ -74,7 +74,9 @@ function Retention.ExpireMessages(messages, maxAgeSeconds, now)
   local writeIndex = 1
   for readIndex = 1, total do
     local message = messages[readIndex]
-    if not Retention.IsExpired(message.sentAt, maxAgeSeconds, now) then
+    -- A non-table entry has no age and is never expired here: it is kept for
+    -- the sanitizer/quarantine to handle (W-01).
+    if type(message) ~= "table" or not Retention.IsExpired(message.sentAt, maxAgeSeconds, now) then
       messages[writeIndex] = message
       writeIndex = writeIndex + 1
     end
