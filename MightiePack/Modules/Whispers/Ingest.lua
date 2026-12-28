@@ -436,16 +436,59 @@ function Ingest.HandleIncoming(rt, eventName, payload)
   }
 end
 
+-- The stored line IS this send (not a different line reusing its chat line
+-- id). Chat line ids restart every UI session, so id + direction + text can
+-- point at an older send of the same words; the send's own identity is the
+-- tell: the stored line's wireId (minted unique across the store by
+-- Send.NewWireId) when it carries one, otherwise the send time.
+local function storedLineIsThisSend(existing, outgoing, entry)
+  if existing == nil or existing.direction ~= "out" or existing.text ~= outgoing.text then
+    return false
+  end
+  if existing.wireId ~= nil then
+    return existing.wireId == entry.wireId
+  end
+  return existing.sentAt ~= nil and existing.sentAt == outgoing.sentAt
+end
+
+-- A self-whisper fires the incoming line and its `_INFORM` echo for the SAME
+-- chat line: the stored "in" side shares the id, and A7's settled behaviour
+-- is one line for the pair. A line from an earlier session cannot be it — its
+-- send time is outside the window between the composer's send (the pending
+-- entry's createdAt) and the echo.
+local function storedIncomingIsSameLine(existing, entry, outgoing)
+  if existing == nil or existing.direction ~= "in" or existing.text ~= outgoing.text then
+    return false
+  end
+  local storedAt, recordedAt, echoAt = existing.sentAt, entry.createdAt, outgoing.sentAt
+  if type(storedAt) ~= "number" or type(recordedAt) ~= "number" or type(echoAt) ~= "number" then
+    return false
+  end
+  return storedAt >= recordedAt - 1 and storedAt <= echoAt + 1
+end
+
+-- Insert under a fresh id. A replayed echo keeps its real time (N3): the
+-- chronological insert, not an append at the end.
+local function insertPairedOutgoing(rt, conversationKey, outgoing, chronological)
+  if chronological then
+    local _, insertedNewest = Store.InsertOutgoingChronological(rt.store, conversationKey, outgoing)
+    local stored = Store.HasMessageId(Store.Find(rt.store, conversationKey), outgoing.id)
+    return stored, insertedNewest ~= false
+  end
+  return Store.AppendOutgoing(rt.store, conversationKey, outgoing) ~= false, true
+end
+
 -- A7 drops a line whose id the conversation already holds. When the line came
 -- from a pending send that is only right when the stored line IS this send:
 -- then the pending metadata is stamped onto it. A reused chat line id (chat
--- line ids restart every UI session) points at a DIFFERENT line — the new
--- message gets its own id instead of being swallowed. Returns true when the
--- conversation holds the line afterwards.
-local function storePairedOutgoing(rt, conversationKey, outgoing, entry)
+-- line ids restart every UI session) points at a DIFFERENT line — even when
+-- it carries the same text — so the new message gets its own id instead of
+-- being swallowed. Returns (stored, isNewest): true when the conversation
+-- holds the line afterwards.
+local function storePairedOutgoing(rt, conversationKey, outgoing, entry, chronological)
   local conversation = Store.Find(rt.store, conversationKey)
   if conversation == nil then
-    return false
+    return false, false
   end
   local existing
   for _, message in ipairs(conversation.messages or {}) do
@@ -454,7 +497,7 @@ local function storePairedOutgoing(rt, conversationKey, outgoing, entry)
       break
     end
   end
-  if existing ~= nil and existing.direction == "out" and existing.text == outgoing.text then
+  if storedLineIsThisSend(existing, outgoing, entry) then
     if existing.wireId == nil then
       existing.wireId = entry.wireId
     end
@@ -470,10 +513,13 @@ local function storePairedOutgoing(rt, conversationKey, outgoing, entry)
     if existing.join == nil then
       existing.join = entry.join
     end
-    return true
+    return true, false
+  end
+  if storedIncomingIsSameLine(existing, entry, outgoing) then
+    return true, false
   end
   if existing == nil then
-    return false
+    return false, false
   end
   local baseId = tostring(outgoing.id)
   local candidate = baseId .. "-out"
@@ -483,7 +529,7 @@ local function storePairedOutgoing(rt, conversationKey, outgoing, entry)
     candidate = baseId .. "-out" .. tostring(suffix)
   end
   outgoing.id = candidate
-  return Store.AppendOutgoing(rt.store, conversationKey, outgoing) ~= false
+  return insertPairedOutgoing(rt, conversationKey, outgoing, chronological)
 end
 
 -- The contact a stored conversation describes — what a composer-paired echo
@@ -555,14 +601,18 @@ function Ingest.HandleOutgoing(rt, eventName, payload)
   local isNewest = true
   local appended
   if payload.replayedAt then
-    local _, insertedNewest = Store.InsertOutgoingChronological(rt.store, conversationKey, outgoing)
+    local storedConversation, insertedNewest = Store.InsertOutgoingChronological(rt.store, conversationKey, outgoing)
     isNewest = insertedNewest ~= false
-    appended = isNewest
+    appended = type(storedConversation) == "table"
   else
     appended = Store.AppendOutgoing(rt.store, conversationKey, outgoing) ~= false
   end
   if not appended and entry ~= nil then
-    storePairedOutgoing(rt, conversationKey, outgoing, entry)
+    local stored, fallbackNewest = storePairedOutgoing(rt, conversationKey, outgoing, entry,
+      payload.replayedAt ~= nil)
+    if stored and payload.replayedAt then
+      isNewest = fallbackNewest == true
+    end
   end
   if isNewest then
     Store.MarkRead(rt.store, conversationKey)

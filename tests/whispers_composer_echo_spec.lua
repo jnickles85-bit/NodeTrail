@@ -36,7 +36,15 @@
 --       stores ONE line;
 --   C9  an echo that pairs with a pending entry whose chat lineID the
 --       conversation already holds for a DIFFERENT line (chat line ids
---       restart each UI session) is stored, not swallowed.
+--       restart each UI session) is stored, not swallowed;
+--   C10 RED on 6b5c0aa — a reused chat lineID pointing at an OLDER line with
+--       the SAME text (a) carrying its own wireId and (b) carrying none is
+--       still a different line: the old line keeps its id/wireId/sentAt and
+--       the new send stands as its own `<id>-out` line;
+--   C11 N1 — a composer SELF-whisper still stores ONE line (the incoming
+--       line and its echo share the chat line);
+--   C12 N3 — a replayed paired echo colliding on the id inserts
+--       chronologically, not appended after a later reply.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_composer_echo_spec.lua
 
@@ -677,6 +685,160 @@ do
     "C9: the rendered thread shows the new line exactly once")
   check(after.messages[1] ~= nil and after.messages[1].id == "8" and after.messages[1].text == "an earlier session's line",
     "C9: the earlier session's line is untouched")
+end
+
+-- ── C10: a reused chat lineID pointing at a SAME-TEXT line still stores ─────
+-- Chat line ids restart with each UI session, and a long-lived profile can
+-- hold an outgoing line from an earlier session with the same id AND the same
+-- words (a friend gets told "ok" every day). The stored line is NOT this
+-- send: pairing on id + direction + text alone would consume the pending
+-- entry, stamp the new send's metadata onto the old line (leaving its sentAt
+-- at the old session's) and store nothing new — the same
+-- delivered-but-invisible defect the composer fix exists to remove.
+do
+  -- (a) the earlier line carries a wireId from its own send
+  local world = freshWorld({ localProfileId = "tester-realm", localPlayerName = "Tester" })
+  local Win, rt, Store, Ingest = world.Win, world.rt, world.Store, world.Ingest
+  characterGateway(world)
+  Win.Bind(rt)
+  local key = "wow::WOW::bob"
+  local bob = addConversation(world, key, { channel = "WOW", displayName = "Bob", guid = "Player-1-2" })
+  table.insert(bob.messages, { id = "8", direction = "out", kind = "user", lineID = 8,
+    text = "ok", sentAt = 1798430000, wireId = "old-1", senderName = "Tester" })
+  bob.lastActivityAt = 1798430000
+  Win.Show()
+  Win.Select(key)
+
+  local payload = Win.BuildPayload(rt, Store.Find(rt.store, key), "ok")
+  check(world.Send.Handle(rt, payload) == true, "C10a: the composer send left the gateway")
+  local echoAt = world.clock.now + 1
+  world.clock.now = echoAt
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER_INFORM", whisperArgs("ok", "Bob", 8, "Player-1-2"))
+
+  local after = Store.Find(rt.store, key)
+  local outgoing = storedOutLines(after)
+  check(#outgoing == 2, "C10a: the earlier same-text line and the new send both stand, got "
+    .. tostring(#outgoing))
+  check(#after.messages == 2, "C10a: the conversation holds both lines, got " .. tostring(#after.messages))
+  check(after.messages[1] ~= nil and after.messages[1].id == "8" and after.messages[1].text == "ok"
+      and after.messages[1].wireId == "old-1" and after.messages[1].sentAt == 1798430000,
+    "C10a: the earlier session's line keeps its own id, wireId and sentAt")
+  local newLine = after.messages[2]
+  check(newLine ~= nil and newLine.direction == "out" and newLine.text == "ok",
+    "C10a: the new send is stored as its own outgoing line")
+  check(newLine ~= nil and newLine.id ~= "8" and newLine.id == "8-out",
+    "C10a: the new send gets a fresh id, got " .. tostring(newLine and newLine.id))
+  check(newLine ~= nil and newLine.wireId ~= nil and newLine.wireId ~= "old-1",
+    "C10a: the new send carries its own wireId")
+  check(newLine ~= nil and newLine.sentAt == echoAt,
+    "C10a: the new send carries its own send time, got " .. tostring(newLine and newLine.sentAt))
+  check(world.Pending.Count(rt) == 0, "C10a: the pending entry was consumed")
+  check(countRendered(renderedRows(world, key), "out", "ok") == 2,
+    "C10a: the rendered thread shows both sends")
+
+  -- (b) the earlier line carries no wireId at all
+  local world2 = freshWorld({ localProfileId = "tester-realm", localPlayerName = "Tester" })
+  local Win2, rt2, Store2, Ingest2 = world2.Win, world2.rt, world2.Store, world2.Ingest
+  characterGateway(world2)
+  Win2.Bind(rt2)
+  local bob2 = addConversation(world2, key, { channel = "WOW", displayName = "Bob", guid = "Player-1-2" })
+  table.insert(bob2.messages, { id = "9", direction = "out", kind = "user", lineID = 9,
+    text = "lol", sentAt = 1798430000, senderName = "Tester" })
+  bob2.lastActivityAt = 1798430000
+  Win2.Show()
+  Win2.Select(key)
+
+  local payload2 = Win2.BuildPayload(rt2, Store2.Find(rt2.store, key), "lol")
+  check(world2.Send.Handle(rt2, payload2) == true, "C10b: the composer send left the gateway")
+  local echoAt2 = world2.clock.now + 1
+  world2.clock.now = echoAt2
+  Ingest2.Dispatch(rt2, "CHAT_MSG_WHISPER_INFORM", whisperArgs("lol", "Bob", 9, "Player-1-2"))
+
+  local after2 = Store2.Find(rt2.store, key)
+  local outgoing2 = storedOutLines(after2)
+  check(#outgoing2 == 2, "C10b: the earlier same-text line and the new send both stand, got "
+    .. tostring(#outgoing2))
+  check(#after2.messages == 2, "C10b: the conversation holds both lines, got " .. tostring(#after2.messages))
+  check(after2.messages[1] ~= nil and after2.messages[1].id == "9" and after2.messages[1].text == "lol"
+      and after2.messages[1].wireId == nil and after2.messages[1].sentAt == 1798430000,
+    "C10b: the earlier line without a wireId is not stamped with the new send's metadata")
+  local newLine2 = after2.messages[2]
+  check(newLine2 ~= nil and newLine2.direction == "out" and newLine2.text == "lol",
+    "C10b: the new send is stored as its own outgoing line")
+  check(newLine2 ~= nil and newLine2.id ~= "9" and newLine2.id == "9-out",
+    "C10b: the new send gets a fresh id, got " .. tostring(newLine2 and newLine2.id))
+  check(newLine2 ~= nil and newLine2.wireId ~= nil, "C10b: the new send carries its own wireId")
+  check(newLine2 ~= nil and newLine2.sentAt == echoAt2,
+    "C10b: the new send carries its own send time, got " .. tostring(newLine2 and newLine2.sentAt))
+  check(world2.Pending.Count(rt2) == 0, "C10b: the pending entry was consumed")
+end
+
+-- ── C11: a composer SELF-whisper still stores ONE line (N1) ─────────────────
+-- The client fires the incoming line and its _INFORM echo for the same chat
+-- line when you whisper yourself. Base stored one line (A7 dropped the echo);
+-- with a pending entry the paired path must keep that single line rather than
+-- painting the message twice (in and out).
+do
+  local world = freshWorld({ localProfileId = "tester-realm", localPlayerName = "Tester" })
+  local Win, rt, Store, Ingest = world.Win, world.rt, world.Store, world.Ingest
+  characterGateway(world)
+  Win.Bind(rt)
+  local key = "wow::WOW::tester"
+  addConversation(world, key, { channel = "WOW", displayName = "Tester", guid = "Player-1-1" })
+  Win.Show()
+  Win.Select(key)
+
+  local payload = Win.BuildPayload(rt, Store.Find(rt.store, key), "note to self")
+  check(world.Send.Handle(rt, payload) == true, "C11: the self-whisper composer send left the gateway")
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("note to self", "Tester", 60, "Player-1-1"))
+  local echoAt = world.clock.now + 1
+  world.clock.now = echoAt
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER_INFORM", whisperArgs("note to self", "Tester", 60, "Player-1-1"))
+
+  local after = Store.Find(rt.store, key)
+  check(#after.messages == 1, "C11: a composer self-whisper stores ONE line, got " .. tostring(#after.messages))
+  check(after.messages[1] ~= nil and after.messages[1].text == "note to self",
+    "C11: the single stored line carries the message")
+  check(world.Pending.Count(rt) == 0, "C11: the pending entry was consumed")
+end
+
+-- ── C12: a replayed paired echo colliding on the id keeps its real time (N3) ─
+-- The duplicate-id fallback on the replayed path must insert chronologically,
+-- not append after lines that came later.
+do
+  local world = freshWorld({ localProfileId = "tester-realm", localPlayerName = "Tester" })
+  local Win, rt, Store, Ingest = world.Win, world.rt, world.Store, world.Ingest
+  characterGateway(world)
+  Win.Bind(rt)
+  local key = "wow::WOW::bob"
+  local bob = addConversation(world, key, { channel = "WOW", displayName = "Bob", guid = "Player-1-2" })
+  table.insert(bob.messages, { id = "8", direction = "out", kind = "user", lineID = 8,
+    text = "an earlier session's line", sentAt = 1798430000, senderName = "Tester" })
+  table.insert(bob.messages, { id = "40", direction = "in", kind = "user", lineID = 40,
+    text = "a later reply", sentAt = 1798432600, playerName = "Bob" })
+  bob.lastActivityAt = 1798432600
+  bob.lastActivityLineID = 40
+  Win.Show()
+  Win.Select(key)
+
+  local payload = Win.BuildPayload(rt, Store.Find(rt.store, key), LOST_TEXT)
+  check(world.Send.Handle(rt, payload) == true, "C12: the composer send left the gateway")
+  local replayPayload = Ingest.BuildPayload(rt, "CHAT_MSG_WHISPER_INFORM",
+    whisperArgs(LOST_TEXT, "Bob", 8, "Player-1-2"))
+  replayPayload.replayedAt = 1798432420
+  Ingest.HandlePayload(rt, "CHAT_MSG_WHISPER_INFORM", replayPayload)
+
+  local after = Store.Find(rt.store, key)
+  local outgoing = storedOutLines(after)
+  check(#outgoing == 2, "C12: the earlier line and the replayed send both stand, got "
+    .. tostring(#outgoing))
+  check(after.messages[1] ~= nil and after.messages[1].id == "8" and after.messages[1].text == "an earlier session's line",
+    "C12: the earlier session's line is first")
+  check(after.messages[2] ~= nil and after.messages[2].text == LOST_TEXT,
+    "C12: the replayed paired echo lands at its real time, before the later reply")
+  check(after.messages[3] ~= nil and after.messages[3].id == "40",
+    "C12: the later reply still stands after it")
+  check(world.Pending.Count(rt) == 0, "C12: the pending entry was consumed")
 end
 
 print(string.format("whispers_composer_echo_spec: %d checks, %d failed", checks, failed))
