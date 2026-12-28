@@ -505,6 +505,34 @@ do
       .. tostring(bnRecord and bnRecord.classTag) .. ")")
 end
 
+-- ── G12 (W-08): a line with no text at all is dropped — the empty string too ─
+-- Ruth's W-08: Ingest dropped only text == nil, so an empty-string whisper was
+-- stored as a message, contradicting the drop site's own rule.
+local rtEmptyText = H.NewRuntime(W)
+local emptyConv, emptyInfo = Ingest.HandlePayload(rtEmptyText, "CHAT_MSG_WHISPER", { text = "", playerName = "Bob", lineID = 70, guid = "Player-1-2" })
+check(emptyConv == nil and emptyInfo == nil, "W-08: an empty-string incoming whisper is dropped")
+check(Store.Find(rtEmptyText.store, "wow::WOW::bob") == nil,
+  "W-08: no conversation is created by an empty-string whisper")
+Ingest.Dispatch(rtEmptyText, "CHAT_MSG_WHISPER", whisperArgs("", "Bob", 71, "Player-1-2"))
+check(Store.Find(rtEmptyText.store, "wow::WOW::bob") == nil,
+  "W-08: the event path drops an empty-string whisper too")
+local emptyConv2, emptyInfo2 = Ingest.HandlePayload(rtEmptyText, "CHAT_MSG_WHISPER_INFORM", { text = "", playerName = "Bob", lineID = 72, guid = "Player-1-2" })
+check(emptyConv2 == nil and emptyInfo2 == nil, "W-08: an empty-string _INFORM echo is dropped")
+check(Store.Find(rtEmptyText.store, "wow::WOW::bob") == nil,
+  "W-08: no outgoing line is stored for an empty-string echo")
+local emptyBN, emptyBNInfo = Ingest.HandlePayload(rtEmptyText, "CHAT_MSG_BN_WHISPER", { text = "", playerName = "Bob", lineID = 73, channel = "BN", bnetAccountID = 14 })
+check(emptyBN == nil and emptyBNInfo == nil, "W-08: an empty-string BN whisper is dropped")
+-- The drop is one condition (nil or empty string), not a wider filter: a
+-- non-empty whisper on the same runtime still lands.
+local okNonEmpty = Ingest.HandlePayload(rtEmptyText, "CHAT_MSG_WHISPER", { text = "hi", playerName = "Bob", lineID = 74, guid = "Player-1-2" })
+check(okNonEmpty ~= nil and Store.Find(rtEmptyText.store, "wow::WOW::bob") ~= nil,
+  "W-08: a normal whisper still lands")
+-- Whitespace-only text is not the same as no text: it is kept (the drop is
+-- exactly nil or "").
+local wsConv = Ingest.HandlePayload(rtEmptyText, "CHAT_MSG_WHISPER", { text = "   ", playerName = "Bob", lineID = 75, guid = "Player-1-2" })
+check(wsConv ~= nil and wsConv.messages[#wsConv.messages].text == "   ",
+  "W-08: whitespace-only text is not dropped (the rule is no text at all)")
+
 if failed == 0 then
   print(("whispers_ingest_spec: ok (%d checks)"):format(checks))
 else

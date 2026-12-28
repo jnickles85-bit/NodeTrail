@@ -291,7 +291,7 @@ pkg.RegisterModule("Whispers", {
 -- something to buy. Enable is the single init point, as with Touchstone.
 pkg.RegisterModule("TownList", {
   title = "Town List",
-  notes = "A shopping list that pops when you enter a rested zone (an inn) and there is something actionable: one-off buys, restock targets, and notes. Silent when nothing is actionable. On by default.",
+  notes = "A shopping list that pops when you enter a rested zone (an inn) and there is something actionable: one-off buys, restock targets, and notes. Silent when nothing is actionable. On by default. Add with /shop — type a name, shift-click a link, drop an item on the window, or shift-click an item in your bags.",
   Enable = function()
     local tl = pkg.TownList
     if type(tl) == "table" and type(tl.Enable) == "function" then

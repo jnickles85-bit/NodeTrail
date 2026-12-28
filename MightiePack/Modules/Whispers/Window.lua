@@ -11,7 +11,32 @@
 --
 -- VISUAL POLISH (Card B, Dec 27 2026 — Neon's spec as Bruce amended it): the
 -- window separates its surfaces by TONAL ELEVATION instead of gold wireframes.
--- The shell is `panel` (header, rail, composer footer) around a `panelDeep`
+-- LAYOUT B (Dec 28 2026, approved Rev 2 + AMENDMENT A1): the window is no
+-- longer a 900x560 two-pane desktop. It is a ~420px CONVERSATION COLUMN with a
+-- collapsible <=220px CONTACTS RAIL (a drawer, open or closed — never a drag),
+-- capped at 660 wide and 60% of the screen tall (UIParent:GetHeight(), UI
+-- units). The thread header replaces the window title: rail toggle, the
+-- contact's class icon + name (in the class colour when it clears 4.5:1 on the
+-- header base, else the warm cream), the presence glyph in a reserved 32px
+-- slot (for /who later), the "..." thread menu and the close x. Pin / Read /
+-- Del leave the header for a rail-row hover strip and the "..." menu; "+ New"
+-- becomes a pencil in the rail's search row. Tab toggles the rail ONLY while
+-- one of the window's own EditBoxes holds focus; the rail auto-opens on new
+-- unread on another thread, never in combat lockdown (§2.3). Saved geometry
+-- gains railOpen + layoutVersion (2) and the old 900px table is migrated once
+-- by Win.NormalizeWindowState (Enable step 3a).
+--
+-- AMENDMENT A1 (Jeremy, Dec 28 2026 — Whispers converges to the pack theme):
+-- the shell surfaces take the pack's own warm panel brown (windowBg /
+-- woodDeep), the transcript well stays dark (panelDeep — the class washes and
+-- readability depend on it), the rail's selected row wears the pack rail's
+-- treatment (a warm goldDim wash + the 2px tabUnder gold tick), the header
+-- title takes the pack's heading face on the warm cream tier, controls wear
+-- the pack's button faces (gold reserved for the primary Send), and the close
+-- x is a real pack button rather than a bare glyph. Every value is a T.pack
+-- token — the new ones (dangerWash, dangerEdge) are registered in Theme.lua, so
+-- no craft name is handed to the theme bare (the `panelDeep` defect, W16).
+-- The shell is `windowBg` (header, rail, composer footer) around a `panelDeep`
 -- well, with 1px `cardLine` hairlines wherever two surfaces meet and the
 -- WHITE8X8 backdrop discipline (edgeSize 1, insets 1). Every colour is a
 -- T.pack token — the new ones (bubbleIn, bubbleOut, rowHover, rowSelected,
@@ -87,7 +112,10 @@
 --                    in the box — restores the full rail. A row shows the
 --                    display name (class-coloured when classTag is known), the
 --                    last preview, the relative
---                    time, the unread badge and the AFK/DND/offline glyph.
+--                    time, the unread badge, the AFK/DND/offline glyph and,
+--                    on a quarantine / unresolved (needsResolution) thread, a
+--                    quiet 11px "?" marker in textSecondary at the row's
+--                    bottom-left (W-10).
 --                    Dragging the divider collapses the pane to the 46px rail
 --                    below 110 and expands it again past 125 (hysteresis).
 --   transcript pane  a scrolling column of chat BUBBLES (the owner's choice):
@@ -192,6 +220,10 @@ local PerfCounters = W.PerfCounters
 local Win = {}
 W.Window = Win
 
+-- Forward declaration: the active character's saved window state (defined with
+-- the runtime helpers below; the Layout B geometry helpers read it).
+local activeState
+
 -- Forward declaration: shows the frame without painting a rebuild (defined
 -- with the frame build below; AutoOpen shows through it).
 local showFrameOnly
@@ -258,20 +290,59 @@ local function sizeText(fs, px)
 end
 
 -- ── Metrics (§13) ───────────────────────────────────────────────────────────
--- The layout numbers the spec states, named once. Defaults 900×560 with a
--- 300px contacts pane come from W.CHARACTER_DEFAULTS.window (Core.lua).
--- Card B (visual polish, Dec 27 2026): Neon's spec as Bruce amended it —
--- tonal elevation on the Carbon scale (4 / 8 / 12 / 16 / 24 / 32 / 48), the
--- 11px type floor (Bruce's amendment 3), the 24px header buttons (pack mouse
--- density, deliberate), 48px rail rows and the 40px medallion.
+-- The layout numbers the spec states, named once. LAYOUT B (Dec 28 2026): the
+-- window is a conversation column (COLUMN_WIDTH 420, floor 360) with a
+-- collapsible contacts rail (RAIL_WIDTH 220, a 1px RAIL_DIVIDER; closed = the
+-- pane is hidden) — total 641 open, hard-capped at WINDOW_MAX_WIDTH 660 and
+-- 60% of the screen tall (WINDOW_MAX_HEIGHT_FRACTION, UIParent:GetHeight()).
+-- The old two-pane constants retired: WINDOW_MIN_WIDTH 640, CONTACTS_MIN_WIDTH
+-- 180, CONTACTS_RAIL_WIDTH 46, RAIL_COLLAPSE_BELOW 110 / RAIL_EXPAND_ABOVE 125
+-- (divider hysteresis), DIVIDER, DIVIDER_HANDLE_WIDTH, and the old header
+-- button widths (New 48 / Pin 40 / Read 40 / Del 32 — they moved to the
+-- rail-row hover strip and the "..." menu; the row-strip widths are below).
 local M = {
-  WINDOW_MIN_WIDTH = 640,
+  -- Layout B geometry (§3.1).
+  COLUMN_WIDTH = 420,          -- the conversation column's default width
+  COLUMN_MIN_WIDTH = 360,      -- the column floor (was 339 = 640-300-1)
+  WINDOW_MAX_WIDTH = 660,      -- the adopted total-width cap
+  RAIL_WIDTH = 220,            -- the open rail's width (fixed)
+  RAIL_DIVIDER = 1,            -- the rail/column hairline
+  WINDOW_DEFAULT_HEIGHT = 560, -- default, then capped to 60% of the screen
   WINDOW_MIN_HEIGHT = 320,
-  CONTACTS_MIN_WIDTH = 180,
-  CONTACTS_RAIL_WIDTH = 46,
-  RAIL_COLLAPSE_BELOW = 110,
-  RAIL_EXPAND_ABOVE = 125,
-  DIVIDER = 1,
+  WINDOW_MAX_HEIGHT_FRACTION = 0.60,
+  LAYOUT_VERSION = 2,          -- the saved-state marker (window.layoutVersion)
+  -- Header (§2.4.1) — layout B: toggle 24 | class icon 16 + name + 32 status
+  -- slot ... "..." 24 | 12px clearance | close x 24.
+  HEADER_TOGGLE_WIDTH = 24,
+  HEADER_MENU_WIDTH = 24,
+  HEADER_CLOSE_CLEARANCE = 12,
+  HEADER_ICON_SIZE = 16,
+  HEADER_TITLE_GAP = 8,
+  HEADER_STATUS_SLOT = 32,
+  HEADER_RAIL_CAPTION = "Contacts",
+  -- The rail's search row + pencil.
+  SEARCH_PENCIL_SIZE = 24,
+  SEARCH_PENCIL_GAP = 8,
+  -- The rail row's hover action strip (§2.4.4): Pin 40 + 4 + Read 40 + 8 +
+  -- Del 32 = 124, inside a 144 x 24 opaque plate at the row's bottom-right.
+  ROW_ACTION_PIN_WIDTH = 40,
+  ROW_ACTION_READ_WIDTH = 40,
+  ROW_ACTION_DEL_WIDTH = 32,
+  ROW_ACTION_HEIGHT = 24,
+  ROW_ACTION_GAP = 4,
+  ROW_ACTION_DANGER_GAP = 8,
+  ROW_ACTION_STRIP = 124,
+  ROW_ACTION_MASK = 144,
+  -- The "..." thread menu.
+  MENU_WIDTH = 160,
+  MENU_ROW_HEIGHT = 24,
+  MENU_RULE_ALPHA = 0.35,
+  -- The header glyphs are ASCII named constants (the pack's font carries no
+  -- guaranteed ellipsis or multiplication sign); the close stays the shipped x.
+  GLYPH_RAIL_CLOSED = ">",
+  GLYPH_RAIL_OPEN = "<",
+  GLYPH_MENU = "...",
+  GLYPH_CLOSE = "x",
   TOP_BAR_HEIGHT = 32,
   COMPOSER_HEIGHT = 48,
   COMPOSER_PAD_X = 12,
@@ -298,7 +369,6 @@ local M = {
   SEND_BUTTON_WIDTH = 56,
   SEND_BUTTON_GAP = 8,
   GRIP_SIZE = 18,
-  DIVIDER_HANDLE_WIDTH = 8,
   BADGE_WIDTH = 16,
   BADGE_HEIGHT = 16,
   HEADER_BUTTON_HEIGHT = 24,
@@ -307,15 +377,11 @@ local M = {
   HEADER_TITLE_SIZE = 13,
   LABEL_SIZE = 11,
   BODY_SIZE = 12,
-  -- Header button widths are the Carbon steps that hold their labels (11px):
-  -- "+ New" 48, "Pin"/"Unpin" 40, "Read" 40, "Del" 32, the close 24 square.
-  BUTTON_NEW_WIDTH = 48,
-  BUTTON_PIN_WIDTH = 40,
-  BUTTON_READ_WIDTH = 40,
-  BUTTON_DEL_WIDTH = 32,
   BUTTON_CLOSE_WIDTH = 24,
-  TARGET_WIDTH = 280,
-  TARGET_HEIGHT = 30,
+  -- The new-target strip anchors in the column: width = columnWidth - 2 x
+  -- TRANSCRIPT_PAD, height TARGET_HEIGHT 32 (was 30 — the off-Carbon value the
+  -- Layout B pass fixes).
+  TARGET_HEIGHT = 32,
   -- The composer status line (W-01): the footer grows by this Carbon band under
   -- the box while a refused send's status shows, and the well gives it up.
   STATUS_LINE_HEIGHT = 16,
@@ -375,44 +441,155 @@ local M = {
 }
 M.SEARCH_TOTAL_HEIGHT = M.CONTACT_SEARCH_HEIGHT + M.CONTACT_SEARCH_MARGIN * 2
 M.SEND_RIGHT_INSET = M.GRIP_SIZE + 4
+-- Derived, never literals at call sites (§3.1).
+M.ROW_ACTION_STRIP = M.ROW_ACTION_PIN_WIDTH + M.ROW_ACTION_GAP + M.ROW_ACTION_READ_WIDTH
+  + M.ROW_ACTION_DANGER_GAP + M.ROW_ACTION_DEL_WIDTH
+M.ROW_ACTION_MASK = M.ROW_ACTION_STRIP + T.space.sm + M.ROW_PAD_X
 Win.METRICS = M
 
--- The narrowest the chat column may get, whatever the contacts pane asks for:
--- the spec's minimum window minus the default pane and the divider (upstream
--- Metrics.minContentWidth).
-local function contentMinWidth()
-  return M.WINDOW_MIN_WIDTH - 300 - M.DIVIDER
+local function isFiniteNumber(v)
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
--- Clamp a requested contacts-pane width for a window of windowWidth. A
--- collapsed pane reports the rail width through the layout, never here: the
--- expanded width it returns to is kept.
-function Win.ClampContactsWidth(windowWidth, requested, collapsed)
-  local safeWidth = (type(windowWidth) == "number" and windowWidth > 0) and windowWidth or 900
-  local maxContacts = math.max(M.CONTACTS_MIN_WIDTH, safeWidth - M.DIVIDER - contentMinWidth())
-  local nextWidth = tonumber(requested) or 300
-  if nextWidth < M.CONTACTS_MIN_WIDTH then
-    nextWidth = M.CONTACTS_MIN_WIDTH
+local function clampNumber(v, lo, hi, default)
+  local n = tonumber(v)
+  if not isFiniteNumber(n) then
+    n = default
   end
-  if nextWidth > maxContacts and not collapsed then
-    nextWidth = maxContacts
+  if n == nil then
+    n = 0
   end
-  return nextWidth
+  if n < lo then n = lo end
+  if n > hi then n = hi end
+  return n
 end
 
--- Hysteresis for a divider drag (§13: collapse below 110, expand above 125).
-function Win.NextCollapsed(collapsed, requestedWidth)
-  local requested = tonumber(requestedWidth) or 0
-  if collapsed then
-    return requested <= M.RAIL_EXPAND_ABOVE
+-- ── Layout B geometry helpers (§2.5, §3.1) ───────────────────────────────────
+-- screenH is UI units (UIParent:GetHeight()), not pixels: at retail auto UI
+-- scale on a 1080p screen UIParent is ~768 tall, so the 60% cap lands at ~460
+-- and the 560 default clamps to it. A headless host with no UIParent (a spec)
+-- falls back to WINDOW_DEFAULT_HEIGHT, so the pure function is deterministic.
+function Win.ScreenHeight()
+  local parent = rawget(_G, "UIParent")
+  if type(parent) == "table" and type(parent.GetHeight) == "function" then
+    local ok, h = pcall(parent.GetHeight, parent)
+    if ok and isFiniteNumber(h) and h > 0 then
+      return h
+    end
   end
-  return requested < M.RAIL_COLLAPSE_BELOW
+  return M.WINDOW_DEFAULT_HEIGHT
 end
 
--- Window width an un-snapped pane of expandedWidth needs beside the chat.
-function Win.ExpandedWindowWidth(expandedWidth)
-  local needed = (tonumber(expandedWidth) or M.CONTACTS_MIN_WIDTH) + M.DIVIDER + contentMinWidth()
-  return math.max(M.WINDOW_MIN_WIDTH, needed)
+function Win.MaxHeight(screenH)
+  local h = tonumber(screenH)
+  if not isFiniteNumber(h) or h <= 0 then
+    h = Win.ScreenHeight()
+  end
+  return math.max(M.WINDOW_MIN_HEIGHT, math.floor(h * M.WINDOW_MAX_HEIGHT_FRACTION))
+end
+
+-- The rail's share of the window: 221 (rail + hairline) open, 0 closed.
+function Win.RailPart(open)
+  if open == false then
+    return 0
+  end
+  return M.RAIL_WIDTH + M.RAIL_DIVIDER
+end
+
+-- 420 closed / 641 open — the width the column plus its rail asks for.
+function Win.WindowDefaultWidth(open)
+  return M.COLUMN_WIDTH + Win.RailPart(open ~= false)
+end
+
+-- 360 closed / 581 open — the resizable floor, tracking the rail.
+function Win.WindowMinWidth(open)
+  return M.COLUMN_MIN_WIDTH + Win.RailPart(open ~= false)
+end
+
+-- The header's left cluster: the thread header always belongs to the
+-- conversation — rail closed it starts after the toggle (40); rail open it
+-- starts at the column's left edge (233).
+function Win.ThreadLeft(open)
+  if open == false then
+    return M.HEADER_PAD_X + M.HEADER_TOGGLE_WIDTH + M.HEADER_BUTTON_GAP
+  end
+  return M.RAIL_WIDTH + M.RAIL_DIVIDER + M.HEADER_PAD_X
+end
+
+-- The window's right edge as the client reports it (nil when the host cannot
+-- measure) — the fixed edge the rail toggle holds still.
+local function frameRight(f)
+  local ok, right = call(f, "GetRight")
+  if ok and isFiniteNumber(right) then
+    return right
+  end
+  return nil
+end
+
+-- ── The one-time saved-state migration (§2.5) ────────────────────────────────
+-- A Layout B window is <= 660 wide and <= 60% of the screen tall, so a
+-- previously saved 900x560 / contactsWidth 300 table is read through this pure
+-- seam: the RAW MightiePackWhisperCharDB.window table (or nil) is mutated in
+-- place and returned. It is the ONLY writer of railOpen and layoutVersion —
+-- Enable step 3a calls it on the raw table BEFORE FillCharacterDefaults can
+-- fill a nil over it, and ensureFrame calls it again idempotently before
+-- sizing.
+--   layoutVersion absent / < 2 => migrate: width RESET to the Layout B default
+--     for the rail state (641 open / 420 closed; there is no honest mapping
+--     from a 900px two-pane width to a 420px column, so an upgraded account is
+--     not clamped to the cap); railOpen = contactsCollapsed ~= true (the old
+--     collapsed 46px strip is the new closed drawer, otherwise open);
+--     contactsWidth / contactsCollapsed dropped; height clamped.
+--   layoutVersion >= 2 => kept; width re-clamped to [min, 660]; height
+--     clamped; railOpen = railOpen ~= false.
+-- Nothing throws on a hand-edited save: every numeric read is tonumber plus a
+-- finiteness test, every clamp is math.min/max on numbers, the anchor fields
+-- are only type-guarded.
+function Win.NormalizeWindowState(state, screenH)
+  if type(state) ~= "table" then
+    state = {}
+  end
+  local maxH = Win.MaxHeight(screenH)
+  local version = tonumber(state.layoutVersion)
+  if not isFiniteNumber(version) then
+    version = 0
+  end
+  local railOpen
+  if version < M.LAYOUT_VERSION then
+    railOpen = state.contactsCollapsed ~= true
+    state.contactsWidth = nil
+    state.contactsCollapsed = nil
+    state.layoutVersion = M.LAYOUT_VERSION
+    state.railOpen = railOpen
+    state.width = Win.WindowDefaultWidth(railOpen)
+  else
+    railOpen = state.railOpen ~= false
+    state.railOpen = railOpen
+    state.layoutVersion = M.LAYOUT_VERSION
+    state.width = clampNumber(state.width, Win.WindowMinWidth(railOpen),
+      M.WINDOW_MAX_WIDTH, Win.WindowDefaultWidth(railOpen))
+  end
+  state.height = clampNumber(state.height, M.WINDOW_MIN_HEIGHT, maxH,
+    math.min(M.WINDOW_DEFAULT_HEIGHT, maxH))
+  if type(state.anchorPoint) ~= "string" then
+    state.anchorPoint = "CENTER"
+  end
+  if type(state.relativePoint) ~= "string" then
+    state.relativePoint = state.anchorPoint
+  end
+  state.x = isFiniteNumber(tonumber(state.x)) and tonumber(state.x) or 0
+  state.y = isFiniteNumber(tonumber(state.y)) and tonumber(state.y) or 0
+  return state
+end
+
+-- Is the saved rail open? Absent (a fresh/unmigrated character) reads as open
+-- — the fresh-character default, so the contacts list is discoverable.
+function Win.RailOpen()
+  local state = activeState()
+  if type(state) == "table" and state.railOpen == false then
+    return false
+  end
+  return true
 end
 
 -- Clamp a requested composer visible-line count into the shell's 1..cap range.
@@ -426,27 +603,34 @@ function Win.ComposerVisibleLines(lines)
   return n
 end
 
--- The §13 relayout math:
---   contactsHeight = height - topBarHeight
---   contentWidth   = width - contactsWidth - 1
---   threadHeight   = contentHeight - composerHeight - 1
+-- The Layout B relayout math (§2.5, §3.2):
+--   railPart       = railOpen and (RAIL_WIDTH + RAIL_DIVIDER) or 0   (221 / 0)
+--   columnWidth    = width - railPart            (the conversation column)
+--   contactsHeight = height - TOP_BAR_HEIGHT
+--   threadHeight   = contentHeight - composerHeight - RAIL_DIVIDER
+--   threadWidth    = columnWidth - scrollCueGutter (the bubble column)
 -- state.composerLines is the composer's visible line count (Win.ComposerLineCount
 -- clamped to 1..COMPOSER_MAX_LINES): the footer grows COMPOSER_LINE_HEIGHT per
 -- extra line and the well gives up exactly that much, so the outer frame and
 -- the rail never move. At the WINDOW_MIN_HEIGHT floor (320) three lines leave
 -- threadHeight = 288 - 84 - 1 = 203; the math.max guards below are a belt-and-
 -- braces floor for a height below the minimum, never reached in the window.
-function Win.CalculateLayout(state, width, height, requestedContactsWidth)
+-- Defence in depth (§2.5): this function clamps everything it is handed — width
+-- into [windowMinWidth(railOpen), 660], height into [320, maxH], railOpen
+-- default true — so a hand-edited or half-migrated SavedVariables table can
+-- never lay out a 900px frame even if the migration were skipped.
+function Win.CalculateLayout(state, width, height)
   state = type(state) == "table" and state or {}
-  local w = tonumber(width) or 900
-  local h = tonumber(height) or 560
-  if w < M.WINDOW_MIN_WIDTH then w = M.WINDOW_MIN_WIDTH end
-  if h < M.WINDOW_MIN_HEIGHT then h = M.WINDOW_MIN_HEIGHT end
-  local collapsed = state.contactsCollapsed == true
-  local expanded = Win.ClampContactsWidth(w, requestedContactsWidth or state.contactsWidth or 300, collapsed)
-  local contactsWidth = collapsed and M.CONTACTS_RAIL_WIDTH or expanded
+  local railOpen = state.railOpen ~= false
+  local railPart = Win.RailPart(railOpen)
+  local railWidth = railOpen and M.RAIL_WIDTH or 0
+  local maxH = Win.MaxHeight()
+  local w = clampNumber(width, Win.WindowMinWidth(railOpen), M.WINDOW_MAX_WIDTH,
+    Win.WindowDefaultWidth(railOpen))
+  local h = clampNumber(height, M.WINDOW_MIN_HEIGHT, maxH,
+    math.min(M.WINDOW_DEFAULT_HEIGHT, maxH))
   local contactsHeight = h - M.TOP_BAR_HEIGHT
-  local contentWidth = w - contactsWidth - M.DIVIDER
+  local contentWidth = w - railPart
   local contentHeight = contactsHeight
   local composerLines = Win.ComposerVisibleLines(state.composerLines)
   local composerExtra = (composerLines - 1) * M.COMPOSER_LINE_HEIGHT
@@ -454,22 +638,26 @@ function Win.CalculateLayout(state, width, height, requestedContactsWidth)
   -- carries one STATUS_LINE_HEIGHT band more and the well gives it up.
   local composerStatus = state.sendStatus == true and M.STATUS_LINE_HEIGHT or 0
   local composerHeight = M.COMPOSER_HEIGHT + composerExtra + composerStatus
-  if composerHeight > contentHeight - M.DIVIDER then
-    composerHeight = math.max(M.COMPOSER_HEIGHT, contentHeight - M.DIVIDER)
+  if composerHeight > contentHeight - M.RAIL_DIVIDER then
+    composerHeight = math.max(M.COMPOSER_HEIGHT, contentHeight - M.RAIL_DIVIDER)
   end
   -- The box keeps its 8px top + 8px bottom padding inside the footer: one line
   -- is 48 - 16 = 32, each extra line adds COMPOSER_LINE_HEIGHT to both. The
   -- status band never grows the box — it sits under it.
   local composerEditHeight = M.COMPOSER_EDIT_HEIGHT + composerExtra
-  local threadHeight = contentHeight - composerHeight - M.DIVIDER
+  local threadHeight = contentHeight - composerHeight - M.RAIL_DIVIDER
   if threadHeight < 0 then threadHeight = 0 end
   local contactsListHeight = math.max(0, contactsHeight - M.SEARCH_TOTAL_HEIGHT)
   return {
     width = w,
     height = h,
-    collapsed = collapsed,
-    contactsWidth = contactsWidth,
-    expandedContactsWidth = expanded,
+    railOpen = railOpen,
+    railWidth = railWidth,
+    railPart = railPart,
+    columnWidth = contentWidth,
+    windowMaxWidth = M.WINDOW_MAX_WIDTH,
+    maxHeight = maxH,
+    contactsWidth = railWidth,
     contactsHeight = contactsHeight,
     contentWidth = contentWidth,
     contentHeight = contentHeight,
@@ -478,11 +666,13 @@ function Win.CalculateLayout(state, width, height, requestedContactsWidth)
     composerEditHeight = composerEditHeight,
     composerStatusHeight = composerStatus,
     threadHeight = threadHeight,
-    -- The transcript's own column: the content column minus the scroll cue's
-    -- gutter, so a right-hand bubble never sits under the cue.
+    -- The transcript's own column: the conversation column minus the scroll
+    -- cue's gutter, so a right-hand bubble never sits under the cue.
     threadWidth = math.max(40, contentWidth - T.size.scrollCueGutter),
     searchTotalHeight = M.SEARCH_TOTAL_HEIGHT,
     contactsListHeight = contactsListHeight,
+    -- The rail's row width: the rail minus the scroll cue's gutter.
+    railRowWidth = math.max(40, railWidth - T.size.scrollCueGutter),
   }
 end
 
@@ -566,11 +756,76 @@ function Win.GlyphText(kind)
   return GLYPH_TEXT[kind]
 end
 
+-- W-10: the rail marker on a quarantine / unresolved thread (A1:
+-- conversation.needsResolution == true) — a quiet 11px "?" in textSecondary at
+-- the row's bottom-left, clear of the status glyph (top-left), the class icon
+-- and the name/preview column. The colour is the textSecondary token (pinned
+-- at 4.5:1 in every row state by W25); the text is one named token so the
+-- marker is never a literal in the paint code.
+Win.UNRESOLVED_MARKER = "?"
+
 -- W-04: the blank transcript's one centred muted line — what to do on first
 -- open (and what /wm hide is). Painted in textMeta on the panelDeep well
--- (4.77:1) only while nothing is painted.
+-- (4.77:1) only while nothing is painted. Layout B: "+ New" is now the pencil
+-- in the rail's search row (behind the Contacts toggle).
 Win.EMPTY_TRANSCRIPT_TEXT =
-  "No whispers yet — press + New to start one.  /wm hide toggles whispers in your default chat."
+  "No whispers yet — open Contacts and use the pencil by Search to start one.  /wm hide toggles whispers in your default chat."
+
+-- Layout B §2.6(1): the rail's own empty state — one centred line in
+-- textSecondary 11px on the warm rail pane (6.36:1; textMeta would sit on the
+-- 4.5:1 line there), shown only while the rail has zero rows to paint: a fresh
+-- character (the rail is open by default with no conversations) or a search
+-- that matches nothing. §2.6: "Every state below is painted, not assumed."
+Win.EMPTY_RAIL_TEXT = "No chats yet"
+
+-- Layout B §2.6(1)/(5): the composer's two placeholder lines. With a thread
+-- open the empty box invites Enter ("Enter to send"); with no active thread
+-- (a fresh character, or the thread vanished from under the selection) Enter
+-- is a no-op, so the placeholder reads "No chat selected" instead of
+-- promising a send that cannot happen. textMeta 11px on panelDeep.
+Win.COMPOSER_PLACEHOLDER = "Enter to send"
+Win.COMPOSER_PLACEHOLDER_NO_THREAD = "No chat selected"
+
+-- ── The class-colour rule (§5.2) ─────────────────────────────────────────────
+-- The header name is painted in the class colour ONLY when that class colour
+-- clears 4.5:1 on the header base (the pack's warm panel, `windowBg`). Measured
+-- on the client's RAID_CLASS_COLORS: Death Knight (#C41E3A 3.13), Shaman
+-- (#0070DD 3.80) and Demon Hunter (#A330C9 3.34) fall under the floor and the
+-- name falls back to the warm cream tier — the class icon still carries the
+-- class. Evoker (#33937F 4.90) passes. One function so the rail row can adopt
+-- the rule later (§8.1). Returns r, g, b or nil (→ the cream fallback).
+local CLASS_HEADER_BASE = "windowBg"
+local CLASS_HEADER_FLOOR = 4.5
+
+local function luminance(r, g, b)
+  local function lin(c)
+    if c <= 0.03928 then
+      return c / 12.92
+    end
+    return ((c + 0.055) / 1.055) ^ 2.4
+  end
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+end
+
+function Win.ContrastRatio(r1, g1, b1, r2, g2, b2)
+  local l1 = luminance(r1, g1, b1)
+  local l2 = luminance(r2, g2, b2)
+  local hi, lo = math.max(l1, l2), math.min(l1, l2)
+  return (hi + 0.05) / (lo + 0.05)
+end
+
+function Win.ClassHeaderColor(classTag)
+  local r, g, b = T.ClassColor(classTag)
+  if r == nil then
+    return nil
+  end
+  local br, bg, bb = T.R(CLASS_HEADER_BASE)
+  if Win.ContrastRatio(r, g, b, br, bg, bb) < CLASS_HEADER_FLOOR then
+    return nil
+  end
+  return r, g, b
+end
+Win.CLASS_HEADER_BASE = CLASS_HEADER_BASE
 
 function Win.BadgeText(count)
   local n = tonumber(count) or 0
@@ -877,6 +1132,8 @@ function Win.BuildEntries(rt, query)
         pinned = conversation.pinned == true,
         sortOrder = tonumber(conversation.sortOrder) or 0,
         classTag = conversation.classTag,
+        -- W-10: a quarantine / unresolved thread (A1) wears the rail marker.
+        needsResolution = conversation.needsResolution == true,
       }
     end
   end)
@@ -891,7 +1148,7 @@ local function nowOf(rt)
   return 0
 end
 
-local function activeState()
+activeState = function()
   local rt = W.rt
   local char = type(rt) == "table" and rt.characterState or nil
   if type(char) ~= "table" then
@@ -1055,6 +1312,9 @@ function Win.RequestRefresh(source)
     W._dirtySource = tostring(source or "ingest")
   end
   Win.AutoOpen()
+  -- Layout B (§2.3): the rail's auto-open check rides the same deferred seam
+  -- — it only sets the one railOpen boolean (no rebuild in a handler).
+  Win.AutoOpenRail()
   return true
 end
 
@@ -1144,6 +1404,163 @@ function Win.AutoOpen()
   return chosen, chosenDirection
 end
 
+-- ── Layout B: the rail drawer (§2.2, §2.3, §2.5) ──────────────────────────────
+-- The per-conversation unread counts this session has already seen (never
+-- saved): the rail auto-opens only on NEW unread on another thread.
+function Win.SnapshotUnread()
+  W._unreadSeen = {}
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return W._unreadSeen
+  end
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" then
+      W._unreadSeen[key] = tonumber(conversation.unreadCount) or 0
+    end
+  end)
+  return W._unreadSeen
+end
+
+-- The rail auto-opens when a DIFFERENT thread has new unread — never during
+-- combat lockdown (§2.3). There is no second queue: the queue IS the store's
+-- own unreadCount, re-checked on every refresh and on PLAYER_REGEN_ENABLED. A
+-- locked delta is held (no snapshot), so the restore pass opens the rail once
+-- combat ends if the unread is still there. A deliberate collapse is honoured
+-- until the next new unread (the snapshot equals the counts).
+function Win.AutoOpenRail()
+  if not Win.IsVisible() then
+    return false
+  end
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return false
+  end
+  if Win.RailOpen() then
+    Win.SnapshotUnread()
+    return false
+  end
+  local seen = type(W._unreadSeen) == "table" and W._unreadSeen or {}
+  W._unreadSeen = seen
+  local activeKey = Win.ActiveKey()
+  local pending = false
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" and key ~= activeKey then
+      local unread = tonumber(conversation.unreadCount) or 0
+      if unread > (tonumber(seen[key]) or 0) then
+        pending = true
+      end
+    end
+  end)
+  if not pending then
+    Win.SnapshotUnread()
+    return false
+  end
+  if type(rt.isChatLocked) == "function" and rt.isChatLocked() then
+    return false
+  end
+  Win.SetRailOpen(true, "auto")
+  Win.SnapshotUnread()
+  return true
+end
+
+-- Re-apply the resize bounds for the current rail state: width
+-- [windowMinWidth(railOpen), 660], height [320, 60% of the screen].
+function Win.ApplyResizeBounds()
+  local f = W.frame
+  if type(f) ~= "table" then
+    return false
+  end
+  local railOpen = Win.RailOpen()
+  local minW = Win.WindowMinWidth(railOpen)
+  local maxW = M.WINDOW_MAX_WIDTH
+  local maxH = Win.MaxHeight()
+  if type(f.SetResizeBounds) == "function" then
+    call(f, "SetResizeBounds", minW, M.WINDOW_MIN_HEIGHT, maxW, maxH)
+  else
+    call(f, "SetMinResize", minW, M.WINDOW_MIN_HEIGHT)
+    if type(f.SetMaxResize) == "function" then
+      call(f, "SetMaxResize", maxW, maxH)
+    end
+  end
+  return true
+end
+
+-- Open or close the rail drawer — the ONE writer of state.railOpen (toggle,
+-- Tab and the auto-open all land here). The window grows / shrinks by the rail
+-- part (221) on its LEFT edge so the conversation column stays exactly where
+-- it is on screen: the frame's right edge is measured before SetWidth and the
+-- anchor's x is shifted by the right-edge delta (∓110.5 at the shipped
+-- CENTER/CENTER anchor, ∓221 with a left anchor, 0 with a right one). Closing
+-- clears the search so the drawer reopens unfiltered.
+function Win.SetRailOpen(open, reason)
+  local state = activeState()
+  if type(state) ~= "table" then
+    return false
+  end
+  local want = open ~= false
+  local was = state.railOpen ~= false
+  state.railOpen = want
+  state.layoutVersion = M.LAYOUT_VERSION
+  local f = W.frame
+  if type(f) == "table" and want ~= was then
+    local okW, curWidth = call(f, "GetWidth")
+    local width = (okW and type(curWidth) == "number") and curWidth
+      or Win.WindowDefaultWidth(was)
+    local delta = Win.RailPart(want) - Win.RailPart(was)
+    local newWidth = clampNumber(width + delta, Win.WindowMinWidth(want), M.WINDOW_MAX_WIDTH,
+      Win.WindowDefaultWidth(want))
+    local rightBefore = frameRight(f)
+    call(f, "SetWidth", newWidth)
+    local rightAfter = frameRight(f)
+    local anchorPoint = type(state.anchorPoint) == "string" and state.anchorPoint or "CENTER"
+    local relativePoint = type(state.relativePoint) == "string" and state.relativePoint or anchorPoint
+    local x = tonumber(state.x) or 0
+    local y = tonumber(state.y) or 0
+    if rightBefore ~= nil and rightAfter ~= nil then
+      local shift = rightBefore - rightAfter
+      if shift ~= 0 then
+        local parent = rawget(_G, "UIParent")
+        call(f, "ClearAllPoints")
+        call(f, "SetPoint", anchorPoint, parent, relativePoint, x + shift, y)
+        state.x = x + shift
+        state.y = y
+      end
+    end
+    local okW2, frameWidth = call(f, "GetWidth")
+    if okW2 and type(frameWidth) == "number" and frameWidth > 0 then
+      state.width = frameWidth
+    else
+      state.width = newWidth
+    end
+    state.height = tonumber(state.height) or M.WINDOW_DEFAULT_HEIGHT
+    Win.ApplyResizeBounds()
+  end
+  if not want then
+    -- Closing the rail while the search box holds the filter clears it, so
+    -- the drawer reopens unfiltered (§2.2).
+    local box = W.searchBox
+    if type(box) == "table" then
+      call(box, "ClearFocus")
+    end
+    if type(W._search) == "string" and W._search ~= "" then
+      Win.ClearSearch()
+    end
+  end
+  if type(f) == "table" then
+    Win.Relayout()
+    -- Repaint the header now: the toggle's glyph / caption / pill belong to
+    -- the click that flipped them, not to the next frame's flush.
+    Win.PaintHeaderThread()
+    Win.RequestRefresh(reason or "rail")
+  end
+  return want
+end
+
+-- The rail toggle / Tab land here: flip the one boolean.
+function Win.ToggleRail(reason)
+  return Win.SetRailOpen(not Win.RailOpen(), reason or "toggle")
+end
+
 -- ── Geometry persistence (MightiePackWhisperCharDB.window) ──────────────────
 function Win.SaveGeometry()
   local f = W.frame
@@ -1219,11 +1636,11 @@ local function paintHeaderButton(btn)
   end
 end
 
-local function headerButton(parent, label, width, faces, onClick, height)
+local function headerButton(parent, label, width, faces, onClick, height, tip)
   -- Transparent at rest (fill alpha 0), but the backdrop still carries its
   -- edge file: without one SetBackdropBorderColor has nothing to paint on and
   -- the hover border would never show in the client.
-  local btn = T.Fill(parent, "panel", { kind = "Button", edge = "cardLine", alpha = 0 })
+  local btn = T.Fill(parent, "windowBg", { kind = "Button", edge = "cardLine", alpha = 0 })
   if type(btn) ~= "table" then
     return nil
   end
@@ -1241,16 +1658,30 @@ local function headerButton(parent, label, width, faces, onClick, height)
   btn._faces = faces
   btn._hover = false
   btn._active = false
+  btn._tip = type(tip) == "table" and tip or nil
+  -- The dropdown's open-state seam (T.Dropdown opts.face): the widget calls
+  -- this when its menu opens or closes, and the face takes its active face.
+  btn.SetFaceActive = function(self, on)
+    self._active = on == true
+    paintHeaderButton(self)
+    return self._active
+  end
   if type(onClick) == "function" then
     call(btn, "SetScript", "OnClick", onClick)
   end
   call(btn, "SetScript", "OnEnter", function(self)
     self._hover = true
     paintHeaderButton(self)
+    if type(self._tip) == "table" and type(T.Tooltip) == "function" then
+      T.Tooltip(self, self._tip.title, self._tip.body)
+    end
   end)
   call(btn, "SetScript", "OnLeave", function(self)
     self._hover = false
     paintHeaderButton(self)
+    if type(self._tip) == "table" and type(T.HideTooltip) == "function" then
+      T.HideTooltip()
+    end
   end)
   call(btn, "SetScript", "OnHide", function(self)
     self._hover = false
@@ -1260,43 +1691,50 @@ local function headerButton(parent, label, width, faces, onClick, height)
   return btn
 end
 
--- The faces the Whispers chrome wears. A ghost is transparent at rest with no
--- border (alpha 0 on a cardLine edge) and rowHover + cardLine on hover.
+-- The faces the Whispers chrome wears, in the PACK's button language
+-- (AMENDMENT A1, Dec 28 2026 — DESIGN.md's SecondaryButton hover / the main
+-- window's tabHover plate / gold-on-the-primary). A ghost is transparent at
+-- rest with no border and a warm leather plate (tabHover, leather @0.55) on
+-- hover — on the warm shell a neutral rowHover plate would disappear.
 --
 -- W-02 (owner ruling: a word is text): any face whose label reads as a WORD —
 -- "Pin"/"Unpin", "Del", the close x, "Send" — carries a text token that clears
--- 4.5:1 in every state (textSecondary at rest, textPrimary on hover / while
--- pinned). goldDim / dangerMuted stay on the fills and edges as decoration.
-local GHOST_REST = { bg = "panel", bgAlpha = 0, edge = "cardLine", edgeAlpha = 0, label = "textSecondary" }
-local GHOST_HOVER = { bg = "rowHover", bgAlpha = 1, edge = "cardLine", edgeAlpha = 1, label = "textPrimary" }
+-- 4.5:1 in every state. goldDim / dangerMuted / gold stay on the fills and
+-- edges as decoration; gold is reserved for the primary (Send's ready edge).
+local GHOST_REST = { bg = "windowBg", bgAlpha = 0, edge = "cardLine", edgeAlpha = 0, label = "textSecondary" }
+local GHOST_HOVER = { bg = "tabHover", bgAlpha = 0.55, edge = "cardLine", edgeAlpha = 1, label = "textPrimary" }
 local BUTTON_FACES = {
-  -- + New: the quiet primary.
-  new = {
-    rest = { bg = "bubbleOut", bgAlpha = 1, edge = "whisperRose", edgeAlpha = 0.45, label = "textPrimary" },
-    hover = { bg = "whisperRose", bgAlpha = 0.24, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
-  },
   ghost = { rest = GHOST_REST, hover = GHOST_HOVER },
   -- Pin: a ghost that goes gold while the thread is pinned — the gold is the
-  -- wash and the edge, the word stays textPrimary (was goldDim on a goldDim
-  -- wash: 2.78 / 2.54:1).
+  -- wash and the edge, the word stays textPrimary.
   pin = {
     rest = GHOST_REST,
     hover = GHOST_HOVER,
     active = { bg = "goldDim", bgAlpha = 0.15, edge = "goldDim", edgeAlpha = 0.65, label = "textPrimary" },
     activeHover = { bg = "goldDim", bgAlpha = 0.24, edge = "goldDim", edgeAlpha = 0.85, label = "textPrimary" },
   },
-  -- Del / the close x: the ghost's danger hover — the danger wash + edge, the
-  -- word in textPrimary (was dangerMuted on its own wash: 3.78 / 3.69:1).
+  -- Del / the row strip's Del: the danger hover — the danger wash + edge, the
+  -- word textPrimary.
   danger = {
     rest = GHOST_REST,
     hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "textPrimary" },
   },
-  -- Send: idle while the box is empty, ready when it holds text. The idle
-  -- label is textSecondary (was textMeta on sendIdle: 4.43:1, under the floor).
+  -- The close x (A1): a real pack button at rest — cardBg fill, cardLine edge,
+  -- the cream brand `text` label — that turns danger under the mouse. The
+  -- old bare transparent glyph is gone.
+  close = {
+    rest = { bg = "cardBg", bgAlpha = 1, edge = "cardLine", edgeAlpha = 1, label = "text" },
+    hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "textPrimary" },
+  },
+  -- Send: idle = the pack's quiet secondary face (dark warm cardBg fill,
+  -- cardLine edge, cream text label); ready = the quiet primary — bubbleOut
+  -- fill with the GOLD tabUnder edge and the hearthCream cream label; hover
+  -- while ready = the goldDim @0.24 wash with the full gold edge. Gold is the
+  -- primary's, and only the primary's.
   send = {
-    rest = { bg = "sendIdle", bgAlpha = 1, edge = "sendIdle", edgeAlpha = 1, label = "textSecondary" },
-    active = { bg = "bubbleOut", bgAlpha = 1, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
-    activeHover = { bg = "whisperRose", bgAlpha = 0.30, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
+    rest = { bg = "cardBg", bgAlpha = 1, edge = "cardLine", edgeAlpha = 1, label = "text" },
+    active = { bg = "bubbleOut", bgAlpha = 1, edge = "tabUnder", edgeAlpha = 0.85, label = "hearthCream" },
+    activeHover = { bg = "goldDim", bgAlpha = 0.24, edge = "tabUnder", edgeAlpha = 1, label = "hearthCream" },
   },
 }
 
@@ -1337,19 +1775,27 @@ local function paintRailRow(row)
   local selected = row._selected == true
   local hovered = row._hover == true
   local unread = (tonumber(row._unreadCount) or 0) > 0
-  local fillTok, fillAlpha = "panel", 0
+  local fillTok, fillAlpha = "windowBg", 0
   if selected then
-    fillTok, fillAlpha = "rowSelected", 1
+    -- A1 (Dec 28 2026): the pack rail's treatment — the warm goldDim wash +
+    -- the 2px tabUnder gold tick, in place of the old plum-brown rowSelected
+    -- fill. textSecondary clears 5.56:1 on it (goldDim @0.15 over the pane).
+    fillTok, fillAlpha = "goldDim", 0.15
   elseif hovered then
-    fillTok, fillAlpha = "rowHover", 1
+    -- A1: the pack nav's hover plate (leather @0.55, the tabHover wash).
+    -- textSecondary clears 4.83:1 on it.
+    fillTok, fillAlpha = "tabHover", 0.55
   elseif unread then
+    -- The unread wash, re-run on the warm pane (A1 §2): 5.63:1 for the meta
+    -- words.
     fillTok, fillAlpha = "whisperRose", 0.08
   end
   local fr, fg, fb = T.R(fillTok)
   call(row, "SetBackdropColor", fr, fg, fb, fillAlpha)
   if type(row._bar) == "table" then
     if selected then
-      local gr, gg, gb = T.R("goldDim")
+      -- The gold edge tick: the pack rail's 2px tabUnder gold bar.
+      local gr, gg, gb = T.R("tabUnder")
       call(row._bar, "SetColorTexture", gr, gg, gb, 1)
       call(row._bar, "Show")
     elseif unread then
@@ -1362,8 +1808,74 @@ local function paintRailRow(row)
   end
 end
 
+-- §2.4.4 — the row's hover action strip. Shown on OnEnter: an OPAQUE plate
+-- (the row's own state colour pre-blended over the pane — the wash itself is
+-- translucent and would ghost the preview through) above the preview text and
+-- the pill, with Pin / Read / Del one level above it so they keep the mouse.
+-- The unread pill hides while the strip is up (it lives in the same band).
+local function paintRailActions(row)
+  if type(row) ~= "table" then
+    return
+  end
+  local strip = row._strip
+  if type(strip) ~= "table" then
+    return
+  end
+  local show = row._hover == true and row._key ~= nil
+  if show then
+    local r, g, b
+    if row._selected == true then
+      r, g, b = T.Wash("windowBg", "goldDim", 0.15)
+    else
+      -- tabHover IS leather @0.55 (T.R("tabHover") resolves the craft leather
+      -- rgb), so this pre-blends the row's hover plate to an opaque colour.
+      r, g, b = T.Wash("windowBg", "tabHover", 0.55)
+    end
+    call(strip, "SetBackdropColor", r, g, b, 1)
+    call(strip, "Show")
+    if type(row._badge) == "table" then
+      call(row._badge, "Hide")
+    end
+  else
+    call(strip, "Hide")
+    -- The pill returns only if this row actually carries unread lines.
+    if type(row._badge) == "table" and (tonumber(row._unreadCount) or 0) > 0
+      and type(row._badgeText) == "table" and tostring(row._badgeText:GetText() or "") ~= "" then
+      call(row._badge, "Show")
+    end
+  end
+  for _, btn in ipairs({ row._stripPin, row._stripRead, row._stripDel }) do
+    if type(btn) == "table" then
+      if show then call(btn, "Show") else call(btn, "Hide") end
+    end
+  end
+end
+Win.PaintRailActions = paintRailActions
+
+-- Is the mouse over the row or one of its strip buttons? (A child Button
+-- receives its own OnLeave, so the row's strip would drop as soon as the
+-- cursor moved onto Pin/Read/Del without this check.)
+local function rowStripHovered(row)
+  local focusFn = rawget(_G, "GetMouseFocus")
+  if type(focusFn) ~= "function" then
+    return false
+  end
+  local ok, over = pcall(focusFn)
+  if not ok or type(over) ~= "table" then
+    return false
+  end
+  return over == row or over == row._strip or over == row._stripPin
+    or over == row._stripRead or over == row._stripDel
+end
+
+local function setRowHover(row, hovered)
+  row._hover = hovered == true or rowStripHovered(row)
+  paintRailRow(row)
+  paintRailActions(row)
+end
+
 local function buildRow(parent, index, rowWidth)
-  local row = T.Fill(parent, "panel", { kind = "Button", alpha = 0 })
+  local row = T.Fill(parent, "windowBg", { kind = "Button", alpha = 0 })
   if type(row) ~= "table" then
     return nil
   end
@@ -1387,6 +1899,17 @@ local function buildRow(parent, index, rowWidth)
     sizeText(glyph, M.LABEL_SIZE)
     call(glyph, "SetPoint", "TOPLEFT", row, "TOPLEFT", M.ROW_PAD_X, -M.ROW_PAD_Y)
     call(glyph, "SetJustifyH", "LEFT")
+  end
+  -- W-10: the needsResolution marker — a quiet 11px "?" at the row's
+  -- bottom-left (under the status glyph, clear of the class icon and the
+  -- name/preview column), painted in the textSecondary token. Hidden unless
+  -- the entry is a quarantine / unresolved thread.
+  local unresolved = T.Text(row, "small", "textSecondary", "")
+  if type(unresolved) == "table" then
+    sizeText(unresolved, M.LABEL_SIZE)
+    call(unresolved, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", M.ROW_PAD_X, M.ROW_PAD_Y)
+    call(unresolved, "SetJustifyH", "LEFT")
+    call(unresolved, "Hide")
   end
   -- Item 3 (Dec 28 2026): the contact's class icon beside the name — the
   -- client's own class sheet at CLASS_ICON_TCOORDS[classTag] (T.ClassIcon),
@@ -1460,14 +1983,80 @@ local function buildRow(parent, index, rowWidth)
     end
   end)
   call(row, "SetScript", "OnEnter", function(self)
-    self._hover = true
-    paintRailRow(self)
+    setRowHover(self, true)
   end)
   call(row, "SetScript", "OnLeave", function(self)
-    self._hover = false
-    paintRailRow(self)
+    setRowHover(self, false)
   end)
+  -- §2.4.4 — the hover action strip: an opaque plate (ROW_ACTION_MASK 144 x
+  -- ROW_ACTION_HEIGHT 24) at the row's bottom-right, covering the preview line
+  -- and the pill; the three 24px buttons (Pin 40 / Read 40 / Del 32, gaps 4
+  -- and the danger 8, inset ROW_PAD_X 12) ride one level above it. All pooled
+  -- children of the row, built once here; paintRailActions shows / hides them.
+  local strip = T.Fill(row, "windowBg", { kind = "Frame" })
+  local stripPin, stripRead, stripDel
+  if type(strip) == "table" then
+    call(strip, "SetSize", M.ROW_ACTION_MASK, M.ROW_ACTION_HEIGHT)
+    call(strip, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+    call(strip, "EnableMouse", false)
+    local okL, rowLevel = call(row, "GetFrameLevel")
+    if okL and type(rowLevel) == "number" then
+      call(strip, "SetFrameLevel", rowLevel + 1)
+    end
+    call(strip, "Hide")
+    local function stripButton(label, width, faces, offsetRight)
+      local btn = headerButton(strip, label, width, faces, nil, M.ROW_ACTION_HEIGHT)
+      if type(btn) ~= "table" then
+        return nil
+      end
+      call(btn, "SetPoint", "BOTTOMRIGHT", strip, "BOTTOMRIGHT", -offsetRight, 0)
+      local okB, stripLevel = call(strip, "GetFrameLevel")
+      if okB and type(stripLevel) == "number" then
+        call(btn, "SetFrameLevel", stripLevel + 1)
+      end
+      call(btn, "SetScript", "OnEnter", function(self)
+        self._hover = true
+        paintHeaderButton(self)
+        setRowHover(row, true)
+      end)
+      call(btn, "SetScript", "OnLeave", function(self)
+        self._hover = false
+        paintHeaderButton(self)
+        setRowHover(row, false)
+      end)
+      call(btn, "Hide")
+      return btn
+    end
+    local delOffset = M.ROW_PAD_X
+    local readOffset = delOffset + M.ROW_ACTION_DEL_WIDTH + M.ROW_ACTION_DANGER_GAP
+    local pinOffset = readOffset + M.ROW_ACTION_READ_WIDTH + M.ROW_ACTION_GAP
+    stripDel = stripButton("Del", M.ROW_ACTION_DEL_WIDTH, BUTTON_FACES.danger, delOffset)
+    stripRead = stripButton("Read", M.ROW_ACTION_READ_WIDTH, BUTTON_FACES.ghost, readOffset)
+    stripPin = stripButton("Pin", M.ROW_ACTION_PIN_WIDTH, BUTTON_FACES.pin, pinOffset)
+    if type(stripDel) == "table" then
+      call(stripDel, "SetScript", "OnClick", function(self)
+        if type(row._key) == "string" then
+          Win.ConfirmDeleteKey(row._key)
+        end
+      end)
+    end
+    if type(stripRead) == "table" then
+      call(stripRead, "SetScript", "OnClick", function()
+        if type(row._key) == "string" then
+          Win.MarkReadKey(row._key)
+        end
+      end)
+    end
+    if type(stripPin) == "table" then
+      call(stripPin, "SetScript", "OnClick", function()
+        if type(row._key) == "string" then
+          Win.TogglePinFor(row._key)
+        end
+      end)
+    end
+  end
   row._glyph = glyph
+  row._unresolved = unresolved
   row._classIcon = classIcon
   row._name = name
   row._time = stamp
@@ -1477,6 +2066,10 @@ local function buildRow(parent, index, rowWidth)
   row._pin = pin
   row._bar = bar
   row._split = split
+  row._strip = strip
+  row._stripPin = stripPin
+  row._stripRead = stripRead
+  row._stripDel = stripDel
   row._selected = false
   row._hover = false
   row._unreadCount = 0
@@ -1485,10 +2078,12 @@ local function buildRow(parent, index, rowWidth)
 end
 
 -- ── Composer chrome (Card B) ────────────────────────────────────────────────
--- The Send button and the "Enter to send" placeholder both follow what the
--- composer holds: Send is idle (#181615, muted label) while the box is blank
--- and ready (bubbleOut + whisperRose @0.65) as soon as it holds a non-blank
--- line; the placeholder shows only while the box is empty.
+-- The Send button and the composer's placeholder both follow what the box
+-- holds: Send is idle (#181615, muted label) while the box is blank and ready
+-- (bubbleOut + whisperRose @0.65) as soon as it holds a non-blank line; the
+-- placeholder shows only while the box is empty, and its copy follows the
+-- selection — "Enter to send" with an active thread, "No chat selected" with
+-- none (§2.6(1)/(5)).
 local function composerHasText()
   local edit = W.composer
   if type(edit) ~= "table" then
@@ -1593,6 +2188,14 @@ local function refreshComposerChrome()
   local filled = composerHasText()
   local ph = W.composerPlaceholder
   if type(ph) == "table" then
+    -- Layout B §2.6(1)/(5): the placeholder's COPY follows the selection too.
+    -- With an active thread the empty box invites the send ("Enter to send");
+    -- with no thread (ActiveKey() nil — nothing selected, or the thread
+    -- vanished) Enter is a no-op, so the box says "No chat selected" instead
+    -- of promising a send that cannot happen.
+    local want = Win.ActiveKey() ~= nil and Win.COMPOSER_PLACEHOLDER
+      or Win.COMPOSER_PLACEHOLDER_NO_THREAD
+    setText(ph, want)
     if filled then
       call(ph, "Hide")
     else
@@ -1690,6 +2293,97 @@ local function onKeyDown(_, key)
   Win.Hide()
 end
 
+-- ── Layout B: Tab = toggle the rail, focused-EditBox scope only (§2.2) ───────
+-- The window never touches Tab unless one of its OWN EditBoxes holds focus
+-- (composer, search, new-target entry). SetPropagateKeyboardInput is combat-
+-- protected (it raises ADDON_ACTION_BLOCKED even inside pcall), so no call to
+-- it happens while pkg.InCombat() is true — the same guard as setPropagate.
+-- Every non-handled key re-arms propagation (the Theme.lua Dropdown lesson: a
+-- flag turned off and never turned back swallows every keystroke for the
+-- session).
+local function setEditPropagate(edit, flag)
+  if type(edit) ~= "table" then
+    return
+  end
+  if type(pkg.InCombat) == "function" then
+    if pkg.InCombat() then
+      return
+    end
+  else
+    local lockdown = rawget(_G, "InCombatLockdown")
+    if type(lockdown) == "function" then
+      local ok, value = pcall(lockdown)
+      if not ok or value then
+        return
+      end
+    end
+  end
+  if type(edit.SetPropagateKeyboardInput) ~= "function" then
+    return
+  end
+  pcall(edit.SetPropagateKeyboardInput, edit, flag)
+end
+
+local function onEditKeyDown(self, key)
+  if type(pkg.InCombat) == "function" then
+    if pkg.InCombat() then
+      return
+    end
+  else
+    local lockdown = rawget(_G, "InCombatLockdown")
+    if type(lockdown) == "function" then
+      local ok, value = pcall(lockdown)
+      if not ok or value then
+        return
+      end
+    end
+  end
+  if key ~= "TAB" then
+    setEditPropagate(self, true)
+    return
+  end
+  setEditPropagate(self, false)
+  Win.ToggleRail("tab")
+end
+Win.OnEditKeyDown = onEditKeyDown
+
+-- The "..." thread menu's rows (§2.4.2): Pin / Unpin, Mark read, then the
+-- danger-separated Delete…; a held "+ New" draft offers only "Discard draft"
+-- (there is no record to pin or mark); no active thread → no rows, and the
+-- face is hidden.
+local function threadMenuOptions()
+  local key = Win.ActiveKey()
+  if key == nil then
+    return {}
+  end
+  if Win.PendingTarget(key) ~= nil then
+    return {
+      { value = "discard", label = "Discard draft", danger = true },
+    }
+  end
+  local rt = W.rt
+  local pinned = type(rt) == "table" and type(rt.store) == "table" and Store.IsPinned(rt.store, key)
+  return {
+    { value = "pin", label = pinned and "Unpin" or "Pin" },
+    { value = "read", label = "Mark read" },
+    { value = "delete", label = "Delete...", danger = true },
+  }
+end
+
+local function threadMenuSelect(entry)
+  local value = type(entry) == "table" and entry.value or nil
+  if value == "pin" then
+    return Win.TogglePin()
+  elseif value == "read" then
+    return Win.MarkReadActive()
+  elseif value == "delete" then
+    return Win.ConfirmDeleteActive()
+  elseif value == "discard" then
+    return Win.DeleteActive()
+  end
+  return false
+end
+
 local function ensureFrame()
   if type(W.frame) == "table" then
     return W.frame
@@ -1706,19 +2400,25 @@ local function ensureFrame()
 
   local state = activeState() or {}
   local defaults = (type(W.CHARACTER_DEFAULTS) == "table" and W.CHARACTER_DEFAULTS.window) or {}
-  local width = math.max(M.WINDOW_MIN_WIDTH, tonumber(state.width) or tonumber(defaults.width) or 900)
-  local height = math.max(M.WINDOW_MIN_HEIGHT, tonumber(state.height) or tonumber(defaults.height) or 560)
+  -- The backstop for any path that reaches the frame without Enable step 3a
+  -- (a harness's freshWorld calls FillCharacterDefaults directly): the same
+  -- pure migration runs again, idempotently, before the frame is sized — and
+  -- CalculateLayout's own clamps are the third layer (§2.5).
+  state = Win.NormalizeWindowState(state)
+  local width = clampNumber(state.width, Win.WindowMinWidth(state.railOpen ~= false),
+    M.WINDOW_MAX_WIDTH, tonumber(defaults.width) or Win.WindowDefaultWidth(true))
+  local maxH = Win.MaxHeight()
+  local height = clampNumber(state.height, M.WINDOW_MIN_HEIGHT, maxH,
+    tonumber(defaults.height) or math.min(M.WINDOW_DEFAULT_HEIGHT, maxH))
   call(f, "SetSize", width, height)
   local anchorPoint = type(state.anchorPoint) == "string" and state.anchorPoint or "CENTER"
   local relativePoint = type(state.relativePoint) == "string" and state.relativePoint or anchorPoint
   call(f, "SetPoint", anchorPoint, parent, relativePoint, tonumber(state.x) or 0, tonumber(state.y) or 0)
   call(f, "SetClampedToScreen", true)
   call(f, "SetResizable", true)
-  if type(f.SetResizeBounds) == "function" then
-    call(f, "SetResizeBounds", M.WINDOW_MIN_WIDTH, M.WINDOW_MIN_HEIGHT)
-  else
-    call(f, "SetMinResize", M.WINDOW_MIN_WIDTH, M.WINDOW_MIN_HEIGHT)
-  end
+  -- The window stays resizable, its bounds tracking the rail (§2.5): width
+  -- [windowMinWidth(railOpen), 660], height [320, 60% of the screen].
+  Win.ApplyResizeBounds()
   call(f, "SetMovable", true)
   call(f, "EnableMouse", true)
   call(f, "RegisterForDrag", "LeftButton")
@@ -1736,62 +2436,147 @@ local function ensureFrame()
     Win.RequestRefresh("window")
   end)
   call(f, "SetScript", "OnUpdate", function()
-    if W._dividerDrag == true then
-      Win.UpdateDividerDrag()
-    end
     Win.Flush()
   end)
   call(f, "SetScript", "OnShow", function()
     setPropagate(f, true)
   end)
   call(f, "SetScript", "OnHide", function()
-    W._dividerDrag = false
     Win.ClearComposerFocus()
+    if type(W.threadMenu) == "table" and type(W.threadMenu.Close) == "function" then
+      pcall(W.threadMenu.Close, W.threadMenu)
+    end
   end)
   call(f, "SetScript", "OnKeyDown", onKeyDown)
   call(f, "EnableKeyboard", true)
   setPropagate(f, true)
 
-  -- ── Shell (Card B) ────────────────────────────────────────────────────────
-  -- Header 32px on `panel`, the title 13px at 12px, the buttons 24px tall and
-  -- 4px apart, right to left: the close x, the tick (Read) immediately before
-  -- it, then Del, Pin and the quiet-primary + New. One cardLine hairline
-  -- under the header (header/body).
-  local header = T.Fill(f, "panel", { kind = "Frame" })
+  -- ── Shell (Layout B + AMENDMENT A1) ───────────────────────────────────────
+  -- The surfaces take the pack's own warm panel brown (windowBg = craft woodDeep,
+  -- the same depth as the old `panel` and a much warmer hue); the transcript
+  -- well stays dark (panelDeep — the class washes and readability depend on it).
+  --
+  -- Header 32px, left to right: the rail toggle (24x24 GhostButton, ">" closed /
+  -- "<" open, unread pill at its top-right while the rail is closed), the rail
+  -- caption "Contacts" (11px textSecondary) while the rail is open, then the
+  -- thread cluster — class icon 16 + the thread name on the pack's heading face
+  -- + the presence glyph in its reserved 32px slot — and the right cluster: the
+  -- "..." thread menu, 12px clearance, the close x (a pack button, danger hover).
+  local header = T.Fill(f, "windowBg", { kind = "Frame" })
   W.header = header
   if type(header) == "table" then
+    local headerInsetY = -math.floor((M.TOP_BAR_HEIGHT - M.HEADER_BUTTON_HEIGHT) / 2)
+    W.railToggle = headerButton(header, M.GLYPH_RAIL_CLOSED, M.HEADER_TOGGLE_WIDTH,
+      BUTTON_FACES.ghost, function() Win.ToggleRail("toggle") end, M.HEADER_BUTTON_HEIGHT,
+      { title = M.HEADER_RAIL_CAPTION, body = "Show the contacts rail. Tab does it while you are typing." })
+    if type(W.railToggle) == "table" then
+      call(W.railToggle, "SetPoint", "LEFT", header, "LEFT", M.HEADER_PAD_X, 0)
+    end
+    -- The toggle's unread pill: the medallion badge's exact recipe — 16px tall,
+    -- whisperRose fill, panelDeep text, a 1px panelDeep knockout rim, at the
+    -- button's top-right (-4, -4), hidden at zero, 99+ cap. It shows while the
+    -- rail is closed and counts Win.UnreadTotal() — the same number, the same
+    -- function, as the medallion badge.
+    if type(W.railToggle) == "table" then
+      local rim = T.Fill(W.railToggle, "panelDeep", { kind = "Frame" })
+      local pill = T.Fill(W.railToggle, "whisperRose", { kind = "Frame" })
+      if type(rim) == "table" and type(pill) == "table" then
+        local rimWidth = M.ICON_BADGE_MIN_WIDTH + M.ICON_BADGE_RIM * 2
+        call(rim, "SetSize", rimWidth, M.ICON_BADGE_HEIGHT + M.ICON_BADGE_RIM * 2)
+        call(rim, "SetPoint", "TOPRIGHT", W.railToggle, "TOPRIGHT",
+          -(M.ICON_BADGE_INSET - M.ICON_BADGE_RIM), -(M.ICON_BADGE_INSET - M.ICON_BADGE_RIM))
+        call(pill, "SetSize", M.ICON_BADGE_MIN_WIDTH, M.ICON_BADGE_HEIGHT)
+        call(pill, "SetPoint", "TOPRIGHT", W.railToggle, "TOPRIGHT",
+          -M.ICON_BADGE_INSET, -M.ICON_BADGE_INSET)
+        local pillText = T.Text(pill, "small", "panelDeep", "")
+        if type(pillText) == "table" then
+          sizeText(pillText, M.LABEL_SIZE)
+          call(pillText, "SetPoint", "CENTER", pill, "CENTER", 0, 0)
+          call(pillText, "SetJustifyH", "CENTER")
+        end
+        call(rim, "Hide")
+        call(pill, "Hide")
+        W.togglePillRim = rim
+        W.togglePill = pill
+        W.togglePillText = pillText
+      end
+    end
+    -- The rail's own caption — only while the drawer is open (the header's own
+    -- caption cell; the toggle does not move when the rail toggles).
+    W.railCaption = T.Text(header, "small", "textSecondary", M.HEADER_RAIL_CAPTION)
+    if type(W.railCaption) == "table" then
+      sizeText(W.railCaption, M.LABEL_SIZE)
+      call(W.railCaption, "SetPoint", "LEFT", header, "LEFT",
+        M.HEADER_PAD_X + M.HEADER_TOGGLE_WIDTH + M.HEADER_TITLE_GAP, 0)
+      call(W.railCaption, "SetJustifyH", "LEFT")
+      call(W.railCaption, "Hide")
+    end
+    -- The thread's class icon: the client's own class sheet at its
+    -- CLASS_ICON_TCOORDS cell, 16px, no tint. Hidden when the class is unknown
+    -- (a Battle.net thread, a record from before classes were kept) — no
+    -- placeholder, never a guessed class.
+    local headerIcon = nil
+    if type(header.CreateTexture) == "function" then
+      local okI, tex = pcall(header.CreateTexture, header, nil, "ARTWORK")
+      if okI and type(tex) == "table" then
+        headerIcon = tex
+        call(headerIcon, "SetSize", M.HEADER_ICON_SIZE, M.HEADER_ICON_SIZE)
+        call(headerIcon, "Hide")
+      end
+    end
+    W.headerClassIcon = headerIcon
+    -- The thread name (or "Whispers" when no thread is selected) — the pack's
+    -- heading face on the warm cream tier (A1), class-coloured while the class
+    -- colour clears the floor (§5.2). Painted by Win.PaintHeaderThread.
     W.title = T.Text(header, "heading", "accent", "Whispers")
     if type(W.title) == "table" then
       sizeText(W.title, M.HEADER_TITLE_SIZE)
-      call(W.title, "SetPoint", "LEFT", header, "LEFT", M.HEADER_PAD_X, 0)
-      call(W.title, "SetJustifyH", "LEFT")
-    end
-    local headerRight = -M.HEADER_PAD_X
-    -- 24px buttons in a 32px header: centred vertically (4px of air above
-    -- and below).
-    local headerInsetY = -math.floor((M.TOP_BAR_HEIGHT - M.HEADER_BUTTON_HEIGHT) / 2)
-    local function placeButton(btn, btnWidth)
-      if type(btn) ~= "table" then
-        return
+      if type(T.HeadingFont) == "function" then
+        T.HeadingFont(W.title)
       end
-      call(btn, "SetPoint", "TOPRIGHT", header, "TOPRIGHT", headerRight, headerInsetY)
-      headerRight = headerRight - btnWidth - M.HEADER_BUTTON_GAP
+      call(W.title, "SetJustifyH", "LEFT")
+      call(W.title, "SetWordWrap", false)
+      call(W.title, "SetHeight", M.TOP_BAR_HEIGHT)
+      call(W.title, "SetPoint", "LEFT", header, "LEFT", Win.ThreadLeft(false), 0)
     end
-    W.closeBtn = headerButton(header, "x", M.BUTTON_CLOSE_WIDTH, BUTTON_FACES.danger,
-      function() Win.Hide() end)
-    placeButton(W.closeBtn, M.BUTTON_CLOSE_WIDTH)
-    W.readBtn = headerButton(header, "Read", M.BUTTON_READ_WIDTH, BUTTON_FACES.ghost,
-      function() Win.MarkReadActive() end)
-    placeButton(W.readBtn, M.BUTTON_READ_WIDTH)
-    W.deleteBtn = headerButton(header, "Del", M.BUTTON_DEL_WIDTH, BUTTON_FACES.danger,
-      function() Win.ConfirmDeleteActive() end)
-    placeButton(W.deleteBtn, M.BUTTON_DEL_WIDTH)
-    W.pinBtn = headerButton(header, "Pin", M.BUTTON_PIN_WIDTH, BUTTON_FACES.pin,
-      function() Win.TogglePin() end)
-    placeButton(W.pinBtn, M.BUTTON_PIN_WIDTH)
-    W.newBtn = headerButton(header, "+ New", M.BUTTON_NEW_WIDTH, BUTTON_FACES.new,
-      function() Win.ToggleNewTarget() end)
-    placeButton(W.newBtn, M.BUTTON_NEW_WIDTH)
+    -- The presence glyph (AFK / DND / off) in its reserved 32px slot — where
+    -- the parked /who level/zone block will go. Empty when the record carries
+    -- no status.
+    W.headerStatus = T.Text(header, "small", "textSecondary", "")
+    if type(W.headerStatus) == "table" then
+      sizeText(W.headerStatus, M.LABEL_SIZE)
+      call(W.headerStatus, "SetJustifyH", "LEFT")
+      call(W.headerStatus, "SetPoint", "LEFT", header, "LEFT", 0, 0)
+      call(W.headerStatus, "SetWordWrap", false)
+    end
+    -- Right cluster: the "..." thread menu, 12px clearance, the close x.
+    W.closeBtn = headerButton(header, M.GLYPH_CLOSE, M.BUTTON_CLOSE_WIDTH, BUTTON_FACES.close,
+      function() Win.Hide() end, M.HEADER_BUTTON_HEIGHT,
+      { title = "Close", body = "Close the Whispers window. /wm opens it again." })
+    if type(W.closeBtn) == "table" then
+      call(W.closeBtn, "SetPoint", "TOPRIGHT", header, "TOPRIGHT", -M.HEADER_PAD_X, headerInsetY)
+    end
+    W.menuBtn = headerButton(header, M.GLYPH_MENU, M.HEADER_MENU_WIDTH, BUTTON_FACES.ghost,
+      nil, M.HEADER_BUTTON_HEIGHT,
+      { title = "Thread", body = "Pin, mark read or delete this conversation." })
+    if type(W.menuBtn) == "table" then
+      call(W.menuBtn, "SetPoint", "TOPRIGHT", header, "TOPRIGHT",
+        -(M.HEADER_PAD_X + M.BUTTON_CLOSE_WIDTH + M.HEADER_CLOSE_CLEARANCE), headerInsetY)
+    end
+    -- The "..." menu: the kit's own T.Dropdown on our header face (opts.face),
+    -- with the danger row's rule (entry.danger) — the widget's furniture, one
+    -- menu at a time, Escape closes, never a protected call in combat.
+    if type(W.menuBtn) == "table" then
+      W.threadMenu = T.Dropdown(header, {
+        face = W.menuBtn,
+        width = M.MENU_WIDTH,
+        -- The face's own glyph: T.Dropdown refreshes the face label on every
+        -- select, and the "..." face must keep its glyph.
+        getLabel = function() return M.GLYPH_MENU end,
+        getOptions = function() return threadMenuOptions() end,
+        onSelect = function(entry) return threadMenuSelect(entry) end,
+      })
+    end
     local headerRule = rule(header, "cardLine", 1)
     W.headerRule = headerRule
     if type(headerRule) == "table" then
@@ -1800,13 +2585,12 @@ local function ensureFrame()
     end
   end
 
-  -- Contacts rail: on `panel` — the frame's own tone, so the rail reads as the
-  -- window's furniture beside the deep transcript well. The search field is a
-  -- recessed panelDeep box with a cardLine border that turns rose on focus;
-  -- the placeholder is our own FontString (text-only search: the client's
-  -- UI-Searchbox-Icon was NOT probed from the build seat, so nothing depends
-  -- on it).
-  local contacts = T.Fill(f, "panel", { kind = "Frame" })
+  -- Contacts rail (the drawer): the pack's warm panel (windowBg). The search
+  -- field is a recessed panelDeep box with a cardLine border that turns rose on
+  -- focus, ending SEARCH_PENCIL_GAP + SEARCH_PENCIL_SIZE + CONTACT_SEARCH_MARGIN
+  -- short of the rail's right edge for the pencil ("+ New", demoted to a ghost
+  -- icon). The placeholder is our own FontString (text-only search).
+  local contacts = T.Fill(f, "windowBg", { kind = "Frame" })
   W.contactsPane = contacts
   if type(contacts) == "table" then
     local searchBg = T.Panel(contacts, { bg = "panelDeep", edge = "cardLine" })
@@ -1849,41 +2633,98 @@ local function ensureFrame()
         local ok, value = call(self, "GetText")
         Win.SetSearch((ok and type(value) == "string") and value or "")
       end)
+      -- Tab toggles the rail ONLY while a Whispers EditBox holds focus (§2.2).
+      call(search, "SetScript", "OnKeyDown", onEditKeyDown)
+    end
+    -- The pencil: 24x24 GhostButton at the search row's right end, the module's
+    -- own whisper-pencil.tga mask drawn at 16px, textSecondary -> textPrimary,
+    -- the pack's warm hover plate (tabHover). Click = Win.ToggleNewTarget.
+    local pencil = T.Fill(contacts, "windowBg", { kind = "Button", edge = "cardLine", alpha = 0 })
+    if type(pencil) == "table" then
+      call(pencil, "SetSize", M.SEARCH_PENCIL_SIZE, M.SEARCH_PENCIL_SIZE)
+      local pencilGlyph = nil
+      local pencilPath = T.WhispersMediaPath(T.whispersMedia.pencil)
+      if type(pencilPath) == "string" and type(pencil.CreateTexture) == "function" then
+        local okT, tex = pcall(pencil.CreateTexture, pencil, nil, "ARTWORK")
+        if okT and type(tex) == "table" then
+          call(tex, "SetTexture", pencilPath)
+          call(tex, "SetSize", M.HEADER_ICON_SIZE, M.HEADER_ICON_SIZE)
+          call(tex, "SetPoint", "CENTER", pencil, "CENTER", 0, 0)
+          call(tex, "SetDrawLayer", "ARTWORK", 0)
+          call(tex, "SetBlendMode", "BLEND")
+          local gr, gg, gb = T.R("textSecondary")
+          call(tex, "SetVertexColor", gr, gg, gb, 1)
+          pencilGlyph = tex
+        end
+      end
+      W.searchPencil = pencil
+      W.searchPencilGlyph = pencilGlyph
+      call(pencil, "SetScript", "OnClick", function() Win.ToggleNewTarget() end)
+      call(pencil, "SetScript", "OnEnter", function(self)
+        self._hover = true
+        local br, bg, bb = T.R("tabHover")
+        call(self, "SetBackdropColor", br, bg, bb, 0.55)
+        local er, eg, eb = T.R("cardLine")
+        call(self, "SetBackdropBorderColor", er, eg, eb, 1)
+        if type(pencilGlyph) == "table" then
+          local r, g, b = T.R("textPrimary")
+          call(pencilGlyph, "SetVertexColor", r, g, b, 1)
+        end
+        if type(T.Tooltip) == "function" then
+          T.Tooltip(self, "New whisper", "Start a whisper with someone not in the list.")
+        end
+      end)
+      call(pencil, "SetScript", "OnLeave", function(self)
+        self._hover = false
+        local br, bg, bb = T.R("windowBg")
+        call(self, "SetBackdropColor", br, bg, bb, 0)
+        local er, eg, eb = T.R("cardLine")
+        call(self, "SetBackdropBorderColor", er, eg, eb, 0)
+        if type(pencilGlyph) == "table" then
+          local r, g, b = T.R("textSecondary")
+          call(pencilGlyph, "SetVertexColor", r, g, b, 1)
+        end
+        if type(T.HideTooltip) == "function" then
+          T.HideTooltip()
+        end
+      end)
     end
     local list = T.ScrollList(contacts, { step = M.ROW_HEIGHT })
     W.railList = list
     W.railRows = {}
-    W.railExpand = T.Button(contacts, ">", {
-      font = "small",
-      onClick = function() Win.ExpandRail() end,
-    })
-    if type(W.railExpand) == "table" then
-      call(W.railExpand, "SetSize", 30, M.HEADER_BUTTON_HEIGHT)
-      call(W.railExpand, "Hide")
+    -- Layout B §2.6(1): the rail's empty state — one centred line in
+    -- textSecondary 11px while the rail has zero rows to paint (a fresh
+    -- character opens the drawer with no conversations; a search can empty
+    -- the list too). Win.PaintRail is the one place that knows the entry
+    -- count and shows/hides it; Win.Relayout centres it in the list area, and
+    -- the level lift keeps it above the scroll list's cue.
+    local railEmpty = T.Text(contacts, "small", "textSecondary", Win.EMPTY_RAIL_TEXT)
+    W.railEmpty = railEmpty
+    if type(railEmpty) == "table" then
+      sizeText(railEmpty, M.LABEL_SIZE)
+      call(railEmpty, "SetJustifyH", "CENTER")
+      call(railEmpty, "SetWordWrap", false)
+      if type(list) == "table" and type(list.frame) == "table" then
+        local okL, listLevel = call(list.frame, "GetFrameLevel")
+        if okL and type(listLevel) == "number" then
+          call(railEmpty, "SetFrameLevel", listLevel + 6)
+        end
+      end
+      call(railEmpty, "Hide")
     end
   end
 
-  -- The divider handle between the rail and the well: an invisible 8px grab
-  -- strip with the 1px cardLine hairline down its middle (rail/pane).
-  local divider = T.Fill(f, "panel", { kind = "Button", alpha = 0 })
+  -- The rail/column hairline (RAIL_DIVIDER 1) — a hairline, not a handle: the
+  -- drawer has two states, never a width, so the drag and its hysteresis are
+  -- gone.
+  local divider = T.Fill(f, "windowBg", { kind = "Frame", alpha = 0 })
   W.divider = divider
   if type(divider) == "table" then
-    call(divider, "EnableMouse", true)
     W.dividerLine = rule(divider, "cardLine", 1, 1)
     if type(W.dividerLine) == "table" then
-      call(W.dividerLine, "SetWidth", 1)
       call(W.dividerLine, "SetPoint", "TOP", divider, "TOP", 0, 0)
       call(W.dividerLine, "SetPoint", "BOTTOM", divider, "BOTTOM", 0, 0)
     end
-    call(divider, "SetScript", "OnMouseDown", function(_, button)
-      if button == "LeftButton" then
-        W._dividerDrag = true
-      end
-    end)
-    call(divider, "SetScript", "OnMouseUp", function()
-      W._dividerDrag = false
-      Win.SaveGeometry()
-    end)
   end
 
   -- The transcript pane: the deep well (panelDeep) — a scrolling column of chat
@@ -1912,11 +2753,11 @@ local function ensureFrame()
     end
   end
 
-  -- Composer footer: a band of `panel` with a cardLine hairline along its top
-  -- (well/composer), padding 8×12. The box is 32px on panelDeep with a
-  -- cardLine border (rose on focus) and its own "Enter to send" placeholder;
-  -- Send is the same 32px tall and 56 wide.
-  local footer = T.Fill(f, "panel", { kind = "Frame" })
+  -- Composer footer: a band of the pack's warm panel (windowBg) with a
+  -- cardLine hairline along its top (well/composer), padding 8×12. The box is
+  -- 32px on panelDeep with a cardLine border (rose on focus) and its own "Enter
+  -- to send" placeholder; Send is the same 32px tall and 56 wide.
+  local footer = T.Fill(f, "windowBg", { kind = "Frame" })
   W.composerFooter = footer
   local footerRule = rule(footer, "cardLine", 1, 1)
   W.composerRule = footerRule
@@ -1927,7 +2768,7 @@ local function ensureFrame()
   local composerBg = T.Panel(footer, { bg = "panelDeep", edge = "cardLine" })
   W.composerBg = composerBg
   if type(composerBg) == "table" then
-    W.composerPlaceholder = T.Text(composerBg, "small", "textMeta", "Enter to send")
+    W.composerPlaceholder = T.Text(composerBg, "small", "textMeta", Win.COMPOSER_PLACEHOLDER)
     if type(W.composerPlaceholder) == "table" then
       sizeText(W.composerPlaceholder, M.LABEL_SIZE)
       -- The same inset the EditBox's own text carries, so the placeholder and
@@ -1945,6 +2786,8 @@ local function ensureFrame()
     call(composer, "SetMaxBytes", TextLimits.LONG_INPUT_MAX_BYTES)
     call(composer, "SetScript", "OnTextChanged", onComposerTextChanged)
     call(composer, "SetScript", "OnEnterPressed", onComposerEnter)
+    -- Tab toggles the rail while the composer holds text focus (§2.2).
+    call(composer, "SetScript", "OnKeyDown", onEditKeyDown)
     if type(composerBg) == "table" then
       call(composer, "SetAllPoints", composerBg)
     end
@@ -2006,7 +2849,7 @@ local function ensureFrame()
   -- at the frame's bottom-right (SEND_RIGHT_INSET keeps Send clear of it);
   -- drag sizes the frame; the release settles it and saves the geometry to
   -- MightiePackWhisperCharDB.window.
-  local grip = T.Fill(f, "panel", { kind = "Button", alpha = 0 })
+  local grip = T.Fill(f, "windowBg", { kind = "Button", alpha = 0 })
   W.grip = grip
   if type(grip) == "table" then
     call(grip, "EnableMouse", true)
@@ -2086,11 +2929,12 @@ local function ensureFrame()
           Win.ToggleNewTarget(false)
         end
       end)
+      -- Tab toggles the rail while the target entry holds text focus (§2.2).
+      call(entry, "SetScript", "OnKeyDown", onEditKeyDown)
     end
     call(targetBg, "Hide")
   end
 
-  W._dividerDrag = false
   W._dirty = false
   W._newTargetOpen = false
   -- The rail filter's query (Win.SetSearch): empty = the full rail.
@@ -2158,20 +3002,19 @@ function Win.Relayout()
   local state = activeState() or {}
   local okW, frameWidth = call(f, "GetWidth")
   local okH, frameHeight = call(f, "GetHeight")
-  local width = (okW and type(frameWidth) == "number") and frameWidth or 900
+  local width = (okW and type(frameWidth) == "number") and frameWidth or 641
   local height = (okH and type(frameHeight) == "number") and frameHeight or 560
   -- The composer's visible line count rides the CalculateLayout seam (state.
-  -- composerLines), never the saved state: only a copy of the two fields the
+  -- composerLines), never the saved state: only a copy of the fields the
   -- layout reads goes in.
   local layoutState = {
-    contactsCollapsed = state.contactsCollapsed,
-    contactsWidth = state.contactsWidth,
+    railOpen = state.railOpen ~= false,
     composerLines = W.composerLines or 1,
     -- W-01: the footer carries the status band while the active conversation
     -- has a refused-send record to show.
     sendStatus = Win.SendStatus(Win.ActiveKey()) ~= nil,
   }
-  local layout = Win.CalculateLayout(layoutState, width, height, state.contactsWidth)
+  local layout = Win.CalculateLayout(layoutState, width, height)
   -- A resize changes how the composer's text wraps: re-measure at the laid-out
   -- width and redo the split when the visible line count changed. (The box
   -- width does not depend on the composer height, so one extra pass settles it.)
@@ -2180,49 +3023,94 @@ function Win.Relayout()
   if lines ~= layoutState.composerLines then
     W.composerLines = lines
     layoutState.composerLines = lines
-    layout = Win.CalculateLayout(layoutState, width, height, state.contactsWidth)
+    layout = Win.CalculateLayout(layoutState, width, height)
   end
   W.layout = layout
 
-  -- Header: the full width, 32px, on the frame's top edge.
+  -- Header: the full width, 32px, on the frame's top edge. The thread cluster
+  -- hangs off the column's left edge (233 open / 40 closed); the right cluster
+  -- off the window's right edge; the name's width cap is the gap between them
+  -- minus the reserved 32px status slot (§2.4.1) — all computed, no literals.
   if type(W.header) == "table" then
     call(W.header, "ClearAllPoints")
     call(W.header, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, 0)
     call(W.header, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, 0)
     call(W.header, "SetHeight", M.TOP_BAR_HEIGHT)
   end
+  local groupRight = layout.width - M.HEADER_PAD_X - M.BUTTON_CLOSE_WIDTH
+    - M.HEADER_CLOSE_CLEARANCE - M.HEADER_MENU_WIDTH - M.HEADER_BUTTON_GAP
+  local threadLeft = Win.ThreadLeft(layout.railOpen)
+  local nameLeft = threadLeft + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP
+  local statusLeft = groupRight - M.HEADER_STATUS_SLOT
+  local nameWidth = math.max(40, groupRight - nameLeft - M.HEADER_TITLE_GAP - M.HEADER_STATUS_SLOT)
+  W.headerLayout = {
+    threadLeft = threadLeft,
+    nameLeft = nameLeft,
+    nameWidth = nameWidth,
+    statusLeft = statusLeft,
+    groupRight = groupRight,
+  }
+  if type(W.headerClassIcon) == "table" then
+    call(W.headerClassIcon, "ClearAllPoints")
+    call(W.headerClassIcon, "SetPoint", "LEFT", W.header, "LEFT", threadLeft, 0)
+  end
+  if type(W.railCaption) == "table" then
+    if layout.railOpen then
+      call(W.railCaption, "Show")
+    else
+      call(W.railCaption, "Hide")
+    end
+  end
+  if type(W.headerStatus) == "table" then
+    call(W.headerStatus, "ClearAllPoints")
+    call(W.headerStatus, "SetPoint", "LEFT", W.header, "LEFT", statusLeft, 0)
+    call(W.headerStatus, "SetWidth", M.HEADER_STATUS_SLOT)
+  end
   local contacts = W.contactsPane
   if type(contacts) == "table" then
     call(contacts, "ClearAllPoints")
     call(contacts, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, -M.TOP_BAR_HEIGHT)
     call(contacts, "SetSize", layout.contactsWidth, layout.contactsHeight)
+    if layout.railOpen then
+      call(contacts, "Show")
+    else
+      call(contacts, "Hide")
+    end
   end
   local searchBg = W.searchBg
   if type(searchBg) == "table" then
     call(searchBg, "ClearAllPoints")
     call(searchBg, "SetPoint", "TOPLEFT", contacts, "TOPLEFT",
       M.CONTACT_SEARCH_MARGIN, -M.CONTACT_SEARCH_MARGIN)
+    -- The box ends SEARCH_PENCIL_GAP + SEARCH_PENCIL_SIZE short of the rail's
+    -- right margin — the pencil sits in that slot (box 172 wide in a 220 rail).
     call(searchBg, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT",
-      -M.CONTACT_SEARCH_MARGIN, -M.CONTACT_SEARCH_MARGIN)
+      -(M.CONTACT_SEARCH_MARGIN + M.SEARCH_PENCIL_GAP + M.SEARCH_PENCIL_SIZE),
+      -M.CONTACT_SEARCH_MARGIN)
     call(searchBg, "SetHeight", M.CONTACT_SEARCH_HEIGHT)
-    if layout.collapsed then
-      call(searchBg, "Hide")
-    else
+    if layout.railOpen then
       call(searchBg, "Show")
+    else
+      call(searchBg, "Hide")
     end
   end
   if type(W.searchBox) == "table" then
-    if layout.collapsed then
-      call(W.searchBox, "Hide")
-    else
+    if layout.railOpen then
       call(W.searchBox, "Show")
+    else
+      call(W.searchBox, "Hide")
     end
   end
-  if type(W.railExpand) == "table" then
-    if layout.collapsed then
-      call(W.railExpand, "Show")
+  if type(W.searchPencil) == "table" then
+    local pencilOffsetX = -(M.CONTACT_SEARCH_MARGIN + 0)
+    local pencilOffsetY = -(M.CONTACT_SEARCH_MARGIN + T.space.xs)
+    call(W.searchPencil, "ClearAllPoints")
+    call(W.searchPencil, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT",
+      pencilOffsetX, pencilOffsetY)
+    if layout.railOpen then
+      call(W.searchPencil, "Show")
     else
-      call(W.railExpand, "Hide")
+      call(W.searchPencil, "Hide")
     end
   end
   local list = W.railList
@@ -2230,42 +3118,49 @@ function Win.Relayout()
     call(list.frame, "ClearAllPoints")
     call(list.frame, "SetPoint", "TOPLEFT", contacts, "TOPLEFT", 0, -M.SEARCH_TOTAL_HEIGHT)
     call(list.frame, "SetSize", layout.contactsWidth, layout.contactsListHeight)
-    if layout.collapsed then
-      call(list.frame, "Hide")
-    else
+    if layout.railOpen then
       call(list.frame, "Show")
+    else
+      call(list.frame, "Hide")
     end
+  end
+  -- Layout B §2.6(1): the rail's empty line centres in the rail's list area —
+  -- below the search row and the pencil, over the (empty) list. PaintRail
+  -- decides whether it is shown (zero entries).
+  local railEmpty = W.railEmpty
+  if type(railEmpty) == "table" and type(contacts) == "table" then
+    call(railEmpty, "ClearAllPoints")
+    call(railEmpty, "SetPoint", "CENTER", contacts, "TOP", 0,
+      -(M.SEARCH_TOTAL_HEIGHT + layout.contactsListHeight / 2))
   end
   local divider = W.divider
   if type(divider) == "table" then
     call(divider, "ClearAllPoints")
-    call(divider, "SetPoint", "TOPLEFT", f, "TOPLEFT",
-      layout.contactsWidth - math.floor(M.DIVIDER_HANDLE_WIDTH / 2), -M.TOP_BAR_HEIGHT)
-    call(divider, "SetSize", M.DIVIDER_HANDLE_WIDTH, layout.contactsHeight)
-    if layout.collapsed then
-      call(divider, "Hide")
-    else
+    call(divider, "SetPoint", "TOPLEFT", f, "TOPLEFT", layout.railWidth, -M.TOP_BAR_HEIGHT)
+    call(divider, "SetSize", M.RAIL_DIVIDER, layout.contactsHeight)
+    if layout.railOpen then
       call(divider, "Show")
+    else
+      call(divider, "Hide")
     end
   end
   local pane = W.transcriptPane
   if type(pane) == "table" then
     call(pane, "ClearAllPoints")
-    call(pane, "SetPoint", "TOPLEFT", f, "TOPLEFT",
-      layout.contactsWidth + M.DIVIDER, -M.TOP_BAR_HEIGHT)
-    call(pane, "SetSize", layout.contentWidth, layout.threadHeight)
+    call(pane, "SetPoint", "TOPLEFT", f, "TOPLEFT", layout.railPart, -M.TOP_BAR_HEIGHT)
+    call(pane, "SetSize", layout.columnWidth, layout.threadHeight)
   end
   local transcriptList = W.transcriptList
   if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
     call(transcriptList.frame, "ClearAllPoints")
     call(transcriptList.frame, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
-    call(transcriptList.frame, "SetSize", layout.contentWidth, layout.threadHeight)
+    call(transcriptList.frame, "SetSize", layout.columnWidth, layout.threadHeight)
   end
   -- W-04: the empty state covers the same well, above every pooled row.
   if type(W.emptyHost) == "table" then
     call(W.emptyHost, "ClearAllPoints")
     call(W.emptyHost, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
-    call(W.emptyHost, "SetSize", layout.contentWidth, layout.threadHeight)
+    call(W.emptyHost, "SetSize", layout.columnWidth, layout.threadHeight)
     if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
       local okL, listLevel = call(transcriptList.frame, "GetFrameLevel")
       if okL and type(listLevel) == "number" then
@@ -2274,18 +3169,18 @@ function Win.Relayout()
       end
     end
     if type(W.emptyState) == "table" then
-      call(W.emptyState, "SetWidth", math.max(40, layout.contentWidth - M.TRANSCRIPT_PAD * 2))
+      call(W.emptyState, "SetWidth", math.max(40, layout.columnWidth - M.TRANSCRIPT_PAD * 2))
     end
   end
-  -- Composer footer: the content column's bottom band (one line 48 tall, one
-  -- COMPOSER_LINE_HEIGHT per extra visible line to the COMPOSER_MAX_LINES cap);
-  -- the well stops one hairline above it. Inside: the box at 8x12 padding (32
-  -- tall at one line, grown with the footer), and Send the box's own height,
-  -- 56 wide, 4px clear of the grip — its top on the box's top at every size.
+  -- Composer footer: the conversation column's bottom band (one line 48 tall,
+  -- one COMPOSER_LINE_HEIGHT per extra visible line to the COMPOSER_MAX_LINES
+  -- cap); the well stops one hairline above it. Inside: the box at 8x12 padding
+  -- (32 tall at one line, grown with the footer), and Send the box's own
+  -- height, 56 wide, 4px clear of the grip — its top on the box's top.
   local footer = W.composerFooter
   if type(footer) == "table" then
     call(footer, "ClearAllPoints")
-    call(footer, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", layout.contactsWidth + M.DIVIDER, 0)
+    call(footer, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", layout.railPart, 0)
     call(footer, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     call(footer, "SetHeight", layout.composerHeight)
   end
@@ -2304,7 +3199,7 @@ function Win.Relayout()
   end
   -- W-01: the status line runs the footer's width beside the box's margins.
   if type(W.sendStatusLine) == "table" then
-    call(W.sendStatusLine, "SetWidth", math.max(40, layout.contentWidth - M.COMPOSER_PAD_X * 2
+    call(W.sendStatusLine, "SetWidth", math.max(40, layout.columnWidth - M.COMPOSER_PAD_X * 2
       - M.SEND_RIGHT_INSET - M.SEND_BUTTON_WIDTH - M.SEND_BUTTON_GAP))
   end
   if type(W.grip) == "table" then
@@ -2312,10 +3207,14 @@ function Win.Relayout()
     call(W.grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     call(W.grip, "SetSize", M.GRIP_SIZE, M.GRIP_SIZE)
   end
-  if type(W.newTargetBg) == "table" then
+  if type(W.newTargetBg) == "table" and type(pane) == "table" then
+    -- The new-target strip is re-homed to the CONVERSATION COLUMN: centred on
+    -- the transcript pane's top edge with T.space.xs of air under the header,
+    -- columnWidth - 2 x TRANSCRIPT_PAD wide, TARGET_HEIGHT 32 tall.
     call(W.newTargetBg, "ClearAllPoints")
-    call(W.newTargetBg, "SetPoint", "TOP", f, "TOP", 0, -(M.TOP_BAR_HEIGHT + T.space.xs))
-    call(W.newTargetBg, "SetSize", M.TARGET_WIDTH, M.TARGET_HEIGHT)
+    call(W.newTargetBg, "SetPoint", "TOP", pane, "TOP", 0, -T.space.xs)
+    call(W.newTargetBg, "SetSize", math.max(40, layout.columnWidth - M.TRANSCRIPT_PAD * 2),
+      M.TARGET_HEIGHT)
   end
   raiseNewTargetAboveTranscript()
   return layout
@@ -2329,10 +3228,11 @@ function Win.PaintRail(entries)
   end
   entries = type(entries) == "table" and entries or {}
   local layout = W.layout
-  local paneWidth = layout and layout.contactsWidth or 300
-  -- The row spans the rail (minus the scroll cue's gutter); its own padding is
-  -- ROW_PAD_X by ROW_PAD_Y, and the state bar sits at its very left edge.
-  local rowWidth = math.max(40, paneWidth - T.size.scrollCueGutter)
+  -- The row spans the rail (minus the scroll cue's gutter; 208 in a 220 rail);
+  -- its own padding is ROW_PAD_X by ROW_PAD_Y, and the state bar sits at its
+  -- very left edge.
+  local rowWidth = (layout and tonumber(layout.railRowWidth))
+    or math.max(40, M.RAIL_WIDTH - T.size.scrollCueGutter)
   local rt = W.rt
   local now = nowOf(rt)
   local activeKey = Win.ActiveKey()
@@ -2353,11 +3253,14 @@ function Win.PaintRail(entries)
       call(row, "Show")
       setText(row._name, entry.displayName)
       if type(row._name) == "table" then
+        -- A1: the name's fallback (no class known) is the pack's warm cream
+        -- tier (hearthCream); a known class keeps its class colour (a recorded
+        -- below-floor delta for DK/SHM/DH, §8.1 — out of this card's diff).
         local r, g, b = T.ClassColor(entry.classTag)
         if r ~= nil then
           call(row._name, "SetTextColor", r, g, b, 1)
         else
-          local tr, tg, tb, ta = T.R("textPrimary")
+          local tr, tg, tb, ta = T.R("hearthCream")
           call(row._name, "SetTextColor", tr, tg, tb, ta)
         end
       end
@@ -2380,7 +3283,29 @@ function Win.PaintRail(entries)
       setText(row._time, Win.RelativeTime(entry.lastActivityAt, now))
       local glyphText = Win.GlyphText(entry.status)
       setText(row._glyph, glyphText or "")
+      -- W-10: the quarantine / unresolved marker shows only on a
+      -- needsResolution thread (a pooled row clears it otherwise).
+      if type(row._unresolved) == "table" then
+        if entry.needsResolution == true then
+          setText(row._unresolved, Win.UNRESOLVED_MARKER)
+          call(row._unresolved, "Show")
+        else
+          setText(row._unresolved, "")
+          call(row._unresolved, "Hide")
+        end
+      end
       setText(row._pin, entry.pinned and "PIN" or "")
+      -- The hover strip's Pin button flips its label and its gold face with the
+      -- thread too (active while pinned — the pin faces, not the ghost).
+      if type(row._stripPin) == "table" then
+        local stripLabel = entry.pinned and "Unpin" or "Pin"
+        if type(row._stripPin._label) == "table" then
+          setText(row._stripPin._label, stripLabel)
+        end
+        call(row._stripPin, "SetText", stripLabel)
+        row._stripPin._active = entry.pinned == true
+        paintHeaderButton(row._stripPin)
+      end
       local badgeText = Win.BadgeText(entry.unread)
       local pillWidth = 0
       if type(row._badge) == "table" then
@@ -2402,6 +3327,7 @@ function Win.PaintRail(entries)
       row._unreadCount = tonumber(entry.unread) or 0
       row._selected = activeKey ~= nil and entry.key == activeKey
       paintRailRow(row)
+      paintRailActions(row)
     end
   end
   for index = count + 1, #(W.railRows or {}) do
@@ -2419,6 +3345,16 @@ function Win.PaintRail(entries)
   if type(list.SetRange) == "function" then
     local viewHeight = layout and layout.contactsListHeight or 0
     call(list, "SetRange", math.max(0, count * M.ROW_PITCH - viewHeight))
+  end
+  -- Layout B §2.6(1): the rail's empty state paints only while the rail has
+  -- zero rows to paint — and never while the drawer is closed (the pane is
+  -- hidden then anyway). One entry or more hides it again.
+  if type(W.railEmpty) == "table" then
+    if count == 0 and (layout == nil or layout.railOpen ~= false) then
+      call(W.railEmpty, "Show")
+    else
+      call(W.railEmpty, "Hide")
+    end
   end
   return count
 end
@@ -3049,45 +3985,135 @@ function Win.Refresh()
   local entries = Win.BuildEntries(rt, W._search)
   Win.PaintRail(entries)
   local activeKey = Win.ActiveKey()
-  local activeName = nil
-  if activeKey ~= nil then
-    for _, entry in ipairs(entries) do
-      if entry.key == activeKey then
-        activeName = entry.displayName
-        break
-      end
-    end
-    if activeName == nil then
-      local conversation = Store.Find(rt.store, activeKey)
-      if type(conversation) == "table" then
-        activeName = Win.DisplayName(conversation.displayName or conversation.contactDisplayName
-          or conversation.battleTag or activeKey, Win.CollectClashingBattleTags(rt.store))
-      else
-        -- W-03: a "+ New" target held for its first line has no rail row yet —
-        -- the header names it from the held metadata.
-        local draft = draftTarget(rt, activeKey)
-        if draft ~= nil then
-          local rawName = draft.metadata.displayName or draft.metadata.battleTag or activeKey
-          activeName = Win.DisplayName(rawName, Win.CollectClashingBattleTags(rt.store))
-        end
-      end
-    end
-  end
-  setText(W.title, activeName or "Whispers")
-  if type(W.pinBtn) == "table" and type(W.pinBtn._label) == "table" then
-    local pinned = activeKey ~= nil and Store.IsPinned(rt.store, activeKey)
-    setText(W.pinBtn._label, pinned and "Unpin" or "Pin")
-    call(W.pinBtn, "SetText", pinned and "Unpin" or "Pin")
-    -- Pin is the one button whose face follows the thread: gold while pinned.
-    W.pinBtn._active = pinned
-    paintHeaderButton(W.pinBtn)
-  end
+  -- The thread header (toggle + pill + caption, class icon + name + status,
+  -- the "..." menu's visibility) paints in one place (Layout B §2.4.1 / A1);
+  -- the Pin button it used to flip now lives on the rail row strip + the menu.
+  W.layout = layout
+  Win.PaintHeaderThread()
   -- The composer's chrome (Send readiness, the Enter-to-send placeholder)
   -- belongs to whatever the box holds right now.
   refreshComposerChrome()
   paintSendStatus(activeKey)
   Win.PaintTranscript()
-  W.layout = layout
+  return true
+end
+
+-- ── The thread header paint (Layout B §2.4.1 + AMENDMENT A1) ─────────────────
+-- One place paints what the header says: the rail toggle's glyph, tooltip and
+-- unread pill; the thread's class icon; the name (class colour while the class
+-- colour clears 4.5:1 on the header base, else the pack's warm cream tier;
+-- "Whispers" in accent gold when no thread is selected); the presence glyph in
+-- its reserved slot; and the "..." menu's visibility (hidden with no thread).
+function Win.PaintHeaderThread()
+  local rt = W.rt
+  local layout = W.layout
+  local hl = W.headerLayout or {}
+  local railOpen = not (layout and layout.railOpen == false)
+  -- 1. The rail toggle: ">" closed, "<" open; the pill counts UnreadTotal() and
+  -- shows only while the rail is closed (open rail → the rows carry it).
+  if type(W.railToggle) == "table" then
+    local glyph = railOpen and M.GLYPH_RAIL_OPEN or M.GLYPH_RAIL_CLOSED
+    if type(W.railToggle._label) == "table" then
+      setText(W.railToggle._label, glyph)
+    end
+    call(W.railToggle, "SetText", glyph)
+    W.railToggle._tip = {
+      title = M.HEADER_RAIL_CAPTION,
+      body = railOpen and "Hide the contacts rail. Tab does it while you are typing."
+        or "Show the contacts rail. Tab does it while you are typing.",
+    }
+    paintHeaderButton(W.railToggle)
+  end
+  local pillText = (not railOpen) and Win.BadgeText(Win.UnreadTotal()) or nil
+  if type(W.togglePill) == "table" then
+    if pillText ~= nil then
+      setText(W.togglePillText, pillText)
+      local pillWidth = Win.BadgePillWidth(pillText)
+      call(W.togglePill, "SetSize", pillWidth, M.ICON_BADGE_HEIGHT)
+      call(W.togglePill, "Show")
+      if type(W.togglePillRim) == "table" then
+        call(W.togglePillRim, "SetSize", pillWidth + M.ICON_BADGE_RIM * 2,
+          M.ICON_BADGE_HEIGHT + M.ICON_BADGE_RIM * 2)
+        call(W.togglePillRim, "Show")
+      end
+    else
+      setText(W.togglePillText, "")
+      call(W.togglePill, "Hide")
+      if type(W.togglePillRim) == "table" then
+        call(W.togglePillRim, "Hide")
+      end
+    end
+  end
+  -- 2. The thread cluster: class icon + name + presence glyph, or "Whispers"
+  -- when no thread is selected (no icon, no status).
+  local key = Win.ActiveKey()
+  local conversation, draft = nil, nil
+  if key ~= nil and type(rt) == "table" and type(rt.store) == "table" then
+    conversation = Store.Find(rt.store, key)
+    if conversation == nil then
+      draft = draftTarget(rt, key)
+    end
+  end
+  local hasThread = key ~= nil and (type(conversation) == "table" or draft ~= nil)
+  local name, classTag, statusKind = "Whispers", nil, nil
+  if hasThread then
+    local clashes = Win.CollectClashingBattleTags(rt.store)
+    local rawName
+    if type(conversation) == "table" then
+      rawName = conversation.displayName or conversation.contactDisplayName
+        or conversation.battleTag or key
+      classTag = conversation.classTag
+      statusKind = Win.StatusGlyph(conversation)
+    else
+      rawName = draft.metadata.displayName or draft.metadata.battleTag or key
+      classTag = draft.metadata.classTag
+    end
+    name = Win.DisplayName(rawName, clashes)
+  end
+  if type(W.headerClassIcon) == "table" then
+    local iconPath, iconLeft, iconRight, iconTop, iconBottom = T.ClassIcon(classTag)
+    if iconPath ~= nil then
+      call(W.headerClassIcon, "SetTexture", iconPath)
+      call(W.headerClassIcon, "SetTexCoord", iconLeft, iconRight, iconTop, iconBottom)
+      call(W.headerClassIcon, "Show")
+    else
+      call(W.headerClassIcon, "Hide")
+    end
+  end
+  if type(W.title) == "table" then
+    setText(W.title, name)
+    local threadLeft = hl.threadLeft or Win.ThreadLeft(railOpen)
+    local left = hasThread and (hl.nameLeft or (threadLeft + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP))
+      or threadLeft
+    call(W.title, "ClearAllPoints")
+    call(W.title, "SetPoint", "LEFT", W.header, "LEFT", left, 0)
+    if type(hl.nameWidth) == "number" then
+      call(W.title, "SetWidth", math.max(40, hl.nameWidth))
+    end
+    local r, g, b
+    if hasThread then
+      r, g, b = Win.ClassHeaderColor(classTag)
+    end
+    if r ~= nil then
+      call(W.title, "SetTextColor", r, g, b, 1)
+    elseif hasThread then
+      local cr, cg, cb = T.R("hearthCream")
+      call(W.title, "SetTextColor", cr, cg, cb, 1)
+    else
+      local ar, ag, ab = T.R("accent")
+      call(W.title, "SetTextColor", ar, ag, ab, 1)
+    end
+  end
+  if type(W.headerStatus) == "table" then
+    setText(W.headerStatus, hasThread and (Win.GlyphText(statusKind) or "") or "")
+  end
+  if type(W.menuBtn) == "table" then
+    if key ~= nil then
+      call(W.menuBtn, "Show")
+    else
+      call(W.menuBtn, "Hide")
+    end
+  end
   return true
 end
 
@@ -3172,6 +4198,9 @@ function Win.Show()
   call(f, "Show")
   Win.Relayout()
   Win.Refresh()
+  -- Opening the window never auto-opens the rail (§2.3): the snapshot makes the
+  -- unread that was waiting while the window was hidden count as already seen.
+  Win.SnapshotUnread()
   return true
 end
 
@@ -3292,6 +4321,38 @@ function Win.MarkReadActive()
   return true
 end
 
+-- §2.4.4: the rail row strip's per-key forms of TogglePin / MarkReadActive.
+-- Both no-op on a held "+ New" draft (there is no record to pin or mark).
+function Win.TogglePinFor(key)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  if Store.Find(rt.store, key) == nil then
+    return false
+  end
+  if Store.IsPinned(rt.store, key) then
+    Store.Unpin(rt.store, key)
+  else
+    Store.Pin(rt.store, key)
+  end
+  Win.Refresh()
+  return Store.IsPinned(rt.store, key)
+end
+
+function Win.MarkReadKey(key)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  if Store.Find(rt.store, key) == nil then
+    return false
+  end
+  Store.MarkRead(rt.store, key)
+  Win.Refresh()
+  return true
+end
+
 -- Remove one conversation now (no confirm): the store's retention callback
 -- fires and clears the active key (rt.onConversationRemoved). Used by the
 -- popup's OnAccept, by Win.DeleteActive and by /wm clear's headless fallback.
@@ -3385,11 +4446,22 @@ function Win.ConfirmDelete(key)
   return ok
 end
 
--- The header Del button: confirm, and fall back to the direct delete only when
--- no popup surface exists.
+-- The thread Del (the "..." menu's danger row): confirm, and fall back to the
+-- direct delete only when no popup surface exists.
 function Win.ConfirmDeleteActive()
   local key = Win.ActiveKey()
   if key == nil then
+    return false
+  end
+  if Win.ConfirmDelete(key) then
+    return true
+  end
+  return Win.DeleteKey(key)
+end
+
+-- The rail row strip's Del for one key: same confirm, same headless fallback.
+function Win.ConfirmDeleteKey(key)
+  if type(key) ~= "string" then
     return false
   end
   if Win.ConfirmDelete(key) then
@@ -3621,76 +4693,12 @@ function Win.OnHyperlinkClick(_, link, text, button)
   return Win.HandleHyperlinkClick(link, text, button)
 end
 
--- ── Divider drag (contacts pane width + rail hysteresis) ────────────────────
-function Win.SetContactsWidth(requestedWidth)
-  local state = activeState()
-  if type(state) ~= "table" then
-    return nil
-  end
-  local requested = tonumber(requestedWidth) or 0
-  local wasCollapsed = state.contactsCollapsed == true
-  local collapsed = Win.NextCollapsed(wasCollapsed, requested)
-  local okW, frameWidth = call(W.frame, "GetWidth")
-  local width = (okW and type(frameWidth) == "number") and frameWidth or 900
-  if collapsed then
-    state.contactsCollapsed = true
-  else
-    state.contactsCollapsed = false
-    state.contactsWidth = Win.ClampContactsWidth(width, requested, false)
-    if wasCollapsed then
-      local needed = Win.ExpandedWindowWidth(state.contactsWidth)
-      if width < needed then
-        call(W.frame, "SetWidth", needed)
-      end
-    end
-  end
-  Win.Relayout()
-  return state.contactsWidth, state.contactsCollapsed
-end
-
--- The rail's expand button: un-snaps the pane and grows the window to fit when
--- the collapsed window is narrower than the expanded pane needs.
-function Win.ExpandRail()
-  local state = activeState()
-  if type(state) ~= "table" then
-    return nil
-  end
-  state.contactsCollapsed = false
-  local okW, frameWidth = call(W.frame, "GetWidth")
-  local width = (okW and type(frameWidth) == "number") and frameWidth or 900
-  local needed = Win.ExpandedWindowWidth(state.contactsWidth or 300)
-  if width < needed then
-    call(W.frame, "SetWidth", needed)
-  end
-  Win.Relayout()
-  return state.contactsWidth
-end
-
-function Win.UpdateDividerDrag()
-  local f = W.frame
-  if type(f) ~= "table" then
-    return nil
-  end
-  local mouseDown = rawget(_G, "IsMouseButtonDown")
-  if type(mouseDown) == "function" then
-    local okDown, held = pcall(mouseDown, "LeftButton")
-    if okDown and held == false then
-      W._dividerDrag = false
-      Win.SaveGeometry()
-      return nil
-    end
-  end
-  local cursorFn = rawget(_G, "GetCursorPosition")
-  if type(cursorFn) ~= "function" then
-    return nil
-  end
-  local okC, cursorX = pcall(cursorFn)
-  local okL, left = call(f, "GetLeft")
-  if not okC or type(cursorX) ~= "number" or not okL or type(left) ~= "number" then
-    return nil
-  end
-  return Win.SetContactsWidth(cursorX - left)
-end
+-- ── Retired by Layout B ──────────────────────────────────────────────────────
+-- The divider drag and its rail hysteresis (SetContactsWidth / ExpandRail /
+-- UpdateDividerDrag) are gone: the contacts rail is a fixed-width drawer
+-- (RAIL_WIDTH 220 open, 0 closed) with two states, never a draggable width.
+-- The toggle (Win.ToggleRail / Win.SetRailOpen), the "..." menu and the row
+-- hover strip replace them.
 
 -- ── Floating speech-bubble button + unread badge (P1b scope change) ─────────
 -- Jeremy's ruling, Dec 27 2026: pulled forward out of §2's P2 minimap icon. A
@@ -4249,11 +5257,20 @@ function Win.AttachCombatWatcher()
   end
   if type(frame.RegisterEvent) == "function" then
     pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_DISABLED")
+    -- Layout B (§2.3): on regen-enabled the handler only marks dirty — the
+    -- next frame's Flush runs the rail's auto-open check, so nothing rebuilds
+    -- inside the event handler. A locked unread delta is held and opens the
+    -- rail here if it is still unread (and not active).
+    pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_ENABLED")
   end
   if type(frame.SetScript) == "function" then
     pcall(frame.SetScript, frame, "OnEvent", function(_, event)
-      if event == "PLAYER_REGEN_DISABLED" and Win.CLEAR_FOCUS_ON_COMBAT_START then
-        Win.ClearComposerFocus()
+      if event == "PLAYER_REGEN_DISABLED" then
+        if Win.CLEAR_FOCUS_ON_COMBAT_START then
+          Win.ClearComposerFocus()
+        end
+      elseif event == "PLAYER_REGEN_ENABLED" then
+        Win.RequestRefresh("combat")
       end
     end)
   end
@@ -4291,6 +5308,9 @@ function Win.Bind(rt)
   ensureFrame()
   ensureIcon()
   Win.WatermarkActivity()
+  -- Layout B (§2.3): the rail's unread high-water snapshot starts at bind, so
+  -- history that predates the bind never auto-opens the rail.
+  Win.SnapshotUnread()
   Win.AttachCombatWatcher()
   return true
 end

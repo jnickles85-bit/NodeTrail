@@ -857,6 +857,7 @@ do
     disc = "whisper-disc.tga",
     bubble = "whisper-bubble.tga",
     grip = "whisper-grip.tga",
+    pencil = "whisper-pencil.tga",
   }
   for key, file in pairs(want) do
     check(T.whispersMedia[key] == file, "T.whispersMedia." .. key .. " names " .. file)
@@ -879,6 +880,8 @@ do
     "the authored bubble mask is noticed in LICENSE_WHISPERS")
   check(licence:find("whisper-grip.tga", 1, true) ~= nil,
     "the authored grip glyph is noticed in LICENSE_WHISPERS")
+  check(licence:find("whisper-pencil.tga", 1, true) ~= nil,
+    "the authored pencil glyph is noticed in LICENSE_WHISPERS")
   -- The TOC's Assets line ships them (the packager reads that line).
   local tocText = readFile(root .. "/MightiePack/MightiePack.toc") or ""
   for key, file in pairs(want) do

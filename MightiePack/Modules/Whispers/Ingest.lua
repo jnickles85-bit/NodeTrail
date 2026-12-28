@@ -807,17 +807,18 @@ function Ingest.HandlePayload(rt, eventName, payload)
     return nil, nil
   end
 
-  -- Only a line with no text at all is dropped (§7) — that is checked per
-  -- handler below, after quarantining has had its chance to file the line.
+  -- Only a line with no text at all is dropped (§7) — nil (a secret value or a
+  -- missing arg) and the empty string (W-08) — checked per handler below, after
+  -- quarantining has had its chance to file the line.
 
   if eventName == "CHAT_MSG_WHISPER" or eventName == "CHAT_MSG_BN_WHISPER" then
-    if payload.text == nil then
+    if payload.text == nil or payload.text == "" then
       return nil, nil
     end
     return Ingest.HandleIncoming(rt, eventName, payload)
   end
   if eventName == "CHAT_MSG_WHISPER_INFORM" or eventName == "CHAT_MSG_BN_WHISPER_INFORM" then
-    if payload.text == nil then
+    if payload.text == nil or payload.text == "" then
       return nil, nil
     end
     return Ingest.HandleOutgoing(rt, eventName, payload)

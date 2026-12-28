@@ -149,6 +149,9 @@ function OutgoingDelivery.BuildRecord(rt, fields, now, delivery, reason)
     playerName = fields.displayName or fields.playerName or fields.target,
     channel = fields.channel or "WOW",
     bnetAccountID = fields.bnetAccountID,
+    -- W-06: the failed/blocked record carries the BattleTag it was addressed
+    -- to, so a Battle.net Retry does not lean on conversation.battleTag alone.
+    battleTag = fields.battleTag,
     gameAccountName = fields.gameAccountName,
     replyTo = fields.replyTo,
     delivery = delivery,
@@ -470,6 +473,9 @@ function Send.Retry(rt, conversationKey, message)
     displayName = message.playerName,
     guid = message.guid,
     bnetAccountID = message.bnetAccountID,
+    -- W-06: the tag the failed record carried, so the retry can address a
+    -- Battle.net friend even when conversation.battleTag is missing.
+    battleTag = message.battleTag,
     gameAccountName = message.gameAccountName,
     replyTo = message.replyTo,
     text = message.text,
