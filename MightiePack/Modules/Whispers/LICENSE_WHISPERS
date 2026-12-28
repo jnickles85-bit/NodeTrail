@@ -45,4 +45,9 @@ bubbles, the knocked-out dots and the offsets match the source.
 Modules/Whispers/Media/whisper-disc.tga is MightiePack's own: a 64x64 white
 circular alpha mask generated for the floating icon's medallion (the ring is
 the same mask drawn behind a smaller disc). No third-party art.
+
+Modules/Whispers/Media/whisper-bubble.tga is MightiePack's own: a 24x24 white
+rounded-rectangle alpha mask (8px corner radius, the corners on the art's
+thirds) generated for the transcript bubbles' rounded plate. No third-party
+art.
 ---------------------------------------------------------------------------
