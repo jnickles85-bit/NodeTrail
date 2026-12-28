@@ -351,10 +351,10 @@ do
     "Layout B: the old two-pane constants retired (window min 640, contacts 180 / 46, hysteresis, drag divider)")
   check(M.COLUMN_WIDTH == 420, "column default is 420")
   check(M.COLUMN_MIN_WIDTH == 360, "column floor is 360")
-  check(M.WINDOW_MAX_WIDTH == 660, "the total-width cap is 660")
+  check(M.WINDOW_MAX_WIDTH == 960, "the total-width cap is 960")
   check(M.RAIL_WIDTH == 220 and M.RAIL_DIVIDER == 1, "the rail is 220 wide behind a 1px hairline")
   check(M.WINDOW_DEFAULT_HEIGHT == 560 and M.WINDOW_MIN_HEIGHT == 320
-    and M.WINDOW_MAX_HEIGHT_FRACTION == 0.60, "height 560 default / 320 floor / 60% cap")
+    and M.WINDOW_MAX_HEIGHT_FRACTION == 0.85, "height 560 default / 320 floor / 85% cap")
   check(M.LAYOUT_VERSION == 2, "the saved-state marker is 2")
   check(M.HEADER_TOGGLE_WIDTH == 24
     and M.HEADER_CLOSE_CLEARANCE == 12 and M.HEADER_ICON_SIZE == 16
@@ -405,10 +405,18 @@ do
   check(closed.contactsWidth == 0, "a closed rail lays out at 0px (the pane hidden)")
 
   -- Defence in depth: the function clamps what it is handed.
-  local huge = Win.CalculateLayout({ railOpen = true }, 900, 560)
-  check(huge.width == 660 and huge.columnWidth == 660 - 221,
-    "a 900px request clamps to the 660 cap; the column is 439")
-  check(huge.threadWidth == 439 - 12, "bubble column 427 at the 439 cap")
+  -- The raised cap (Defect 3, Dec 28 2026): a 900px width is allowed now; only
+  -- a width past 960 clamps — rail open leaves a 739 column (960 - 221).
+  local allowed = Win.CalculateLayout({ railOpen = true }, 900, 560)
+  check(allowed.width == 900 and allowed.columnWidth == 900 - 221,
+    "a 900px request is within the 960 cap now; the column is 679")
+  local huge = Win.CalculateLayout({ railOpen = true }, 1200, 560)
+  check(huge.width == 960 and huge.columnWidth == 960 - 221,
+    "a 1200px request clamps to the 960 cap; the column is 739")
+  check(huge.threadWidth == 739 - 12, "bubble column 727 at the 739 cap")
+  local hugeClosed = Win.CalculateLayout({ railOpen = false }, 1200, 560)
+  check(hugeClosed.width == 960 and hugeClosed.columnWidth == 960,
+    "rail closed the 1200px request clamps to the 960 cap; the column is 960")
   local tiny = Win.CalculateLayout({ railOpen = false }, 200, 100)
   check(tiny.width == 360 and tiny.height == 320, "a too-small request clamps to 360 x 320")
   local narrow = Win.CalculateLayout({ railOpen = false }, 360, 560)
@@ -546,14 +554,14 @@ do
   local sf = frameOf(strip)
   check(sf:GetWidth() == 420 and strip.character.window.railOpen == false,
     "migration: an old collapsed (46px strip) character lands on railOpen false / 420")
-  -- A character whose height exceeds 60% of the screen clamps to it.
+  -- A character whose height exceeds 85% of the screen clamps to it.
   local short = freshWorld({
-    characterState = { window = { width = 641, height = 900, railOpen = true, layoutVersion = 2 } },
+    characterState = { window = { width = 641, height = 1000, railOpen = true, layoutVersion = 2 } },
   })
-  local maxH = math.floor(UIParent:GetHeight() * 0.60)
-  check(short.Win.MaxHeight() == maxH, "MaxHeight is 60% of UIParent:GetHeight() (UI units)")
+  local maxH = math.floor(UIParent:GetHeight() * 0.85)
+  check(short.Win.MaxHeight() == maxH, "MaxHeight is 85% of UIParent:GetHeight() (UI units)")
   short.Win.Bind(short.rt)
-  check(frameOf(short):GetHeight() == maxH, "a saved height above the cap clamps to 60% of the screen")
+  check(frameOf(short):GetHeight() == maxH, "a saved height above the cap clamps to 85% of the screen")
 end
 
 -- ── W4: the contacts rail — data, sort, filter, glyphs ──────────────────────
@@ -1343,14 +1351,14 @@ do
     "closing the rail clears the search so it reopens unfiltered")
   Win.SetRailOpen(true, "toggle")
 
-  -- The 660 cap: opening the rail on a 900px-wide frame clamps to 660 and the
-  -- column to 439.
-  f:SetWidth(900)
+  -- The 960 cap: opening the rail on a 1040px-wide frame clamps to 960 and the
+  -- column to 739 (960 - 221).
+  f:SetWidth(1040)
   world.character.window.railOpen = false
   Win.Relayout()
   local layout = Win.SetRailOpen(true, "toggle") and W.layout or nil
-  check(layout ~= nil and layout.width == 660 and layout.columnWidth == 439
-    and f:GetWidth() == 660, "opening the rail clamps a wide column to the 660 cap (column 439)")
+  check(layout ~= nil and layout.width == 960 and layout.columnWidth == 739
+    and f:GetWidth() == 960, "opening the rail clamps a wide column to the 960 cap (column 739)")
 end
 
 -- ── W11: the transcript — chat bubbles (Jeremy's ruling, option B) ──────────
@@ -4445,14 +4453,14 @@ do
     "W34. NormalizeWindowState mutates in place and lands a fresh fill on railOpen true / 641 / v2")
   check(Win.NormalizeWindowState(migrated, 1080).width == 641 and migrated.layoutVersion == 2,
     "W34. the migration is idempotent (a v2 table is only re-clamped)")
-  -- An old 900 is RESET to the Layout B default, never clamped to the 660 cap.
+  -- An old 900 is RESET to the Layout B default, never clamped to the width cap.
   local old = Win.NormalizeWindowState({
     anchorPoint = "TOPLEFT", relativePoint = "TOPLEFT", x = 12, y = -34,
     width = 900, height = 560, contactsWidth = 300, contactsCollapsed = false,
   }, 1080)
   check(old.width == 641 and old.railOpen == true and old.layoutVersion == 2
     and old.contactsWidth == nil and old.contactsCollapsed == nil,
-    "W34. an old 900px two-pane window RESETS to 641 (not clamped to 660), rail open, v2")
+    "W34. an old 900px two-pane window RESETS to 641 (not clamped to the width cap), rail open, v2")
   check(old.anchorPoint == "TOPLEFT" and old.x == 12 and old.y == -34,
     "W34. the saved anchor and offsets are kept through the migration")
   local oldCollapsed = Win.NormalizeWindowState({
@@ -4467,7 +4475,7 @@ do
     { { width = -5, height = -5 }, 641 },
     { { width = math.huge, height = math.huge }, 641 },
     { { width = {}, height = {} }, 641 },
-    { { width = 900, height = 900, layoutVersion = 2, railOpen = true }, 660 },
+    { { width = 1200, height = 900, layoutVersion = 2, railOpen = true }, 960 },
     { { width = 100, height = 100, layoutVersion = 2, railOpen = false }, 360 },
   }
   for i, case in ipairs(cases) do
@@ -4479,10 +4487,10 @@ do
   local okNil, nilState = pcall(Win.NormalizeWindowState, nil, 1080)
   check(okNil and type(nilState) == "table" and nilState.railOpen == true
     and nilState.width == 641, "W34. NormalizeWindowState(nil) returns the fresh Layout B state")
-  -- The 60 % cap is UI units from UIParent:GetHeight().
-  local capped = Win.NormalizeWindowState({ width = 641, height = 900, railOpen = true, layoutVersion = 2 }, 768)
-  check(capped.height == math.floor(768 * 0.60),
-    "W34. the height clamps to 60% of the screen height handed in (460 at 768)")
+  -- The 85 % cap is UI units from UIParent:GetHeight().
+  local capped = Win.NormalizeWindowState({ width = 641, height = 1000, railOpen = true, layoutVersion = 2 }, 768)
+  check(capped.height == math.floor(768 * 0.85),
+    "W34. the height clamps to 85% of the screen height handed in (652 at 768)")
 
   -- (2) The Enable order: step 3a migrates the RAW table before the defaults
   -- fill can write a nil over it (the B1 fix).
@@ -5301,6 +5309,20 @@ do
   -- Blizzard's own chat-name read: Dan is not a friend but answers online.
   _G.UnitIsConnected = function(name) if name == "Dan" then return true end return nil end
 
+  -- Live party / guild membership (Defect 2, Dec 28 2026): the invite rows read
+  -- the player's group and guild state. Default: not in a group, not in a guild
+  -- roster that excludes Alice.
+  local group = { inGroup = false, inRaid = false, members = 0, party = {}, raid = {} }
+  local guildRoster = { "Tester" }
+  _G.IsInGroup = function() return group.inGroup end
+  _G.IsInRaid = function() return group.inRaid end
+  _G.GetNumGroupMembers = function() return group.members end
+  _G.UnitInParty = function(name) return group.party[name] == true end
+  _G.UnitInRaid = function(name) return group.raid[name] == true end
+  _G.GetNumGuildMembers = function() return #guildRoster end
+  _G.GetGuildRosterInfo = function(index) return guildRoster[index] end
+  _G.MAX_RAID_MEMBERS = 40
+
   -- ── Alice: a character friend who is online, same faction.
   rows = menuRowsFor("wow::WOW::alice")
   check(enabled(rows.invite_party) == true, "W37. Invite to Party is enabled for an online same-faction friend")
@@ -5371,6 +5393,137 @@ do
     "W37. a Battle.net contact invites the character the client exposes for it")
   W.contextMenu:Close()
   friends.Samchar = nil
+
+  -- ── Defect 2 (Dec 28 2026): the invite rows follow LIVE party / guild
+  -- membership. Both directions for each rule, plus the full-party and
+  -- raid-cap cases and the fail-closed host (no reads → disabled, never throw).
+  local aliceContact = Actions.ContactOf(rt, "wow::WOW::alice")
+
+  -- Invite to Party: in the party → disabled; grouped but not a member →
+  -- allowed; the action refuses while in the party.
+  group.inGroup, group.inRaid, group.members = true, false, 2
+  group.party = { Alice = true }
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == false,
+    "W37/Defect 2. Invite to Party is disabled when the contact is already in your party")
+  check(type(Actions.CharacterInParty) == "function" and Actions.CharacterInParty("Alice") == true,
+    "Defect 2. CharacterInParty reads UnitInParty")
+  check(Actions.InviteToParty(rt, aliceContact) == false,
+    "Defect 2. the Invite to Party action refuses a contact already in the party")
+  check(enabled(rows.invite_guild) == true,
+    "Defect 2. being in the party does not disable Invite to Guild")
+  group.party = {}
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == true,
+    "Defect 2. Invite to Party stays enabled when grouped but the contact is not in the party")
+
+  -- Full party (5): Invite to Party disabled; a full party does not gate the
+  -- guild invite.
+  group.inGroup, group.members = true, 5
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == false, "Defect 2. Invite to Party is disabled when the party is full (5)")
+  check(enabled(rows.invite_guild) == true, "Defect 2. a full party does not disable Invite to Guild")
+  check(type(Actions.PartyFull) == "function" and Actions.PartyFull() == true,
+    "Defect 2. PartyFull reads GetNumGroupMembers at 5")
+  group.members = 4
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == true, "Defect 2. a 4-member party is not full")
+
+  -- Raid rules as the client exposes them: a raid member is already grouped;
+  -- the raid is full at MAX_RAID_MEMBERS (40).
+  group.inRaid, group.inGroup, group.members = true, true, 10
+  group.raid = { Alice = true }
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == false, "Defect 2. Invite to Party is disabled for a contact already in your raid")
+  check(type(Actions.CharacterInParty) == "function" and Actions.CharacterInParty("Alice") == true,
+    "Defect 2. CharacterInParty reads UnitInRaid")
+  group.raid = {}
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == true, "Defect 2. a 10-member raid with the contact not in it stays enabled")
+  group.members = 40
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == false, "Defect 2. Invite to Party is disabled when the raid is full (40)")
+  group.inRaid, group.inGroup, group.members, group.raid = false, false, 0, {}
+
+  -- Invite to Guild: in the guild roster → disabled; not in the roster →
+  -- enabled. Invite to Party is unaffected by the guild state.
+  guildRoster = { "Tester", "Alice" }
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_guild) == false,
+    "W37/Defect 2. Invite to Guild is disabled when the contact is already in your guild")
+  check(type(Actions.CharacterInMyGuild) == "function" and Actions.CharacterInMyGuild("Alice") == true,
+    "Defect 2. CharacterInMyGuild reads the guild roster")
+  check(Actions.InviteToGuild(rt, aliceContact) == false,
+    "Defect 2. the Invite to Guild action refuses a contact already in your guild")
+  check(enabled(rows.invite_party) == true, "Defect 2. an existing guild member can still be invited to the party")
+  guildRoster = { "Tester" }
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_guild) == true, "Defect 2. Invite to Guild stays enabled for a contact not in your guild")
+
+  -- A resolved unit's guild read (UnitIsInMyGuild / GetGuildInfo) also answers.
+  group.inGroup, group.members = true, 2
+  group.party = { Bob = true }
+  _G.UnitName = function(unit) if unit == "player" then return "Tester" end
+    if unit == "party1" then return "Bob" end return nil end
+  friends.Bob = { connected = true }
+  _G.UnitIsInMyGuild = function(unit) return unit == "party1" end
+  rows = menuRowsFor("wow::WOW::bob")
+  check(enabled(rows.invite_guild) == false, "Defect 2. Invite to Guild reads UnitIsInMyGuild for a grouped contact")
+  _G.UnitIsInMyGuild = nil
+  group.inGroup, group.members, group.party = false, 0, {}
+  _G.UnitName = function(unit) if unit == "player" then return "Tester" end return nil end
+
+  -- Fail closed: unreadable guild reads disable Invite to Guild; unreadable
+  -- group reads disable Invite to Party; a throwing read never raises.
+  local savedGuildCount, savedGuildInfo = _G.GetNumGuildMembers, _G.GetGuildRosterInfo
+  _G.GetNumGuildMembers, _G.GetGuildRosterInfo, _G.IsInGuild = nil, nil, nil
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_guild) == false, "Defect 2. unreadable guild state fails closed (Invite to Guild disabled)")
+  check(enabled(rows.invite_party) == true, "Defect 2. an unreadable guild state leaves Invite to Party alone")
+  _G.GetNumGuildMembers, _G.GetGuildRosterInfo = savedGuildCount, savedGuildInfo
+
+  local savedGroup, savedRaid, savedMembers = _G.IsInGroup, _G.IsInRaid, _G.GetNumGroupMembers
+  _G.IsInGroup, _G.IsInRaid, _G.GetNumGroupMembers = nil, nil, nil
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == false, "Defect 2. unreadable group state fails closed (Invite to Party disabled)")
+  check(enabled(rows.invite_guild) == true, "Defect 2. an unreadable group state leaves Invite to Guild alone")
+  _G.IsInGroup = function() error("client read threw") end
+  _G.IsInRaid = nil
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == false, "Defect 2. a throwing group read fails closed without raising")
+  _G.IsInGroup, _G.IsInRaid, _G.GetNumGroupMembers = savedGroup, savedRaid, savedMembers
+
+  -- A resolved group unit answers even where the client exposes no UnitInParty /
+  -- UnitInRaid: the name resolves to party1, so the contact is in the party.
+  local savedInParty, savedInRaid = _G.UnitInParty, _G.UnitInRaid
+  group.inGroup, group.inRaid, group.members = true, false, 2
+  group.party = { Alice = true }
+  _G.UnitInParty, _G.UnitInRaid = nil, nil
+  _G.UnitName = function(unit)
+    if unit == "player" then return "Tester" end
+    if unit == "party1" then return "Alice" end
+    return nil
+  end
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_party) == false,
+    "Defect 2. a contact resolved to a party unit token is in the party with no UnitInParty")
+  check(type(Actions.CharacterInParty) == "function" and Actions.CharacterInParty("Alice") == true,
+    "Defect 2. CharacterInParty falls back to ResolveUnit when UnitInParty/UnitInRaid are absent")
+  _G.UnitInParty, _G.UnitInRaid = savedInParty, savedInRaid
+  group.inGroup, group.inRaid, group.members, group.party = false, false, 0, {}
+  _G.UnitName = function(unit) if unit == "player" then return "Tester" end return nil end
+
+  -- A roster that reports members but answers no names (the list not loaded) is
+  -- unreadable, not "not in your guild": fail closed.
+  local savedRosterInfo = _G.GetGuildRosterInfo
+  _G.GetNumGuildMembers = function() return 3 end
+  _G.GetGuildRosterInfo = function() return nil end
+  _G.IsInGuild = nil
+  rows = menuRowsFor("wow::WOW::alice")
+  check(enabled(rows.invite_guild) == false,
+    "Defect 2. a count with no readable roster entries fails closed (Invite to Guild disabled)")
+  _G.GetNumGuildMembers, _G.GetGuildRosterInfo = savedGuildCount, savedRosterInfo
+  _G.IsInGuild = nil
 
   -- ── Header-name right-click opens the same menu for the open thread.
   Win.Select("wow::WOW::alice")
@@ -5456,11 +5609,12 @@ end
 
 -- ── W38: Layout B Defect 2 — the phantom right panel / exact width geometry ──
 -- The window's total width is EXACTLY column + railPart in both rail states —
--- on first draw, across the toggle, on login with any saved size, and after the
--- client's own layout cache restores an old two-pane size at PLAYER_LOGIN (the
--- path that produced Jeremy's phantom panel: MightiePackWhispers … W: 900
+-- on first draw, across the toggle, on login with any saved size, and after
+-- the client's own layout cache restores an old two-pane size at PLAYER_LOGIN
+-- (the path that produced Jeremy's phantom panel: MightiePackWhispers … W: 900
 -- H: 560 restored over SetSize(641), Relayout read 900, CalculateLayout clamped
--- to 660 → a 240px empty windowBg strip right of the transcript).
+-- to the then-current 660 cap → a 240px empty windowBg strip right of the
+-- transcript).
 do
   local world = freshWorld()
   local Win, rt, W = world.Win, world.rt, world.W
@@ -5473,12 +5627,12 @@ do
   local f0 = frameOf(world)
   check(f0.userPlaced == false and (f0.userPlacedCalls or 0) >= 1,
     "W38. the frame opts out of the client's layout cache (SetUserPlaced(false)) at creation")
-  f0:SetSize(900, 560)
-  check(f0:GetWidth() == 900, "precondition: the frame is left at the cached 900px width")
+  f0:SetSize(1040, 560)
+  check(f0:GetWidth() == 1040, "precondition: the frame is left at the cached 1040px width")
   Win.Relayout()
   local gap0 = f0:GetRight() - W.transcriptPane:GetRight()
-  check(f0:GetWidth() == 660 and math.abs(gap0) < 0.001,
-    "W38. a 900px layout-cache restore relayouts to the exact 660 / 439 geometry (frame "
+  check(f0:GetWidth() == 960 and math.abs(gap0) < 0.001,
+    "W38. a 1040px layout-cache restore relayouts to the exact 960 / 739 geometry (frame "
       .. tostring(f0:GetWidth()) .. ", gap " .. tostring(gap0) .. ")")
   -- back to the fresh 641 / 420 open geometry for the seam block below
   world.character.window.width = 641
@@ -5490,16 +5644,18 @@ do
   -- The pure width decision.
   local w1, c1 = Win.WindowWidthFor(420, true)
   check(w1 == 641 and c1 == 420, "W38. the width decision: 420 column + open rail = 641 (column 420)")
-  local w2, c2 = Win.WindowWidthFor(439, true)
-  check(w2 == 660 and c2 == 439, "W38. the width decision: the 660 cap leaves a 439 column open")
+  local w2, c2 = Win.WindowWidthFor(739, true)
+  check(w2 == 960 and c2 == 739, "W38. the width decision: the 960 cap leaves a 739 column open")
   local w3, c3 = Win.WindowWidthFor(420, false)
   check(w3 == 420 and c3 == 420, "W38. the width decision: a 420 column with the rail closed = 420")
-  local w4, c4 = Win.WindowWidthFor(900, true)
-  check(w4 == 660 and c4 == 439, "W38. the width decision clamps an oversized column into the 660 cap")
+  local w4, c4 = Win.WindowWidthFor(1200, true)
+  check(w4 == 960 and c4 == 739, "W38. the width decision clamps an oversized column into the 960 cap")
+  local w4c, c4c = Win.WindowWidthFor(1200, false)
+  check(w4c == 960 and c4c == 960, "W38. the width decision clamps an oversized column to 960 closed")
   local w5, c5 = Win.WindowWidthFor(10, false)
   check(w5 == 360 and c5 == 360, "W38. the width decision floors the column at 360")
   for _, railOpen in ipairs({ true, false }) do
-    for _, probe in ipairs({ 10, 360, 420, 439, 660, 900 }) do
+    for _, probe in ipairs({ 10, 360, 420, 439, 660, 739, 900, 960, 1200 }) do
       local w, c = Win.WindowWidthFor(probe, railOpen)
       check(w == c + Win.RailPart(railOpen) and w <= M.WINDOW_MAX_WIDTH
         and c >= M.COLUMN_MIN_WIDTH,
@@ -5561,18 +5717,18 @@ do
   -- (MightiePackWhispers W: 900 H: 560): the next Relayout puts the frame back
   -- to exactly the column + rail it lays out — no empty panel right of the
   -- transcript.
-  f:SetSize(900, 560)
-  check(f:GetWidth() == 900, "precondition: the frame was left at the cached 900px width")
+  f:SetSize(1040, 560)
+  check(f:GetWidth() == 1040, "precondition: the frame was left at the cached 1040px width")
   Win.Relayout()
-  exact("W38. after a layout-cache restore (900px)")
-  check(f:GetWidth() == 660 and W.layout.columnWidth == 439,
-    "W38. the 900px restore is pulled back to the 660 cap (column 439) — got " .. tostring(f:GetWidth()))
+  exact("W38. after a layout-cache restore (1040px)")
+  check(f:GetWidth() == 960 and W.layout.columnWidth == 739,
+    "W38. the 1040px restore is pulled back to the 960 cap (column 739) — got " .. tostring(f:GetWidth()))
   -- (5) An opposing anchor pair pins the width: Relayout collapses back to the
   -- one saved anchor point and sets the exact width.
   f:ClearAllPoints()
   f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
   f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -100, 100)
-  check(f:GetWidth() > 660, "precondition: two opposing anchors pin the width wide (got " .. tostring(f:GetWidth()) .. ")")
+  check(f:GetWidth() > 960, "precondition: two opposing anchors pin the width wide (got " .. tostring(f:GetWidth()) .. ")")
   Win.Relayout()
   check(f:GetNumPoints() == 1, "W38. an opposing anchor pair is collapsed to ONE saved point")
   exact("W38. after an anchor-pinned width")
@@ -5590,6 +5746,9 @@ do
     { "v2 closed 420", { window = { width = 420, height = 460, railOpen = false, layoutVersion = 2 } } },
     { "v2 closed 660", { window = { width = 660, height = 460, railOpen = false, layoutVersion = 2 } } },
     { "v2 open 900", { window = { width = 900, height = 460, railOpen = true, layoutVersion = 2 } } },
+    { "v2 open 960", { window = { width = 960, height = 460, railOpen = true, layoutVersion = 2 } } },
+    { "v2 open 1200", { window = { width = 1200, height = 460, railOpen = true, layoutVersion = 2 } } },
+    { "v2 closed 1200", { window = { width = 1200, height = 460, railOpen = false, layoutVersion = 2 } } },
     { "v2 garbage", { window = { width = "abc", height = -5, railOpen = true, layoutVersion = 2 } } },
   }
   for _, variant in ipairs(variants) do
@@ -5606,6 +5765,140 @@ do
           tostring(layout.columnWidth), tostring(layout.railPart), tostring(vgap)))
   end
   end
+end
+
+-- ── W39: the legacy-state first-load replay (Defect 1 investigation) ─────────
+-- After #464 merged, the first COLD start ran the new code against the
+-- pre-#464 saved state (Layout B, layoutVersion 2) and whispers were inert;
+-- a /reload then worked and a whisper came through. The investigation found no
+-- reproducible failure in the module (verdict on the card:
+-- unconfirmed-first-load-state — no code change). These checks pin the replay
+-- so the tested states stay honest: the exact state shapes found on disk
+-- (Mightie-Stank 17:32 / 17:40, Mark-Warlockberg 16:02, and a pre-Layout-B
+-- shape with no layoutVersion), scrubbed, must Enable, arm every ingest event,
+-- record a whisper and paint it.
+do
+  local function legacyAccount()
+    return {
+      schemaVersion = 1,
+      conversations = {
+        ["bnet::BN::contact one#1629"] = {
+          conversationKey = "bnet::BN::contact one#1629", channel = "BN",
+          displayName = "Contact One#1629", contactDisplayName = "Contact One#1629",
+          battleTag = "Contact One#1629", bnetAccountID = 19,
+          unreadCount = 0, unreadActivityCount = 0,
+          lastActivityAt = 1000000 - 600, lastIncomingAt = 1000000 - 600,
+          messages = {
+            { id = "240", lineID = 240, direction = "out", kind = "user",
+              senderName = "Mightie", senderClassTag = "PALADIN",
+              text = "Oh hey dare", sentAt = 1000000 - 900 },
+            { id = "264", lineID = 264, direction = "in", kind = "user",
+              playerName = "Contact One#1629", channel = "BN", classTag = "PALADIN",
+              text = "oh herro", sentAt = 1000000 - 600 },
+          },
+        },
+        ["wow::WOW::contact two"] = {
+          conversationKey = "wow::WOW::contact two", channel = "WOW",
+          displayName = "Contact Two", contactDisplayName = "Contact Two",
+          unreadCount = 0, unreadActivityCount = 0,
+          lastActivityAt = 1000000 - 300, lastIncomingAt = 1000000 - 400,
+          messages = {
+            { id = "517", lineID = 517, direction = "in", kind = "user",
+              playerName = "Contact Two", channel = "WOW", classTag = "WARRIOR",
+              text = "i might have a rough time in here", sentAt = 1000000 - 400 },
+            { id = "236", lineID = 236, direction = "out", kind = "user",
+              senderName = "Mightie", senderClassTag = "PALADIN",
+              text = "hey dare", sentAt = 1000000 - 300 },
+          },
+        },
+      },
+      settings = { hideFromDefaultChat = false },
+    }
+  end
+  local shapes = {
+    { "stank 17:32 (the state the /reload loaded)", {
+      window = { minimized = false, railOpen = true, width = 660.0000610351562,
+        anchorPoint = "CENTER", x = -104.8891067504883, relativePoint = "CENTER",
+        height = 508.3335876464844, layoutVersion = 2, y = 96.38884735107422 },
+      icon = { anchorPoint = "RIGHT", x = -485.1107177734375, y = -245.7778015136719,
+        relativePoint = "RIGHT" },
+      activeConversationKey = "wow::WOW::contact two", contactsTabMode = "whispers",
+    } },
+    { "warlock 16:02 (written by the pre-#464 build)", {
+      window = { minimized = false, railOpen = true, width = 660.0000610351562,
+        anchorPoint = "TOP", x = 82.6662826538086, relativePoint = "TOP",
+        height = 569.4443969726562, layoutVersion = 2, y = -121.4445877075195 },
+      icon = { anchorPoint = "BOTTOMRIGHT", x = -302.2218627929688, y = 243.3333892822266,
+        relativePoint = "BOTTOMRIGHT" },
+      activeConversationKey = "bnet::BN::contact one#1629", contactsTabMode = "whispers",
+    } },
+    { "pre-Layout-B (no layoutVersion)", {
+      window = { minimized = false, contactsWidth = 300, width = 900,
+        anchorPoint = "CENTER", x = -34.4443359375, relativePoint = "CENTER",
+        height = 560.0000610351562, y = 143.3333435058594, contactsCollapsed = false },
+      icon = { anchorPoint = "RIGHT", x = -506.1099243164063, y = -100.0002059936523,
+        relativePoint = "RIGHT" },
+      activeConversationKey = "bnet::BN::contact one#1629", contactsTabMode = "whispers",
+    } },
+  }
+  for _, shape in ipairs(shapes) do
+    _G.MightiePackWhisperDB = legacyAccount()
+    _G.MightiePackWhisperCharDB = shape[2]
+    _G.C_AddOns = {
+      GetNumAddOns = function() return 1 end,
+      GetAddOnName = function(i) return i == 1 and "MightiePack" or nil end,
+    }
+    _G.ChatFrameUtil = {
+      AddMessageEventFilter = function() end,
+      RemoveMessageEventFilter = function() end,
+    }
+    _G.GetRealmName = function() return "Testrealm" end
+    _G.UnitName = function(unit) if unit == "player" then return "Mightie" end return nil end
+    _G.UnitClass = function() return "Paladin", "PALADIN" end
+    _G.UnitGUID = function() return "Player-6796-00000001" end
+    _G.BNGetInfo = function() return 14 end
+    _G.InCombatLockdown = function() return false end
+    local world = freshWorld({ clock = { now = 1000000 } })
+    local W = world.W
+    local def = {}
+    local okEnable, enableResult = pcall(W.Enable, def)
+    check(okEnable and enableResult == true,
+      ("W39. %s: Enable succeeds on the legacy state (%s)"):format(shape[1], tostring(enableResult)))
+    local rt = W.runtime
+    local frame = rt ~= nil and rt.eventFrame or nil
+    check(frame ~= nil, "W39. " .. shape[1] .. ": the runtime and its ingest event frame exist")
+    local registered = type(frame) == "table" and frame._registered or nil
+    local nRegistered = 0
+    if type(registered) == "table" then
+      for _ in pairs(registered) do nRegistered = nRegistered + 1 end
+    end
+    check(nRegistered == #W.Ingest.EVENTS,
+      ("W39. %s: every ingest event is registered (%d of %d)")
+        :format(shape[1], nRegistered, #W.Ingest.EVENTS))
+    if type(frame) == "table" and frame.scripts ~= nil and frame.scripts.OnEvent ~= nil then
+      local okInject, injectErr = pcall(frame.scripts.OnEvent, frame, "CHAT_MSG_WHISPER", "whisepre!",
+        "Contact Two", "Common", nil, nil, nil, 0, 0, "", 0, 4332, "Player-6796-006A0FE8")
+      check(okInject, "W39. " .. shape[1] .. ": the whisper event dispatches: " .. tostring(injectErr))
+      local conv = rt.store.conversations["wow::WOW::contact two"]
+      check(conv ~= nil and conv.lastPreview == "whisepre!" and #conv.messages == 3,
+        ("W39. %s: the whisper is recorded in its conversation (%s messages, preview %s)")
+          :format(shape[1], tostring(conv and #conv.messages), tostring(conv and conv.lastPreview)))
+      W.Window.Show()
+      W.Window.Flush()
+      local shown = 0
+      for _, row in ipairs(W.transcriptRows or {}) do
+        if row:IsShown() then shown = shown + 1 end
+      end
+      check(shown > 0, "W39. " .. shape[1] .. ": the window paints the thread (" .. shown .. " rows)")
+      W.Window.Hide()
+    else
+      check(false, "W39. " .. shape[1] .. ": no OnEvent handler on the ingest event frame")
+    end
+  end
+  _G.MightiePackWhisperDB, _G.MightiePackWhisperCharDB = nil, nil
+  _G.C_AddOns, _G.ChatFrameUtil = nil, nil
+  _G.UnitName, _G.UnitClass, _G.UnitGUID, _G.BNGetInfo = nil, nil, nil, nil
+  _G.GetRealmName, _G.InCombatLockdown = nil, nil
 end
 
 if failed == 0 then
