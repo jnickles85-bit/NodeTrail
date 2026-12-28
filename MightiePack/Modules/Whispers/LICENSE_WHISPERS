@@ -54,4 +54,8 @@ art.
 Modules/Whispers/Media/whisper-grip.tga is MightiePack's own: an 18x18 white
 alpha mask — three short diagonal ticks nested in the bottom-right corner —
 generated for the resize grip's hover-only corner glyph. No third-party art.
+
+Modules/Whispers/Media/whisper-pencil.tga is MightiePack's own: a 32x32 white
+alpha mask of a diagonal pencil (barrel, point, ferrule seam, eraser) drawn
+at 16px inside the rail's ghost pencil button (Layout B). No third-party art.
 ---------------------------------------------------------------------------
