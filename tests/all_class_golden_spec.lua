@@ -92,7 +92,7 @@ for _, cls in ipairs(CLASSES) do
     end
   end
 end
-check(totalProfiles == 33, "A. all 33 shipped profiles verified (got " .. tostring(totalProfiles) .. ")")
+check(totalProfiles == 34, "A. all 34 shipped profiles verified: 33 Wowhead packs + the hand-written Shockadin kit (got " .. tostring(totalProfiles) .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- B. POOL FOLD UNIT CHECKS: Spell Crit & bonus Defense above base 5*level
