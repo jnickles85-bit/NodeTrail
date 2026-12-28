@@ -14,7 +14,7 @@
 -- LAYOUT B (Dec 28 2026, approved Rev 2 + AMENDMENT A1): the window is no
 -- longer a 900x560 two-pane desktop. It is a ~420px CONVERSATION COLUMN with a
 -- collapsible <=220px CONTACTS RAIL (a drawer, open or closed — never a drag),
--- capped at 660 wide and 60% of the screen tall (UIParent:GetHeight(), UI
+-- capped at 960 wide and 85% of the screen tall (UIParent:GetHeight(), UI
 -- units). The thread header replaces the window title: rail toggle, the
 -- contact's class icon + name (in the class colour when it clears 4.5:1 on the
 -- header base, else the warm cream), the presence glyph in a reserved 32px
@@ -296,8 +296,9 @@ end
 -- The layout numbers the spec states, named once. LAYOUT B (Dec 28 2026): the
 -- window is a conversation column (COLUMN_WIDTH 420, floor 360) with a
 -- collapsible contacts rail (RAIL_WIDTH 220, a 1px RAIL_DIVIDER; closed = the
--- pane is hidden) — total 641 open, hard-capped at WINDOW_MAX_WIDTH 660 and
--- 60% of the screen tall (WINDOW_MAX_HEIGHT_FRACTION, UIParent:GetHeight()).
+-- pane is hidden) — total 641 open, hard-capped at WINDOW_MAX_WIDTH 960 and
+-- 85% of the screen tall (WINDOW_MAX_HEIGHT_FRACTION, UIParent:GetHeight());
+-- the column's own max is 960 - railPart (739 open / 960 closed).
 -- The old two-pane constants retired: WINDOW_MIN_WIDTH 640, CONTACTS_MIN_WIDTH
 -- 180, CONTACTS_RAIL_WIDTH 46, RAIL_COLLAPSE_BELOW 110 / RAIL_EXPAND_ABOVE 125
 -- (divider hysteresis), DIVIDER, DIVIDER_HANDLE_WIDTH, and the old header
@@ -307,12 +308,12 @@ local M = {
   -- Layout B geometry (§3.1).
   COLUMN_WIDTH = 420,          -- the conversation column's default width
   COLUMN_MIN_WIDTH = 360,      -- the column floor (was 339 = 640-300-1)
-  WINDOW_MAX_WIDTH = 660,      -- the adopted total-width cap
+  WINDOW_MAX_WIDTH = 960,      -- the adopted total-width cap (was 660)
   RAIL_WIDTH = 220,            -- the open rail's width (fixed)
   RAIL_DIVIDER = 1,            -- the rail/column hairline
-  WINDOW_DEFAULT_HEIGHT = 560, -- default, then capped to 60% of the screen
+  WINDOW_DEFAULT_HEIGHT = 560, -- default, then capped to 85% of the screen
   WINDOW_MIN_HEIGHT = 320,
-  WINDOW_MAX_HEIGHT_FRACTION = 0.60,
+  WINDOW_MAX_HEIGHT_FRACTION = 0.85,
   LAYOUT_VERSION = 2,          -- the saved-state marker (window.layoutVersion)
   -- Header (§2.4.1) — layout B: toggle 24 | class icon 16 + name + 32 status
   -- slot | 12px clearance | close x 24. (Parity Card 1, Dec 28 2026: the "..."
@@ -456,8 +457,8 @@ end
 
 -- ── Layout B geometry helpers (§2.5, §3.1) ───────────────────────────────────
 -- screenH is UI units (UIParent:GetHeight()), not pixels: at retail auto UI
--- scale on a 1080p screen UIParent is ~768 tall, so the 60% cap lands at ~460
--- and the 560 default clamps to it. A headless host with no UIParent (a spec)
+-- scale on a 1080p screen UIParent is ~768 tall, so the 85% cap lands at ~652
+-- and the 560 default fits under it. A headless host with no UIParent (a spec)
 -- falls back to WINDOW_DEFAULT_HEIGHT, so the pure function is deterministic.
 function Win.ScreenHeight()
   local parent = rawget(_G, "UIParent")
@@ -528,7 +529,7 @@ local function frameRight(f)
 end
 
 -- ── The one-time saved-state migration (§2.5) ────────────────────────────────
--- A Layout B window is <= 660 wide and <= 60% of the screen tall, so a
+-- A Layout B window is <= 960 wide and <= 85% of the screen tall, so a
 -- previously saved 900x560 / contactsWidth 300 table is read through this pure
 -- seam: the RAW MightiePackWhisperCharDB.window table (or nil) is mutated in
 -- place and returned. It is the ONLY writer of railOpen and layoutVersion —
@@ -541,7 +542,7 @@ end
 --     not clamped to the cap); railOpen = contactsCollapsed ~= true (the old
 --     collapsed 46px strip is the new closed drawer, otherwise open);
 --     contactsWidth / contactsCollapsed dropped; height clamped.
---   layoutVersion >= 2 => kept; width re-clamped to [min, 660]; height
+--   layoutVersion >= 2 => kept; width re-clamped to [min, 960]; height
 --     clamped; railOpen = railOpen ~= false.
 -- Nothing throws on a hand-edited save: every numeric read is tonumber plus a
 -- finiteness test, every clamp is math.min/max on numbers, the anchor fields
@@ -617,9 +618,9 @@ end
 -- threadHeight = 288 - 84 - 1 = 203; the math.max guards below are a belt-and-
 -- braces floor for a height below the minimum, never reached in the window.
 -- Defence in depth (§2.5): this function clamps everything it is handed — width
--- into [windowMinWidth(railOpen), 660], height into [320, maxH], railOpen
+-- into [windowMinWidth(railOpen), 960], height into [320, maxH], railOpen
 -- default true — so a hand-edited or half-migrated SavedVariables table can
--- never lay out a 900px frame even if the migration were skipped.
+-- never lay out a frame wider than the cap even if the migration were skipped.
 function Win.CalculateLayout(state, width, height)
   state = type(state) == "table" and state or {}
   local railOpen = state.railOpen ~= false
@@ -1465,7 +1466,7 @@ function Win.AutoOpenRail()
 end
 
 -- Re-apply the resize bounds for the current rail state: width
--- [windowMinWidth(railOpen), 660], height [320, 60% of the screen].
+-- [windowMinWidth(railOpen), 960], height [320, 85% of the screen].
 function Win.ApplyResizeBounds()
   local f = W.frame
   if type(f) ~= "table" then
@@ -1604,8 +1605,9 @@ end
 -- W/H (the old two-pane 900x560, or a drag-resized 858x687) restored at
 -- PLAYER_LOGIN AFTER ensureFrame's SetSize — so the frame came up 900 wide
 -- while Win.Relayout read that width and Win.CalculateLayout clamped the layout
--- to 660, leaving a ~240px empty panel right of the transcript until a rail
--- toggle re-sized the frame. Two layers keep it impossible now:
+-- to the then-current 660 cap, leaving a ~240px empty panel right of the
+-- transcript until a rail toggle re-sized the frame. Two layers keep it
+-- impossible now:
 --   1. ensureFrame / the drag stop call SetUserPlaced(false) so the client's
 --      layout cache never owns the frame's geometry (our saved table is the
 --      only source of truth);
@@ -2443,7 +2445,7 @@ local function ensureFrame()
   call(f, "SetClampedToScreen", true)
   call(f, "SetResizable", true)
   -- The window stays resizable, its bounds tracking the rail (§2.5): width
-  -- [windowMinWidth(railOpen), 660], height [320, 60% of the screen].
+  -- [windowMinWidth(railOpen), 960], height [320, 85% of the screen].
   Win.ApplyResizeBounds()
   call(f, "SetMovable", true)
   call(f, "EnableMouse", true)
