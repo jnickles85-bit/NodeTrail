@@ -550,6 +550,318 @@ local function buildModuleRows()
   layoutModuleCard()
 end
 
+-- ── WHISPERS: the module's saved settings, on the page (W-03) ──────────────
+-- Eleven of the module's twelve saved settings used to be reachable only by
+-- hand-editing MightiePackWhisperDB. Pack doctrine is settings in Options: the
+-- rows below write the ONE settings table the engine reads, through the
+-- engine's own setters (pkg.Whispers.SetUserSetting / SetRetentionDays), so a
+-- change made here behaves exactly like one made from /wm and nothing waits
+-- for a reload.
+--
+-- Shown only while the Whispers module is enabled and actually running — the
+-- rule Touchstone's and TownList's sub-options already follow (a standalone
+-- WhisperMessenger folder makes the module inert, and the engine then reads
+-- no whisper setting). The storage caps (200 lines a chat, 100 chats) are
+-- tuning constants, not settings, and stay off this page.
+local whispersHeading, whispersRule
+local whispersRows = {}
+local whispersWidgets = {}
+local whispersRetentionRow, whispersRetentionTxt, whispersRetentionDD
+
+local WHISPERS_FLAG_ROWS = {
+  {
+    key = "hideFromDefaultChat", box = "WhispersHide",
+    label = "Hide whispers from the default chat",
+    tipTitle = "Hide whispers from the default chat",
+    tipBody = "Whispers go to the Whispers window only, not the default chat frames. The same switch as /wm hide on|off — either one moves the other. Applies immediately.",
+  },
+  {
+    key = "autoOpenIncoming", box = "WhispersAutoOpenIncoming",
+    label = "Open the window on an incoming whisper",
+    tipTitle = "Open the window on an incoming whisper",
+    tipBody = "The Whispers window opens by itself when a new whisper arrives (never during combat). History from before the change never opens it. Applies immediately.",
+  },
+  {
+    key = "autoOpenOutgoing", box = "WhispersAutoOpenOutgoing",
+    label = "Open the window when I whisper someone",
+    tipTitle = "Open the window when I whisper someone",
+    tipBody = "The Whispers window opens by itself when you send a whisper (never during combat). Applies immediately.",
+  },
+  {
+    key = "playSoundOnWhisper", box = "WhispersPlaySound",
+    label = "Play a sound on an incoming whisper",
+    tipTitle = "Play a sound on an incoming whisper",
+    tipBody = "Plays the ping sound for a new whisper while its conversation is not open. With 'Hide whispers from the default chat' on, this box starts ticked; ticking or unticking it here makes an explicit choice that always wins. Applies immediately.",
+  },
+  {
+    key = "playSoundOnSend", box = "WhispersPlaySoundSend",
+    label = "Play a sound when I whisper",
+    tipTitle = "Play a sound when I whisper",
+    tipBody = "Plays the sent sound when you send a whisper. Applies immediately.",
+  },
+  {
+    key = "flashTaskbarOnWhisper", box = "WhispersFlashTaskbar",
+    label = "Flash the taskbar on an incoming whisper",
+    tipTitle = "Flash the taskbar on an incoming whisper",
+    tipBody = "Flashes the game icon on the Windows taskbar when a new whisper arrives and its conversation is not open. On by default. Applies immediately.",
+  },
+}
+
+-- Retention: ONE days control writing BOTH age fields the engine keeps
+-- (messageMaxAge, conversationMaxAge, stored in seconds). "forever" is the
+-- module's own FOREVER_SECONDS — never delete.
+local WHISPERS_RETENTION_CHOICES = {
+  { value = 7, label = "7 days" },
+  { value = 14, label = "14 days" },
+  { value = 30, label = "30 days" },
+  { value = 60, label = "60 days" },
+  { value = 90, label = "90 days" },
+  { value = 180, label = "180 days" },
+  { value = 365, label = "365 days" },
+  { value = "forever", label = "Never delete" },
+}
+
+local function whispersEngine()
+  return type(pkg.Whispers) == "table" and pkg.Whispers or nil
+end
+
+local function whispersSettings()
+  local W = whispersEngine()
+  if type(W) ~= "table" or type(W.ActiveSettings) ~= "function" then return nil end
+  local ok, settings = pcall(W.ActiveSettings)
+  if ok and type(settings) == "table" then return settings end
+  return nil
+end
+
+-- Whether the section means anything right now: the module is enabled and did
+-- not refuse to run.
+local function whispersOn()
+  local def = pkg.modules and pkg.modules.Whispers
+  if type(def) ~= "table" then return false end
+  if type(pkg.IsModuleInert) == "function" then
+    local okI, inert = pcall(pkg.IsModuleInert, "Whispers")
+    if okI and inert then return false end
+  end
+  if type(pkg.IsModuleEnabled) == "function" then
+    local ok, on = pcall(pkg.IsModuleEnabled, "Whispers")
+    if ok then return on == true end
+  end
+  return false
+end
+
+local function whispersShown()
+  return whispersOn() and whispersEngine() ~= nil
+end
+
+-- What each box shows: the same read the engine makes when it uses the
+-- setting (Core.SetHideFromDefaultChat, Window.AutoOpen, W.AlertIncoming,
+-- W.PlaySentSound) — so the page never claims a sound plays when it will not.
+-- playSoundOnWhisper goes through W.EffectivePlaySoundOnWhisper: A8's nil
+-- means "on when hide is on", and a saved false is an explicit choice.
+local function whispersFlagValue(key, settings)
+  if type(settings) ~= "table" then return false end
+  if key == "playSoundOnWhisper" then
+    local W = whispersEngine()
+    if type(W) == "table" and type(W.EffectivePlaySoundOnWhisper) == "function" then
+      return W.EffectivePlaySoundOnWhisper(settings) == true
+    end
+    return settings.playSoundOnWhisper == true
+  end
+  if key == "flashTaskbarOnWhisper" then
+    return settings.flashTaskbarOnWhisper ~= false
+  end
+  return settings[key] == true
+end
+
+local function whispersRetentionDays(settings)
+  local W = whispersEngine()
+  if type(settings) ~= "table" or type(W) ~= "table"
+    or type(W.RetentionDays) ~= "function" then
+    return nil
+  end
+  local ok, days = pcall(W.RetentionDays, settings)
+  if ok then return days end
+  return nil
+end
+
+-- The face of the retention control, from the saved seconds: "30 days",
+-- "Never" (FOREVER_SECONDS), "2.5 days" for a hand-edited value, or "Custom"
+-- when the two age fields disagree (the control writes both equal).
+local function whispersRetentionLabel(settings)
+  local days = whispersRetentionDays(settings)
+  if days == "forever" then return "Never delete" end
+  if type(days) == "number" and days > 0 then
+    local whole = math.floor(days + 0.5)
+    if math.abs(days - whole) < 0.01 then
+      return whole == 1 and "1 day" or (whole .. " days")
+    end
+    return string.format("%.1f days", days)
+  end
+  return "Custom"
+end
+
+local function whispersRetentionTip(self)
+  tip(self, "Keep whisper history",
+    "How long a whisper is kept: lines older than this go, and a conversation idle longer than this goes whole. One setting writes both of the engine's age fields; pinned conversations are kept. Changes take effect immediately.")
+end
+
+local function buildWhispersSection()
+  local shown = whispersShown()
+  if type(whispersHeading) ~= "table" then
+    whispersHeading = label(content, "small", "textDim", "WHISPERS")
+    if type(whispersHeading) == "table" then
+      call(whispersHeading, "SetJustifyH", "LEFT")
+      whispersRule = rule(content, whispersHeading)
+    end
+  end
+
+  local anchor, anchorY = whispersHeading or subtitle, -T.space.sm
+  for index, spec in ipairs(WHISPERS_FLAG_ROWS) do
+    local row = whispersRows[index]
+    if type(row) ~= "table" then
+      row = (type(T.NewFrame) == "function") and T.NewFrame("Frame", nil, content) or nil
+      if type(row) == "table" then
+        call(row, "SetHeight", T.size.rowPitch)
+        whispersRows[index] = row
+      end
+    end
+    if type(row) == "table" then
+      call(row, "ClearAllPoints")
+      call(row, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, anchorY)
+      call(row, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, anchorY)
+      local cb = whispersWidgets[spec.key]
+      if type(cb) ~= "table" and type(T.Checkbox) == "function" then
+        local key = spec.key
+        cb = T.Checkbox(row, {
+          label = spec.label,
+          onClick = function(self)
+            local on = self:GetChecked() and true or false
+            local W = whispersEngine()
+            if type(W) == "table" and type(W.SetUserSetting) == "function" then
+              pcall(W.SetUserSetting, key, on)
+            end
+            pkg.SyncOptionsRows()
+          end,
+          onEnter = function(self) tip(self, spec.tipTitle, spec.tipBody) end,
+          onLeave = function() hideTip() end,
+        })
+        if type(cb) == "table" then
+          call(cb, "SetPoint", "LEFT", row, "LEFT", 0, 0)
+          whispersWidgets[spec.key] = cb
+          boxes[spec.box] = cb
+        end
+      end
+      if type(cb) == "table" then
+        call(cb, "SetChecked", whispersFlagValue(spec.key, whispersSettings()))
+        if shown then call(cb, "Show") else call(cb, "Hide") end
+      end
+      if shown then call(row, "Show") else call(row, "Hide") end
+      anchor, anchorY = row, 0
+    end
+  end
+
+  -- Retention days — the last row of the section: label, then the dropdown.
+  local retIndex = #WHISPERS_FLAG_ROWS + 1
+  if type(whispersRetentionRow) ~= "table" then
+    whispersRetentionRow = (type(T.NewFrame) == "function")
+      and T.NewFrame("Frame", nil, content) or nil
+    if type(whispersRetentionRow) == "table" then
+      call(whispersRetentionRow, "SetHeight", T.size.rowPitch)
+      whispersRows[retIndex] = whispersRetentionRow
+    end
+  end
+  if type(whispersRetentionRow) == "table" then
+    call(whispersRetentionRow, "ClearAllPoints")
+    call(whispersRetentionRow, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, anchorY)
+    call(whispersRetentionRow, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, anchorY)
+    if type(whispersRetentionTxt) ~= "table" then
+      whispersRetentionTxt = label(whispersRetentionRow, "body", "textMuted",
+        "Keep whisper history")
+      if type(whispersRetentionTxt) == "table" then
+        call(whispersRetentionTxt, "SetPoint", "LEFT", whispersRetentionRow, "LEFT", 0, 0)
+      end
+    end
+    if type(whispersRetentionDD) ~= "table" and type(T.Dropdown) == "function" then
+      local dd = T.Dropdown(whispersRetentionRow, {
+        width = T.size.gearForW,
+        getLabel = function()
+          return whispersRetentionLabel(whispersSettings())
+        end,
+        getOptions = function()
+          local days = whispersRetentionDays(whispersSettings())
+          local out = {}
+          for _, choice in ipairs(WHISPERS_RETENTION_CHOICES) do
+            local current
+            if choice.value == "forever" then
+              current = days == "forever"
+            else
+              current = type(days) == "number" and math.abs(days - choice.value) < 0.01
+            end
+            out[#out + 1] = { value = choice.value, label = choice.label, current = current }
+          end
+          return out
+        end,
+        onSelect = function(entry)
+          local W = whispersEngine()
+          if type(W) == "table" and type(W.SetRetentionDays) == "function" then
+            pcall(W.SetRetentionDays, entry.value)
+          end
+          pkg.SyncOptionsRows()
+        end,
+        onEnter = whispersRetentionTip,
+        onLeave = function() hideTip() end,
+      })
+      if type(dd) == "table" then
+        whispersRetentionDD = dd
+        boxes.WhispersRetention = dd
+      end
+      -- The row band answers the hover too (the Gear-for / Off-spec rule):
+      -- the "Keep whisper history" words are a FontString, never a mouse
+      -- target.
+      call(whispersRetentionRow, "EnableMouse", true)
+      call(whispersRetentionRow, "SetScript", "OnEnter", whispersRetentionTip)
+      call(whispersRetentionRow, "SetScript", "OnLeave", function() hideTip() end)
+    end
+    if type(whispersRetentionTxt) == "table" then
+      if shown then call(whispersRetentionTxt, "Show") else call(whispersRetentionTxt, "Hide") end
+    end
+    if type(whispersRetentionDD) == "table" and type(whispersRetentionDD.button) == "table" then
+      local btn = whispersRetentionDD.button
+      call(btn, "ClearAllPoints")
+      call(btn, "SetPoint", "LEFT", whispersRetentionTxt or whispersRetentionRow, "RIGHT",
+        T.space.sm, 0)
+      call(btn, "SetSize", T.size.gearForW, T.space.lg)
+      if type(whispersRetentionDD.Refresh) == "function" then
+        whispersRetentionDD:Refresh()
+      end
+      if shown then call(btn, "Show") else call(btn, "Hide") end
+    end
+    if shown then call(whispersRetentionRow, "Show") else call(whispersRetentionRow, "Hide") end
+  end
+
+  if type(whispersHeading) == "table" then
+    call(whispersHeading, "ClearAllPoints")
+    call(whispersHeading, "SetPoint", "TOPLEFT", moduleCard or subtitle, "BOTTOMLEFT",
+      0, -T.size.sectionGap)
+    call(whispersHeading, "SetPoint", "TOPRIGHT", moduleCard or subtitle, "BOTTOMRIGHT",
+      0, -T.size.sectionGap)
+    if shown then call(whispersHeading, "Show") else call(whispersHeading, "Hide") end
+  end
+  if type(whispersRule) == "table" then
+    if shown then call(whispersRule, "Show") else call(whispersRule, "Hide") end
+  end
+end
+
+-- The bottom of the Whispers section while it is on show; nil when hidden.
+-- The FEATURES heading (and so the rest of the page) sits under this, so a
+-- module turned on/off re-flows the page instead of leaving a hole.
+local function whispersTail()
+  if not whispersShown() then return nil end
+  local last = whispersRows[#whispersRows]
+  if type(last) == "table" then return last end
+  return whispersHeading
+end
+
 -- ── XP BAR: the turn-in overlay's one toggle ──────────────────────────────
 -- The overlay (Modules/XpOverlay) is a pack feature, not a registry
 -- module — it has no page and nothing to enable at load — so its toggle
@@ -627,11 +939,19 @@ local function buildXpSection()
   if type(xpHeading) ~= "table" then
     xpHeading = label(content, "small", "textDim", "FEATURES")
     if type(xpHeading) == "table" then
-      call(xpHeading, "SetPoint", "TOPLEFT", moduleCard or subtitle, "BOTTOMLEFT", 0, -T.size.sectionGap)
-      call(xpHeading, "SetPoint", "TOPRIGHT", moduleCard or subtitle, "BOTTOMRIGHT", 0, -T.size.sectionGap)
       call(xpHeading, "SetJustifyH", "LEFT")
     end
     rule(content, xpHeading)
+  end
+  if type(xpHeading) == "table" then
+    -- Re-anchored on every sync: the FEATURES section sits under the
+    -- Whispers section while that is on show (Whispers module on), else
+    -- directly under the modules card — so turning a module on or off
+    -- re-flows the page instead of leaving a hole or an overlap.
+    local prev = whispersTail() or moduleCard or subtitle
+    call(xpHeading, "ClearAllPoints")
+    call(xpHeading, "SetPoint", "TOPLEFT", prev, "BOTTOMLEFT", 0, -T.size.sectionGap)
+    call(xpHeading, "SetPoint", "TOPRIGHT", prev, "BOTTOMRIGHT", 0, -T.size.sectionGap)
   end
   if type(xpRow) ~= "table" then
     xpRow = T.NewFrame("Frame", nil, content)
@@ -1446,8 +1766,13 @@ local function computeContentHeight()
     + calAgiDodgeH + T.space.xs + calSpIntH + T.space.xs + calApIntH
     + T.space.sm + T.space.lg
     + T.space.xs + T.space.lg
+  local whispersH = 0
+  if whispersShown() then
+    whispersH = T.size.sectionGap + lineH + T.space.sm
+      + #whispersRows * T.size.rowPitch + T.space.xs
+  end
   local feedbackH = T.size.sectionGap + lineH + T.space.md + T.space.lg
-  return subH + T.space.md + moduleCardH + featuresH + calH + feedbackH + T.space.lg
+  return subH + T.space.md + moduleCardH + whispersH + featuresH + calH + feedbackH + T.space.lg
 end
 
 local function syncScrollLayout()
@@ -1509,6 +1834,7 @@ end
 function pkg.SyncOptionsRows()
   buildModuleCard()
   buildModuleRows()
+  buildWhispersSection()
   buildXpSection()
   buildCalibrationSection()
   buildFeedback()
