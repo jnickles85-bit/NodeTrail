@@ -760,6 +760,21 @@ end
 Win.EMPTY_TRANSCRIPT_TEXT =
   "No whispers yet — open Contacts and use the pencil by Search to start one.  /wm hide toggles whispers in your default chat."
 
+-- Layout B §2.6(1): the rail's own empty state — one centred line in
+-- textSecondary 11px on the warm rail pane (6.36:1; textMeta would sit on the
+-- 4.5:1 line there), shown only while the rail has zero rows to paint: a fresh
+-- character (the rail is open by default with no conversations) or a search
+-- that matches nothing. §2.6: "Every state below is painted, not assumed."
+Win.EMPTY_RAIL_TEXT = "No chats yet"
+
+-- Layout B §2.6(1)/(5): the composer's two placeholder lines. With a thread
+-- open the empty box invites Enter ("Enter to send"); with no active thread
+-- (a fresh character, or the thread vanished from under the selection) Enter
+-- is a no-op, so the placeholder reads "No chat selected" instead of
+-- promising a send that cannot happen. textMeta 11px on panelDeep.
+Win.COMPOSER_PLACEHOLDER = "Enter to send"
+Win.COMPOSER_PLACEHOLDER_NO_THREAD = "No chat selected"
+
 -- ── The class-colour rule (§5.2) ─────────────────────────────────────────────
 -- The header name is painted in the class colour ONLY when that class colour
 -- clears 4.5:1 on the header base (the pack's warm panel, `windowBg`). Measured
@@ -2038,10 +2053,12 @@ local function buildRow(parent, index, rowWidth)
 end
 
 -- ── Composer chrome (Card B) ────────────────────────────────────────────────
--- The Send button and the "Enter to send" placeholder both follow what the
--- composer holds: Send is idle (#181615, muted label) while the box is blank
--- and ready (bubbleOut + whisperRose @0.65) as soon as it holds a non-blank
--- line; the placeholder shows only while the box is empty.
+-- The Send button and the composer's placeholder both follow what the box
+-- holds: Send is idle (#181615, muted label) while the box is blank and ready
+-- (bubbleOut + whisperRose @0.65) as soon as it holds a non-blank line; the
+-- placeholder shows only while the box is empty, and its copy follows the
+-- selection — "Enter to send" with an active thread, "No chat selected" with
+-- none (§2.6(1)/(5)).
 local function composerHasText()
   local edit = W.composer
   if type(edit) ~= "table" then
@@ -2146,6 +2163,14 @@ local function refreshComposerChrome()
   local filled = composerHasText()
   local ph = W.composerPlaceholder
   if type(ph) == "table" then
+    -- Layout B §2.6(1)/(5): the placeholder's COPY follows the selection too.
+    -- With an active thread the empty box invites the send ("Enter to send");
+    -- with no thread (ActiveKey() nil — nothing selected, or the thread
+    -- vanished) Enter is a no-op, so the box says "No chat selected" instead
+    -- of promising a send that cannot happen.
+    local want = Win.ActiveKey() ~= nil and Win.COMPOSER_PLACEHOLDER
+      or Win.COMPOSER_PLACEHOLDER_NO_THREAD
+    setText(ph, want)
     if filled then
       call(ph, "Hide")
     else
@@ -2642,6 +2667,26 @@ local function ensureFrame()
     local list = T.ScrollList(contacts, { step = M.ROW_HEIGHT })
     W.railList = list
     W.railRows = {}
+    -- Layout B §2.6(1): the rail's empty state — one centred line in
+    -- textSecondary 11px while the rail has zero rows to paint (a fresh
+    -- character opens the drawer with no conversations; a search can empty
+    -- the list too). Win.PaintRail is the one place that knows the entry
+    -- count and shows/hides it; Win.Relayout centres it in the list area, and
+    -- the level lift keeps it above the scroll list's cue.
+    local railEmpty = T.Text(contacts, "small", "textSecondary", Win.EMPTY_RAIL_TEXT)
+    W.railEmpty = railEmpty
+    if type(railEmpty) == "table" then
+      sizeText(railEmpty, M.LABEL_SIZE)
+      call(railEmpty, "SetJustifyH", "CENTER")
+      call(railEmpty, "SetWordWrap", false)
+      if type(list) == "table" and type(list.frame) == "table" then
+        local okL, listLevel = call(list.frame, "GetFrameLevel")
+        if okL and type(listLevel) == "number" then
+          call(railEmpty, "SetFrameLevel", listLevel + 6)
+        end
+      end
+      call(railEmpty, "Hide")
+    end
   end
 
   -- The rail/column hairline (RAIL_DIVIDER 1) — a hairline, not a handle: the
@@ -2698,7 +2743,7 @@ local function ensureFrame()
   local composerBg = T.Panel(footer, { bg = "panelDeep", edge = "cardLine" })
   W.composerBg = composerBg
   if type(composerBg) == "table" then
-    W.composerPlaceholder = T.Text(composerBg, "small", "textMeta", "Enter to send")
+    W.composerPlaceholder = T.Text(composerBg, "small", "textMeta", Win.COMPOSER_PLACEHOLDER)
     if type(W.composerPlaceholder) == "table" then
       sizeText(W.composerPlaceholder, M.LABEL_SIZE)
       -- The same inset the EditBox's own text carries, so the placeholder and
@@ -3054,6 +3099,15 @@ function Win.Relayout()
       call(list.frame, "Hide")
     end
   end
+  -- Layout B §2.6(1): the rail's empty line centres in the rail's list area —
+  -- below the search row and the pencil, over the (empty) list. PaintRail
+  -- decides whether it is shown (zero entries).
+  local railEmpty = W.railEmpty
+  if type(railEmpty) == "table" and type(contacts) == "table" then
+    call(railEmpty, "ClearAllPoints")
+    call(railEmpty, "SetPoint", "CENTER", contacts, "TOP", 0,
+      -(M.SEARCH_TOTAL_HEIGHT + layout.contactsListHeight / 2))
+  end
   local divider = W.divider
   if type(divider) == "table" then
     call(divider, "ClearAllPoints")
@@ -3255,6 +3309,16 @@ function Win.PaintRail(entries)
   if type(list.SetRange) == "function" then
     local viewHeight = layout and layout.contactsListHeight or 0
     call(list, "SetRange", math.max(0, count * M.ROW_PITCH - viewHeight))
+  end
+  -- Layout B §2.6(1): the rail's empty state paints only while the rail has
+  -- zero rows to paint — and never while the drawer is closed (the pane is
+  -- hidden then anyway). One entry or more hides it again.
+  if type(W.railEmpty) == "table" then
+    if count == 0 and (layout == nil or layout.railOpen ~= false) then
+      call(W.railEmpty, "Show")
+    else
+      call(W.railEmpty, "Hide")
+    end
   end
   return count
 end

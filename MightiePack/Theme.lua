@@ -2055,7 +2055,21 @@ function T.Dropdown(parent, opts)
     call(menu, "Hide")
   end
   if type(face.SetScript) == "function" then
-    pcall(face.SetScript, face, "OnHide", function() closeMenu() end)
+    -- The face may already carry its own OnHide (the header buttons reset
+    -- their hover face there). Hiding the face still has to close the menu,
+    -- so the widget's handler CHAINS the face's instead of replacing it —
+    -- otherwise the button stays stuck in its hover face after a hide.
+    local priorHide = nil
+    if type(face.GetScript) == "function" then
+      local okH, fn = pcall(face.GetScript, face, "OnHide")
+      if okH and type(fn) == "function" then priorHide = fn end
+    end
+    pcall(face.SetScript, face, "OnHide", function(self)
+      closeMenu()
+      if type(priorHide) == "function" then
+        pcall(priorHide, self)
+      end
+    end)
   end
   -- The caret is its own label riding the face's right edge, so the
   -- face's own text stays exactly the current choice's name. A caller-built

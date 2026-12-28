@@ -4718,6 +4718,107 @@ do
   draftRows[1]:GetScript("OnClick")(draftRows[1])
   check(W5._draft == nil and Store5.Find(rt5.store, draftKey) == nil,
     "W34. Discard draft drops the held target without persisting a record")
+
+  -- (8) The §2.6 empty-state paints (HOLD fix, card t_46370578): the rail's
+  -- "No chats yet" line at zero entries (B1) and the composer's "No chat
+  -- selected" placeholder with no active thread (B2).
+  local w6 = freshWorld()
+  local Win6, rt6, W6 = w6.Win, w6.rt, w6.W
+  local function near6(a, b)
+    return a ~= nil and b ~= nil and math.abs(a - b) < 0.002
+  end
+  Win6.Bind(rt6)
+  Win6.Show()
+  local railEmpty = W6.railEmpty
+  check(type(railEmpty) == "table", "W34. B1: the rail builds its empty-state line")
+  if type(railEmpty) ~= "table" then
+    -- RED on a build without the rail empty state (50d2c21): a stub lets the
+    -- pins below each report FAIL instead of aborting the whole spec.
+    railEmpty = {
+      GetText = function() return "" end, IsShown = function() return false end,
+      GetPoint = function() return nil end, GetFrameLevel = function() return -1 end,
+      color = {}, justify = nil, size = nil,
+    }
+  end
+  check(railEmpty:GetText() == "No chats yet" and railEmpty:GetText() == Win6.EMPTY_RAIL_TEXT,
+    "W34. B1: the rail's empty state reads \"No chats yet\" (§2.6(1)) — got "
+      .. tostring(railEmpty:GetText()))
+  check(railEmpty.size == M.LABEL_SIZE, "W34. B1: the rail's empty line is 11px")
+  local tsr = { T.R("textSecondary") }
+  check(railEmpty.color ~= nil and near6(railEmpty.color[1], tsr[1])
+    and near6(railEmpty.color[2], tsr[2]) and near6(railEmpty.color[3], tsr[3]),
+    "W34. B1: the rail's empty line is textSecondary (6.36:1 on windowBg — not textMeta)")
+  check(railEmpty.justify == "CENTER",
+    "W34. B1: the rail's empty line is centred (got " .. tostring(railEmpty.justify) .. ")")
+  check(W6.layout.railOpen == true and railEmpty:IsShown() == true,
+    "W34. B1: a fresh character (rail open by default, zero conversations) paints \"No chats yet\"")
+  local reP, reRel, reRelPoint, reX, reY = railEmpty:GetPoint(1)
+  check(reP == "CENTER" and reRel == W6.contactsPane and reRelPoint == "TOP" and reX == 0
+    and near6(reY, -(M.SEARCH_TOTAL_HEIGHT + W6.layout.contactsListHeight / 2)),
+    "W34. B1: the line centres in the rail's list area, below the search row (got "
+      .. tostring(reP) .. "/" .. tostring(reRelPoint) .. " " .. tostring(reX) .. ","
+      .. tostring(reY) .. ")")
+  check(railEmpty:GetFrameLevel() > W6.railList.frame:GetFrameLevel() + 4,
+    "W34. B1: the rail's empty line draws above the rail list (and its cue)")
+
+  -- B2: no thread selected → "No chat selected"; a thread → "Enter to send".
+  check(W6.composerPlaceholder:GetText() == "No chat selected"
+    and W6.composerPlaceholder:GetText() == Win6.COMPOSER_PLACEHOLDER_NO_THREAD
+    and W6.composerPlaceholder:IsShown() == true,
+    "W34. B2: with no thread selected the empty composer reads \"No chat selected\" (§2.6(1)) — got "
+      .. tostring(W6.composerPlaceholder:GetText()))
+  check(W6.composerPlaceholder.size == M.LABEL_SIZE, "W34. B2: the placeholder is 11px")
+
+  -- One conversation: the rail's empty line hides, and selecting the thread
+  -- returns the composer to the shipped "Enter to send".
+  local gina = addConversation(w6, "wow::WOW::gina", { channel = "WOW", displayName = "Gina" })
+  gina.messages = { { id = "g1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Gina" } }
+  Win6.Refresh()
+  check(railEmpty:IsShown() == false,
+    "W34. B1: once the rail has a conversation, \"No chats yet\" hides")
+  Win6.Select("wow::WOW::gina")
+  check(W6.composerPlaceholder:GetText() == "Enter to send"
+    and W6.composerPlaceholder:GetText() == Win6.COMPOSER_PLACEHOLDER
+    and W6.composerPlaceholder:IsShown() == true,
+    "W34. B2: with a thread open the placeholder is the shipped \"Enter to send\" — got "
+      .. tostring(W6.composerPlaceholder:GetText()))
+  -- A closed rail paints no empty line even at zero entries; reopening with
+  -- the conversation still there keeps it hidden.
+  Win6.SetRailOpen(false, "toggle")
+  Win6.Flush()
+  check(railEmpty:IsShown() == false, "W34. B1: a closed rail shows no empty line")
+  Win6.SetRailOpen(true, "toggle")
+  Win6.Flush()
+  check(railEmpty:IsShown() == false,
+    "W34. B1: reopening the rail with a conversation still paints no empty line")
+  -- A vanished thread (deleted elsewhere): ActiveKey() nil → the composer says
+  -- "No chat selected" again (§2.6(5)).
+  rt6.characterState.activeConversationKey = "wow::WOW::ghost"
+  Win6.Refresh()
+  check(Win6.ActiveKey() == nil
+    and W6.composerPlaceholder:GetText() == "No chat selected"
+    and W6.composerPlaceholder:IsShown() == true,
+    "W34. B2: a vanished thread's composer falls back to \"No chat selected\" (§2.6(5))")
+  -- Typing still hides the placeholder whatever the copy; clearing brings the
+  -- no-thread copy back.
+  W6.composer:SetText("hello")
+  check(W6.composerPlaceholder:IsShown() == false,
+    "W34. B2: typing hides the placeholder")
+  W6.composer:SetText("")
+  check(W6.composerPlaceholder:IsShown() == true
+    and W6.composerPlaceholder:GetText() == "No chat selected",
+    "W34. B2: clearing with no thread shows \"No chat selected\" again")
+  -- A search that matches nothing empties the rail: the zero-entry paint
+  -- stands in for the rows (the only rail empty state the spec paints).
+  Win6.Select("wow::WOW::gina")
+  Win6.SetSearch("zzzz-no-such-chat")
+  Win6.Refresh()
+  check(railEmpty:IsShown() == true,
+    "W34. B1: a search that empties the rail paints \"No chats yet\"")
+  Win6.SetSearch("")
+  Win6.Refresh()
+  check(railEmpty:IsShown() == false,
+    "W34. B1: clearing the search brings the rows back and hides the empty line")
   _G.CLASS_ICON_TCOORDS = nil
   _G.RAID_CLASS_COLORS = nil
 end
@@ -4795,6 +4896,46 @@ do
     "W35. the pencil glyph is tinted textSecondary at rest")
   check(T.whispersMedia.pencil == "whisper-pencil.tga" and type(T.WhispersMediaPath("whisper-pencil.tga")) == "string",
     "W35. the pencil media is registered on T.whispersMedia")
+  -- N1 (HOLD fix, card t_46370578): the pencil's own art renders at the
+  -- spec's 16px — the glyph is drawn at 16px, so the 32x32 mask's ink must
+  -- fill its canvas (it sat in an 18x18 box, so a 16px draw rendered ~9px).
+  check(W.searchPencilGlyph:GetWidth() == M.HEADER_ICON_SIZE
+    and W.searchPencilGlyph:GetHeight() == M.HEADER_ICON_SIZE,
+    "W35. N1: the pencil glyph draws at 16px inside the 24px button — got "
+      .. tostring(W.searchPencilGlyph:GetWidth()) .. "x" .. tostring(W.searchPencilGlyph:GetHeight()))
+  do
+    local fh = io.open(root .. "/MightiePack/Modules/Whispers/Media/whisper-pencil.tga", "rb")
+    local data = fh and fh:read("*a") or nil
+    if fh then fh:close() end
+    local artW, artH, artBpp = 0, 0, 0
+    local inkMinX, inkMaxX, inkMinY, inkMaxY = nil, nil, nil, nil
+    if type(data) == "string" and #data >= 18 then
+      artW = string.byte(data, 13) + string.byte(data, 14) * 256
+      artH = string.byte(data, 15) + string.byte(data, 16) * 256
+      artBpp = string.byte(data, 17)
+      local off = 18 + string.byte(data, 2)
+      if artBpp == 32 and #data >= off + artW * artH * 4 then
+        for y = 0, artH - 1 do
+          for x = 0, artW - 1 do
+            local a = string.byte(data, off + (y * artW + x) * 4 + 4) or 0
+            if a >= 128 then
+              inkMinX = inkMinX and math.min(inkMinX, x) or x
+              inkMaxX = inkMaxX and math.max(inkMaxX, x) or x
+              inkMinY = inkMinY and math.min(inkMinY, y) or y
+              inkMaxY = inkMaxY and math.max(inkMaxY, y) or y
+            end
+          end
+        end
+      end
+    end
+    check(artW == 32 and artH == 32 and artBpp == 32,
+      "W35. N1: the pencil mask is a 32x32 32bpp TGA — got " .. tostring(artW) .. "x"
+        .. tostring(artH) .. " " .. tostring(artBpp) .. "bpp")
+    check(inkMinX ~= nil and (inkMaxX - inkMinX + 1) >= 30 and (inkMaxY - inkMinY + 1) >= 30,
+      "W35. N1: the pencil's ink fills its 32x32 canvas (drawn 16px it renders 16px, not ~9) — ink "
+        .. tostring(inkMinX) .. ".." .. tostring(inkMaxX) .. " x "
+        .. tostring(inkMinY) .. ".." .. tostring(inkMaxY))
+  end
   -- The search box narrows for the pencil (220 rail: box 172 wide).
   check(W.searchBg:GetWidth() == 220 - M.CONTACT_SEARCH_MARGIN * 2 - M.SEARCH_PENCIL_GAP
     - M.SEARCH_PENCIL_SIZE,
@@ -4868,6 +5009,22 @@ do
     "W35. the rule pushes the Delete row down by 4 + 1 + 4 = 9px (4 above, 1px rule, 4 below) — got "
       .. tostring(dy))
   W.menuBtn:GetScript("OnClick")(W.menuBtn)
+  -- N4 (HOLD fix, card t_46370578): opts.face's OnHide is CHAINED, not
+  -- replaced — hiding the face closes the menu AND still runs the header
+  -- button's own hover reset (a face hidden while hovered came back painted
+  -- hovered).
+  W.menuBtn:GetScript("OnEnter")(W.menuBtn)
+  check(W.menuBtn._hover == true, "precondition: the header face is hovered")
+  W.menuBtn:GetScript("OnClick")(W.menuBtn)
+  check(W.threadMenu.menu:IsShown() == true, "precondition: the thread menu is open")
+  W.menuBtn:Hide()
+  check(W.threadMenu.menu:IsShown() == false,
+    "W35. N4: hiding the dropdown's face still closes its menu")
+  check(W.menuBtn._hover == false,
+    "W35. N4: the face's own OnHide still runs (the hover reset is chained, not replaced)")
+  W.menuBtn:Show()
+  check(W.menuBtn:IsShown() == true and W.threadMenu.menu:IsShown() == false,
+    "W35. N4: the face shows again with its menu still closed")
 end
 
 if failed == 0 then
