@@ -1,0 +1,1220 @@
+---
+version: alpha
+name: MightiePack
+description: Warm, dark, tonal UI craft for WoW Forever (build 71619) — tonal elevation instead of gold wireframes, a Carbon spacing scale, an 11px type floor, and a rule that anything reading as a word clears 4.5:1 in every state.
+colors:
+  # primary is the spec-required primary accent: the gold #DAB05D (craft `gold`),
+  # reached in code as T.pack `tabUnder` / `navGroupText` / `cardLineHover`.
+  primary: "#DAB05D"
+  # Every other key is a T.pack token name, verbatim — the string a module hands to
+  # T.R(name). #RRGGBBAA carries the token's own standing alpha where Theme.lua states one.
+  # Dark surfaces — the window shell (flat pack chrome)
+  windowBg: "#1B140EF7"
+  sidebarBg: "#37281A"
+  panel: "#161513"
+  panelBg: "#161513D9"
+  panelFill: "#161513E6"
+  panelBand: "#523A22"
+  panelDeep: "#0E0D0C"
+  cardBg: "#161513"
+  cardBgHover: "#201E1B"
+  craftBand: "#161513"
+  barCavity: "#0B0806"
+  pillText: "#0E0D0C"
+  offSpecPillBg: "#0E0D0CEB"
+  # Whispers tonal set — the exemplar of tonal elevation
+  bubbleIn: "#1C1A18"
+  bubbleOut: "#23171C"
+  rowHover: "#1E1B1A"
+  rowSelected: "#241D1B"
+  toastCard: "#191716F5"
+  sendIdle: "#181615"
+  # Text tiers
+  textPrimary: "#EDE8E1"
+  textSecondary: "#9E978E"
+  textMeta: "#847D73"
+  hearthCream: "#F8E7BF"
+  navActiveText: "#F8E7BF"
+  navGroupText: "#DAB05D"
+  navIdleText: "#EDE3CB"
+  ledgerText: "#EDE3CB"
+  ledgerMuted: "#B3A487"
+  ledgerDim: "#877A63"
+  # Hairlines and edges
+  hairline: "#332E25D9"
+  sectionRule: "#332E258C"
+  cardLine: "#7A6233"
+  cardLineHover: "#DAB05D"
+  panelBorder: "#332E25E6"
+  ledgerLine: "#FFFFFF13"
+  ledgerLine2: "#FFFFFF1F"
+  # Semantic states and verdict words
+  statusGreen: "#68B878"
+  dangerMuted: "#C95858"
+  ledgerUpgrade: "#22C55E"
+  ledgerTradeoff: "#F59E0B"
+  ledgerNoUpgrade: "#9A8C74"
+  ledgerBlocked: "#808080"
+  ledgerRefused: "#7B4535"
+  # Ledger surfaces — the ruled sheet (V1 · Ledger)
+  ledgerBg: "#171310"
+  ledgerBand: "#1E1913"
+  ledgerSurface: "#262019"
+  ledgerRaised: "#322A1F"
+  # Module accents
+  whisperRose: "#F27AA9"
+  goldDim: "#7A6233"
+  tabUnder: "#DAB05D"
+  tabGlow: "#DAB05D3D"
+  brassEdge: "#A67F3C"
+  crimsonBg: "#612018"
+  crimsonBgHover: "#7C2A20"
+  offSpecUp: "#73C7FF"
+  offSpecTrade: "#A6C2E0"
+  xpSegment: "#DAB05DE6"
+  xpSegmentMark: "#F6D17A"
+  dotExpireBorder: "#F59E0B"
+  # Navigation plates and status dots
+  tabOff: "#00000000"
+  tabHover: "#523A228C"
+  tabActive: "#1B140EEB"
+  dotOff: "#6B655B"
+  dotMissing: "#EF4444"
+  dotWaiting: "#F59E0B"
+  dotEmpty: "#A39C8E"
+  dotScored: "#7A6233"
+  dotVerdict: "#22C55E"
+  # Calm UI combat plates — owned by `Modules/CalmUI`
+  plateNormal: "#9E473F"
+  plateNormalDark: "#7D332C"
+  plateNeutral: "#F2D10D"
+  plateCaster: "#3898FF"
+  plateCasterDark: "#246BB8"
+  plateCasterEdge: "#6EC1FF"
+  plateEliteEdge: "#DAB05D"
+  plateAggro: "#EF4444"
+  plateAggroPulse: "#FCA5A5"
+  plateKickGlow: "#F6D17A"
+  plateKickPulse: "#FFF3C4"
+  plateCastBar: "#D97706"
+  plateCastBarBright: "#FBBF24"
+  # The body's own palette (StatForge.Colors, read live through T.Brand()).
+  brand:
+    accent: "#DAB05D"
+    accentDim: "#7A6233"
+    bg: "#0E0D0C"
+    surface: "#161513"
+    surfaceHover: "#201E1B"
+    border: "#332E25"
+    text: "#EAE5DA"
+    textMuted: "#A39C8E"
+    textDim: "#6B655B"
+    success: "#22C55E"
+    warning: "#F59E0B"
+    danger: "#EF4444"
+    white: "#FFFFFF"
+    black: "#000000"
+  # Derived washes: token@alpha painted over a stated base, pre-blended to an opaque
+  # sRGB hex so a machine can compute contrast. Never repaint them at a new alpha.
+  wash:
+    whisperRose08Panel: "#281D1F"
+    whisperRose24Panel: "#4B2D37"
+    whisperRose30Panel: "#583340"
+    goldDim15Panel: "#252118"
+    goldDim24Panel: "#2E271B"
+    dangerMuted14Panel: "#2F1E1D"
+    dangerMuted14Toast: "#32201F"
+typography:
+  heading:
+    fontFamily: GameFontNormal
+    fontSize: 13px
+    fontWeight: 400
+  body:
+    fontFamily: GameFontNormal
+    fontSize: 12px
+    fontWeight: 400
+  label:
+    fontFamily: GameFontNormalSmall
+    fontSize: 11px
+    fontWeight: 400
+  input:
+    fontFamily: ChatFontNormal
+    fontSize: 13px
+    fontWeight: 400
+  serif-heading:
+    fontFamily: EB Garamond SemiBold
+    fontSize: 16px
+    fontWeight: 400
+  ledger-name:
+    fontFamily: GameFontNormal
+    fontSize: 15px
+    fontWeight: 400
+  ledger-reason:
+    fontFamily: GameFontNormalSmall
+    fontSize: 12px
+    fontWeight: 400
+  ledger-pill:
+    fontFamily: GameFontNormal
+    fontSize: 11px
+    fontWeight: 400
+rounded:
+  none: 0px
+  bubble: 8px
+  panel: 24px
+spacing:
+  hairline: 1px
+  s2: 2px
+  s4: 4px
+  s8: 8px
+  s12: 12px
+  s16: 16px
+  s24: 24px
+  s32: 32px
+components:
+  # ── Buttons — the four constructors and their states ─────────────────────
+  button-primary:
+    backgroundColor: "{colors.bubbleOut}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.none}"
+    height: 24px
+    width: 48px
+  button-primary-hover:
+    backgroundColor: "{colors.wash.whisperRose24Panel}"
+    textColor: "{colors.textPrimary}"
+    height: 24px
+    width: 48px
+  button-primary-crimson:
+    backgroundColor: "{colors.crimsonBg}"
+    textColor: "{colors.hearthCream}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    height: 24px
+  button-primary-crimson-hover:
+    backgroundColor: "{colors.crimsonBgHover}"
+    textColor: "{colors.hearthCream}"
+    height: 24px
+  button-secondary:
+    backgroundColor: "{colors.cardBg}"
+    textColor: "{colors.brand.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    height: 24px
+  button-secondary-hover:
+    backgroundColor: "{colors.cardBgHover}"
+    textColor: "{colors.brand.accent}"
+    height: 24px
+  button-disabled:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.brand.textMuted}"
+    typography: "{typography.body}"
+    height: 24px
+  button-ghost:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.textSecondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.none}"
+    height: 24px
+    width: 40px
+  button-ghost-hover:
+    backgroundColor: "{colors.rowHover}"
+    textColor: "{colors.textPrimary}"
+    height: 24px
+    width: 40px
+  button-pin-active:
+    backgroundColor: "{colors.wash.goldDim15Panel}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.label}"
+    height: 24px
+    width: 40px
+  button-pin-active-hover:
+    backgroundColor: "{colors.wash.goldDim24Panel}"
+    textColor: "{colors.textPrimary}"
+    height: 24px
+    width: 40px
+  button-danger-hover:
+    backgroundColor: "{colors.wash.dangerMuted14Panel}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.label}"
+    height: 24px
+    width: 32px
+  button-danger-hover-toast:
+    backgroundColor: "{colors.wash.dangerMuted14Toast}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.label}"
+    height: 18px
+    width: 18px
+  button-send:
+    backgroundColor: "{colors.sendIdle}"
+    textColor: "{colors.textSecondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.none}"
+    height: 32px
+    width: 56px
+  button-send-ready:
+    backgroundColor: "{colors.bubbleOut}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.label}"
+    height: 32px
+    width: 56px
+  button-send-hover:
+    backgroundColor: "{colors.wash.whisperRose30Panel}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.label}"
+    height: 32px
+    width: 56px
+  # ── Window chrome ────────────────────────────────────────────────────────
+  window-field:
+    backgroundColor: "{colors.windowBg}"
+    rounded: "{rounded.none}"
+  window-sidebar:
+    backgroundColor: "{colors.sidebarBg}"
+  chrome-panel:
+    backgroundColor: "{colors.panel}"
+  settings-card:
+    backgroundColor: "{colors.panelBg}"
+    textColor: "{colors.brand.text}"
+  transcript-well:
+    backgroundColor: "{colors.panelDeep}"
+  window-title:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.brand.accent}"
+    typography: "{typography.heading}"
+  serif-page-title:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.hearthCream}"
+    typography: "{typography.serif-heading}"
+  panel-edge:
+    backgroundColor: "{colors.hairline}"
+    height: 1px
+  panel-border:
+    backgroundColor: "{colors.panelBorder}"
+    height: 1px
+  section-rule:
+    backgroundColor: "{colors.sectionRule}"
+    height: 1px
+  hairline-rule:
+    backgroundColor: "{colors.cardLine}"
+    height: 1px
+  nav-entry:
+    backgroundColor: "{colors.sidebarBg}"
+    textColor: "{colors.navIdleText}"
+    typography: "{typography.body}"
+    height: 32px
+  nav-entry-rest-plate:
+    backgroundColor: "{colors.tabOff}"
+    height: 32px
+  nav-entry-hover:
+    backgroundColor: "{colors.tabHover}"
+    textColor: "{colors.navIdleText}"
+    height: 32px
+  nav-entry-active:
+    backgroundColor: "{colors.tabActive}"
+    textColor: "{colors.navActiveText}"
+    typography: "{typography.heading}"
+    height: 32px
+  nav-group-header:
+    backgroundColor: "{colors.sidebarBg}"
+    textColor: "{colors.navGroupText}"
+    typography: "{typography.label}"
+  nav-active-glow:
+    backgroundColor: "{colors.tabGlow}"
+  nav-accent-bar:
+    backgroundColor: "{colors.tabUnder}"
+    height: 2px
+  filigree-trim:
+    backgroundColor: "{colors.brassEdge}"
+  # ── Whispers: rail, bubbles, inputs, toast, medallion ────────────────────
+  rail-row:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.textSecondary}"
+    height: 48px
+    padding: "8px 12px"
+  rail-row-hover:
+    backgroundColor: "{colors.rowHover}"
+    textColor: "{colors.textSecondary}"
+    height: 48px
+  rail-row-selected:
+    backgroundColor: "{colors.rowSelected}"
+    textColor: "{colors.textSecondary}"
+    height: 48px
+  rail-row-unread:
+    backgroundColor: "{colors.wash.whisperRose08Panel}"
+    textColor: "{colors.textSecondary}"
+    height: 48px
+  rail-selected-bar:
+    backgroundColor: "{colors.goldDim}"
+    width: 2px
+    height: 48px
+  rail-unread-pill:
+    backgroundColor: "{colors.whisperRose}"
+    textColor: "{colors.panelDeep}"
+    typography: "{typography.label}"
+    rounded: "{rounded.none}"
+    height: 16px
+    width: 16px
+  rail-split-rule:
+    backgroundColor: "{colors.cardLine}"
+    height: 1px
+  bubble-in:
+    backgroundColor: "{colors.bubbleIn}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.bubble}"
+    padding: "8px 12px"
+  bubble-out:
+    backgroundColor: "{colors.bubbleOut}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.bubble}"
+    padding: "8px 12px"
+  bubble-failed:
+    backgroundColor: "{colors.bubbleOut}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.bubble}"
+    padding: "8px 12px"
+  seen-line:
+    backgroundColor: "{colors.panelDeep}"
+    textColor: "{colors.statusGreen}"
+    typography: "{typography.label}"
+  bubble-sender-out:
+    backgroundColor: "{colors.panelDeep}"
+    textColor: "{colors.textSecondary}"
+    typography: "{typography.label}"
+  bubble-meta:
+    backgroundColor: "{colors.panelDeep}"
+    textColor: "{colors.textMeta}"
+    typography: "{typography.label}"
+  composer-box:
+    backgroundColor: "{colors.panelDeep}"
+    textColor: "{colors.brand.white}"
+    typography: "{typography.input}"
+    height: 32px
+  composer-placeholder:
+    backgroundColor: "{colors.panelDeep}"
+    textColor: "{colors.textMeta}"
+    typography: "{typography.label}"
+  toast-card:
+    backgroundColor: "{colors.toastCard}"
+    textColor: "{colors.textSecondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.none}"
+    height: 48px
+    width: 280px
+  toast-sender:
+    backgroundColor: "{colors.toastCard}"
+    textColor: "{colors.whisperRose}"
+    typography: "{typography.body}"
+  toast-avatar:
+    backgroundColor: "{colors.panelDeep}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.label}"
+    height: 24px
+    width: 24px
+  toast-bar:
+    backgroundColor: "{colors.whisperRose}"
+    width: 2px
+    height: 48px
+  floating-medallion:
+    backgroundColor: "{colors.panelDeep}"
+    textColor: "{colors.textPrimary}"
+    size: 40px
+  floating-badge:
+    backgroundColor: "{colors.whisperRose}"
+    textColor: "{colors.panelDeep}"
+    typography: "{typography.label}"
+    height: 16px
+    width: 16px
+  # ── Forager, ledger, XP overlay ──────────────────────────────────────────
+  forager-list-panel:
+    backgroundColor: "{colors.panelFill}"
+  forager-answer-band:
+    backgroundColor: "{colors.panelBand}"
+    textColor: "{colors.textPrimary}"
+    typography: "{typography.heading}"
+  ledger-summary-band:
+    backgroundColor: "{colors.craftBand}"
+    textColor: "{colors.ledgerText}"
+  ledger-row:
+    backgroundColor: "{colors.ledgerBg}"
+    textColor: "{colors.ledgerText}"
+  ledger-row-surface:
+    backgroundColor: "{colors.ledgerSurface}"
+    textColor: "{colors.ledgerText}"
+  ledger-row-raised:
+    backgroundColor: "{colors.ledgerRaised}"
+    textColor: "{colors.ledgerText}"
+  ledger-band:
+    backgroundColor: "{colors.ledgerBand}"
+    textColor: "{colors.ledgerMuted}"
+  ledger-rule:
+    backgroundColor: "{colors.ledgerLine}"
+    height: 1px
+  ledger-rule-section:
+    backgroundColor: "{colors.ledgerLine2}"
+    height: 1px
+  ledger-name:
+    backgroundColor: "{colors.ledgerBg}"
+    textColor: "{colors.ledgerText}"
+    typography: "{typography.ledger-name}"
+  ledger-reason:
+    backgroundColor: "{colors.ledgerBg}"
+    textColor: "{colors.ledgerMuted}"
+    typography: "{typography.ledger-reason}"
+  ledger-verdict-upgrade:
+    backgroundColor: "{colors.ledgerBg}"
+    textColor: "{colors.ledgerUpgrade}"
+  ledger-verdict-tradeoff:
+    backgroundColor: "{colors.ledgerBg}"
+    textColor: "{colors.ledgerTradeoff}"
+  ledger-verdict-noupgrade:
+    backgroundColor: "{colors.ledgerBg}"
+    textColor: "{colors.ledgerNoUpgrade}"
+  ledger-verdict-blocked:
+    backgroundColor: "{colors.ledgerBg}"
+    textColor: "{colors.ledgerBlocked}"
+  ledger-pill-upgrade:
+    backgroundColor: "{colors.ledgerUpgrade}"
+    textColor: "{colors.pillText}"
+    typography: "{typography.ledger-pill}"
+    height: 16px
+  ledger-pill-tradeoff:
+    backgroundColor: "{colors.ledgerTradeoff}"
+    textColor: "{colors.pillText}"
+    typography: "{typography.ledger-pill}"
+    height: 16px
+  ledger-pill-blocked:
+    backgroundColor: "{colors.ledgerBlocked}"
+    textColor: "{colors.pillText}"
+    typography: "{typography.ledger-pill}"
+    height: 16px
+  ledger-pill-noupgrade:
+    backgroundColor: "{colors.ledgerNoUpgrade}"
+    textColor: "{colors.pillText}"
+    typography: "{typography.ledger-pill}"
+    height: 16px
+  ledger-pill-refused:
+    backgroundColor: "{colors.ledgerRefused}"
+    height: 16px
+  verdict-upgrade-line:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.brand.success}"
+    typography: "{typography.label}"
+  verdict-tradeoff-line:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.brand.warning}"
+    typography: "{typography.label}"
+  verdict-danger-word:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.brand.danger}"
+    typography: "{typography.label}"
+  offspec-upgrade-pill:
+    backgroundColor: "{colors.offSpecPillBg}"
+    textColor: "{colors.offSpecUp}"
+    typography: "{typography.label}"
+  offspec-tradeoff-pill:
+    backgroundColor: "{colors.offSpecPillBg}"
+    textColor: "{colors.offSpecTrade}"
+    typography: "{typography.label}"
+  progress-bar-cavity:
+    backgroundColor: "{colors.barCavity}"
+  xp-overlay-segment:
+    backgroundColor: "{colors.xpSegment}"
+  xp-overlay-cap:
+    backgroundColor: "{colors.xpSegmentMark}"
+  # ── Calm UI combat nameplates (Modules/CalmUI) ───────────────────────────
+  calm-plate-melee:
+    backgroundColor: "{colors.plateNormal}"
+  calm-plate-melee-shadow:
+    backgroundColor: "{colors.plateNormalDark}"
+  calm-plate-neutral:
+    backgroundColor: "{colors.plateNeutral}"
+  calm-plate-caster:
+    backgroundColor: "{colors.plateCaster}"
+  calm-plate-caster-shadow:
+    backgroundColor: "{colors.plateCasterDark}"
+  calm-plate-caster-edge:
+    backgroundColor: "{colors.plateCasterEdge}"
+  calm-plate-elite-edge:
+    backgroundColor: "{colors.plateEliteEdge}"
+  calm-plate-aggro:
+    backgroundColor: "{colors.plateAggro}"
+  calm-plate-aggro-pulse:
+    backgroundColor: "{colors.plateAggroPulse}"
+  calm-plate-kick-glow:
+    backgroundColor: "{colors.plateKickGlow}"
+  calm-plate-kick-pulse:
+    backgroundColor: "{colors.plateKickPulse}"
+  calm-cast-bar:
+    backgroundColor: "{colors.plateCastBar}"
+  calm-cast-bar-bright:
+    backgroundColor: "{colors.plateCastBarBright}"
+  calm-dot-expire-border:
+    backgroundColor: "{colors.dotExpireBorder}"
+  # ── Surface status dots (Window.Status) ──────────────────────────────────
+  status-dot-off:
+    backgroundColor: "{colors.dotOff}"
+  status-dot-missing:
+    backgroundColor: "{colors.dotMissing}"
+  status-dot-waiting:
+    backgroundColor: "{colors.dotWaiting}"
+  status-dot-empty:
+    backgroundColor: "{colors.dotEmpty}"
+  status-dot-scored:
+    backgroundColor: "{colors.dotScored}"
+  status-dot-verdict:
+    backgroundColor: "{colors.dotVerdict}"
+---
+
+# MightiePack — Design Specification
+
+## Overview
+
+MightiePack's windows are drawn by the game client's own Lua Frame API on WoW
+Forever (build 71619). There is no CSS, no flexbox, no border-radius and no
+shadow blur: every surface is a frame, a flat colour fill or a texture, and the
+pack's visual identity is carried by **tone** — a stepped ladder of warm
+near-blacks — plus a named spacing scale, an explicit type size per surface, and
+one accent per module. Gold/amber wireframes around every nested frame were the
+old look and are banned below.
+
+**The one unit.** 1 design `px` = 1 WoW UI unit (one screen pixel at the
+client's UI scale). A `13px` title is `SetFont(path, 13, flags)`; a `12px` gap is
+`12` in a `SetPoint` offset. Nothing in this file is a CSS length, and nothing
+may be converted to `em`/`rem`.
+
+**Source of truth.** The values here were extracted from `MightiePack/Theme.lua`
+at commit `f9e5686` and re-verified by script (`T.pack`, `T.craftPalette`,
+`T.ledgerPalette`, `T.Brand()` = `StatForge.Colors`). Theme.lua wins if the two
+ever disagree — a stale number in this file is a bug in this file.
+
+**Token layers.** Three layers, in this order:
+
+| Layer | Lives in | What it is |
+|---|---|---|
+| Token | `T.pack[name]` | The only string module code may hand to `T.R(name)` / `T.Fill` / `T.Panel` / `T.Text` / `T.Rule` / `T.Swatch`. |
+| Value | `T.craftPalette` · `T.ledgerPalette` · `T.Brand()` | Absolute 0–1 float triples. A `T.pack` token names one of these (plus an alpha where stated). |
+| YAML (this file) | front matter `colors:` | Hex derived from those floats (`round(v × 255)`). Every flat key is a `T.pack` token name, verbatim. |
+
+- **A `T.craftPalette` name is not a token.** `gold`, `goldBright`, `wood`, `woodDeep`,
+  `leather`, `brass`, `crimson`, `crimsonHover`, `panelRaised`, `skyBlue`, `slateBlue`
+  exist only as values. Handing `T.Fill` / `T.R` the bare name resolves through
+  `T.Dim` to the **white fallback** — the `panelDeep` defect, which painted whole
+  surfaces white on the live client while the headless suite stayed green.
+  Register the token in `T.pack`; never pass a craft name.
+- **No colour literal in module code** — not `SetColorTexture(r, g, b)`, not a
+  local table, not `SetTextColor(r, g, b)`. Every colour is a `T.pack` token read
+  through `T.R(name[, alpha])`. `tests/theme_tokens_spec.lua` (W16) fails on a
+  literal, and pins that every token a module hands the theme resolves to a real
+  colour.
+- **Alpha is a call-site argument.** `T.R("whisperRose", 0.38)` is the rose at
+  38%; a token's own `alpha` in `T.pack` is its default when the caller passes
+  none. The `#RRGGBBAA` hex in the YAML front matter carries that standing alpha.
+- **Derived washes.** `colors.wash.*` in the front matter are not palette entries:
+  they are `token @ alpha` pre-blended over a named base into an opaque sRGB hex
+  so a machine (and the linter) can compute WCAG contrast. Module code never
+  paints a wash by name — it paints the token at its alpha (`T.Fill(f, "goldDim",
+  { alpha = 0.15 })`). Never re-alpha a wash.
+
+**Craft rules.** This file is the token half of the pack's UI craft rules; the
+rule half lives in the vault at
+`C:\Users\jnick\Documents\Agent's Vault\skills\wow-ui-craft\SKILL.md` (tonal
+elevation, Carbon spacing, four button constructors, message/list polish, the
+five WoW Forever ergonomics states, the ban list), with the definition of done in
+that skill's **Verification** section (no separate DoD file sits beside it
+today). Read both before writing UI code.
+
+**Status.** Draft for owner review. Docs-only: no addon code changes with this
+file; the rules bind new and changed UI once Jeremy approves it.
+
+## Colors
+
+Every token below is a `T.pack` entry. The `Hex` column is `round(v × 255)` from
+the Lua floats in the same row; `α` is the token's standing alpha (pass no alpha
+to `T.R` and you get this one). Tokens are listed by role, and each row names the
+surface that owns it.
+
+### Dark surfaces — the window shell
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `windowBg` | `#1B140E` | 0.106, 0.078, 0.055 | 0.97 | The window field under everything else — craft `woodDeep` at 0.97. |
+| `sidebarBg` | `#37281A` | 0.216, 0.157, 0.102 | 1 | The sidebar column — craft `wood`. |
+| `panel` | `#161513` | 0.086, 0.082, 0.075 | 1 | Flat pack chrome: header, contacts rail, composer footer (craft `panel`). |
+| `panelBg` | `#161513` | 0.086, 0.082, 0.075 | 0.85 | Pack Settings card surface (craft `panel` @0.85). |
+| `panelFill` | `#161513` | 0.086, 0.082, 0.075 | 0.9 | Forager list-panel fill (brand `surface` @0.90). |
+| `panelBand` | `#523A22` | 0.322, 0.227, 0.133 | 1 | Forager answer-panel header band (craft `leather`). |
+| `panelDeep` | `#0E0D0C` | 0.055, 0.052, 0.047 | 1 | The deep sheet: transcript well, search box, composer box, floating-icon face. |
+| `cardBg` | `#161513` | 0.086, 0.082, 0.075 | 1 | Card surface — the `T.Button` base fill (craft `panel`). |
+| `cardBgHover` | `#201E1B` | 0.125, 0.118, 0.106 | 1 | Card hover surface (craft `panelRaised`). |
+| `craftBand` | `#161513` | 0.086, 0.082, 0.075 | 1 | Summary band on the ledger tabs (craft `panel`). |
+| `barCavity` | `#0B0806` | 0.043, 0.031, 0.024 | 1 | Sunken progress-bar cavity (craft `barCavity`). |
+| `pillText` | `#0E0D0C` | 0.055, 0.052, 0.047 | 1 | The word on a coloured pill — craft `panelDeep` used as TEXT. |
+| `offSpecPillBg` | `#0E0D0C` | 0.055, 0.052, 0.047 | 0.92 | OS+ / OS? pill backdrop (`panelDeep` @0.92). |
+
+The Whispers window is the reference build of the tonal shell: a `panel` frame
+(header 32px, contacts rail, composer footer) around a `panelDeep` transcript
+well, all sitting on the `windowBg` field. The pack window proper is the same
+shell at 960 × 640: `windowBg` field + `sidebarBg` sidebar, `panel` content with
+`panelBg` cards.
+
+### Whispers tonal set — the exemplar of tonal elevation
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `bubbleIn` | `#1C1A18` | 0.11, 0.102, 0.094 | 1 | Incoming chat bubble fill. |
+| `bubbleOut` | `#23171C` | 0.137, 0.09, 0.11 | 1 | Outgoing chat bubble / quiet-primary fill. |
+| `rowHover` | `#1E1B1A` | 0.118, 0.106, 0.102 | 1 | Rail row, hovered. |
+| `rowSelected` | `#241D1B` | 0.141, 0.114, 0.106 | 1 | Rail row, selected. |
+| `toastCard` | `#191716` | 0.098, 0.09, 0.086 | 0.96 | Toast card fill — the token carries its own 0.96 alpha. |
+| `sendIdle` | `#181615` | 0.094, 0.086, 0.082 | 1 | Send button at rest, box empty. |
+
+Six steps, close in value on purpose: the messenger separates its surfaces by
+tone, not by borders. `bubbleOut` is the only one with a warm cast (0.137, 0.090,
+0.110) — the outgoing side is never identical to the incoming side even in
+silhouette.
+
+### Text tiers
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `textPrimary` | `#EDE8E1` | 0.929, 0.91, 0.882 | 1 | Bubble body, button labels, front glyph of the icon. |
+| `textSecondary` | `#9E978E` | 0.62, 0.592, 0.557 | 1 | Ghost labels, rail preview and clock, "You", toast preview. |
+| `textMeta` | `#847D73` | 0.518, 0.49, 0.451 | 1 | Timestamps, placeholders, the empty-state line — **panelDeep only** (see below). |
+| `hearthCream` | `#F8E7BF` | 0.973, 0.906, 0.749 | 1 | Candlelit cream: the active nav entry, crimson-button labels. |
+| `navActiveText` | `#F8E7BF` | 0.973, 0.906, 0.749 | 1 | The current nav entry's word (craft `hearthCream`). |
+| `navGroupText` | `#DAB05D` | 0.855, 0.69, 0.365 | 1 | Sidebar group headers (craft `gold`). |
+| `navIdleText` | `#EDE3CB` | 0.929, 0.89, 0.796 | 1 | Idle nav entries over the wood sidebar (ledger `text`). |
+| `ledgerText` | `#EDE3CB` | 0.929, 0.89, 0.796 | 1 | The ledger sheet's body word (parchment, `#EDE3CB`). |
+| `ledgerMuted` | `#B3A487` | 0.702, 0.643, 0.529 | 1 | The ledger's secondary word. |
+| `ledgerDim` | `#877A63` | 0.529, 0.478, 0.388 | 1 | The ledger's third-tier word — measured 4.39:1 on `ledgerBg`, below the 4.5:1 floor (see the contrast table). |
+
+- **The 4.5:1 floor is a floor for words.** `textPrimary` is the default word;
+  `textSecondary` is the quiet word; `textMeta` is the *third* tier and it is
+  **panelDeep-only** — measured 4.77:1 on `panelDeep` but 4.49:1 on `panel` and
+  4.39:1 on `toastCard`, both under the floor. Never paint `textMeta` on the
+  chrome. (The Whispers polish spec's original metadata grey, `#6E6861`, measured
+  3.53:1 on `panelDeep` and was rejected outright — that is why `textMeta` is
+  `#847D73`, not that grey.)
+- `ledgerDim` measures 4.39:1 on `ledgerBg` — a recorded below-floor delta in the
+  vendored ledger pages, kept for parity and flagged in **Do's and Don'ts**. Do
+  not copy it for new work.
+- The brand's `textDim` measures 3.16:1 on `panel`; it is a legacy "off"/rank
+  word in the older tabs, not a word colour for new surfaces.
+
+### The body's own palette (`T.Brand()` → `StatForge.Colors`)
+
+| Token (`T.R("…")`) | Hex | Lua floats (r, g, b) | Role |
+|---|---|---|---|
+| `accent` | `#DAB05D` | 0.855, 0.69, 0.365 | Gold chrome accent — `T.Text(..., "accent")` (the Whispers title). |
+| `accentDim` | `#7A6233` | 0.48, 0.385, 0.2 | Quiet trim gold. |
+| `bg` | `#0E0D0C` | 0.055, 0.052, 0.047 | Brand base surface (`#0E0D0C`). |
+| `surface` | `#161513` | 0.086, 0.082, 0.075 | Brand surface (`#161513`). |
+| `surfaceHover` | `#201E1B` | 0.125, 0.118, 0.106 | Brand surface, hovered (`#201E1B`). |
+| `border` | `#332E25` | 0.2, 0.18, 0.145 | Brand border — the base of `hairline` / `sectionRule` / `panelBorder`. |
+| `text` | `#EAE5DA` | 0.918, 0.898, 0.855 | Brand body word (`#EAE5DA`). |
+| `textMuted` | `#A39C8E` | 0.64, 0.61, 0.555 | Brand muted word. |
+| `textDim` | `#6B655B` | 0.42, 0.395, 0.355 | Brand dim word. |
+| `success` | `#22C55E` | 0.133, 0.773, 0.369 | Brand success — the ledger's upgrade word. Never a chrome accent. |
+| `warning` | `#F59E0B` | 0.961, 0.62, 0.043 | Brand warning — the ledger's trade-off word. |
+| `danger` | `#EF4444` | 0.937, 0.267, 0.267 | Brand danger `#EF4444` — deliberately NOT shadowed by a pack token. |
+| `white` | `#FFFFFF` | 1, 1, 1 | White (1, 1, 1). |
+| `black` | `#000000` | 0, 0, 0 | Black (0, 0, 0). |
+
+These names are paintable too: `T.R("danger")` resolves through `T.Dim` to the
+body's own table, and the lookups are live (`T.Brand()` returns
+`StatForge.Colors` itself, so the frame and the vendored body can never drift).
+Rules:
+
+- **Brand danger `#EF4444` is deliberately NOT shadowed by a pack token.**
+  Registering the Whispers red as `T.pack.danger` would have repainted every
+  `T.R("danger")` caller in the pack — GearRadar's urgent tint, ProofInspector,
+  BestSetView, the status dots. Whispers' red is therefore named for its one
+  home, `dangerMuted`.
+- **Verdict colours do not move.** `success` / `warning` / `danger` are verdict
+  colours; gold is chrome and never a verdict. `SF.VERDICT_KINDS` maps
+  upgrade → `success`, trade-off → `warning` on every surface (tooltip line, bag
+  arrow, chip, ledger mark, log).
+
+### Hairlines and edges
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `hairline` | `#332E25` | 0.2, 0.18, 0.145 | 0.85 | One hairline: plate edges and section rules (brand `border` @0.85). |
+| `sectionRule` | `#332E25` | 0.2, 0.18, 0.145 | 0.55 | A quieter section rule (brand `border` @0.55). |
+| `cardLine` | `#7A6233` | 0.48, 0.385, 0.2 | 1 | The pack's gold-brown edge at rest (craft `goldDim`). |
+| `cardLineHover` | `#DAB05D` | 0.855, 0.69, 0.365 | 1 | The same edge under the mouse (craft `gold`). |
+| `panelBorder` | `#332E25` | 0.2, 0.18, 0.145 | 0.9 | A firmer panel border than `hairline` (brand `border` @0.90). |
+| `ledgerLine` | `#FFFFFF` | 1, 1, 1 | 0.075 | The ledger's row rule — white @7.5%. |
+| `ledgerLine2` | `#FFFFFF` | 1, 1, 1 | 0.12 | The ledger's section rule — white @12%. |
+
+A hairline is a **1px rule** (`T.space.hair`), drawn as a flat texture or a
+backdrop edge — never a ring around every nested frame. Use it at pane splits
+(header/body, rail/pane, well/composer), for the row split inside the rail
+(`cardLine @0.35`), for the incoming bubble's edge (`cardLine @0.85`) and for the
+focus ring. Everything else separates by tone.
+
+### Semantic states and verdict words
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `statusGreen` | `#68B878` | 0.408, 0.722, 0.471 | 1 | The Seen read line; also a passing state. |
+| `dangerMuted` | `#C95858` | 0.788, 0.345, 0.345 | 1 | Whispers Del / close-x hover wash and edge — **not** the brand danger. |
+| `ledgerUpgrade` | `#22C55E` | 0.133, 0.773, 0.369 | 1 | Ledger verdict: upgrade (brand `success`). |
+| `ledgerTradeoff` | `#F59E0B` | 0.961, 0.62, 0.043 | 1 | Ledger verdict: trade-off (brand `warning`). |
+| `ledgerNoUpgrade` | `#9A8C74` | 0.604, 0.549, 0.455 | 1 | Ledger verdict: not an upgrade (warm grey). |
+| `ledgerBlocked` | `#808080` | 0.502, 0.502, 0.502 | 1 | Ledger verdict: blocked (true neutral grey). |
+| `ledgerRefused` | `#7B4535` | 0.482, 0.271, 0.208 | 1 | Ledger pill tint: can't judge / refused (muted red-brown). |
+
+The ledger status set is the pack's one vocabulary for "how did this item
+judge": upgrade, trade-off, not-an-upgrade, blocked, refused. `refused` is a
+pill **tint**, not a word colour (panelDeep over it measures 2.54:1 — do not put
+a word on it). `dangerMuted` is the Whispers Del / close-x hover wash and edge;
+`statusGreen` is the Seen read line.
+
+### Ledger surfaces
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `ledgerBg` | `#171310` | 0.09, 0.075, 0.063 | 1 | The ledger sheet. |
+| `ledgerBand` | `#1E1913` | 0.118, 0.098, 0.075 | 1 | A ledger section band. |
+| `ledgerSurface` | `#262019` | 0.149, 0.125, 0.098 | 1 | A raised ledger row. |
+| `ledgerRaised` | `#322A1F` | 0.196, 0.165, 0.122 | 1 | An open / hovered ledger row. |
+
+The ledger sheet is a flat, ruled drawing: one dark language, no border art, no
+icons, no corner radius, no shadow. Its palette is absolute (`T.ledgerPalette`,
+read through `T.Ledger(name)`), not derived from the brand.
+
+### Module accents
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `whisperRose` | `#F27AA9` | 0.949, 0.478, 0.663 | 1 | Whispers: outgoing accent, unread wash, badge, toast sender name, focus border. |
+| `goldDim` | `#7A6233` | 0.48, 0.385, 0.2 | 1 | Restrained selection accent: selected bar, active Pin wash, card edge at rest. |
+| `tabUnder` | `#DAB05D` | 0.855, 0.69, 0.365 | 1 | The active nav entry's underline (craft `gold`). |
+| `tabGlow` | `#DAB05D` | 0.855, 0.69, 0.365 | 0.24 | The active nav entry's flat gold wash (craft `gold` @0.24). |
+| `brassEdge` | `#A67F3C` | 0.651, 0.498, 0.235 | 1 | Hammered brass filigree trim and the crimson button's edge (craft `brass`). |
+| `crimsonBg` | `#612018` | 0.38, 0.125, 0.094 | 1 | Crimson-wax primary button base (craft `crimson`). |
+| `crimsonBgHover` | `#7C2A20` | 0.486, 0.165, 0.125 | 1 | Crimson-wax primary button hover (craft `crimsonHover`). |
+| `offSpecUp` | `#73C7FF` | 0.45, 0.78, 1 | 1 | Off-spec upgrade pill word and tooltip line (craft `skyBlue`). |
+| `offSpecTrade` | `#A6C2E0` | 0.65, 0.76, 0.88 | 1 | Off-spec trade-off pill word and tooltip line (craft `slateBlue`). |
+| `xpSegment` | `#DAB05D` | 0.855, 0.69, 0.365 | 0.9 | Turn-in XP overlay segment (craft `gold` @0.9). |
+| `xpSegmentMark` | `#F6D17A` | 0.965, 0.82, 0.48 | 1 | Turn-in XP overlay level-up cap (craft `goldBright`). |
+| `dotExpireBorder` | `#F59E0B` | 0.961, 0.62, 0.043 | 1 | Calm UI: expiring DoT border highlight (brand `warning`). |
+
+**Who owns what.** `whisperRose` and the Whispers tonal set belong to
+`Modules/Whispers` (outgoing accent, unread wash, badge, toast sender name,
+focus border). The gold family is pack chrome: `gold` (the brand `accent`) and
+`goldDim` are restrained — active selection bar, key focus, card edge at rest,
+active Pin wash — never a word and never a wash on body text. `brassEdge`,
+`crimsonBg` / `crimsonBgHover` and `hearthCream` belong to the Hearth & Walnut
+Lodge chrome (filigree trim, crimson-wax primary buttons, candlelit headings).
+`offSpecUp` / `offSpecTrade` and `offSpecPillBg` belong to Quest Rewards and
+Group Loot Rolls. `xpSegment` / `xpSegmentMark` belong to `Modules/XpOverlay`.
+`dotExpireBorder` belongs to `Modules/CalmUI`.
+
+### Navigation plates and status dots
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `tabOff` | `#000000` | 0, 0, 0 | 0 | Nav plate at rest — nothing at all (black @0.0). |
+| `tabHover` | `#523A22` | 0.322, 0.227, 0.133 | 0.55 | Nav plate hovered — a leather tint (craft `leather` @0.55). |
+| `tabActive` | `#1B140E` | 0.106, 0.078, 0.055 | 0.92 | The current nav plate — the deep-wood recess (craft `woodDeep` @0.92). |
+| `dotOff` | `#6B655B` | 0.42, 0.395, 0.355 | 1 | Status dot: off (brand `textDim`). |
+| `dotMissing` | `#EF4444` | 0.937, 0.267, 0.267 | 1 | Status dot: missing (brand `danger`). |
+| `dotWaiting` | `#F59E0B` | 0.961, 0.62, 0.043 | 1 | Status dot: waiting (brand `warning`). |
+| `dotEmpty` | `#A39C8E` | 0.64, 0.61, 0.555 | 1 | Status dot: empty (brand `textMuted`). |
+| `dotScored` | `#7A6233` | 0.48, 0.385, 0.2 | 1 | Status dot: scored (brand `accentDim`). |
+| `dotVerdict` | `#22C55E` | 0.133, 0.773, 0.369 | 1 | Status dot: verdict ready (brand `success`). |
+
+### Calm UI combat plates — owned by `Modules/CalmUI`
+
+| Token | Hex | Lua floats (r, g, b) | α | Role |
+|---|---|---|---|---|
+| `plateNormal` | `#9E473F` | 0.62, 0.278, 0.247 | 1 | Muted terracotta melee nameplate bar. |
+| `plateNormalDark` | `#7D332C` | 0.49, 0.2, 0.173 | 1 | Muted terracotta shadow. |
+| `plateNeutral` | `#F2D10D` | 0.95, 0.82, 0.05 | 1 | Stock-WoW neutral yellow bar. |
+| `plateCaster` | `#3898FF` | 0.22, 0.596, 1 | 1 | Bright mana-blue caster bar. |
+| `plateCasterDark` | `#246BB8` | 0.141, 0.42, 0.722 | 1 | Mana-blue shadow. |
+| `plateCasterEdge` | `#6EC1FF` | 0.431, 0.757, 1 | 1 | Crisp mana-blue caster border. |
+| `plateEliteEdge` | `#DAB05D` | 0.855, 0.69, 0.365 | 1 | Elite nameplate border (craft `gold`). |
+| `plateAggro` | `#EF4444` | 0.937, 0.267, 0.267 | 1 | Role-aware aggro alert red (brand `danger`). |
+| `plateAggroPulse` | `#FCA5A5` | 0.988, 0.647, 0.647 | 1 | Aggro pulse peak. |
+| `plateKickGlow` | `#F6D17A` | 0.965, 0.82, 0.48 | 1 | Interruptible-cast glow (craft `goldBright`). |
+| `plateKickPulse` | `#FFF3C4` | 1, 0.953, 0.769 | 1 | Interruptible cast pulse peak. |
+| `plateCastBar` | `#D97706` | 0.851, 0.467, 0.024 | 1 | Amber cast-bar base. |
+| `plateCastBarBright` | `#FBBF24` | 0.984, 0.749, 0.141 | 1 | Amber cast-bar bright. |
+
+"Calm Craft, Loud Alerts": the nameplates are muted (terracotta melee, mana-blue
+caster, stock-yellow neutral) and the *alert* states are loud (aggro red, pulse
+peaks, amber cast bar). These are fill colours, not words: `textPrimary` over
+`plateCaster` measures 2.43:1 and over `plateNeutral` 1.24:1, so a nameplate
+label takes its own treatment (outline/shadow), never a word token on the bar.
+
+### Derived washes (for contrast maths, not for painting)
+
+| Wash token | Composition | Hex | Word over it (textPrimary / textSecondary) | Why |
+|---|---|---|---|---|
+| `wash.whisperRose08Panel` | `whisperRose` @ 0.08 over `panel` | `#281D1F` | 13.41:1 / 5.66:1 | Rail row unread wash. |
+| `wash.whisperRose24Panel` | `whisperRose` @ 0.24 over `panel` | `#4B2D37` | 9.95:1 / 4.20:1 | Primary button (`+ New`) hover wash. |
+| `wash.whisperRose30Panel` | `whisperRose` @ 0.30 over `panel` | `#583340` | 8.76:1 / 3.70:1 | Send hover wash (box holds text). |
+| `wash.goldDim15Panel` | `goldDim` @ 0.15 over `panel` | `#252118` | 13.21:1 / 5.57:1 | Pin active wash. |
+| `wash.goldDim24Panel` | `goldDim` @ 0.24 over `panel` | `#2E271B` | 12.06:1 / 5.09:1 | Pin active + hover wash. |
+| `wash.dangerMuted14Panel` | `dangerMuted` @ 0.14 over `panel` | `#2F1E1D` | 12.97:1 / 5.47:1 | Del / close-x hover wash on the header. |
+| `wash.dangerMuted14Toast` | `dangerMuted` @ 0.14 over `toastCard` | `#32201F` | 12.66:1 / 5.34:1 | Toast close-x hover wash on the card. |
+
+## Typography
+
+WoW's font surface is `SetFont(path, size, flags)` and nothing else: there is no
+weight axis ("semibold" is not selectable), no letter-spacing, and no text
+shadow property — only `SetShadowColor` / `SetShadowOffset`. Weight therefore
+reads through **size and colour**, never through a bold flag. The `fontWeight`
+in the tokens is `400` everywhere because the flags the pack sets are `""`.
+
+Font objects are the client's own, named in `MightiePack/Theme.lua` (`T.font`),
+and `T.SetFont(fs, px)` restyles a FontString **in its own face** at an explicit
+pixel size — it reads the path and base flags off the FontString and never names
+a font file. The one shipped face is EB Garamond SemiBold (`T.headingFont`),
+for pack page titles only, applied by `T.HeadingFont(fs)` at the inherited size
+**+2** (Garamond's x-height runs small — the vendored painter's rule, mirrored);
+`T.font.display` / `heading` / `body` / `small` / `hint` / `quiet` are the
+client's `GameFont*` objects the pack asks for, and each surface then states its
+size.
+
+| Token | Font object | Size | Used on |
+|---|---|---|---|
+| `heading` | `GameFontNormal` (`T.font.heading`) | 13px | Window title ("Whispers", or the open contact), section headings, tab labels |
+| `body` | `GameFontNormal` (`T.font.body`) | 12px | Bubble body, rail row names, ledger reasons, toast sender |
+| `label` | `GameFontNormalSmall` (`T.font.small`) | 11px | Labels, timestamps, counts, badges, the Seen line, placeholders |
+| `input` | `ChatFontNormal` (fallback `GameFontHighlight`, `GameFontNormal`) | 13px | Every `T.EditBox` — composer, search, new-target entry (`T.size.editFont`) |
+| `serif-heading` | EB Garamond SemiBold (`T.headingFont`) | 16px | Pack page titles (inherited size + 2) |
+| `ledger-name` | `GameFontNormal` | 15px | The ledger row's item name (`T.list.nameSize`) |
+| `ledger-reason` | `GameFontNormalSmall` | 12px | The ledger row's reason line (`T.list.reasonSize`) |
+| `ledger-pill` | `GameFontNormal` | 11px | The verdict pill word (`T.list.pillSize`) |
+
+- **11px type floor.** Timestamps, badges, counts, labels and the Seen line are
+  **≥ 11px**; body is 12px; titles are 11–13px. No 10px labels on pack surfaces.
+  The floor is stated in code as `LABEL_SIZE = 11`, `BODY_SIZE = 12`,
+  `HEADER_TITLE_SIZE = 13` (Whispers `METRICS`).
+- **Header buttons stay 24px tall** (pack mouse density, deliberate): a 32px
+  header holds a 24px button with 4px of air above and below.
+- **Recorded sub-floor legacy values** (kept for parity, not precedents): the
+  sidebar's version stamp is set at `T.size.versionSize = 9`, and the vendored
+  ledger list's uppercase column-label line reads `T.list.labelSize = 10`
+  (`UpgradesTab` / `LogTab`). Both predate the floor; raising them is a
+  follow-up, not something this draft changes.
+- **Drop shadow** is native and applied by `T.TextShadow(fs, strong)`: black from
+  the ledger palette at `T.alpha.shadow` (0.85) for ordinary labels and
+  `T.alpha.shadowStrong` (1) for `display` / `heading`, offset `1, -1`. It exists
+  so labels pop off textured wood and leather — it is not a card shadow.
+- **Placeholders** are the pack's own FontStrings in `textMeta` at 11px, on a
+  `panelDeep` box, inset `T.size.editInset` (6) — the same inset the EditBox's
+  own text carries, so the placeholder and the first typed character sit on one
+  x. "Enter to send", "Search chats", "Name or BattleTag".
+
+## Layout
+
+One grid, named, with no magic numbers. Every inset, padding, row height and
+control gap is an exact Carbon step:
+
+```
+2 · 4 · 8 · 12 · 16 · 24 · 32
+```
+
+plus two structural values that are **not** gaps: `1px` is the hairline
+(`T.space.hair`) and `48px` is a control band (rail row height, one-line composer
+footer) — it is a `height` in the component table, never a spacing step.
+
+| YAML | px | `T.space` | Notes |
+|---|---|---|---|
+| `hairline` | 1 | `hair` | Rules only. Never a gap. |
+| `s2` | 2 | — | `ROW_LINE_GAP`; the 2px selection / unread bar. |
+| `s4` | 4 | `xs` | **Intra-group** gap: in-group bubble gap, meta line gap, header button gap, action-button gap, Seen gap. |
+| `s8` | 8 | `sm` | **Between-items** step: meta part gap (name vs clock), toast gap (card vs medallion), composer padding-y, row padding-y, search margin. |
+| `s12` | 12 | — | **Inter-group** gap and the pack's most used step: `TRANSCRIPT_PAD`, `ROW_PAD_X`, `COMPOSER_PAD_X`, `BUBBLE_PAD_H`, `HEADER_PAD_X`, `TOAST_PAD_X`. |
+| `s16` | 16 | `md` | `STATUS_LINE_HEIGHT`, band padding. |
+| `s24` | 24 | `lg` | Section gap, scroll step, sub-option indent. |
+| `s32` | 32 | `xl` | Header height, tab height, a one-line settings row pitch. |
+
+- **Intra-group gap 4, inter-group gap 12.** Inside one cluster of related things
+  (bubbles in a burst, name and clock, two header buttons) the gap is 4; between
+  two clusters (bubble burst → next burst, row → row, band → band) it is 12. The
+  two pure separations that are neither — meta parts and the toast card — sit at
+  8, the between-items step.
+- **Map to the constants, never to the number.** A surface states its rhythm with
+  the named constant (`M.TRANSCRIPT_PAD`, `M.ROW_PAD_X`, `M.COMPOSER_PAD_X`,
+  `M.BUBBLE_PAD_H`, `M.META_PART_GAP`, `M.TOAST_GAP`, `M.HEADER_PAD_X`,
+  `M.HEADER_BUTTON_GAP`, `M.BUBBLE_GAP`, `M.BUBBLE_GAP_IN_GROUP`, `M.META_GAP`,
+  `M.SEEN_GAP`, `M.ACTION_GAP`). If a value cannot be hit on the scale, say so in
+  the PR body with the reason — never silently substitute it. Existing recorded
+  exceptions: `T.size.rowPadTop = 11` and `T.size.rowPadBottom = 12` on the ledger
+  rows, `T.size.bodyPad = 20` (the window's content inset and the ledger's body
+  inset), `T.size.editInset = 6` (EditBox text inset), and `T.list.cardGap = 6` /
+  `cardPad = 10`.
+
+**Window geometry.**
+
+| Surface | Value |
+|---|---|
+| Whispers default / minimum | 900 × 560 · min 640 × 320; contacts pane 300 (min 180) |
+| Collapsed contacts rail | 46px; collapse below 110, expand above 125 (hysteresis) |
+| Pack window | 960 × 640; sidebar 200 (brand, nav, settings at its foot) |
+| Header band | 32px; title 13px at `HEADER_PAD_X` 12; header buttons 24px tall, 4px apart, widths + New 48 · Pin 40 · Read 40 · Del 32 · close 24 |
+| Rail row | 48px tall, 12 × 8 padding, one left x for name and preview, time top-right, unread pill bottom-right |
+| Composer | One line: 48px footer, 8 × 12 padding, 32px box, Send 32 × 56, box grows 18px per extra visible line to a cap of 3 (box 32 / 50 / 68, footer 48 → 84), then the EditBox scrolls; empty → one line again |
+| Toast | 280 × 48, 24px avatar, 18px close, 2px left bar, `TOAST_PAD_X` 12 |
+| Floating medallion | 40px (2px ring + 38px face), 26px glyph canvas (visible glyph 20px), 16px badge at `-4, -4` |
+| Bubble | max 72% of the column, min inner 24 (min bubble 48), padding 12 × 8, transcript margin 12 |
+
+## Elevation & Depth
+
+Depth is **tonal**, not shadowed. The ladder, deepest to lightest, is the whole
+system:
+
+| Step | Token | Reads as |
+|---|---|---|
+| 1 | `panelDeep` `#0E0D0C` | the well: transcript, search box, composer box, medallion face |
+| 2 | `panel` `#161513` | the shell: header, rail, composer footer, cards |
+| 3 | `panelRaised` `#201E1B` (`cardBgHover`) | a raised / hovered card |
+| 4 | `bubbleIn` `#1C1A18` | their bubble — one step off the well |
+| 5 | `rowHover` `#1E1B1A` / `rowSelected` `#241D1B` | a rail row under the mouse / open |
+| 6 | `bubbleOut` `#23171C` | your bubble — raised and warm |
+| 7 | `toastCard` `#191716` @0.96 | a floating card above the game world |
+
+- **Rules stay on the seams.** A 1px `cardLine` rule is drawn where two surfaces
+  meet: under the header, above the composer footer, at the rail/pane divider
+  (`cardLine @1`), and at `@0.35` between two resting rail rows. An incoming
+  bubble wears a `cardLine @0.85` edge because it sits on the well; an outgoing
+  bubble wears `whisperRose @0.38`; a failed outgoing bubble wears
+  `dangerMuted @0.6`. A bubble inside a bubble, or a frame around every row, is
+  the ban-list pattern.
+- **One focus ring.** A focused EditBox (search, composer) turns its box border
+  from `cardLine @1` to `whisperRose @0.65`; its box is always `panelDeep`.
+- **No frame shadows.** There is no blur. A floating element (toast, medallion)
+  separates by tone + its own border (`cardLine` at rest, `whisperRose @0.75`
+  hovered on the toast; `goldDim @0.85` ring at rest, `whisperRose @1.00` ring
+  when hovered or unread on the medallion). The only sheen in the pack is
+  `T.Button`'s `bar-fill` plate at `T.alpha.sheen` (0.14), drawn one pixel inside
+  the button so it reads as carved, not flat.
+- **Text shadow is depth for type, not for surfaces** (see Typography).
+
+## Shapes
+
+The Frame API has **no corner radius**, and a backdrop `edgeFile` tiles along the
+edge — it mangles a corner ring (the `LogTab` card-edge lesson), so it is not a
+way to fake one. Roundness in MightiePack therefore comes from **art**:
+
+1. **The nine-slice mask (rounded bubbles).** A 24 × 24 32-bit TGA — white RGB,
+   alpha carries the rounded-rect silhouette — sliced into thirds: the four 8px
+   corners `(0, 1/3) (2/3, 1) × (0, 1/3) (2/3, 1)`, the four straights, and the
+   centre. Nine textures per layer, two layers per plate: the **border** layer
+   draws the full rect tinted with the edge token at its alpha (so what shows
+   around the fill is the 1px rim), and the **fill** layer draws the same slices
+   inset by `BUBBLE_RIM = 1`, tinted with the plate token. Corners are anchored
+   to the frame's corners, straights and centre between them, so a resized bubble
+   needs no re-layout; the nine textures are built once per pooled row and the
+   text sits on the frame's `OVERLAY` layer above both plate layers (`ARTWORK`
+   sub-levels 0 and 1).
+   - The shipped precedent is `MightiePack/Modules/Whispers/Media/whisper-bubble.tga`
+     with `BUBBLE_CORNER = 8`, `BUBBLE_RIM = 1` (`Window.lua`), landing with the
+     Whispers polish branch (PR #458) — **not** on `main` at the base commit of
+     this draft (`f9e5686`). Until it merges, the bubble plate on `main` is a
+     flat `T.Fill` with a 1px edge.
+   - New media rule: own or MIT-licensed art only, a notice in the module's
+     `LICENSE_*`, the file listed in `MightiePack.toc`'s `## Assets` line and the
+     README fence, and a spec pin on the media name / TOC entry.
+2. **Shipped panel art corners.** `T.size.artCorner = 24` is the one corner
+   slice the pack's own panel art is cut at (`panel-edge.tga`, `panel-fill.tga`,
+   `panel-band.tga`, the sidebar, the bug popup): the `rounded.panel` token. A
+   panel that cannot resolve its art keeps its flat surface — no substitute
+   shape is invented.
+3. **Everything else is square** (`rounded.none`): buttons, rows, cards, inputs,
+   pills (16px tall rectangles), badges. `rounded: 0px` is the honest default in
+   a Frame-API UI.
+
+## Components
+
+Component entries in the front matter use token refs and the property whitelist
+(`backgroundColor`, `textColor`, `typography`, `rounded`, `padding`, `size`,
+`height`, `width`); variants are separate entries (`button-ghost` /
+`button-ghost-hover`). The four buttons below are the only button constructors a
+pack surface should build.
+
+### Buttons — the four constructors
+
+| Constructor | Rest | Hover | Where |
+|---|---|---|---|
+| **PrimaryButton** (`button-primary`) | fill `bubbleOut`, edge `whisperRose @0.45`, label `textPrimary` | fill `whisperRose @0.24`, edge `whisperRose @0.65`, label `textPrimary` | Whispers `+ New` — the quiet primary, one per view |
+| **PrimaryButton, loud** (`button-primary-crimson`) | fill `crimsonBg`, edge `brassEdge`, label `hearthCream` | fill `crimsonBgHover`, edge `brassEdge`, label `hearthCream` | `T.Button(style = "crimson")` — the pack's crimson-wax primary |
+| **SecondaryButton** (`button-secondary`) | fill `cardBg` (`panel`), edge `cardLine`, label brand `text` | fill `cardBgHover` (`panelRaised`), edge `cardLineHover` (gold), label brand `accent` | `T.Button` default — settings rows, dialogs |
+| **GhostButton** (`button-ghost`) | transparent (effective `panel`), no edge, label `textSecondary` | fill `rowHover`, edge `cardLine`, label `textPrimary` | Whispers `Read` tick, `Pin`/`Unpin`, `Del`, the close `x` |
+| **DangerAction** (`button-danger-hover`) | Ghost rest | fill `dangerMuted @0.14`, edge `dangerMuted @0.65`, label `textPrimary` | `Del`, the close `x`, the toast's `x` — separated from the safe controls by at least one non-danger button |
+
+- **A word is text.** Every face's label is `textPrimary` or `textSecondary` —
+  never gold, rose or danger. The danger / gold / rose stay on the wash and the
+  edge as decoration: `dangerMuted` as a word on its own hover wash measured
+  3.78:1 and `goldDim` on its active wash 2.78:1, both under the floor, which is
+  why the shipped faces (and `tests/whispers_window_spec.lua` W25) pin the label
+  to a text token. An earlier draft of the craft rule said "danger label on
+  hover"; the shipped, tested rule is the wash, not the word.
+- **Destructive controls are never dressed like safe ones**: `Del` and the close
+  `x` are ghosts that only turn red under the mouse, and never sit immediately
+  beside a same-styled toggle.
+- **Disabled** (`T.Button` only) paints `textMuted` at `T.alpha.disabled` (0.55).
+- **Pin** (`button-pin-active`): active = `goldDim @0.15` wash, edge
+  `goldDim @0.65`, label `textPrimary`; active + hover = `goldDim @0.24` wash,
+  edge `@0.85`. The gold is the wash and the edge; the word stays `textPrimary`.
+
+### Send — three states
+
+| State | Fill | Edge | Label |
+|---|---|---|---|
+| Idle (box empty) `button-send` | `sendIdle` `#181615` | `sendIdle` | `textSecondary` (6.24:1) |
+| Ready (box holds text) `button-send-ready` | `bubbleOut` | `whisperRose @0.65` | `textPrimary` (14.23:1) |
+| Hover `button-send-hover` | `whisperRose @0.30` wash | `whisperRose @0.65` | `textPrimary` (8.76:1) |
+
+Send is the composer box's own height (32px, and 50 / 68 as the box grows), 56px
+wide, 8px gap to the box, `SEND_RIGHT_INSET = GRIP_SIZE + 4` clear of the resize
+grip. It is never raw text.
+
+### Bubbles
+
+| | Incoming | Outgoing | Failed outgoing |
+|---|---|---|---|
+| Fill | `bubbleIn` | `bubbleOut` | `bubbleOut` |
+| Edge | `cardLine @0.85` | `whisperRose @0.38` | `dangerMuted @0.6` |
+| Text | `textPrimary` 12px | `textPrimary` 12px | `textPrimary` 12px |
+| Shape | 8px nine-slice, padding 12 × 8 | same | same |
+
+- Shrink-wrapped to the text: width = measured text + 24, minimum 48, cap **72%
+  of the column**, transcript margin 12 each side. Incoming left, outgoing right.
+- **Burst grouping.** Consecutive same-sender bubbles group: the name/time line
+  paints on the first bubble of a burst only, 4px above it — incoming
+  "Name (class colour) + Time" left-aligned; outgoing "Time + You" right-aligned
+  with "You" in `textSecondary` (never a class colour). `META_PART_GAP` 8 between
+  name and clock; `BUBBLE_GAP_IN_GROUP` 4 inside a burst, `BUBBLE_GAP` 12 on
+  sender switch. A system line breaks a burst.
+- **Seen line.** 11px `statusGreen`, right-aligned, 4px **under** the last read
+  outgoing bubble ("Seen 21:04"), on the `panelDeep` well (8.06:1).
+- **System lines** (offline notices) are one centred `textMeta` line, not a
+  bubble. **Failed / blocked lines** keep their actions under the bubble: failed
+  ⇒ `Retry` + `Discard` plus a `textPrimary` caption "Not sent — <reason>";
+  blocked ⇒ `Discard`.
+- Links in bubble text are live: click opens via `SetItemRef`, shift-click
+  inserts into the pack's own composer.
+
+### Rail rows, inputs, toast, medallion
+
+- **Rail row** (`rail-row`): 48px, 12 × 8 padding, name `textPrimary` 12px,
+  preview and clock `textSecondary` 11px on one left x beyond the 20px glyph
+  column, `PIN` in `textSecondary`, the time in a 40px right slot. States:
+  rest transparent over `panel`; hover `rowHover`; selected `rowSelected` + a 2px
+  `goldDim` bar; unread a `whisperRose @0.08` wash + a 2px `whisperRose` bar + a
+  16px `whisperRose` count pill with `panelDeep` text (hidden at zero, 99+ cap).
+  Rows are split by `cardLine @0.35`, not by a box around each row.
+- **Search field**: 32px tall on `panelDeep`, `cardLine` border → `whisperRose
+  @0.65` on focus, placeholder `textMeta` 11px, inset 6; the rail's own 46px
+  collapse rail below 110px.
+- **Composer**: `panelDeep` box with the same border treatment, multi-line,
+  `Enter` sends and `Shift-Enter` breaks the line, blank sends nothing;
+  `SetMaxBytes(800)` with the 4-part split cap. The placeholder shows only while
+  the box is empty.
+- **Toast** (`toast-card`): 280 × 48, `toastCard @0.96`, a 2px `whisperRose` left
+  bar, a 24px `panelDeep` avatar, the sender at 12px `whisperRose` over the
+  preview at 11px `textSecondary`, the `×` (`button-danger-hover-toast`, 18px)
+  top-right. Border `cardLine` at rest → `whisperRose @0.75` hovered. Fades after
+  `TOAST_SECONDS` (5).
+- **Floating medallion**: a 40px disc — `panelDeep @0.94` face inside a 2px ring
+  (`goldDim @0.85` at rest, `whisperRose @1.00` hovered or unread) — with the
+  two-bubble glyph (back `whisperRose`, front `textPrimary`) and the unread badge
+  at the top-right corner with a 1px `panelDeep` knockout rim.
+
+### Contrast — the shipped pairs, computed
+
+WCAG 2.x relative luminance on the sRGB hex, alpha composited in sRGB (the same
+maths as `tests/whispers_window_spec.lua` W25). Every **word** pair must clear
+**4.5:1** in every state it can be in.
+
+| Pair | Ratio | Verdict |
+|---|---|---|
+| `textPrimary` on `panel` / `rowHover` / `rowSelected` / unread wash | 14.97 / 14.04 / 13.60 / 13.41 | pass |
+| `textSecondary` on `panel` / `rowHover` / `rowSelected` / unread wash | 6.32 / 5.93 / 5.74 / 5.66 | pass |
+| `textPrimary` on `bubbleIn` / `bubbleOut` | 14.24 / 14.23 | pass |
+| `textSecondary` on `bubbleIn` / `bubbleOut` | 6.01 / 6.01 | pass |
+| `textPrimary` on `whisperRose @0.24` / `@0.30` over `panel` (New / Send hover) | 9.95 / 8.76 | pass (label stays `textPrimary`) |
+| `textSecondary` on `whisperRose @0.24` / `@0.30` over `panel` | 4.20 / 3.70 | **fail** — never a secondary label on a rose wash |
+| `textPrimary` on `goldDim @0.15` / `@0.24` over `panel` (Pin active) | 13.21 / 12.06 | pass |
+| `textPrimary` on `dangerMuted @0.14` over `panel` / `toastCard` (Del, ×) | 12.97 / 12.66 | pass |
+| `textSecondary` on `sendIdle` (Send idle) | 6.24 | pass |
+| `textMeta` on `panelDeep` (meta, hints, placeholders) | 4.77 | pass — the floor of the palette |
+| `textMeta` on `panel` | 4.49 | **fail** — why `textMeta` is panelDeep-only |
+| `textMeta` on `toastCard` | 4.39 | **fail** — use `textSecondary` (6.19) there |
+| `#6E6861` on `panelDeep` (the rejected metadata grey) | 3.53 | **rejected** |
+| `statusGreen` on `panelDeep` (Seen line) | 8.06 | pass |
+| `panelDeep` on `whisperRose` (count pill, badge) | 7.52 | pass |
+| `whisperRose` on `toastCard` (toast sender) | 6.92 | pass |
+| brand `danger` `#EF4444` on `panel` | 4.85 | pass — a verdict word, still not a chrome accent |
+| brand `textDim` on `panel` (legacy "off"/rank words) | 3.16 | **fail** — legacy, do not copy |
+| `ledgerDim` on `ledgerBg` | 4.39 | **fail** — recorded delta in the vendored ledger pages |
+| `panelDeep` on `ledgerRefused` | 2.54 | **fail** — `refused` is a pill tint, not a word surface |
+
+### WoW Forever ergonomics (build 71619)
+
+- **Five states for every surface**: empty (a centred `textMeta` line that says
+  what to do — "No whispers yet. Start one with + New, or /wm hide."), populated
+  / overflow (scroll, cap, pin), hover / selected / focus (painted, never
+  assumed), combat-locked / disabled (no protected call in lockdown), error (a
+  visible reason — a refused send shows "Not sent — <reason>", never a silent
+  refusal).
+- **Escape** releases an EditBox's focus cleanly and never traps movement keys;
+  the composer clears focus before the window closes; combat start clears the
+  focus (`CLEAR_FOCUS_ON_COMBAT_START`). Never auto-focus on an incoming whisper.
+- **Persist** frame bounds and state per character in SavedVariables and restore
+  on open (the Whispers window geometry and the medallion position both persist).
+- **Guard** protected / hardware-event actions (`InCombatLockdown`, `pcall`
+  around `SendChatMessage` / `SetItemRef`), and **never taint ChatEdit** —
+  `ChatEdit_InsertLink` is never called; the composer inserts directly.
+- Delete always confirms through a `StaticPopup` naming the contact.
+
+## Do's and Don'ts
+
+**Do**
+
+- Do separate surfaces by tone; use a hairline only at a pane split, a row split
+  or the focus ring.
+- Do read every colour through `T.R(name[, alpha])` from a `T.pack` token, and
+  every offset from `T.space` / the surface's named metric constant.
+- Do state the type size per surface (`11px` floor, `12px` body, `13px` title,
+  `24px` header buttons).
+- Do paint every state a control can be in — rest, hover, selected, unread,
+  disabled, error — and pin it in a spec (W16 for token resolution, W25 for the
+  contrast floor).
+- Do group consecutive same-sender bubbles, and put the Seen line under the last
+  read outgoing bubble.
+- Do keep destructive actions muted at rest, red only on hover, and apart from
+  safe controls.
+- Do check a new token against the contrast table and the 4.5:1 floor before
+  registering it, and add its row here.
+
+**Don't**
+
+- ❌ No 1px gold/amber border around every nested frame, panel, row or bubble.
+- ❌ No box-in-box borders as the primary hierarchy device.
+- ❌ No raw-text primary buttons (Send, Add, Confirm).
+- ❌ No destructive button placed identically beside a safe toggle.
+- ❌ No off-scale spacing numbers (5, 7, 11, 13, 18, 40…) and no silently
+  substituted values — flag the reason instead.
+- ❌ No module-local colour literals, `SetColorTexture(r, g, b)` literals,
+  `SetTextColor` literals, or bare `T.craftPalette` names handed to the theme
+  (the `panelDeep` white-fallback defect).
+- ❌ No word label under 4.5:1 in any state (rest, hover, selected, unread,
+  focus); accents stay on bars, edges and washes. `textMeta` never on `panel` or
+  `toastCard`; `goldDim`, `whisperRose`, `dangerMuted` never as a word.
+- ❌ No type under 11px (the sidebar version stamp at 9px and the vendored
+  ledger's 10px column label are recorded legacy deltas, not precedents).
+- ❌ No unpainted state — a hover, selected, unread, empty or error state left to
+  the client default.
+- ❌ No frame shadows, no blur, no corner radius faked with a tiled `edgeFile`.
+- ❌ No new third-party art (own or MIT-licensed only, and it needs its licence
+  notice, TOC `## Assets` entry, README fence and a spec pin).
