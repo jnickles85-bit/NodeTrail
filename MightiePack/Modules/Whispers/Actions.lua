@@ -12,10 +12,13 @@
 -- account (channel == "BN"). The availability rules mirror Blizzard's own
 -- unit-popup reads instead of inventing a rule:
 --   Invite to Party   a character the client can invite: online, same faction,
---                     never self (a Battle.net contact only when the client
---                     exposes an invitable character for that account)
+--                     never self, NOT already in the player's party and the
+--                     party not full (live group read; fail closed — a
+--                     Battle.net contact only when the client exposes an
+--                     invitable character for that account)
 --   Invite to Guild   CanGuildInvite() AND a character (never a Battle.net
---                     account) AND online + same faction
+--                     account) AND online + same faction AND NOT already in
+--                     the player's guild (live guild read; fail closed)
 --   Target            a character, online
 --   Add Friend        offered only when the contact is NOT already a friend
 --   Ignore/Unignore   the label follows the ignore state; C_FriendList
@@ -322,8 +325,201 @@ function Actions.IgnoreState(contact)
   return nil
 end
 
+-- ── Live group and guild membership (Defect 2, Dec 28 2026) ──────────────────
+-- The invite rows follow the player's LIVE party / guild state, not just the
+-- contact's character facts: a character already in your party (or a full
+-- party) cannot take a party invite, and a character already in your guild
+-- cannot take a guild invite. Every read is rawget(_G, ...) + pcall and fails
+-- CLOSED: when the host cannot answer (a missing API, a host without the
+-- reads) the rule answers nil and the row renders disabled — never an error
+-- and never an action that throws.
+
+-- Is the player in a party / raid right now? { raid = bool, group = bool } or
+-- nil when neither client predicate answers.
+local function groupState()
+  local raid = ask(globalFn("IsInRaid"))
+  local group = ask(globalFn("IsInGroup"))
+  if type(raid) ~= "boolean" and type(group) ~= "boolean" then
+    return nil
+  end
+  local inRaid = raid == true
+  return { raid = inRaid, group = group == true or inRaid }
+end
+
+-- The guild roster's name at an index: the legacy global, else C_GuildInfo's
+-- table row — nil when the client exposes no roster read.
+local function guildRosterName(index)
+  local fn = globalFn("GetGuildRosterInfo")
+  if fn ~= nil then
+    local v = ask(fn, index)
+    if type(v) == "string" then
+      return v
+    end
+  end
+  local api = rawget(_G, "C_GuildInfo")
+  if type(api) == "table" and type(api.GetGuildRosterInfo) == "function" then
+    local info = ask(api.GetGuildRosterInfo, index)
+    if type(info) == "table" and type(info.name) == "string" then
+      return info.name
+    end
+  end
+  return nil
+end
+
+local function guildMemberCount()
+  local n = ask(globalFn("GetNumGuildMembers"))
+  if type(n) == "number" then
+    return n
+  end
+  local api = rawget(_G, "C_GuildInfo")
+  if type(api) == "table" and type(api.GetNumGuildMembers) == "function" then
+    local v = ask(api.GetNumGuildMembers)
+    if type(v) == "number" then
+      return v
+    end
+  end
+  return nil
+end
+
+-- Is the character already in the player's party / raid? true / false / nil.
+function Actions.CharacterInParty(name)
+  if type(name) ~= "string" or name == "" then
+    return nil
+  end
+  local state = groupState()
+  if state == nil then
+    return nil
+  end
+  if not state.group then
+    return false
+  end
+  -- The unit the client already knows for this name (party1 / raid7 / player);
+  -- UnitInParty / UnitInRaid take a unit TOKEN on this client, so the token is
+  -- probed beside the raw chat name (older clients answered either).
+  local unit = Actions.ResolveUnit(name)
+  local answered = false
+  for _, fnName in ipairs({ "UnitInParty", "UnitInRaid" }) do
+    local fn = globalFn(fnName)
+    if fn ~= nil then
+      local probes = { name }
+      if type(unit) == "string" then
+        probes[#probes + 1] = unit
+      end
+      for _, probe in ipairs(probes) do
+        local v = ask(fn, probe)
+        if v == true then
+          return true
+        end
+        if v == false then
+          answered = true
+        end
+      end
+    end
+  end
+  if type(unit) == "string" then
+    -- The name resolved to a unit in the player's own group: it is in it.
+    return true
+  end
+  if answered or globalFn("UnitName") ~= nil then
+    return false
+  end
+  return nil
+end
+
+-- Is the player's current group full? true / false / nil (nil = unreadable,
+-- fail closed). A party is full at 5 members; a raid uses the client's own
+-- raid size (GetMaxRaidMembers() or the MAX_RAID_MEMBERS constant) and is
+-- unreadable when the client exposes neither.
+function Actions.PartyFull()
+  local state = groupState()
+  if state == nil then
+    return nil
+  end
+  if not state.group then
+    return false
+  end
+  local count = ask(globalFn("GetNumGroupMembers"))
+  if type(count) ~= "number" then
+    return nil
+  end
+  count = math.floor(count)
+  if state.raid then
+    local maxRaid = ask(globalFn("GetMaxRaidMembers"))
+    if type(maxRaid) ~= "number" then
+      maxRaid = rawget(_G, "MAX_RAID_MEMBERS")
+    end
+    if type(maxRaid) ~= "number" or maxRaid <= 0 then
+      return nil
+    end
+    return count >= maxRaid
+  end
+  return count >= 5
+end
+
+-- Is the character already in the player's guild? true / false / nil.
+-- Ladder: a unit the client resolves for the name (UnitIsInMyGuild, else
+-- GetGuildInfo(unit) compared with the player's own guild), then the guild
+-- roster by short name, then IsInGuild() == false (no guild of ours to be in).
+function Actions.CharacterInMyGuild(name)
+  if type(name) ~= "string" or name == "" then
+    return nil
+  end
+  local short = shortName(name) or name
+  local lower = string.lower(short)
+  local unit = Actions.ResolveUnit(name)
+  if unit ~= nil then
+    local inMyGuildFn = globalFn("UnitIsInMyGuild")
+    if inMyGuildFn ~= nil then
+      local v = ask(inMyGuildFn, unit)
+      if v == true or v == false then
+        return v
+      end
+    end
+    local guildFn = globalFn("GetGuildInfo")
+    if guildFn ~= nil then
+      local mine = ask(guildFn, "player")
+      local theirs = ask(guildFn, unit)
+      if type(mine) == "string" and mine ~= ""
+        and type(theirs) == "string" and theirs ~= "" then
+        return string.lower(theirs) == string.lower(mine)
+      end
+    end
+  end
+  local count = guildMemberCount()
+  if type(count) == "number" and count >= 0 and count <= 5000 then
+    local total = math.floor(count)
+    local read = 0
+    for i = 1, total do
+      local rosterName = guildRosterName(i)
+      if type(rosterName) == "string" and rosterName ~= "" then
+        read = read + 1
+        local s = shortName(rosterName) or rosterName
+        if string.lower(s) == lower then
+          return true
+        end
+      end
+    end
+    -- Only an answered roster can say "not in your guild": a roster read that
+    -- answered nothing (a client with the list not loaded) falls through to
+    -- IsInGuild — an unreadable guild state fails CLOSED, never "not a member".
+    if read > 0 then
+      return false
+    end
+  end
+  local inGuildFn = globalFn("IsInGuild")
+  if inGuildFn ~= nil then
+    local g = ask(inGuildFn)
+    if g == false then
+      return false
+    end
+  end
+  return nil
+end
+
 -- ── Availability rules (one per row) ─────────────────────────────────────────
-function Actions.InviteToPartyRule(rt, contact)
+-- The shared character-only invite base: an invitable character that is not
+-- the player, is online, and shares the player's faction.
+local function invitableCharacterRule(rt, contact)
   local name = Actions.InvitableCharacter(contact)
   if type(name) ~= "string" or name == "" then
     return false
@@ -337,6 +533,22 @@ function Actions.InviteToPartyRule(rt, contact)
   return Actions.SameFaction(contact)
 end
 
+function Actions.InviteToPartyRule(rt, contact)
+  if not invitableCharacterRule(rt, contact) then
+    return false
+  end
+  -- Defect 2 (Dec 28 2026): live party state — already in the party, or a
+  -- full party, disables the row; an unreadable group read (nil) fails closed.
+  local name = Actions.InvitableCharacter(contact)
+  if Actions.CharacterInParty(name) ~= false then
+    return false
+  end
+  if Actions.PartyFull() ~= false then
+    return false
+  end
+  return true
+end
+
 function Actions.InviteToGuildRule(rt, contact)
   if type(contact) ~= "table" or not contact.isCharacter then
     return false
@@ -344,7 +556,15 @@ function Actions.InviteToGuildRule(rt, contact)
   if ask(globalFn("CanGuildInvite")) ~= true then
     return false
   end
-  return Actions.InviteToPartyRule(rt, contact)
+  if not invitableCharacterRule(rt, contact) then
+    return false
+  end
+  -- Defect 2: already in the player's guild disables the row (fail closed on
+  -- an unreadable guild read). The party checks do NOT gate the guild invite.
+  if Actions.CharacterInMyGuild(contact.name) ~= false then
+    return false
+  end
+  return true
 end
 
 function Actions.TargetRule(rt, contact)
