@@ -551,8 +551,16 @@ check(rt.store.config.conversationMaxAge == 2592000, "the store config reads con
 local charState = _G.MightiePackWhisperCharDB
 check(charState.window.width == 1000, "a saved window width survives fill-only-nil")
 check(charState.window.height == 560, "the missing window height is filled (560)")
-check(charState.window.anchorPoint == "CENTER" and charState.window.contactsWidth == 300,
-  "the character window defaults are filled")
+-- Layout B: the window defaults are 641 / 560 with the old pane fields gone;
+-- railOpen / layoutVersion are never seeded by the fill (the migration is the
+-- only writer — Window.NormalizeWindowState at step 3a).
+check(charState.window.anchorPoint == "CENTER"
+  and charState.window.contactsWidth == nil and charState.window.contactsCollapsed == nil,
+  "the character window defaults are filled (no old pane fields)")
+check(charState.window.railOpen == nil and charState.window.layoutVersion == nil,
+  "Layout B: the fill never seeds railOpen / layoutVersion (the migration is the only writer)")
+check(WGood.CHARACTER_DEFAULTS.window.width == 641 and WGood.CHARACTER_DEFAULTS.window.height == 560,
+  "Layout B: the window defaults are 641 (open rail) x 560")
 check(charState.contactsTabMode == "whispers", "contactsTabMode defaults to whispers")
 check(charState.activeConversationKey == "wow::WOW::fresh", "a saved active key survives")
 check(charState.icon ~= nil and charState.icon.anchorPoint == "RIGHT"
