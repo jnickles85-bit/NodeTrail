@@ -10,7 +10,9 @@
 --            settled order); each row: icon, name, `5/20 need 15` /
 --            `3/10 buy 7`, delete ×, restock target edit, note check
 --   footer   quick-add box (the shared parser; InsertLink is hooked only while
---            the box is focused; drag-and-drop adds) + Clear Done
+--            the box is focused; dropping an item on the window adds) + Clear
+--            Done; a bottom-right resize grip (the Whispers grip glyph) sizes
+--            the frame and the size persists in MightiePack_TownListDB
 --   message  "All caught up" when the last item is done in town — the window
 --            stays open (no snap-shut); an empty list says so
 --
@@ -40,16 +42,23 @@ end
 
 local PAD = T.space.md
 local WIDTH = 260          -- the settled band: ~240–270 px
+local MIN_WIDTH = 220      -- (Item 3) the resize floor: the quick-add row, Add
+                           -- and Clear Done never clip or collide at it
 local HEADER_H = 52
 local ROW_H = 40
 local ROW_BODY_H = 36
 local FOOTER_H = 60        -- Clear Done row + quick-add row + bottom pad
 local MESSAGE_H = 44
+local MIN_HEIGHT = HEADER_H + ROW_H + FOOTER_H   -- header + one row + footer
 local MAX_ROWS = 10
 local ICON = 24
 local ICON_GAP = 8
 local TEXT_X = ICON + ICON_GAP
 local CONTENT_W = WIDTH - PAD * 2
+local GRIP_SIZE = 18       -- the resize grip's hit box (Whispers' GRIP_SIZE)
+local ADD_BTN_W = 46
+local CLEAR_BTN_W = 84
+local ADD_GAP = 6          -- air between the quick-add box and Add
 
 local function setText(fs, text)
   if type(fs) == "table" then call(fs, "SetText", text or "") end
@@ -65,6 +74,58 @@ end
 local function adapter()
   local tl = pkg.TownList
   return type(tl) == "table" and tl.Adapter or nil
+end
+
+--- Item 1: every mouse-enabled child on the window is a drop target — the
+--- client hands the drop to the topmost mouse-enabled frame under the
+--- cursor, so a row, a button or an edit box that owns the mouse owns the
+--- drop and must pass the item on rather than eat the click.
+local function dropTarget(widget)
+  if type(widget) == "table" then
+    call(widget, "SetScript", "OnReceiveDrag", function() W.AcceptCursorDrop() end)
+  end
+  return widget
+end
+
+--- The frame's current size, or the defaults while it has none yet.
+local function frameSize(f)
+  local okW, w = call(f, "GetWidth")
+  local okH, h = call(f, "GetHeight")
+  if not (okW and type(w) == "number" and w > 0) then w = WIDTH end
+  if not (okH and type(h) == "number" and h > 0) then h = HEADER_H + MESSAGE_H + FOOTER_H end
+  return w, h
+end
+
+--- The screen the frame is clamped to (UIParent's own size), or nil while
+--- there is no parent to ask (a resize then clamps to the floor only).
+local function screenBounds()
+  local parent = rawget(_G, "UIParent")
+  if type(parent) ~= "table" or type(parent.GetWidth) ~= "function" then return nil, nil end
+  local okW, w = pcall(parent.GetWidth, parent)
+  local okH, h = pcall(parent.GetHeight, parent)
+  w = (okW and type(w) == "number" and w > 0) and w or nil
+  h = (okH and type(h) == "number" and h > 0) and h or nil
+  return w, h
+end
+
+--- The size the owner last dragged the grip to (nil until they do).
+local function savedSize()
+  local tl = pkg.TownList
+  if type(tl) ~= "table" or type(tl.WindowSize) ~= "function" then return nil end
+  local ok, w, h = pcall(tl.WindowSize)
+  if ok then return w, h end
+  return nil
+end
+
+--- Persists the current size in the module's saved state.
+local function saveSize()
+  local f = W.frame
+  if type(f) ~= "table" then return end
+  local w, h = frameSize(f)
+  local tl = pkg.TownList
+  if type(tl) == "table" and type(tl.SetWindowSize) == "function" then
+    tl.SetWindowSize(w, h)
+  end
 end
 
 --- The trigger machine's state once the runtime exists (nil before Enable).
@@ -151,12 +212,13 @@ local function endTargetEdit(row, commit)
   end
 end
 
-local function buildRow(f, index)
-  local row = T.NewFrame("Frame", nil, f)
+local function buildRow(parent, index)
+  local row = T.NewFrame("Frame", nil, parent)
   if type(row) ~= "table" then return nil end
   call(row, "SetSize", CONTENT_W, ROW_BODY_H)
-  call(row, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD, -(HEADER_H + (index - 1) * ROW_H))
+  call(row, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -(index - 1) * ROW_H)
   call(row, "EnableMouse", true)
+  dropTarget(row)
 
   local box, iconTex = T.IconFrame(row, nil, ICON)
   if type(box) == "table" then
@@ -199,6 +261,7 @@ local function buildRow(f, index)
   if type(row.del) == "table" then
     call(row.del, "SetSize", 18, 18)
     call(row.del, "SetPoint", "RIGHT", row, "RIGHT", 0, 0)
+    dropTarget(row.del)
   end
 
   row.targetBtn = T.Button(row, "Target", {
@@ -212,6 +275,7 @@ local function buildRow(f, index)
   if type(row.targetBtn) == "table" then
     call(row.targetBtn, "SetSize", 46, 18)
     call(row.targetBtn, "SetPoint", "RIGHT", row.del or row, "LEFT", -4, 0)
+    dropTarget(row.targetBtn)
   end
 
   row.targetEdit = newEdit(row)
@@ -221,6 +285,7 @@ local function buildRow(f, index)
     call(row.targetEdit, "SetScript", "OnEnterPressed", function() endTargetEdit(row, true) end)
     call(row.targetEdit, "SetScript", "OnEscapePressed", function() endTargetEdit(row, false) end)
     call(row.targetEdit, "Hide")
+    dropTarget(row.targetEdit)
   end
 
   row.check = T.Checkbox(row, {
@@ -236,6 +301,7 @@ local function buildRow(f, index)
   if type(row.check) == "table" then
     call(row.check, "ClearAllPoints")
     call(row.check, "SetPoint", "RIGHT", row.del or row, "LEFT", -20, 0)
+    dropTarget(row.check)
   end
 
   call(row, "SetScript", "OnEnter", function(self)
@@ -279,6 +345,7 @@ local function buildHeader(f)
   if type(W.closeBtn) == "table" then
     call(W.closeBtn, "SetSize", 22, 22)
     call(W.closeBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -PAD, -PAD)
+    dropTarget(W.closeBtn)
   end
 
   W.count = T.Text(f, "small", "textMuted", "")
@@ -297,7 +364,14 @@ local function buildHeader(f)
   })
   if type(W.peekBtn) == "table" then
     call(W.peekBtn, "SetSize", 44, 18)
-    call(W.peekBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", -PAD, -(PAD + 16))
+    -- Item 4: [All] sits on the title row, 4 px (T.space.xs) left of the × —
+    -- centred on the ×'s own line. It used to hang 16 px below the window's
+    -- top edge, where its top overlapped the ×'s bottom by 6 px in the same
+    -- right-hand column. The peek's right edge is the ×'s left edge less 4;
+    -- at the 220 px floor the title ends around 73 and [All] starts at 134.
+    call(W.peekBtn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT",
+      -(PAD + 22 + T.space.xs), -(PAD + 2))
+    dropTarget(W.peekBtn)
   end
 
   W.message = T.Text(f, "body", "hearthCream", "")
@@ -323,8 +397,9 @@ local function buildFooter(f)
     onLeave = hideTooltip,
   })
   if type(W.clearBtn) == "table" then
-    call(W.clearBtn, "SetSize", 84, 20)
+    call(W.clearBtn, "SetSize", CLEAR_BTN_W, 20)
     call(W.clearBtn, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 8)
+    dropTarget(W.clearBtn)
   end
 
   local addBtn = T.Button(f, "Add", {
@@ -335,14 +410,16 @@ local function buildFooter(f)
     end,
     onLeave = hideTooltip,
   })
+  W.addBtn = addBtn
   if type(addBtn) == "table" then
-    call(addBtn, "SetSize", 46, 22)
-    call(addBtn, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + CONTENT_W - 46, 34)
+    call(addBtn, "SetSize", ADD_BTN_W, 22)
+    call(addBtn, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD + CONTENT_W - ADD_BTN_W, 34)
+    dropTarget(addBtn)
   end
 
   W.addEdit = newEdit(f)
   if type(W.addEdit) == "table" then
-    call(W.addEdit, "SetSize", CONTENT_W - 46 - 6, 22)
+    call(W.addEdit, "SetSize", CONTENT_W - ADD_BTN_W - ADD_GAP, 22)
     call(W.addEdit, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 34)
 
     W.hint = T.Text(W.addEdit, "small", "textDim", "Add item, qty, or note…")
@@ -472,8 +549,95 @@ function W.Refresh()
     end
   end
   local shown = math.min(#view.rows, MAX_ROWS)
-  local bodyH = shown > 0 and (shown * ROW_H) or MESSAGE_H
-  call(f, "SetHeight", HEADER_H + bodyH + FOOTER_H)
+  W._shownRows = shown
+  local sw, sh = savedSize()
+  if sw and sh then
+    -- (Item 3) the owner has set a size: keep it and let the list scroll
+    W.Layout()
+  else
+    local bodyH = shown > 0 and (shown * ROW_H) or MESSAGE_H
+    W.Layout(WIDTH, HEADER_H + bodyH + FOOTER_H)
+  end
+end
+
+-- ── Layout (Item 3: resize) ─────────────────────────────────────────────────
+
+--- Fits everything to the frame: the scroll viewport runs from the header's
+--- bottom to the footer's top, the row pool takes the frame's inner width
+--- (less the cue's gutter only while the list actually scrolls, so the cue
+--- never draws over a row's controls), and the quick-add box and the Add
+--- button follow the frame's width. The size is clamped to the floor
+--- (MIN_WIDTH × MIN_HEIGHT) and to the screen before it is applied, so a
+--- drag past the floor settles on the floor and past the screen edge on the
+--- screen. Called with no arguments it lays out the frame's current size.
+function W.Layout(w, h)
+  local f = W.frame
+  if type(f) ~= "table" then return end
+  local curW, curH = frameSize(f)
+  w = tonumber(w) or curW
+  h = tonumber(h) or curH
+  local maxW, maxH = screenBounds()
+  if w < MIN_WIDTH then w = MIN_WIDTH end
+  if h < MIN_HEIGHT then h = MIN_HEIGHT end
+  if maxW and w > maxW then w = maxW end
+  if maxH and h > maxH then h = maxH end
+  call(f, "SetSize", w, h)
+
+  local innerW = w - PAD * 2
+  local viewH = h - HEADER_H - FOOTER_H
+  if viewH < ROW_H then viewH = ROW_H end
+  local shown = tonumber(W._shownRows) or 0
+  local contentH = shown * ROW_H
+  local gutter = (contentH > viewH) and T.size.scrollCueGutter or 0
+  local rowW = innerW - gutter
+  if rowW < 0 then rowW = 0 end
+  W._innerW = innerW
+  W._rowW = rowW
+  W._viewH = viewH
+
+  local scroll = W.scroll
+  if type(scroll) == "table" and type(scroll.frame) == "table" then
+    local sf = scroll.frame
+    call(sf, "EnableMouse", true)
+    call(sf, "ClearAllPoints")
+    call(sf, "SetPoint", "TOPLEFT", f, "TOPLEFT", PAD, -HEADER_H)
+    call(sf, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, FOOTER_H)
+    if type(scroll.SetContent) == "function" then scroll:SetContent(rowW, contentH) end
+    if type(scroll.SetRange) == "function" then
+      scroll:SetRange(math.max(0, contentH - viewH))
+    end
+  end
+
+  for i = 1, MAX_ROWS do
+    local row = W.rows and W.rows[i]
+    if type(row) == "table" then
+      call(row, "SetWidth", rowW)
+      if type(row.name) == "table" then
+        local nameW = rowW - TEXT_X - 22
+        if nameW < 0 then nameW = 0 end
+        call(row.name, "SetWidth", nameW)
+      end
+    end
+  end
+
+  -- the footer follows the width: Add sits on the inner column's right edge,
+  -- the box spans the rest with ADD_GAP of air between them
+  if type(W.addEdit) == "table" then
+    local editW = innerW - ADD_BTN_W - ADD_GAP
+    if editW < 0 then editW = 0 end
+    call(W.addEdit, "SetWidth", editW)
+  end
+  if type(W.addBtn) == "table" then
+    call(W.addBtn, "ClearAllPoints")
+    call(W.addBtn, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT",
+      PAD + innerW - ADD_BTN_W, 34)
+  end
+
+  if type(W.grip) == "table" then
+    call(W.grip, "ClearAllPoints")
+    call(W.grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    call(W.grip, "SetSize", GRIP_SIZE, GRIP_SIZE)
+  end
 end
 
 -- ── Public actions ──────────────────────────────────────────────────────────
@@ -519,11 +683,89 @@ function W.AcceptCursorDrop()
   return false
 end
 
+--- Item 2: a bag shift-click lands here — the window opens (or focuses, when
+--- it is already up) with the link prefilled in the quick-add box; Enter
+--- commits through the shared parser (W.SubmitAdd). A number typed in front
+--- of the link ("5 |link|") is the quantity the parser already understands,
+--- so the caret is put at position 0: the quantity is ready to complete, and
+--- this gesture invents no quantity semantics of its own. While the box
+--- already has focus the link APPENDS after whatever is typed there (the
+--- focused-box shift-click behaviour, unchanged). Returns true when the link
+--- landed in the box.
+function W.PrefillAdd(link)
+  if type(link) ~= "string" or link == "" then return false end
+  if type(W._Ensure()) ~= "table" then return false end
+  local edit = W.addEdit
+  if type(edit) ~= "table" then return false end
+  local okFocus, focused = call(edit, "HasFocus")
+  if okFocus and focused == true then
+    local ok, cur = call(edit, "GetText")
+    cur = ok and tostring(cur or "") or ""
+    if cur ~= "" and cur:sub(-1) ~= " " then cur = cur .. " " end
+    call(edit, "SetText", cur .. link)
+    if type(W.hint) == "table" then call(W.hint, "Hide") end
+    return true
+  end
+  if not W.IsShown() then
+    if W.Open() ~= true then return false end
+  end
+  call(edit, "SetText", link)
+  if type(W.hint) == "table" then call(W.hint, "Hide") end
+  call(edit, "SetCursorPosition", 0)
+  call(edit, "SetFocus")
+  return true
+end
+
 --- Toggle the [All] peek (done rows dimmed).
 function W.TogglePeek()
   W._peek = not W._peek
   W.Refresh()
   return W._peek
+end
+
+--- Item 3: the resize grip — the same ghost affordance as Whispers' (#460):
+--- the shared diagonal-tick mask (T.whispersMedia.grip, hover-only), a
+--- BOTTOMRIGHT drag that sizes the frame; release clamps to the floor,
+--- persists the size to MightiePack_TownListDB and re-lays the list out.
+local function buildGrip(f)
+  local grip = T.Fill(f, "panel", { kind = "Button", alpha = 0 })
+  W.grip = grip
+  if type(grip) ~= "table" then return end
+  call(grip, "EnableMouse", true)
+  local glyph = nil
+  local path = type(T.WhispersMediaPath) == "function"
+    and T.WhispersMediaPath(T.whispersMedia and T.whispersMedia.grip) or nil
+  if type(path) == "string" and type(grip.CreateTexture) == "function" then
+    local ok, tex = pcall(grip.CreateTexture, grip, nil, "ARTWORK")
+    if ok and type(tex) == "table" then
+      call(tex, "SetTexture", path)
+      call(tex, "SetAllPoints", grip)
+      call(tex, "SetDrawLayer", "ARTWORK", 0)
+      call(tex, "SetBlendMode", "BLEND")
+      local gr, gg, gb, ga = T.R("textMeta")
+      call(tex, "SetVertexColor", gr, gg, gb, ga)
+      call(tex, "Hide")
+      glyph = tex
+    end
+  end
+  W.gripGlyph = glyph
+  call(grip, "SetScript", "OnEnter", function()
+    if type(W.gripGlyph) == "table" then call(W.gripGlyph, "Show") end
+  end)
+  call(grip, "SetScript", "OnLeave", function()
+    if type(W.gripGlyph) == "table" then call(W.gripGlyph, "Hide") end
+  end)
+  call(grip, "SetScript", "OnMouseDown", function(_, button)
+    if button == "LeftButton" then call(f, "StartSizing", "BOTTOMRIGHT") end
+  end)
+  call(grip, "SetScript", "OnMouseUp", function()
+    call(f, "StopMovingOrSizing")
+    local w, h = frameSize(f)
+    W.Layout(w, h)      -- clamps to the floor and the screen, re-lays out
+    saveSize()
+    W.Refresh()         -- rows and scroll range follow the new size
+  end)
+  dropTarget(grip)
 end
 
 local function savePosition()
@@ -551,7 +793,22 @@ function W._Ensure()
   call(f, "SetMovable", true)
   call(f, "EnableMouse", true)
   call(f, "RegisterForDrag", "LeftButton")
-  call(f, "SetScript", "OnDragStart", function(self) call(self, "StartMoving") end)
+  -- Item 1 (diagnosis, one line): the window frame was never a drop target —
+  -- only the quick-add EditBox carried an OnReceiveDrag, so a drop on the
+  -- window body had nowhere to land. The frame (and every mouse-enabled child
+  -- built below, through dropTarget) now receives the drop through the same
+  -- path as a quick-add commit. The click-vs-drag distinction lives here: a
+  -- plain drag on the body still moves the window, and while an item rides
+  -- the cursor OnDragStart never starts a move (the drop owns the click).
+  call(f, "SetScript", "OnDragStart", function(self)
+    local a = adapter()
+    if type(a) == "table" and type(a.CursorItem) == "function" then
+      local okC, itemID, link = pcall(a.CursorItem)
+      if okC and (itemID or link) then return end
+    end
+    call(self, "StartMoving")
+  end)
+  dropTarget(f)
   call(f, "SetScript", "OnDragStop", function(self)
     call(self, "StopMovingOrSizing")
     savePosition()
@@ -567,13 +824,26 @@ function W._Ensure()
   end
 
   buildHeader(f)
+  -- Item 3: the rows live in a T.ScrollList between the header and the footer,
+  -- so the list scrolls inside whatever size the window is dragged to.
+  local scroll = type(T.ScrollList) == "function" and T.ScrollList(f, { step = ROW_H }) or nil
+  W.scroll = scroll
+  local listParent = (type(scroll) == "table" and type(scroll.child) == "table")
+    and scroll.child or f
+  if type(scroll) == "table" and type(scroll.frame) == "table" then
+    dropTarget(scroll.frame)
+  end
   W.rows = {}
   for i = 1, MAX_ROWS do
-    W.rows[i] = buildRow(f, i)
+    W.rows[i] = buildRow(listParent, i)
   end
   buildFooter(f)
+  buildGrip(f)
 
   W._peek = false
+  W._shownRows = 0
+  local sw, sh = savedSize()
+  W.Layout(sw, sh)      -- the saved size when the owner has one, else default
   call(f, "Hide")
   return f
 end

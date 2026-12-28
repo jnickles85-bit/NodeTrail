@@ -508,6 +508,15 @@ local function newFrame(kind, name, parent, template)
   function f:IsEventRegistered() return false end
   function f:SetText(t) self.text = tostring(t or "") end
   function f:GetText() return self.text end
+  -- The EditBox caret (the TownList bag shift-click puts it at 0 so a typed
+  -- quantity lands before the prefilled link). Focus is a plain flag here:
+  -- SetFocus/ClearFocus do NOT fire the focus scripts, so a spec that wants
+  -- OnEditFocusGained drives it explicitly (as the TownList specs do).
+  function f:SetCursorPosition(pos) self.cursorPos = tonumber(pos) or 0 end
+  function f:GetCursorPosition() return self.cursorPos or 0 end
+  function f:SetFocus() self.focused = true end
+  function f:ClearFocus() self.focused = false end
+  function f:HasFocus() return self.focused == true end
   function f:SetNormalTexture(tex) self.normalTexture = tex or true end
   function f:GetNormalTexture() return self.normalTexture end
   function f:SetPushedTexture(tex) self.pushedTexture = tex or true end

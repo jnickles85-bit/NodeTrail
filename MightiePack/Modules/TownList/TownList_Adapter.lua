@@ -354,6 +354,181 @@ function Adapter.ClearCursor()
   if type(fn) == "function" then pcall(fn) end
 end
 
+-- ── The bag-frame shift-click hook (anywhere-add, Dec 28 2026) ──────────────
+--
+-- Item 2 of the TownList revisit: SHIFT+LEFT click on an item in the bags
+-- brings it to the list. The hook is SCOPED TO THE BAG FRAMES ONLY — the
+-- settled design's no-global-shift-hook rule stands everywhere else:
+--
+--   * the ONE always-on function it wraps is
+--     ContainerFrameItemButton_OnModifiedClick — the bag item buttons' own
+--     modified-click leaf (ContainerFrameItemButtonTemplate's OnClick calls
+--     it by name for a modified click). Every caller that is not a bag-frame
+--     item button (a bank slot, the keyring, any other frame in the UI) falls
+--     straight through to the original, byte for byte;
+--   * ChatEdit_InsertLink is NOT wrapped here. The focused quick-add box's
+--     focus-only hook (HookInsertLink, added on focus and removed on blur) is
+--     the only InsertLink wrapper the module ever installs, and the bag hook
+--     never calls ChatEdit_InsertLink itself;
+--   * a bag button resolves to bag id 0..NUM_BAG_SLOTS on a ContainerFrame<N>
+--     named frame (`ContainerFrame1` = backpack). Bank bags carry ids above
+--     NUM_BAG_SLOTS and the keyring a negative one, so both are outside;
+--   * in combat lockdown the hook does nothing and the client's own handler
+--     runs: no new combat behaviour, no error, no window;
+--   * Jeremy's ruling (Dec 28 2026): a chat edit box holding focus stands the
+--     hook down. SHIFT+LEFT on a bag item while any chat edit box is focused
+--     falls straight through to the client's own handler byte for byte, so
+--     chat item-linking keeps working exactly as it always has (the client
+--     inserts the link into the focused chat box as before). The read is the
+--     client's own focus state — ChatEdit_GetActiveWindow() first, then the
+--     chat edit boxes' HasFocus() (ChatFrameEditBox / ChatFrame<N>EditBox) on
+--     a client that carries no such accessor (Adapter.ChatEditFocused).
+--     TownList's own quick-add box having focus is NOT chat focus: with it
+--     focused the link still appends to the box, as pinned.
+
+--- The link for one live bag slot: C_Container's info hyperlink first, then
+--- C_Item's link for the id, then the legacy / modern link reads. A slot that
+--- holds nothing answers nil. (Reads only — never writes the slot.)
+function Adapter.BagSlotLink(bag, slot)
+  bag, slot = tonumber(bag), tonumber(slot)
+  if not bag or not slot then return nil end
+  local cc = api("C_Container")
+  if type(cc) == "table" and type(cc.GetContainerItemInfo) == "function" then
+    local ok, info = pcall(cc.GetContainerItemInfo, bag, slot)
+    if ok and type(info) == "table" then
+      if type(info.hyperlink) == "string" and info.hyperlink ~= "" then
+        return info.hyperlink, tonumber(info.itemID)
+      end
+      local id = tonumber(info.itemID)
+      if id then
+        local name, itemLink = Adapter.ItemInfo(id)
+        if type(itemLink) == "string" and itemLink ~= "" then return itemLink, id end
+        return Adapter.MakeLink(id, name), id
+      end
+    end
+  end
+  local link = callApi("GetContainerItemLink", bag, slot)
+  if (type(link) ~= "string" or link == "")
+    and type(cc) == "table" and type(cc.GetContainerItemLink) == "function" then
+    local ok, modern = pcall(cc.GetContainerItemLink, bag, slot)
+    if ok then link = modern end
+  end
+  if type(link) ~= "string" or link == "" then return nil end
+  return link, linkItemID(link)
+end
+
+--- The bag and slot a bag item button stands for, ONLY when the button sits
+--- on a BAG container frame: `ContainerFrame<N>` whose GetID() is a bag id
+--- (0..NUM_BAG_SLOTS). Anything else — bank bags (ids above NUM_BAG_SLOTS),
+--- the keyring (negative), a button on any other frame — answers nil, and the
+--- hook never acts on it.
+local function bagButtonSlot(button)
+  if type(button) ~= "table" or type(button.GetParent) ~= "function" then return nil end
+  local okP, parent = pcall(button.GetParent, button)
+  if not okP or type(parent) ~= "table" then return nil end
+  if type(parent.GetName) ~= "function" or type(parent.GetID) ~= "function" then return nil end
+  local okN, name = pcall(parent.GetName, parent)
+  if not okN or type(name) ~= "string" or not name:match("^ContainerFrame%d+$") then return nil end
+  local okB, bag = pcall(parent.GetID, parent)
+  bag = tonumber(okB and bag or nil)
+  if not bag or bag < 0 or bag > Adapter.BagCount() then return nil end
+  if type(button.GetID) ~= "function" then return nil end
+  local okS, slot = pcall(button.GetID, button)
+  slot = tonumber(okS and slot or nil)
+  if not slot then return nil end
+  return bag, slot
+end
+
+--- Shift held with neither Ctrl nor Alt (the client's CHATLINK chord): the
+--- only chord the bag hook answers; every other chord falls through.
+local function shiftChord()
+  if callApi("IsShiftKeyDown") ~= true then return false end
+  if callApi("IsControlKeyDown") == true then return false end
+  if callApi("IsAltKeyDown") == true then return false end
+  return true
+end
+
+--- Is a chat edit box focused right now? (Jeremy's ruling, Dec 28 2026 — the
+--- bag shift-click stands down while a chat box has focus, so chat
+--- item-linking keeps working exactly as it always has.) Reads the client's
+--- OWN focus state, never a guess: ChatEdit_GetActiveWindow() first, then the
+--- chat edit boxes' own HasFocus() — the default ChatFrameEditBox and
+--- ChatFrame<N>EditBox — when the accessor is absent or throws. A client that
+--- answers neither (a headless spec, a stripped UI) reads as "no chat focus"
+--- and the hook behaves exactly as it did before the guard. TownList's own
+--- quick-add box is not a chat edit box and is never consulted here.
+function Adapter.ChatEditFocused()
+  local getActive = api("ChatEdit_GetActiveWindow")
+  if type(getActive) == "function" then
+    local ok, win = pcall(getActive)
+    if ok and win ~= nil and win ~= false then return true end
+  end
+  local function boxFocused(box)
+    if type(box) ~= "table" then return false end
+    local hasFocus = box.HasFocus
+    if type(hasFocus) ~= "function" then return false end
+    local okH, v = pcall(hasFocus, box)
+    return okH and v == true
+  end
+  if boxFocused(api("ChatFrameEditBox")) then return true end
+  local windows = tonumber(callApi("NUM_CHAT_WINDOWS")) or 10
+  for i = 1, windows do
+    if boxFocused(api("ChatFrame" .. i .. "EditBox")) then return true end
+  end
+  return false
+end
+
+--- Installs the bag-frame shift-click hook: SHIFT+LEFT on a bag slot button
+--- hands the slot's link to `onItem(link, bag, slot)`; when it answers true
+--- the click is swallowed (the client's chat insert never runs), otherwise
+--- the client's own handler runs. A chat edit box holding focus stands the
+--- hook down before anything else is read (Adapter.ChatEditFocused): the
+--- client's handler runs untouched, so the item link lands in the chat box.
+--- Calling it twice only retargets the single wrapper. Returns false when the
+--- client carries no container modified-click handler (nothing is installed).
+function Adapter.HookBagShift(onItem)
+  if type(onItem) ~= "function" then return false end
+  local state = Adapter._bagShiftHook
+  if type(state) == "table" then
+    state.onItem = onItem
+    return true
+  end
+  local orig = rawget(_G, "ContainerFrameItemButton_OnModifiedClick")
+  if type(orig) ~= "function" then return false end
+  state = { onItem = onItem, saved = orig }
+  Adapter._bagShiftHook = state
+  _G.ContainerFrameItemButton_OnModifiedClick = function(button, whichButton, ...)
+    local cur = Adapter._bagShiftHook
+    if cur and type(cur.onItem) == "function" then
+      local bag, slot = bagButtonSlot(button)
+      if bag and slot and (whichButton == nil or whichButton == "LeftButton")
+        and shiftChord() and not Adapter.InCombat() and not Adapter.ChatEditFocused() then
+        local link = Adapter.BagSlotLink(bag, slot)
+        if type(link) == "string" and link ~= "" then
+          local okCall, handled = pcall(cur.onItem, link, bag, slot)
+          if okCall and handled == true then return end
+        end
+      end
+    end
+    return orig(button, whichButton, ...)
+  end
+  return true
+end
+
+--- Restores the client's own container modified-click handler exactly.
+function Adapter.UnhookBagShift()
+  local state = Adapter._bagShiftHook
+  if type(state) ~= "table" then return false end
+  Adapter._bagShiftHook = nil
+  _G.ContainerFrameItemButton_OnModifiedClick = state.saved
+  return true
+end
+
+--- Is the bag-frame shift-click hook installed right now?
+function Adapter.BagShiftHookActive()
+  return type(Adapter._bagShiftHook) == "table"
+end
+
 -- ── The InsertLink hook (only while the quick-add box is focused) ──────────
 
 --- Installs the shift-click item hook: a link insert is routed to `onLink`
