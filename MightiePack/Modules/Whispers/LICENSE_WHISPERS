@@ -32,3 +32,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ---------------------------------------------------------------------------
+Vendored art (WhisperMessenger glyph)
+
+Modules/Whispers/Media/whisper-glyph-back.tga and whisper-glyph-front.tga are
+WhisperMessenger's own Media/chat_glyph_back.png and Media/chat_glyph_front.png
+(the same MIT-licensed addon and copyright notice above). Both source files are
+flat white with an alpha channel; they were box-downsampled 256 -> 64 px and
+re-encoded PNG -> 32-bit uncompressed TGA (white RGB + alpha, the form the
+client tints from Theme tokens). No pixel of the art was redrawn: the two
+bubbles, the knocked-out dots and the offsets match the source.
+
+Modules/Whispers/Media/whisper-disc.tga is MightiePack's own: a 64x64 white
+circular alpha mask generated for the floating icon's medallion (the ring is
+the same mask drawn behind a smaller disc). No third-party art.
+---------------------------------------------------------------------------

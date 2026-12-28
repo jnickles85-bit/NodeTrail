@@ -9,6 +9,53 @@
 -- T.Button / T.EditBox / T.Text / T.ScrollList; no inline colour, no texture
 -- path of its own — tests/theme_tokens_spec.lua guards this file):
 --
+-- VISUAL POLISH (Card B, Dec 27 2026 — Neon's spec as Bruce amended it): the
+-- window separates its surfaces by TONAL ELEVATION instead of gold wireframes.
+-- The shell is `panel` (header, rail, composer footer) around a `panelDeep`
+-- well, with 1px `cardLine` hairlines wherever two surfaces meet and the
+-- WHITE8X8 backdrop discipline (edgeSize 1, insets 1). Every colour is a
+-- T.pack token — the new ones (bubbleIn, bubbleOut, rowHover, rowSelected,
+-- toastCard, textPrimary, textSecondary, textMeta, statusGreen, sendIdle,
+-- dangerMuted, plus `panel` and `goldDim`) are registered in Theme.lua, so no
+-- craft name is handed to the theme bare (the `panelDeep` defect, W16).
+--   type        13px title, 12px bubble body / row names, 11px floor for every
+--               label, timestamp, count and the Seen line (Bruce's amendment 3);
+--               the header buttons stay 24px tall (pack mouse density).
+--   header      32px: title at 12px; right to left the close x, the tick
+--               (Read) before it, Del, Pin, + New — 4px apart, 11px labels,
+--               + New the quiet primary, the rest ghosts.
+--   bubbles     shrink-wrapped (text + 24, min 48, 12×8 padding, 72% column
+--               cap, 12px well margins): incoming `bubbleIn` + cardLine @0.85,
+--               outgoing `bubbleOut` + whisperRose @0.38, body in textPrimary.
+--               BURST GROUPING: consecutive same-sender bubbles group — the
+--               name/time line paints on the first bubble only (4px above:
+--               Name + Time incoming, Time + "You" outgoing, right-aligned),
+--               4px gaps in-group against 12px on switch. The Seen read line
+--               sits 4px UNDER the last read outgoing bubble, right-aligned in
+--               11px statusGreen. System lines still paint as one centred
+--               muted line; failed/blocked bubbles keep their §11.6 actions.
+--   rail        search inset 8 at 32 tall on panelDeep (rose border on focus,
+--               our own "Search chats" placeholder — text-only: the client's
+--               UI-Searchbox-Icon was not probed from the build seat), rows
+--               48px with 12×8 padding, name and preview on ONE left x, a
+--               cardLine @0.35 split, states rest transparent / hover
+--               rowHover / selected rowSelected + 2px goldDim bar / unread
+--               whisperRose @0.08 wash + 2px rose bar + 16px rose count pill.
+--   composer    48px footer on `panel` (top hairline, 8×12 padding): 32px box
+--               on panelDeep, rose border on focus, "Enter to send"; Send is
+--               the box's own 32px height, 56 wide — sendIdle #181615 + muted
+--               label when empty, bubbleOut + whisperRose @0.65 when ready,
+--               whisperRose @0.30 wash on hover.
+--   icon        a 40px medallion: panelDeep @0.94 disc inside a 2px ring
+--               (goldDim @0.85 at rest, whisperRose @1.00 hovered or unread),
+--               the vendored WhisperMessenger two-bubble glyph (back rose,
+--               front textPrimary), the unread badge TOPRIGHT (-4,-4), 16px
+--               tall in whisperRose with a 1px panelDeep knockout rim, hidden
+--               at zero.
+--   toast       280×48, toastCard @0.96, a 2px whisperRose left bar, the
+--               sender at 12px rose over the preview at 11px, × top-right, and
+--               the hover border whisperRose @0.75.
+--
 --   title bar        "Whispers" (or the open contact's name) + the thread and
 --                    window buttons: New, Pin, Read, Del, close; a resize grip
 --                    in the bottom-right corner (geometry saved on release)
@@ -123,9 +170,57 @@ local function setText(fs, text)
   end
 end
 
+-- ── Polish helpers (Card B, Dec 27 2026) ────────────────────────────────────
+-- Neon's spec states ONE colour token at several alphas (the incoming border
+-- at 0.85, the outgoing at 0.38, the unread wash at 0.08 …) and T.Fill /
+-- T.FillBackdrop paint a token at its own stated alpha only. `dress` is the
+-- one place a fill alpha and an edge alpha are stated together; its signature
+-- mirrors T.Fill's — colour token, then opts with `edge` — so the W16 scan
+-- reads every call site exactly the way it reads a T.FillBackdrop one.
+--   opts: { edge = <token>, alpha = <fill alpha>, edgeAlpha = <edge alpha> }
+local function dress(frame, colourToken, opts)
+  if type(frame) ~= "table" then
+    return frame
+  end
+  opts = opts or {}
+  local edge = type(opts.edge) == "string" and opts.edge or nil
+  T.FillBackdrop(frame, colourToken, { edge = edge, alpha = opts.alpha })
+  if edge then
+    local er, eg, eb = T.R(edge)
+    call(frame, "SetBackdropBorderColor", er, eg, eb, opts.edgeAlpha or 1)
+  end
+  return frame
+end
+
+-- A rule from a token at a stated alpha: the 0.35 row hairline, the 2px
+-- selected bar, the well/composer hairline. T.Rule states the token's own
+-- alpha, so the alpha is applied on the texture it returns.
+local function rule(parent, colourToken, alpha, height)
+  local tex = T.Rule(parent, colourToken, height or T.space.hair)
+  if type(tex) == "table" then
+    call(tex, "SetAlpha", alpha or 1)
+  end
+  return tex
+end
+
+-- A FontString at a stated pixel size. Bruce's amendment 3 sets an 11px floor
+-- and Neon's spec sizes type itself (13px title, 12px bubble body, 11px
+-- labels); the client's font objects the pack names are 10/12/14, so the
+-- polish pass states the size instead of inheriting the template's.
+local function sizeText(fs, px)
+  if type(fs) == "table" and type(px) == "number" then
+    T.SetFont(fs, px)
+  end
+  return fs
+end
+
 -- ── Metrics (§13) ───────────────────────────────────────────────────────────
 -- The layout numbers the spec states, named once. Defaults 900×560 with a
 -- 300px contacts pane come from W.CHARACTER_DEFAULTS.window (Core.lua).
+-- Card B (visual polish, Dec 27 2026): Neon's spec as Bruce amended it —
+-- tonal elevation on the Carbon scale (4 / 8 / 12 / 16 / 24 / 32 / 48), the
+-- 11px type floor (Bruce's amendment 3), the 24px header buttons (pack mouse
+-- density, deliberate), 48px rail rows and the 40px medallion.
 local M = {
   WINDOW_MIN_WIDTH = 640,
   WINDOW_MIN_HEIGHT = 320,
@@ -135,55 +230,79 @@ local M = {
   RAIL_EXPAND_ABOVE = 125,
   DIVIDER = 1,
   TOP_BAR_HEIGHT = 32,
-  COMPOSER_HEIGHT = 44,
-  CONTACT_SEARCH_HEIGHT = 30,
-  CONTACT_SEARCH_MARGIN = 10,
-  ROW_HEIGHT = 40,
-  ROW_PITCH = 42,
-  SEND_BUTTON_WIDTH = 64,
+  COMPOSER_HEIGHT = 48,
+  COMPOSER_PAD_X = 12,
+  COMPOSER_PAD_Y = 8,
+  COMPOSER_EDIT_HEIGHT = 32,
+  CONTACT_SEARCH_HEIGHT = 32,
+  CONTACT_SEARCH_MARGIN = 8,
+  ROW_HEIGHT = 48,
+  ROW_PITCH = 48,
+  ROW_PAD_X = 12,
+  ROW_PAD_Y = 8,
+  ROW_LINE_GAP = 2,
+  SEND_BUTTON_WIDTH = 56,
+  SEND_BUTTON_GAP = 8,
   GRIP_SIZE = 18,
   DIVIDER_HANDLE_WIDTH = 8,
-  BADGE_WIDTH = 26,
+  BADGE_WIDTH = 16,
   BADGE_HEIGHT = 16,
-  HEADER_BUTTON_HEIGHT = 22,
+  HEADER_BUTTON_HEIGHT = 24,
+  HEADER_BUTTON_GAP = 4,
+  HEADER_PAD_X = 12,
+  HEADER_TITLE_SIZE = 13,
+  LABEL_SIZE = 11,
+  BODY_SIZE = 12,
+  -- Header button widths are the Carbon steps that hold their labels (11px):
+  -- "+ New" 48, "Pin"/"Unpin" 40, "Read" 40, "Del" 32, the close 24 square.
+  BUTTON_NEW_WIDTH = 48,
+  BUTTON_PIN_WIDTH = 40,
+  BUTTON_READ_WIDTH = 40,
+  BUTTON_DEL_WIDTH = 32,
+  BUTTON_CLOSE_WIDTH = 24,
   TARGET_WIDTH = 280,
   TARGET_HEIGHT = 30,
-  -- Transcript bubbles (Jeremy's ruling: option B).
-  TRANSCRIPT_PAD = 10,
+  -- Transcript bubbles (Jeremy's ruling: option B; Card B polish).
+  TRANSCRIPT_PAD = 12,
   BUBBLE_MAX_FRACTION = 0.72,
-  BUBBLE_PAD_H = 10,
-  BUBBLE_PAD_V = 6,
+  BUBBLE_PAD_H = 12,
+  BUBBLE_PAD_V = 8,
   BUBBLE_MIN_INNER = 24,
-  BUBBLE_GAP = 8,
+  BUBBLE_GAP = 12,
+  BUBBLE_GAP_IN_GROUP = 4,
   META_HEIGHT = 14,
-  META_GAP = 3,
+  META_GAP = 4,
   META_PART_GAP = 6,
-  SEEN_HEIGHT = 12,
-  SEEN_GAP = 2,
+  SEEN_HEIGHT = 14,
+  SEEN_GAP = 4,
   SYSTEM_HEIGHT = 16,
   ACTION_HEIGHT = 20,
   ACTION_GAP = 4,
   ACTION_RETRY_WIDTH = 46,
   ACTION_DISCARD_WIDTH = 58,
   TRANSCRIPT_SCROLL_STEP = 24,
-  -- Floating speech-bubble button + unread badge (P1b scope change).
-  ICON_SIZE = 44,
-  ICON_BUBBLE_WIDTH = 30,
-  ICON_BUBBLE_HEIGHT = 22,
-  ICON_BADGE_WIDTH = 24,
+  -- Floating medallion + unread badge (P1b scope change; Card B medallion).
+  ICON_SIZE = 40,
+  ICON_RING = 2,
+  ICON_GLYPH = 26,
   ICON_BADGE_HEIGHT = 16,
-  ICON_BADGE_OVERHANG = 4,
-  -- Toast preview (rides the alert gate).
-  TOAST_WIDTH = 240,
-  TOAST_HEIGHT = 46,
+  ICON_BADGE_INSET = 4,
+  ICON_BADGE_MIN_WIDTH = 16,
+  ICON_BADGE_RIM = 1,
+  -- Toast preview (rides the alert gate; 280 wide per the target shot).
+  TOAST_WIDTH = 280,
+  TOAST_HEIGHT = 48,
   TOAST_AVATAR = 24,
   TOAST_CLOSE = 18,
   TOAST_GAP = 6,
+  TOAST_BAR = 2,
+  TOAST_PAD_X = 12,
   TOAST_PREVIEW_MAX = 90,
   TOAST_SECONDS = 5,
   TOAST_FADE = 0.6,
 }
 M.SEARCH_TOTAL_HEIGHT = M.CONTACT_SEARCH_HEIGHT + M.CONTACT_SEARCH_MARGIN * 2
+M.SEND_RIGHT_INSET = M.GRIP_SIZE + 4
 Win.METRICS = M
 
 -- The narrowest the chat column may get, whatever the contacts pane asks for:
@@ -454,6 +573,11 @@ end
 
 -- One descriptor per stored message, in stored order. Pure data: the paint pass
 -- measures and places, these fields are what a spec pins.
+--
+-- Card B burst grouping: `groupStart` is true when this line opens a new burst
+-- (first line, a switch of direction, a change of incoming sender, or the line
+-- after a system row). The name/time line paints only on a group's first
+-- bubble, the gap inside a group is 4px against 12px between groups.
 function Win.TranscriptRows(conversation, clashes)
   local rows = {}
   if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
@@ -473,6 +597,9 @@ function Win.TranscriptRows(conversation, clashes)
         local rawName = message.playerName or fallbackName
         sender = Win.DisplayName(tostring(rawName or ""), clashes)
       end
+      local previous = rows[#rows]
+      local sameSender = previous ~= nil and previous.kind == "bubble" and not isSystem
+        and previous.direction == direction and previous.sender == sender
       rows[#rows + 1] = {
         index = index,
         id = message.id,
@@ -487,6 +614,7 @@ function Win.TranscriptRows(conversation, clashes)
         delivery = message.delivery,
         blockedReason = message.blockedReason,
         actions = Win.DeliveryActions(message.delivery),
+        groupStart = isSystem or (not sameSender),
         message = message,
       }
     end
@@ -845,17 +973,313 @@ local function setPropagate(frame, flag)
   call(frame, "SetPropagateKeyboardInput", flag)
 end
 
-local function headerButton(f, text, width, xOffset, onClick)
-  local btn = T.Button(f, text, { font = "small", onClick = onClick })
-  if type(btn) ~= "table" then
-    return nil, xOffset
+-- ── Header button (Card B) ──────────────────────────────────────────────────
+-- One builder, three faces (rest / hover / active, plus the active-hover
+-- pair): 24px tall (the pack's mouse density, deliberate), an 11px label, a
+-- transparent ghost at rest. Every colour is a T.pack token, every alpha is
+-- Neon's.
+--   faces: { rest = {...}, hover = {...}, active = {...}, activeHover = {...} }
+--   face:  { bg, bgAlpha, edge, edgeAlpha, label }
+local function paintHeaderButton(btn)
+  if type(btn) ~= "table" or type(btn._faces) ~= "table" then
+    return
   end
-  call(btn, "SetSize", width, M.HEADER_BUTTON_HEIGHT)
-  call(btn, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", xOffset, -T.space.xs)
-  return btn, xOffset - width - T.space.xs
+  local faces = btn._faces
+  local face = faces.rest
+  if btn._active == true and faces.active then
+    face = (btn._hover == true and faces.activeHover) or faces.active
+  elseif btn._hover == true and faces.hover then
+    face = faces.hover
+  end
+  if type(face) ~= "table" then
+    return
+  end
+  local br, bg, bb = T.R(face.bg or "panel")
+  call(btn, "SetBackdropColor", br, bg, bb, face.bgAlpha or 0)
+  local er, eg, eb = T.R(face.edge or "panel")
+  call(btn, "SetBackdropBorderColor", er, eg, eb, face.edgeAlpha or 0)
+  if type(btn._label) == "table" then
+    local tr, tg, tb = T.R(face.label or "textSecondary")
+    call(btn._label, "SetTextColor", tr, tg, tb, 1)
+  end
+end
+
+local function headerButton(parent, label, width, faces, onClick, height)
+  -- Transparent at rest (fill alpha 0), but the backdrop still carries its
+  -- edge file: without one SetBackdropBorderColor has nothing to paint on and
+  -- the hover border would never show in the client.
+  local btn = T.Fill(parent, "panel", { kind = "Button", edge = "cardLine", alpha = 0 })
+  if type(btn) ~= "table" then
+    return nil
+  end
+  call(btn, "SetSize", width, height or M.HEADER_BUTTON_HEIGHT)
+  local fs = T.Text(btn, "small", "textSecondary", label)
+  if type(fs) == "table" then
+    sizeText(fs, M.LABEL_SIZE)
+    call(fs, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
+    call(fs, "SetJustifyH", "CENTER")
+    call(fs, "SetWordWrap", false)
+    call(btn, "SetFontString", fs)
+    btn._label = fs
+  end
+  call(btn, "SetText", label or "")
+  btn._faces = faces
+  btn._hover = false
+  btn._active = false
+  if type(onClick) == "function" then
+    call(btn, "SetScript", "OnClick", onClick)
+  end
+  call(btn, "SetScript", "OnEnter", function(self)
+    self._hover = true
+    paintHeaderButton(self)
+  end)
+  call(btn, "SetScript", "OnLeave", function(self)
+    self._hover = false
+    paintHeaderButton(self)
+  end)
+  call(btn, "SetScript", "OnHide", function(self)
+    self._hover = false
+    paintHeaderButton(self)
+  end)
+  paintHeaderButton(btn)
+  return btn
+end
+
+-- The faces the Whispers chrome wears. A ghost is transparent at rest with no
+-- border (alpha 0 on a cardLine edge) and rowHover + cardLine on hover.
+local GHOST_REST = { bg = "panel", bgAlpha = 0, edge = "cardLine", edgeAlpha = 0, label = "textSecondary" }
+local GHOST_HOVER = { bg = "rowHover", bgAlpha = 1, edge = "cardLine", edgeAlpha = 1, label = "textPrimary" }
+local BUTTON_FACES = {
+  -- + New: the quiet primary.
+  new = {
+    rest = { bg = "bubbleOut", bgAlpha = 1, edge = "whisperRose", edgeAlpha = 0.45, label = "textPrimary" },
+    hover = { bg = "whisperRose", bgAlpha = 0.24, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
+  },
+  ghost = { rest = GHOST_REST, hover = GHOST_HOVER },
+  -- Pin: a ghost that goes gold while the thread is pinned.
+  pin = {
+    rest = GHOST_REST,
+    hover = GHOST_HOVER,
+    active = { bg = "goldDim", bgAlpha = 0.15, edge = "goldDim", edgeAlpha = 0.65, label = "goldDim" },
+    activeHover = { bg = "goldDim", bgAlpha = 0.24, edge = "goldDim", edgeAlpha = 0.85, label = "goldDim" },
+  },
+  -- Del / the close x: the ghost's danger hover.
+  danger = {
+    rest = GHOST_REST,
+    hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "dangerMuted" },
+  },
+  -- Send: idle while the box is empty, ready when it holds text.
+  send = {
+    rest = { bg = "sendIdle", bgAlpha = 1, edge = "sendIdle", edgeAlpha = 1, label = "textMeta" },
+    active = { bg = "bubbleOut", bgAlpha = 1, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
+    activeHover = { bg = "whisperRose", bgAlpha = 0.30, edge = "whisperRose", edgeAlpha = 0.65, label = "textPrimary" },
+  },
+}
+
+-- ── Rail rows (Card B) ──────────────────────────────────────────────────────
+-- 48px tall, 12×8 padding, the name and the preview on ONE left x (both clear
+-- the glyph column), the time top-right, the unread pill bottom-right. The
+-- row's whole state lives in paintRailRow: resting transparent, hover
+-- rowHover, selected rowSelected + the 2px goldDim bar, unread a whisperRose
+-- @0.08 wash + the 2px whisperRose bar. A hairline (cardLine @0.35) splits
+-- one resting row from the next.
+local RAIL_GLYPH_COLUMN = 20
+local RAIL_TIME_SLOT = 40
+
+-- The unread pill: 16px tall, wider for a two- or three-character count.
+function Win.BadgePillWidth(text)
+  local width = M.BADGE_WIDTH
+  if type(text) == "string" and #text > 1 then
+    width = width + (#text - 1) * 6
+  end
+  return width
+end
+
+local function paintRailRow(row)
+  if type(row) ~= "table" then
+    return
+  end
+  local selected = row._selected == true
+  local hovered = row._hover == true
+  local unread = (tonumber(row._unreadCount) or 0) > 0
+  local fillTok, fillAlpha = "panel", 0
+  if selected then
+    fillTok, fillAlpha = "rowSelected", 1
+  elseif hovered then
+    fillTok, fillAlpha = "rowHover", 1
+  elseif unread then
+    fillTok, fillAlpha = "whisperRose", 0.08
+  end
+  local fr, fg, fb = T.R(fillTok)
+  call(row, "SetBackdropColor", fr, fg, fb, fillAlpha)
+  if type(row._bar) == "table" then
+    if selected then
+      local gr, gg, gb = T.R("goldDim")
+      call(row._bar, "SetColorTexture", gr, gg, gb, 1)
+      call(row._bar, "Show")
+    elseif unread then
+      local rr, rg, rb = T.R("whisperRose")
+      call(row._bar, "SetColorTexture", rr, rg, rb, 1)
+      call(row._bar, "Show")
+    else
+      call(row._bar, "Hide")
+    end
+  end
+end
+
+local function buildRow(parent, index, rowWidth)
+  local row = T.Fill(parent, "panel", { kind = "Button", alpha = 0 })
+  if type(row) ~= "table" then
+    return nil
+  end
+  call(row, "SetSize", rowWidth, M.ROW_HEIGHT)
+  call(row, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -(index - 1) * M.ROW_PITCH)
+  call(row, "EnableMouse", true)
+  -- The state bar: 2px at the row's left edge (goldDim selected, rose unread).
+  local bar = T.Swatch(row, "goldDim", 2, M.ROW_HEIGHT)
+  if type(bar) == "table" then
+    call(bar, "SetPoint", "TOPLEFT", row, "TOPLEFT", 0, 0)
+    call(bar, "Hide")
+  end
+  -- The split: one cardLine @0.35 hairline along the row's foot.
+  local split = rule(row, "cardLine", 0.35)
+  if type(split) == "table" then
+    call(split, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    call(split, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+  end
+  local glyph = T.Text(row, "small", "textSecondary", "")
+  if type(glyph) == "table" then
+    sizeText(glyph, M.LABEL_SIZE)
+    call(glyph, "SetPoint", "TOPLEFT", row, "TOPLEFT", M.ROW_PAD_X, -M.ROW_PAD_Y)
+    call(glyph, "SetJustifyH", "LEFT")
+  end
+  local name = T.Text(row, "body", "textPrimary", "")
+  if type(name) == "table" then
+    sizeText(name, M.BODY_SIZE)
+    call(name, "SetPoint", "TOPLEFT", row, "TOPLEFT", M.ROW_PAD_X + RAIL_GLYPH_COLUMN, -M.ROW_PAD_Y)
+    call(name, "SetJustifyH", "LEFT")
+    call(name, "SetWordWrap", false)
+    call(name, "SetWidth", math.max(20,
+      rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_TIME_SLOT))
+  end
+  local stamp = T.Text(row, "small", "textMeta", "")
+  if type(stamp) == "table" then
+    sizeText(stamp, M.LABEL_SIZE)
+    call(stamp, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -M.ROW_PAD_X, -M.ROW_PAD_Y)
+    call(stamp, "SetJustifyH", "RIGHT")
+  end
+  local preview = T.Text(row, "small", "textMeta", "")
+  if type(preview) == "table" then
+    sizeText(preview, M.LABEL_SIZE)
+    -- Same left x as the name, by construction: it hangs off the name's
+    -- BOTTOMLEFT, never off the row's own edge (the P1b mismatched indent).
+    call(preview, "SetPoint", "TOPLEFT", name, "BOTTOMLEFT", 0, -M.ROW_LINE_GAP)
+    call(preview, "SetJustifyH", "LEFT")
+    call(preview, "SetWordWrap", false)
+    call(preview, "SetWidth", math.max(20, rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN))
+  end
+  local pin = T.Text(row, "small", "goldDim", "")
+  if type(pin) == "table" then
+    sizeText(pin, M.LABEL_SIZE)
+    call(pin, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -(M.ROW_PAD_X + RAIL_TIME_SLOT), -M.ROW_PAD_Y)
+    call(pin, "SetJustifyH", "RIGHT")
+  end
+  local badge = T.Fill(row, "whisperRose", { kind = "Frame" })
+  local badgeText = nil
+  if type(badge) == "table" then
+    call(badge, "SetSize", M.BADGE_WIDTH, M.BADGE_HEIGHT)
+    call(badge, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", -M.ROW_PAD_X, M.ROW_PAD_Y)
+    badgeText = T.Text(badge, "small", "panelDeep", "")
+    if type(badgeText) == "table" then
+      sizeText(badgeText, M.LABEL_SIZE)
+      call(badgeText, "SetPoint", "CENTER", badge, "CENTER", 0, 0)
+      call(badgeText, "SetJustifyH", "CENTER")
+    end
+    call(badge, "Hide")
+  end
+  call(row, "SetScript", "OnClick", function(self)
+    if type(self._key) == "string" then
+      Win.Select(self._key)
+    end
+  end)
+  call(row, "SetScript", "OnEnter", function(self)
+    self._hover = true
+    paintRailRow(self)
+  end)
+  call(row, "SetScript", "OnLeave", function(self)
+    self._hover = false
+    paintRailRow(self)
+  end)
+  row._glyph = glyph
+  row._name = name
+  row._time = stamp
+  row._preview = preview
+  row._badge = badge
+  row._badgeText = badgeText
+  row._pin = pin
+  row._bar = bar
+  row._split = split
+  row._selected = false
+  row._hover = false
+  row._unreadCount = 0
+  paintRailRow(row)
+  return row
+end
+
+-- ── Composer chrome (Card B) ────────────────────────────────────────────────
+-- The Send button and the "Enter to send" placeholder both follow what the
+-- composer holds: Send is idle (#181615, muted label) while the box is blank
+-- and ready (bubbleOut + whisperRose @0.65) as soon as it holds a non-blank
+-- line; the placeholder shows only while the box is empty.
+local function composerHasText()
+  local edit = W.composer
+  if type(edit) ~= "table" then
+    return false
+  end
+  local ok, value = call(edit, "GetText")
+  local text = (ok and type(value) == "string") and value or ""
+  return string.match(text, "^%s*(.-)%s*$") ~= ""
+end
+
+local function refreshComposerChrome()
+  local filled = composerHasText()
+  local ph = W.composerPlaceholder
+  if type(ph) == "table" then
+    if filled then
+      call(ph, "Hide")
+    else
+      call(ph, "Show")
+    end
+  end
+  local send = W.sendBtn
+  if type(send) == "table" then
+    send._active = filled
+    paintHeaderButton(send)
+  end
+  return filled
+end
+
+-- The rail's "Search chats" placeholder shows only while its box is empty.
+local function refreshSearchPlaceholder()
+  local ph = W.searchPlaceholder
+  if type(ph) ~= "table" then
+    return
+  end
+  local box = W.searchBox
+  local text = ""
+  if type(box) == "table" then
+    local ok, value = call(box, "GetText")
+    text = (ok and type(value) == "string") and value or ""
+  end
+  if text == "" then
+    call(ph, "Show")
+  else
+    call(ph, "Hide")
+  end
 end
 
 local function onComposerTextChanged(edit)
+  refreshComposerChrome()
   if W._limitBusy == true then
     return false
   end
@@ -913,75 +1337,15 @@ local function onKeyDown(_, key)
   Win.Hide()
 end
 
-local function buildRow(parent, index, rowWidth)
-  local row = T.Fill(parent, "panelBg", { kind = "Button" })
-  if type(row) ~= "table" then
-    return nil
-  end
-  call(row, "SetSize", rowWidth, M.ROW_HEIGHT)
-  call(row, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -(index - 1) * M.ROW_PITCH)
-  call(row, "EnableMouse", true)
-  local glyph = T.Text(row, "small", "warning", "")
-  if type(glyph) == "table" then
-    call(glyph, "SetPoint", "TOPLEFT", row, "TOPLEFT", T.space.sm, -T.space.xs)
-    call(glyph, "SetJustifyH", "LEFT")
-  end
-  local name = T.Text(row, "body", "text", "")
-  if type(name) == "table" then
-    call(name, "SetPoint", "TOPLEFT", row, "TOPLEFT", T.space.sm + 26, -T.space.xs)
-    call(name, "SetJustifyH", "LEFT")
-    call(name, "SetWordWrap", false)
-  end
-  local stamp = T.Text(row, "small", "textDim", "")
-  if type(stamp) == "table" then
-    call(stamp, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -T.space.sm, -T.space.xs)
-    call(stamp, "SetJustifyH", "RIGHT")
-  end
-  local preview = T.Text(row, "small", "textMuted", "")
-  if type(preview) == "table" then
-    call(preview, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", T.space.sm, T.space.xs)
-    call(preview, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", -(M.BADGE_WIDTH + T.space.sm), T.space.xs)
-    call(preview, "SetJustifyH", "LEFT")
-    call(preview, "SetWordWrap", false)
-  end
-  local badge = T.Fill(row, "crimsonBg", { kind = "Frame", edge = "brassEdge" })
-  local badgeText = nil
-  if type(badge) == "table" then
-    call(badge, "SetSize", M.BADGE_WIDTH, M.BADGE_HEIGHT)
-    call(badge, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", -T.space.sm, T.space.xs)
-    badgeText = T.Text(badge, "small", "hearthCream", "")
-    if type(badgeText) == "table" then
-      call(badgeText, "SetPoint", "CENTER", badge, "CENTER", 0, 0)
-      call(badgeText, "SetJustifyH", "CENTER")
-    end
-    call(badge, "Hide")
-  end
-  local pin = T.Text(row, "small", "accent", "")
-  if type(pin) == "table" then
-    call(pin, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -(T.space.sm + 30), -T.space.xs)
-    call(pin, "SetJustifyH", "RIGHT")
-  end
-  call(row, "SetScript", "OnClick", function(self)
-    if type(self._key) == "string" then
-      Win.Select(self._key)
-    end
-  end)
-  row._glyph = glyph
-  row._name = name
-  row._time = stamp
-  row._preview = preview
-  row._badge = badge
-  row._badgeText = badgeText
-  row._pin = pin
-  return row
-end
-
 local function ensureFrame()
   if type(W.frame) == "table" then
     return W.frame
   end
   local parent = rawget(_G, "UIParent")
-  local f = T.Fill(parent, "windowBg", { name = "MightiePackWhispers", kind = "Frame", edge = "hairline" })
+  -- The frame keeps the pack's own field (windowBg, the deep wood) with the
+  -- quiet 1px cardLine edge — the old hairline edge was one of the gold
+  -- wireframes the polish pass takes off (tonal elevation, not borders).
+  local f = T.Fill(parent, "windowBg", { name = "MightiePackWhispers", kind = "Frame", edge = "cardLine" })
   if type(f) ~= "table" then
     return nil
   end
@@ -1035,25 +1399,71 @@ local function ensureFrame()
   call(f, "EnableKeyboard", true)
   setPropagate(f, true)
 
-  -- Title bar.
-  W.title = T.Text(f, "heading", "accent", "Whispers")
-  if type(W.title) == "table" then
-    call(W.title, "SetPoint", "TOPLEFT", f, "TOPLEFT", T.space.sm, -T.space.sm)
-    call(W.title, "SetJustifyH", "LEFT")
+  -- ── Shell (Card B) ────────────────────────────────────────────────────────
+  -- Header 32px on `panel`, the title 13px at 12px, the buttons 24px tall and
+  -- 4px apart, right to left: the close x, the tick (Read) immediately before
+  -- it, then Del, Pin and the quiet-primary + New. One cardLine hairline
+  -- under the header (header/body).
+  local header = T.Fill(f, "panel", { kind = "Frame" })
+  W.header = header
+  if type(header) == "table" then
+    W.title = T.Text(header, "heading", "accent", "Whispers")
+    if type(W.title) == "table" then
+      sizeText(W.title, M.HEADER_TITLE_SIZE)
+      call(W.title, "SetPoint", "LEFT", header, "LEFT", M.HEADER_PAD_X, 0)
+      call(W.title, "SetJustifyH", "LEFT")
+    end
+    local headerRight = -M.HEADER_PAD_X
+    -- 24px buttons in a 32px header: centred vertically (4px of air above
+    -- and below).
+    local headerInsetY = -math.floor((M.TOP_BAR_HEIGHT - M.HEADER_BUTTON_HEIGHT) / 2)
+    local function placeButton(btn, btnWidth)
+      if type(btn) ~= "table" then
+        return
+      end
+      call(btn, "SetPoint", "TOPRIGHT", header, "TOPRIGHT", headerRight, headerInsetY)
+      headerRight = headerRight - btnWidth - M.HEADER_BUTTON_GAP
+    end
+    W.closeBtn = headerButton(header, "x", M.BUTTON_CLOSE_WIDTH, BUTTON_FACES.danger,
+      function() Win.Hide() end)
+    placeButton(W.closeBtn, M.BUTTON_CLOSE_WIDTH)
+    W.readBtn = headerButton(header, "Read", M.BUTTON_READ_WIDTH, BUTTON_FACES.ghost,
+      function() Win.MarkReadActive() end)
+    placeButton(W.readBtn, M.BUTTON_READ_WIDTH)
+    W.deleteBtn = headerButton(header, "Del", M.BUTTON_DEL_WIDTH, BUTTON_FACES.danger,
+      function() Win.DeleteActive() end)
+    placeButton(W.deleteBtn, M.BUTTON_DEL_WIDTH)
+    W.pinBtn = headerButton(header, "Pin", M.BUTTON_PIN_WIDTH, BUTTON_FACES.pin,
+      function() Win.TogglePin() end)
+    placeButton(W.pinBtn, M.BUTTON_PIN_WIDTH)
+    W.newBtn = headerButton(header, "+ New", M.BUTTON_NEW_WIDTH, BUTTON_FACES.new,
+      function() Win.ToggleNewTarget() end)
+    placeButton(W.newBtn, M.BUTTON_NEW_WIDTH)
+    local headerRule = rule(header, "cardLine", 1)
+    W.headerRule = headerRule
+    if type(headerRule) == "table" then
+      call(headerRule, "SetPoint", "BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
+      call(headerRule, "SetPoint", "BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
+    end
   end
-  local xOffset = -T.space.xs
-  W.closeBtn, xOffset = headerButton(f, "x", M.HEADER_BUTTON_HEIGHT, xOffset, function() Win.Hide() end)
-  W.deleteBtn, xOffset = headerButton(f, "Del", 34, xOffset, function() Win.DeleteActive() end)
-  W.readBtn, xOffset = headerButton(f, "Read", 44, xOffset, function() Win.MarkReadActive() end)
-  W.pinBtn, xOffset = headerButton(f, "Pin", 38, xOffset, function() Win.TogglePin() end)
-  W.newBtn = headerButton(f, "+ New", 54, xOffset, function() Win.ToggleNewTarget() end)
 
-  -- Contacts pane: search over the sorted list.
-  local contacts = T.Fill(f, "panelBg", { kind = "Frame", edge = "hairline" })
+  -- Contacts rail: on `panel` — the frame's own tone, so the rail reads as the
+  -- window's furniture beside the deep transcript well. The search field is a
+  -- recessed panelDeep box with a cardLine border that turns rose on focus;
+  -- the placeholder is our own FontString (text-only search: the client's
+  -- UI-Searchbox-Icon was NOT probed from the build seat, so nothing depends
+  -- on it).
+  local contacts = T.Fill(f, "panel", { kind = "Frame" })
   W.contactsPane = contacts
   if type(contacts) == "table" then
     local searchBg = T.Panel(contacts, { bg = "panelDeep", edge = "cardLine" })
     W.searchBg = searchBg
+    W.searchPlaceholder = T.Text(searchBg, "small", "textMeta", "Search chats")
+    if type(W.searchPlaceholder) == "table" then
+      sizeText(W.searchPlaceholder, M.LABEL_SIZE)
+      call(W.searchPlaceholder, "SetPoint", "LEFT", searchBg, "LEFT", T.size.editInset, 0)
+      call(W.searchPlaceholder, "SetJustifyH", "LEFT")
+    end
     local search = T.EditBox(contacts, {
       name = "MightiePackWhispersSearch",
       onEscape = function() Win.ClearSearch() end,
@@ -1066,7 +1476,20 @@ local function ensureFrame()
       if type(searchBg) == "table" then
         call(search, "SetAllPoints", searchBg)
       end
+      call(search, "SetScript", "OnEditFocusGained", function()
+        if type(searchBg) == "table" then
+          local er, eg, eb = T.R("whisperRose")
+          call(searchBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
+        end
+      end)
+      call(search, "SetScript", "OnEditFocusLost", function()
+        if type(searchBg) == "table" then
+          local er, eg, eb = T.R("cardLine")
+          call(searchBg, "SetBackdropBorderColor", er, eg, eb, 1)
+        end
+      end)
       call(search, "SetScript", "OnTextChanged", function(self)
+        refreshSearchPlaceholder()
         if W._searchBusy == true then
           return
         end
@@ -1087,11 +1510,18 @@ local function ensureFrame()
     end
   end
 
-  -- The divider handle between the contacts pane and the content column.
-  local divider = T.Fill(f, "hairline", { kind = "Button" })
+  -- The divider handle between the rail and the well: an invisible 8px grab
+  -- strip with the 1px cardLine hairline down its middle (rail/pane).
+  local divider = T.Fill(f, "panel", { kind = "Button", alpha = 0 })
   W.divider = divider
   if type(divider) == "table" then
     call(divider, "EnableMouse", true)
+    W.dividerLine = rule(divider, "cardLine", 1, 1)
+    if type(W.dividerLine) == "table" then
+      call(W.dividerLine, "SetWidth", 1)
+      call(W.dividerLine, "SetPoint", "TOP", divider, "TOP", 0, 0)
+      call(W.dividerLine, "SetPoint", "BOTTOM", divider, "BOTTOM", 0, 0)
+    end
     call(divider, "SetScript", "OnMouseDown", function(_, button)
       if button == "LeftButton" then
         W._dividerDrag = true
@@ -1103,9 +1533,9 @@ local function ensureFrame()
     end)
   end
 
-  -- The transcript pane: a scrolling column of chat bubbles (Jeremy's ruling,
-  -- option B). T.ScrollList owns the wheel and the cue; the rows are pooled
-  -- frames laid out by Win.PaintTranscript.
+  -- The transcript pane: the deep well (panelDeep) — a scrolling column of chat
+  -- bubbles (Jeremy's ruling, option B). T.ScrollList owns the wheel and the
+  -- cue; the rows are pooled frames laid out by Win.PaintTranscript.
   W.transcriptPane = T.Fill(f, "panelDeep", { kind = "Frame" })
   local transcriptList = T.ScrollList(W.transcriptPane, { step = M.TRANSCRIPT_SCROLL_STEP })
   W.transcriptList = transcriptList
@@ -1114,8 +1544,31 @@ local function ensureFrame()
     call(transcriptList.frame, "SetClipsChildren", true)
   end
 
-  -- Composer.
-  local composer = T.EditBox(f, {
+  -- Composer footer: a band of `panel` with a cardLine hairline along its top
+  -- (well/composer), padding 8×12. The box is 32px on panelDeep with a
+  -- cardLine border (rose on focus) and its own "Enter to send" placeholder;
+  -- Send is the same 32px tall and 56 wide.
+  local footer = T.Fill(f, "panel", { kind = "Frame" })
+  W.composerFooter = footer
+  local footerRule = rule(footer, "cardLine", 1, 1)
+  W.composerRule = footerRule
+  if type(footerRule) == "table" then
+    call(footerRule, "SetPoint", "TOPLEFT", footer, "TOPLEFT", 0, 0)
+    call(footerRule, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", 0, 0)
+  end
+  local composerBg = T.Panel(footer, { bg = "panelDeep", edge = "cardLine" })
+  W.composerBg = composerBg
+  if type(composerBg) == "table" then
+    W.composerPlaceholder = T.Text(composerBg, "small", "textMeta", "Enter to send")
+    if type(W.composerPlaceholder) == "table" then
+      sizeText(W.composerPlaceholder, M.LABEL_SIZE)
+      -- The same inset the EditBox's own text carries, so the placeholder and
+      -- the first typed character sit on one x.
+      call(W.composerPlaceholder, "SetPoint", "LEFT", composerBg, "LEFT", T.size.editInset, 0)
+      call(W.composerPlaceholder, "SetJustifyH", "LEFT")
+    end
+  end
+  local composer = T.EditBox(footer, {
     name = "MightiePackWhispersComposer",
     onEscape = function() end,
   })
@@ -1124,15 +1577,28 @@ local function ensureFrame()
     call(composer, "SetMaxBytes", TextLimits.LONG_INPUT_MAX_BYTES)
     call(composer, "SetScript", "OnTextChanged", onComposerTextChanged)
     call(composer, "SetScript", "OnEnterPressed", onComposerEnter)
+    if type(composerBg) == "table" then
+      call(composer, "SetAllPoints", composerBg)
+    end
+    call(composer, "SetScript", "OnEditFocusGained", function()
+      if type(composerBg) == "table" then
+        local er, eg, eb = T.R("whisperRose")
+        call(composerBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
+      end
+    end)
+    call(composer, "SetScript", "OnEditFocusLost", function()
+      if type(composerBg) == "table" then
+        local er, eg, eb = T.R("cardLine")
+        call(composerBg, "SetBackdropBorderColor", er, eg, eb, 1)
+      end
+    end)
   end
-  W.sendBtn = T.Button(f, "Send", {
-    font = "small",
-    onClick = function() Win.SendComposer() end,
-  })
+  W.sendBtn = headerButton(footer, "Send", M.SEND_BUTTON_WIDTH, BUTTON_FACES.send,
+    function() Win.SendComposer() end, M.COMPOSER_EDIT_HEIGHT)
 
   -- Resize grip (OnTheGrind's shape): drag sizes the frame; the release
   -- settles it and saves the geometry to MightiePackWhisperCharDB.window.
-  local grip = T.Fill(f, "panelBg", { kind = "Button", edge = "cardLine" })
+  local grip = T.Fill(f, "panel", { kind = "Button", edge = "cardLine" })
   W.grip = grip
   if type(grip) == "table" then
     call(grip, "EnableMouse", true)
@@ -1153,9 +1619,10 @@ local function ensureFrame()
   local targetBg = T.Panel(f, { bg = "panelDeep", edge = "cardLine" })
   W.newTargetBg = targetBg
   if type(targetBg) == "table" then
-    W.newTargetHint = T.Text(targetBg, "small", "textMuted", "Name or BattleTag")
+    W.newTargetHint = T.Text(targetBg, "small", "textMeta", "Name or BattleTag")
     if type(W.newTargetHint) == "table" then
-      call(W.newTargetHint, "SetPoint", "LEFT", targetBg, "LEFT", T.space.sm, 0)
+      sizeText(W.newTargetHint, M.LABEL_SIZE)
+      call(W.newTargetHint, "SetPoint", "LEFT", targetBg, "LEFT", M.ROW_PAD_X, 0)
       call(W.newTargetHint, "SetJustifyH", "LEFT")
     end
     local entry = T.EditBox(f, {
@@ -1195,6 +1662,8 @@ local function ensureFrame()
   -- The rail filter's query (Win.SetSearch): empty = the full rail.
   W._search = type(W._search) == "string" and W._search or ""
   W._searchBusy = false
+  refreshComposerChrome()
+  refreshSearchPlaceholder()
   Win.Relayout()
   call(f, "Hide")
   return f
@@ -1260,6 +1729,13 @@ function Win.Relayout()
   local layout = Win.CalculateLayout(state, width, height, state.contactsWidth)
   W.layout = layout
 
+  -- Header: the full width, 32px, on the frame's top edge.
+  if type(W.header) == "table" then
+    call(W.header, "ClearAllPoints")
+    call(W.header, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, 0)
+    call(W.header, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, 0)
+    call(W.header, "SetHeight", M.TOP_BAR_HEIGHT)
+  end
   local contacts = W.contactsPane
   if type(contacts) == "table" then
     call(contacts, "ClearAllPoints")
@@ -1330,18 +1806,28 @@ function Win.Relayout()
     call(transcriptList.frame, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
     call(transcriptList.frame, "SetSize", layout.contentWidth, layout.threadHeight)
   end
-  local composer = W.composer
-  if type(composer) == "table" then
-    call(composer, "ClearAllPoints")
-    call(composer, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT",
-      layout.contactsWidth + M.DIVIDER, 0)
-    call(composer, "SetSize", layout.contentWidth - M.SEND_BUTTON_WIDTH - M.GRIP_SIZE,
-      layout.composerHeight)
+  -- Composer footer: the content column's bottom band (COMPOSER_HEIGHT tall);
+  -- the well stops one hairline above it. Inside: the 32px box with 8x12
+  -- padding, and Send the same 32px tall, 56 wide, 4px clear of the grip.
+  local footer = W.composerFooter
+  if type(footer) == "table" then
+    call(footer, "ClearAllPoints")
+    call(footer, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", layout.contactsWidth + M.DIVIDER, 0)
+    call(footer, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    call(footer, "SetHeight", layout.composerHeight)
+  end
+  local composerBg = W.composerBg
+  if type(composerBg) == "table" then
+    call(composerBg, "ClearAllPoints")
+    call(composerBg, "SetPoint", "TOPLEFT", footer, "TOPLEFT", M.COMPOSER_PAD_X, -M.COMPOSER_PAD_Y)
+    call(composerBg, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
+      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
+    call(composerBg, "SetHeight", M.COMPOSER_EDIT_HEIGHT)
   end
   if type(W.sendBtn) == "table" then
     call(W.sendBtn, "ClearAllPoints")
-    call(W.sendBtn, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -M.GRIP_SIZE, 0)
-    call(W.sendBtn, "SetSize", M.SEND_BUTTON_WIDTH, layout.composerHeight)
+    call(W.sendBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", -M.SEND_RIGHT_INSET, -M.COMPOSER_PAD_Y)
+    call(W.sendBtn, "SetSize", M.SEND_BUTTON_WIDTH, M.COMPOSER_EDIT_HEIGHT)
   end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
@@ -1366,9 +1852,12 @@ function Win.PaintRail(entries)
   entries = type(entries) == "table" and entries or {}
   local layout = W.layout
   local paneWidth = layout and layout.contactsWidth or 300
-  local rowWidth = math.max(40, paneWidth - T.space.sm * 2 - T.size.scrollCueGutter)
+  -- The row spans the rail (minus the scroll cue's gutter); its own padding is
+  -- ROW_PAD_X by ROW_PAD_Y, and the state bar sits at its very left edge.
+  local rowWidth = math.max(40, paneWidth - T.size.scrollCueGutter)
   local rt = W.rt
   local now = nowOf(rt)
+  local activeKey = Win.ActiveKey()
   -- Rows are pooled on demand and follow the entry count: the rail must show
   -- every conversation the store holds (up to the maxConversations cap), so
   -- there is no first-N paint cap — the scroll range below covers them all.
@@ -1390,7 +1879,7 @@ function Win.PaintRail(entries)
         if r ~= nil then
           call(row._name, "SetTextColor", r, g, b, 1)
         else
-          local tr, tg, tb, ta = T.R("text")
+          local tr, tg, tb, ta = T.R("textPrimary")
           call(row._name, "SetTextColor", tr, tg, tb, ta)
         end
       end
@@ -1400,20 +1889,34 @@ function Win.PaintRail(entries)
       setText(row._glyph, glyphText or "")
       setText(row._pin, entry.pinned and "PIN" or "")
       local badgeText = Win.BadgeText(entry.unread)
+      local pillWidth = 0
       if type(row._badge) == "table" then
         if badgeText ~= nil then
           setText(row._badgeText, badgeText)
+          pillWidth = Win.BadgePillWidth(badgeText)
+          call(row._badge, "SetSize", pillWidth, M.BADGE_HEIGHT)
           call(row._badge, "Show")
         else
           call(row._badge, "Hide")
         end
       end
+      -- The preview is one truncated line that clears the count pill.
+      if type(row._preview) == "table" then
+        local clear = pillWidth > 0 and (pillWidth + T.space.xs) or 0
+        call(row._preview, "SetWidth", math.max(20,
+          rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - clear))
+      end
+      row._unreadCount = tonumber(entry.unread) or 0
+      row._selected = activeKey ~= nil and entry.key == activeKey
+      paintRailRow(row)
     end
   end
   for index = count + 1, #(W.railRows or {}) do
     local row = W.railRows[index]
     if type(row) == "table" then
       row._key = nil
+      row._selected = false
+      row._unreadCount = 0
       call(row, "Hide")
     end
   end
@@ -1454,20 +1957,30 @@ local function buildTranscriptRow(parent)
   if type(row) ~= "table" then
     return nil
   end
-  row._seen = T.Text(row, "small", "textDim", "")
-  row._sender = T.Text(row, "small", "text", "")
-  row._time = T.Text(row, "small", "textDim", "")
-  row._system = T.Text(row, "small", "textMuted", "")
+  -- The Seen read line: 11px statusGreen, right-aligned under the answered
+  -- outgoing bubble (Card B moved it below the bubble it marks).
+  row._seen = T.Text(row, "small", "statusGreen", "")
+  row._sender = T.Text(row, "small", "textPrimary", "")
+  row._time = T.Text(row, "small", "textMeta", "")
+  row._system = T.Text(row, "small", "textMeta", "")
+  for _, key in ipairs({ "_seen", "_sender", "_time", "_system" }) do
+    if type(row[key]) == "table" then
+      sizeText(row[key], M.LABEL_SIZE)
+    end
+  end
   if type(row._system) == "table" then
     call(row._system, "SetJustifyH", "CENTER")
     call(row._system, "SetWordWrap", true)
   end
-  local bubble = T.Fill(row, "panelBg", { kind = "Frame", edge = "cardLine" })
+  -- The bubble plate: incoming bubbleIn, outgoing bubbleOut, the edge is set at
+  -- paint time (cardLine @0.85 / whisperRose @0.38). The body is 12px textPrimary.
+  local bubble = T.Fill(row, "bubbleIn", { kind = "Frame", edge = "cardLine" })
   row._bubble = bubble
   if type(bubble) == "table" then
-    local fs = T.Text(bubble, "body", "text", "")
+    local fs = T.Text(bubble, "body", "textPrimary", "")
     row._text = fs
     if type(fs) == "table" then
+      sizeText(fs, M.BODY_SIZE)
       call(fs, "SetWordWrap", true)
       call(fs, "SetJustifyH", "LEFT")
       call(fs, "SetJustifyV", "TOP")
@@ -1510,62 +2023,59 @@ local function buildTranscriptRow(parent)
 end
 
 -- Lays one message out inside its pooled row and returns the row's height.
--- Incoming: sender (class-coloured) + time over a left bubble. Outgoing: the
--- "Seen <time> You" read line when this is the answered line, then time + "You"
--- over a right bubble, then the §11.6 actions under it.
+-- Card B (burst grouping): the sender + time line paints on a burst's FIRST
+-- bubble only, 4px above it — incoming "Name (class colour) + Time", outgoing
+-- "Time + You", right-aligned. The bubble is the next thing down; the Seen
+-- read line sits 4px UNDER the last read outgoing bubble, right-aligned in
+-- statusGreen. The §11.6 delivery actions stay under the bubble.
 local function layoutBubbleRow(row, descriptor, columnWidth)
   local pad = M.TRANSCRIPT_PAD
   local outgoing = descriptor.direction == "out"
+  local groupStart = descriptor.groupStart ~= false
   local y = 0
 
   if type(row._system) == "table" then
     call(row._system, "Hide")
   end
 
-  -- Read line (outgoing only).
-  if outgoing and descriptor.seenAt ~= nil then
-    setText(row._seen, "Seen " .. Win.FormatClock(descriptor.seenAt) .. "   You")
-    call(row._seen, "SetJustifyH", "RIGHT")
-    call(row._seen, "SetWidth", math.max(40, columnWidth - pad * 2))
-    call(row._seen, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
-    call(row._seen, "Show")
-    y = y + math.max(M.SEEN_HEIGHT, math.ceil(stringHeightOf(row._seen))) + M.SEEN_GAP
-  else
-    setText(row._seen, "")
-    call(row._seen, "Hide")
-  end
-
-  -- Sender + time line.
-  setText(row._sender, descriptor.sender or "")
-  call(row._sender, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
-  if outgoing then
-    call(row._sender, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
-    -- "You" wears the pack's muted text, not a class colour.
-    local tr, tg, tb, ta = T.R("textMuted")
-    call(row._sender, "SetTextColor", tr, tg, tb, ta)
-  else
-    call(row._sender, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
-    local r, g, b = nil
-    if descriptor.classTag ~= nil then
-      r, g, b = T.ClassColor(descriptor.classTag)
-    end
-    if r ~= nil then
-      call(row._sender, "SetTextColor", r, g, b, 1)
+  -- Sender + time line (a burst's first bubble only).
+  if groupStart then
+    setText(row._sender, outgoing and "You" or (descriptor.sender or ""))
+    call(row._sender, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
+    if outgoing then
+      call(row._sender, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
+      -- "You" wears the secondary grey, never a class colour.
+      local tr, tg, tb = T.R("textSecondary")
+      call(row._sender, "SetTextColor", tr, tg, tb, 1)
     else
-      local tr, tg, tb, ta = T.R("text")
-      call(row._sender, "SetTextColor", tr, tg, tb, ta)
+      call(row._sender, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
+      local r, g, b = nil
+      if descriptor.classTag ~= nil then
+        r, g, b = T.ClassColor(descriptor.classTag)
+      end
+      if r ~= nil then
+        call(row._sender, "SetTextColor", r, g, b, 1)
+      else
+        local tr, tg, tb = T.R("textPrimary")
+        call(row._sender, "SetTextColor", tr, tg, tb, 1)
+      end
     end
-  end
-  call(row._sender, "Show")
-  setText(row._time, descriptor.time or "")
-  call(row._time, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
-  if outgoing then
-    call(row._time, "SetPoint", "TOPRIGHT", row._sender, "TOPLEFT", -M.META_PART_GAP, 0)
+    call(row._sender, "Show")
+    setText(row._time, descriptor.time or "")
+    call(row._time, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
+    if outgoing then
+      call(row._time, "SetPoint", "TOPRIGHT", row._sender, "TOPLEFT", -M.META_PART_GAP, 0)
+    else
+      call(row._time, "SetPoint", "TOPLEFT", row._sender, "TOPRIGHT", M.META_PART_GAP, 0)
+    end
+    call(row._time, "Show")
+    y = y + math.max(M.META_HEIGHT, math.ceil(stringHeightOf(row._sender, M.META_HEIGHT))) + M.META_GAP
   else
-    call(row._time, "SetPoint", "TOPLEFT", row._sender, "TOPRIGHT", M.META_PART_GAP, 0)
+    setText(row._sender, "")
+    call(row._sender, "Hide")
+    setText(row._time, "")
+    call(row._time, "Hide")
   end
-  call(row._time, "Show")
-  y = y + math.max(M.META_HEIGHT, math.ceil(stringHeightOf(row._sender))) + M.META_GAP
 
   -- The bubble: sized to its text, clamped to the column's share.
   local bubble = row._bubble
@@ -1577,11 +2087,11 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     if row._bubbleSide ~= side then
       row._bubbleSide = side
       if outgoing then
-        -- Yours wears the raised panel tone + the brass edge; theirs the flat
-        -- panel + the gold hairline, so direction reads at a glance.
-        T.FillBackdrop(bubble, "cardBgHover", { edge = "brassEdge" })
+        -- Yours: the raised bubble tone + the rose edge at 0.38.
+        dress(bubble, "bubbleOut", { edge = "whisperRose", edgeAlpha = 0.38 })
       else
-        T.FillBackdrop(bubble, "panelBg", { edge = "cardLine" })
+        -- Theirs: the deeper bubble tone + the cardLine hairline at 0.85.
+        dress(bubble, "bubbleIn", { edge = "cardLine", edgeAlpha = 0.85 })
       end
     end
     -- A pooled row is laid out fresh every paint. The client's GetStringWidth
@@ -1613,6 +2123,21 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     call(textFs, "Show")
   end
   y = y + bubbleHeight
+
+  -- The Seen read line: 4px under the last read outgoing bubble, right-aligned
+  -- in 11px statusGreen ("You" rides the outgoing meta line now).
+  if outgoing and descriptor.seenAt ~= nil then
+    setText(row._seen, "Seen " .. Win.FormatClock(descriptor.seenAt))
+    call(row._seen, "SetJustifyH", "RIGHT")
+    call(row._seen, "SetWidth", math.max(40, columnWidth - pad * 2))
+    y = y + M.SEEN_GAP
+    call(row._seen, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
+    call(row._seen, "Show")
+    y = y + math.max(M.SEEN_HEIGHT, math.ceil(stringHeightOf(row._seen, M.SEEN_HEIGHT)))
+  else
+    setText(row._seen, "")
+    call(row._seen, "Hide")
+  end
 
   -- §11.6 actions under a failed / blocked line.
   local actions = descriptor.actions
@@ -1660,7 +2185,7 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     end
   end
 
-  return y + M.BUBBLE_GAP
+  return y
 end
 
 -- A system line (offline notice): one centred muted line, no bubble.
@@ -1680,7 +2205,7 @@ local function layoutSystemRow(row, descriptor, columnWidth)
     call(line, "SetJustifyH", "CENTER")
     call(line, "Show")
   end
-  return M.SYSTEM_HEIGHT + M.BUBBLE_GAP
+  return M.SYSTEM_HEIGHT
 end
 
 -- Paints the active conversation's bubbles into the pooled rows. Called from
@@ -1723,6 +2248,11 @@ function Win.PaintTranscript()
     if type(row) == "table" then
       row._messageId = descriptor.id
       row._kind = descriptor.kind
+      -- Card B burst grouping: 4px between bubbles of one burst, 12px where
+      -- the burst changes (or a system line sits between).
+      if index > 1 then
+        y = y + (descriptor.groupStart and M.BUBBLE_GAP or M.BUBBLE_GAP_IN_GROUP)
+      end
       local rowHeight
       if descriptor.kind == "system" then
         rowHeight = layoutSystemRow(row, descriptor, columnWidth)
@@ -1855,7 +2385,13 @@ function Win.Refresh()
     local pinned = activeKey ~= nil and Store.IsPinned(rt.store, activeKey)
     setText(W.pinBtn._label, pinned and "Unpin" or "Pin")
     call(W.pinBtn, "SetText", pinned and "Unpin" or "Pin")
+    -- Pin is the one button whose face follows the thread: gold while pinned.
+    W.pinBtn._active = pinned
+    paintHeaderButton(W.pinBtn)
   end
+  -- The composer's chrome (Send readiness, the Enter-to-send placeholder)
+  -- belongs to whatever the box holds right now.
+  refreshComposerChrome()
   Win.PaintTranscript()
   W.layout = layout
   return true
@@ -1880,6 +2416,7 @@ function Win.SetSearch(query)
     text = string.match(query, "^%s*(.-)%s*$") or ""
   end
   W._search = text
+  refreshSearchPlaceholder()
   local rt = W.rt
   if Win.IsVisible() and type(rt) == "table" and type(rt.store) == "table" then
     Win.PaintRail(Win.BuildEntries(rt, text))
@@ -2192,6 +2729,9 @@ function Win.SendComposer()
     W._limitBusy = false
     W._acceptedText = nil
     W._acceptedCursor = 0
+    -- The box was cleared inside the busy guard, so its own handler returned
+    -- early: Send goes back to idle and the placeholder comes back here.
+    refreshComposerChrome()
   end
   return sent
 end
@@ -2229,10 +2769,12 @@ function Win.InsertLinkIntoComposer(link)
     call(edit, "SetText", restoreText)
     call(edit, "SetCursorPosition", tonumber(W._acceptedCursor) or #restoreText)
     W._limitBusy = false
+    refreshComposerChrome()
     return false
   end
   W._acceptedText = nextText
   W._acceptedCursor = #nextText
+  refreshComposerChrome()
   return true
 end
 
@@ -2442,23 +2984,69 @@ function Win.ShowIconTooltip(owner)
   return true
 end
 
--- Paints the badge: the total unread across conversations, hidden at zero.
+-- Paints the icon's state (Card B): the ring is goldDim @0.85 at rest and
+-- whisperRose @1.00 while hovered or while anything is unread; the badge is
+-- the total unread across conversations — 16px tall, whisperRose, one 1px
+-- panelDeep knockout rim, hidden at zero.
 function Win.UpdateIcon()
   local btn = W.icon
   if type(btn) ~= "table" then
     return false
   end
-  local badgeText = Win.BadgeText(Win.UnreadTotal())
+  local unreadTotal = Win.UnreadTotal()
+  local badgeText = Win.BadgeText(unreadTotal)
   if type(W.iconBadge) == "table" then
     if badgeText ~= nil then
       setText(W.iconBadgeText, badgeText)
+      local pillWidth = Win.BadgePillWidth(badgeText)
+      call(W.iconBadge, "SetSize", pillWidth, M.ICON_BADGE_HEIGHT)
       call(W.iconBadge, "Show")
+      if type(W.iconBadgeRim) == "table" then
+        call(W.iconBadgeRim, "SetSize", pillWidth + M.ICON_BADGE_RIM * 2,
+          M.ICON_BADGE_HEIGHT + M.ICON_BADGE_RIM * 2)
+        call(W.iconBadgeRim, "Show")
+      end
     else
       setText(W.iconBadgeText, "")
       call(W.iconBadge, "Hide")
+      if type(W.iconBadgeRim) == "table" then
+        call(W.iconBadgeRim, "Hide")
+      end
+    end
+  end
+  if type(W.iconRing) == "table" then
+    if unreadTotal > 0 or W._iconHover == true then
+      local rr, rg, rb = T.R("whisperRose")
+      call(W.iconRing, "SetVertexColor", rr, rg, rb, 1)
+    else
+      local gr, gg, gb = T.R("goldDim")
+      call(W.iconRing, "SetVertexColor", gr, gg, gb, 0.85)
     end
   end
   return true
+end
+
+-- One flat texture on the medallion: a T.whispersMedia mask, tinted from a
+-- T.pack token. Returns nil where the host cannot make one (a headless stub).
+local function iconTexture(parent, name, size, colourToken, alpha)
+  if type(parent) ~= "table" or type(parent.CreateTexture) ~= "function" then
+    return nil
+  end
+  local path = T.WhispersMediaPath(name)
+  if type(path) ~= "string" then
+    return nil
+  end
+  local ok, tex = pcall(parent.CreateTexture, parent, nil, "ARTWORK")
+  if not ok or type(tex) ~= "table" then
+    return nil
+  end
+  call(tex, "SetTexture", path)
+  call(tex, "SetSize", size, size)
+  call(tex, "SetPoint", "CENTER", parent, "CENTER", 0, 0)
+  local r, g, b = T.R(colourToken)
+  call(tex, "SetVertexColor", r, g, b, alpha or 1)
+  call(tex, "SetBlendMode", "BLEND")
+  return tex
 end
 
 local function ensureIcon()
@@ -2469,8 +3057,10 @@ local function ensureIcon()
   if type(parent) ~= "table" then
     return nil
   end
-  local btn = T.Fill(parent, "cardBg", {
-    name = "MightiePackWhispersIcon", kind = "Button", edge = "brassEdge",
+  -- The button itself is an invisible 40px hit box; the medallion is drawn on
+  -- it from the module's own masks (no square gold-plated button any more).
+  local btn = T.Fill(parent, "panelDeep", {
+    name = "MightiePackWhispersIcon", kind = "Button", alpha = 0,
   })
   if type(btn) ~= "table" then
     return nil
@@ -2503,40 +3093,56 @@ local function ensureIcon()
     Win.Toggle()
   end)
   call(btn, "SetScript", "OnEnter", function(self)
+    W._iconHover = true
+    Win.UpdateIcon()
     Win.ShowIconTooltip(self)
   end)
   call(btn, "SetScript", "OnLeave", function()
+    W._iconHover = false
+    Win.UpdateIcon()
     if type(T.HideTooltip) == "function" then
       T.HideTooltip()
     end
   end)
 
-  -- The bubble face. The pack ships no chat-bubble art, so the glyph is three
-  -- dots inside a token-dressed bubble plate — no colour or texture literal of
-  -- this file's own.
-  local bubble = T.Fill(btn, "panelDeep", { kind = "Frame", edge = "cardLine" })
-  if type(bubble) == "table" then
-    call(bubble, "SetSize", M.ICON_BUBBLE_WIDTH, M.ICON_BUBBLE_HEIGHT)
-    call(bubble, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
-    local dots = T.Text(bubble, "heading", "accent", "...")
-    if type(dots) == "table" then
-      call(dots, "SetPoint", "CENTER", bubble, "CENTER", 0, 0)
-      call(dots, "SetJustifyH", "CENTER")
-    end
-    W.iconBubble = bubble
+  -- The medallion: a 40px disc whose outer 2px read as the ring — the ring is
+  -- the disc at its rest colour and the face is the same mask at 38px in
+  -- panelDeep @0.94. Then the glyph: WhisperMessenger's two bubbles, back in
+  -- whisperRose and front in textPrimary (26px canvas holds the art's own
+  -- margin, so the visible glyph is the specced 20px).
+  local face = T.Fill(btn, "panelDeep", { kind = "Frame", alpha = 0 })
+  W.iconFace = face
+  if type(face) == "table" then
+    call(face, "SetSize", M.ICON_SIZE, M.ICON_SIZE)
+    call(face, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
   end
+  local host = type(face) == "table" and face or btn
+  W.iconRing = iconTexture(host, T.whispersMedia.disc, M.ICON_SIZE, "goldDim", 0.85)
+  W.iconDisc = iconTexture(host, T.whispersMedia.disc, M.ICON_SIZE - M.ICON_RING * 2, "panelDeep", 0.94)
+  W.iconGlyphBack = iconTexture(host, T.whispersMedia.glyphBack, M.ICON_GLYPH, "whisperRose", 1)
+  W.iconGlyphFront = iconTexture(host, T.whispersMedia.glyphFront, M.ICON_GLYPH, "textPrimary", 1)
 
-  local badge = T.Fill(btn, "crimsonBg", { kind = "Frame", edge = "brassEdge" })
-  if type(badge) == "table" then
-    call(badge, "SetSize", M.ICON_BADGE_WIDTH, M.ICON_BADGE_HEIGHT)
+  -- The badge: anchored TOPRIGHT (-4, -4), 16px tall, whisperRose, with the
+  -- 1px panelDeep knockout rim drawn by a slightly larger plate behind it.
+  local rimWidth = M.ICON_BADGE_MIN_WIDTH + M.ICON_BADGE_RIM * 2
+  local rim = T.Fill(btn, "panelDeep", { kind = "Frame" })
+  local badge = T.Fill(btn, "whisperRose", { kind = "Frame" })
+  if type(rim) == "table" and type(badge) == "table" then
+    call(rim, "SetSize", rimWidth, M.ICON_BADGE_HEIGHT + M.ICON_BADGE_RIM * 2)
+    call(rim, "SetPoint", "TOPRIGHT", btn, "TOPRIGHT",
+      -(M.ICON_BADGE_INSET - M.ICON_BADGE_RIM), -(M.ICON_BADGE_INSET - M.ICON_BADGE_RIM))
+    call(badge, "SetSize", M.ICON_BADGE_MIN_WIDTH, M.ICON_BADGE_HEIGHT)
     call(badge, "SetPoint", "TOPRIGHT", btn, "TOPRIGHT",
-      M.ICON_BADGE_OVERHANG, M.ICON_BADGE_OVERHANG)
-    local badgeText = T.Text(badge, "small", "hearthCream", "")
+      -M.ICON_BADGE_INSET, -M.ICON_BADGE_INSET)
+    local badgeText = T.Text(badge, "small", "panelDeep", "")
     if type(badgeText) == "table" then
+      sizeText(badgeText, M.LABEL_SIZE)
       call(badgeText, "SetPoint", "CENTER", badge, "CENTER", 0, 0)
       call(badgeText, "SetJustifyH", "CENTER")
     end
+    call(rim, "Hide")
     call(badge, "Hide")
+    W.iconBadgeRim = rim
     W.iconBadge = badge
     W.iconBadgeText = badgeText
   end
@@ -2563,7 +3169,11 @@ local function ensureToast()
   if type(parent) ~= "table" then
     return nil
   end
-  local toast = T.Fill(parent, "panelBg", {
+  -- Card B: 280 wide, toastCard fill (the token's own 0.96 alpha), a 2px
+  -- whisperRose bar down the left edge, the sender at 12px rose over the
+  -- preview at 11px secondary, the × top-right. The border is cardLine at rest
+  -- and whisperRose @0.75 under the mouse (the target shot's hover).
+  local toast = T.Fill(parent, "toastCard", {
     name = "MightiePackWhispersToast", kind = "Button", edge = "cardLine",
   })
   if type(toast) ~= "table" then
@@ -2571,47 +3181,64 @@ local function ensureToast()
   end
   W.toast = toast
   local avatarSize = M.TOAST_AVATAR
+  local barInset = M.TOAST_BAR + M.TOAST_PAD_X
+  local textLeft = barInset + avatarSize + T.space.sm
   local textWidth = math.max(60,
-    M.TOAST_WIDTH - avatarSize - M.TOAST_CLOSE - T.space.xs * 3 - T.space.sm)
+    M.TOAST_WIDTH - textLeft - M.TOAST_CLOSE - M.TOAST_PAD_X - T.space.xs)
   call(toast, "SetSize", M.TOAST_WIDTH, M.TOAST_HEIGHT)
   call(toast, "SetFrameStrata", "MEDIUM")
   call(toast, "EnableMouse", true)
   call(toast, "SetScript", "OnClick", function()
     Win.OpenToastConversation()
   end)
+  call(toast, "SetScript", "OnEnter", function()
+    dress(toast, "toastCard", { edge = "whisperRose", edgeAlpha = 0.75 })
+  end)
+  call(toast, "SetScript", "OnLeave", function()
+    dress(toast, "toastCard", { edge = "cardLine", edgeAlpha = 1 })
+  end)
 
-  local avatar = T.Fill(toast, "cardBg", { kind = "Frame", edge = "hairline" })
+  W.toastBar = rule(toast, "whisperRose", 1)
+  if type(W.toastBar) == "table" then
+    call(W.toastBar, "SetWidth", M.TOAST_BAR)
+    call(W.toastBar, "SetPoint", "TOPLEFT", toast, "TOPLEFT", 0, 0)
+    call(W.toastBar, "SetPoint", "BOTTOMLEFT", toast, "BOTTOMLEFT", 0, 0)
+  end
+
+  local avatar = T.Fill(toast, "panelDeep", { kind = "Frame", edge = "cardLine" })
   W.toastAvatar = avatar
   if type(avatar) == "table" then
     call(avatar, "SetSize", avatarSize, avatarSize)
-    call(avatar, "SetPoint", "LEFT", toast, "LEFT", T.space.sm, 0)
-    W.toastAvatarText = T.Text(avatar, "small", "hearthCream", "")
+    call(avatar, "SetPoint", "LEFT", toast, "LEFT", barInset, 0)
+    W.toastAvatarText = T.Text(avatar, "small", "textPrimary", "")
     if type(W.toastAvatarText) == "table" then
+      sizeText(W.toastAvatarText, M.LABEL_SIZE)
       call(W.toastAvatarText, "SetPoint", "CENTER", avatar, "CENTER", 0, 0)
       call(W.toastAvatarText, "SetJustifyH", "CENTER")
     end
   end
 
-  local textLeft = avatarSize + T.space.sm * 2
   W.toastName = T.Text(toast, "small", "whisperRose", "")
   if type(W.toastName) == "table" then
-    call(W.toastName, "SetPoint", "TOPLEFT", toast, "TOPLEFT", textLeft, -T.space.xs)
+    sizeText(W.toastName, M.BODY_SIZE)
+    call(W.toastName, "SetPoint", "TOPLEFT", toast, "TOPLEFT", textLeft, -M.COMPOSER_PAD_Y)
     call(W.toastName, "SetJustifyH", "LEFT")
     call(W.toastName, "SetWordWrap", false)
     call(W.toastName, "SetWidth", textWidth)
   end
-  W.toastPreview = T.Text(toast, "small", "textMuted", "")
+  W.toastPreview = T.Text(toast, "small", "textSecondary", "")
   if type(W.toastPreview) == "table" then
-    call(W.toastPreview, "SetPoint", "BOTTOMLEFT", toast, "BOTTOMLEFT", textLeft, T.space.xs)
+    sizeText(W.toastPreview, M.LABEL_SIZE)
+    call(W.toastPreview, "SetPoint", "BOTTOMLEFT", toast, "BOTTOMLEFT", textLeft, M.COMPOSER_PAD_Y)
     call(W.toastPreview, "SetJustifyH", "LEFT")
     call(W.toastPreview, "SetWordWrap", false)
     call(W.toastPreview, "SetWidth", textWidth)
   end
 
-  W.toastClose = T.Button(toast, "x", { font = "small", onClick = function() Win.HideToast() end })
+  W.toastClose = headerButton(toast, "x", M.TOAST_CLOSE, BUTTON_FACES.danger,
+    function() Win.HideToast() end, M.TOAST_CLOSE)
   if type(W.toastClose) == "table" then
-    call(W.toastClose, "SetSize", M.TOAST_CLOSE, M.TOAST_CLOSE)
-    call(W.toastClose, "SetPoint", "TOPRIGHT", toast, "TOPRIGHT", -T.space.xs, -T.space.xs)
+    call(W.toastClose, "SetPoint", "TOPRIGHT", toast, "TOPRIGHT", -T.space.sm, -T.space.sm)
   end
 
   call(toast, "SetScript", "OnUpdate", function(_, elapsed)
@@ -2693,7 +3320,7 @@ function Win.Toast(conversationKey, message, isActive)
   if type(W.toastAvatar) == "table" then
     local r, g, b = T.ClassColor(classTag)
     if r == nil then
-      local dr, dg, db = T.R("cardBg")
+      local dr, dg, db = T.R("panelDeep")
       r, g, b = dr, dg, db
     end
     call(W.toastAvatar, "SetBackdropColor", r, g, b, 1)

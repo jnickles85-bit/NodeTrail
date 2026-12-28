@@ -254,9 +254,9 @@ do
   check(M.CONTACTS_RAIL_WIDTH == 46, "rail width is 46")
   check(M.RAIL_COLLAPSE_BELOW == 110, "collapse point is 110")
   check(M.RAIL_EXPAND_ABOVE == 125, "expand point is 125")
-  check(M.CONTACT_SEARCH_HEIGHT == 30 and M.CONTACT_SEARCH_MARGIN == 10,
-    "search box 30 + 2×10 margins")
-  check(M.SEARCH_TOTAL_HEIGHT == 50, "search strip total is 50")
+  check(M.CONTACT_SEARCH_HEIGHT == 32 and M.CONTACT_SEARCH_MARGIN == 8,
+    "Card B: search box 32 + 2×8 margins")
+  check(M.SEARCH_TOTAL_HEIGHT == 48, "Card B: search strip total is 48")
 
   local layout = Win.CalculateLayout({}, 900, 560, 300)
   check(layout.contactsWidth == 300, "default contacts pane is 300")
@@ -265,7 +265,7 @@ do
   check(layout.contentWidth == 900 - 300 - 1, "contentWidth = width - contactsWidth - 1")
   check(layout.threadHeight == layout.contentHeight - layout.composerHeight - 1,
     "threadHeight = contentHeight - composerHeight - 1")
-  check(layout.contactsListHeight == layout.contactsHeight - 50,
+  check(layout.contactsListHeight == layout.contactsHeight - M.SEARCH_TOTAL_HEIGHT,
     "contactsListHeight = contactsHeight - search strip")
   check(layout.collapsed == false, "an expanded pane is not collapsed")
 
@@ -334,11 +334,23 @@ do
   check(layout ~= nil and layout.contentWidth == 599, "layout is computed at show (599 content)")
   check(world.W.contactsPane:GetWidth() == 300 and world.W.contactsPane:GetHeight() == 528,
     "contacts pane is 300×528")
-  check(world.W.transcriptPane:GetWidth() == 599 and world.W.transcriptPane:GetHeight() == 483,
-    "transcript pane is 599×483")
-  check(world.W.composer:GetWidth() == 599 - world.Win.METRICS.SEND_BUTTON_WIDTH
-    - world.Win.METRICS.GRIP_SIZE and world.W.composer:GetHeight() == 44,
-    "composer is contentWidth - Send - grip by 44")
+  check(world.W.transcriptPane:GetWidth() == 599
+    and world.W.transcriptPane:GetHeight() == 528 - world.Win.METRICS.COMPOSER_HEIGHT - 1,
+    "Card B: the well is 599 × (contacts height − composer footer − the hairline)")
+  check(world.W.composerBg:GetHeight() == world.Win.METRICS.COMPOSER_EDIT_HEIGHT
+    and world.W.composerBg:GetWidth() == 599 - world.Win.METRICS.COMPOSER_PAD_X
+      - world.Win.METRICS.SEND_RIGHT_INSET - world.Win.METRICS.SEND_BUTTON_GAP
+      - world.Win.METRICS.SEND_BUTTON_WIDTH,
+    "Card B: the composer box is 32 tall, inset 12 left and clear of Send + the grip")
+  check(world.W.composerFooter:GetHeight() == world.Win.METRICS.COMPOSER_HEIGHT
+    and world.W.composerFooter:GetWidth() == 599,
+    "Card B: the composer footer spans the content column at 48")
+  check(world.W.sendBtn:GetHeight() == world.W.composerBg:GetHeight()
+    and world.W.sendBtn:GetWidth() == world.Win.METRICS.SEND_BUTTON_WIDTH,
+    "Card B: Send is exactly the EditBox height (32) and 56 wide")
+  check(world.W.header:GetHeight() == world.Win.METRICS.TOP_BAR_HEIGHT
+    and world.W.header:GetWidth() == 900,
+    "Card B: the header is 32 tall across the window")
   check(world.W.grip ~= nil and world.W.grip:GetWidth() == 18 and world.W.grip:GetHeight() == 18,
     "the window carries a bottom-right resize grip")
   local sizingPoint = nil
@@ -1214,8 +1226,8 @@ do
     "the incoming sender name is class-coloured")
   check(row2._sender:GetText() == "You" and row2._time:GetText() == "1:01 AM",
     "outgoing meta line: clock + You")
-  check(row2._seen:IsShown() == true and row2._seen:GetText() == "Seen 1:05 AM   You",
-    "the answered outgoing line carries the Seen read line (got "
+  check(row2._seen:IsShown() == true and row2._seen:GetText() == "Seen 1:05 AM",
+    "Card B: the answered outgoing line carries the Seen read line under its bubble (got "
       .. tostring(row2._seen:GetText()) .. ")")
   check(row1._seen:IsShown() == false, "no read line before the contact answered")
 
@@ -1595,7 +1607,7 @@ do
   check(type(icon) == "table", "Bind builds the floating icon")
   check(icon:GetName() == "MightiePackWhispersIcon", "the icon is named MightiePackWhispersIcon")
   check(icon:GetWidth() == Win.METRICS.ICON_SIZE and icon:GetHeight() == Win.METRICS.ICON_SIZE,
-    "the icon is a 44×44 button")
+    "the icon is a 40×40 medallion (Card B)")
   check(icon:GetParent() == UIParent, "the icon lives on UIParent, not inside the window")
   local point, rel, relPoint, x, y = icon:GetPoint(1)
   check(point == "RIGHT" and rel == UIParent and relPoint == "RIGHT" and x == -40 and y == 0,
@@ -1605,7 +1617,20 @@ do
     and icon:GetScript("OnDragStop") ~= nil and icon:GetScript("OnEnter") ~= nil
     and icon:GetScript("OnLeave") ~= nil, "the icon answers click, drag and hover")
   check(type(icon:GetScript("OnUpdate")) == "function", "the icon has its own OnUpdate (badge flush)")
-  check(W.iconBubble ~= nil and W.iconBubble:IsShown() == true, "the speech-bubble face is built")
+  check(W.iconFace ~= nil and W.iconFace:IsShown() == true, "the medallion face is built")
+  check(W.iconRing ~= nil and W.iconDisc ~= nil
+    and W.iconGlyphBack ~= nil and W.iconGlyphFront ~= nil,
+    "Card B: the medallion draws a ring, a disc face and the two-bubble glyph")
+  check(W.iconRing:GetTexture() == world.pkg.Theme.WhispersMediaPath("whisper-disc.tga"),
+    "Card B: the ring is the shipped circular alpha mask")
+  check(W.iconGlyphBack:GetTexture() == world.pkg.Theme.WhispersMediaPath("whisper-glyph-back.tga")
+    and W.iconGlyphFront:GetTexture() == world.pkg.Theme.WhispersMediaPath("whisper-glyph-front.tga"),
+    "Card B: the glyph is the vendored WhisperMessenger back/front pair")
+  check(W.iconGlyphBack:GetWidth() == Win.METRICS.ICON_GLYPH
+    and W.iconGlyphFront:GetWidth() == Win.METRICS.ICON_GLYPH,
+    "Card B: the glyph canvases are the specced 26px (20px of visible art)")
+  check(W.iconDisc:GetWidth() == Win.METRICS.ICON_SIZE - Win.METRICS.ICON_RING * 2,
+    "Card B: the face disc is inset by the 2px ring")
 
   -- Badge hidden at zero.
   check(W.iconBadge ~= nil and W.iconBadge:IsShown() == false, "no unread, no badge")
@@ -2084,7 +2109,10 @@ do
     return text:match('^"(.-)"$')
   end
 
-  local CALLS = { "T.Fill", "T.FillBackdrop", "T.Panel", "T.Text", "T.R", "T.Rule", "T.Swatch" }
+  -- Card B: `dress` is the module's alpha-aware backdrop (Window.lua): its
+  -- signature is T.FillBackdrop's (colour token, then opts with `edge`), so
+  -- the same scan reads every bubble / toast / bar it paints.
+  local CALLS = { "T.Fill", "T.FillBackdrop", "dress", "T.Panel", "T.Text", "T.R", "T.Rule", "T.Swatch" }
   for _, rel in ipairs(files) do
     local raw = readFile(root .. "/MightiePack/" .. rel) or ""
     -- Comment-only lines are dropped (the newlines stay, so a call site's line
@@ -2119,7 +2147,7 @@ do
           local args = splitArgs(src:sub(s + #fn + 1, i - 1))
           local _, nl = src:sub(1, s):gsub("\n", "\n")
           local lineNo = nl + 1
-          if fn == "T.Fill" or fn == "T.FillBackdrop" then
+          if fn == "T.Fill" or fn == "T.FillBackdrop" or fn == "dress" then
             add(fn, literalArg(args[2]), rel, lineNo)
           elseif fn == "T.Panel" then
             for _, a in ipairs(args) do add(fn, a:match('bg%s*=%s*"(.-)"'), rel, lineNo) end
@@ -2163,6 +2191,383 @@ do
   check(pr == cr and pg == cg and pb == cb and not (pr == 1 and pg == 1 and pb == 1),
     "W16. T.R('panelDeep') is the craft deep sheet, not white (got "
       .. tostring(pr) .. ", " .. tostring(pg) .. ", " .. tostring(pb) .. ")")
+end
+
+-- ── W17: the polish palette is tokens, and every face token resolves ────────
+-- Bruce's amendment 1: the restyled messenger names no colour of its own. The
+-- chrome's face tables (`{ bg = …, edge = …, label = … }`) are read straight
+-- out of Window.lua and each token is resolved through T.R — a token that does
+-- not exist paints WHITE in the live client while a mock suite stays green.
+do
+  local world = freshWorld()
+  local T = world.pkg.Theme
+  local source = readFile(root .. "/MightiePack/Modules/Whispers/Window.lua") or ""
+  local seen, counted = {}, 0
+  for tok in source:gmatch('bg%s*=%s*"([%w_]+)"') do seen[tok] = true end
+  for tok in source:gmatch('edge%s*=%s*"([%w_]+)"') do seen[tok] = true end
+  for tok in source:gmatch('label%s*=%s*"([%w_]+)"') do seen[tok] = true end
+  for tok in pairs(seen) do
+    counted = counted + 1
+    local r, g, b = T.R(tok)
+    check(not (r == 1 and g == 1 and b == 1),
+      "W17. the face token '" .. tok .. "' resolves to a real colour, not the white fallback")
+  end
+  check(counted >= 8, "W17. the scan judged the face tokens (got " .. tostring(counted) .. ")")
+  for _, tok in ipairs({ "bubbleIn", "bubbleOut", "rowHover", "rowSelected", "toastCard",
+    "textPrimary", "textSecondary", "textMeta", "statusGreen", "sendIdle", "dangerMuted",
+    "panel", "goldDim" }) do
+    check(source:find('"' .. tok .. '"', 1, true) ~= nil,
+      "W17. Window.lua names the T.pack token '" .. tok .. "'")
+  end
+end
+
+-- ── W18: burst grouping — the renderer change Card B makes ──────────────────
+-- Consecutive same-sender bubbles group: the name/time line paints on a
+-- burst's first bubble only (4px above it), the gap inside a group is 4px
+-- against 12px between groups, outgoing meta is Time + "You" right-aligned,
+-- and the Seen read line sits 4px UNDER the bubble it marks in 11px
+-- statusGreen.
+do
+  _G.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local alice = addConversation(world, "wow::WOW::alice", {
+    channel = "WOW", displayName = "Alice", classTag = "MAGE",
+  })
+  alice.lastIncomingAt = 3600
+  alice.messages = {
+    { id = "b1", direction = "in", kind = "user", text = "one", sentAt = 100, playerName = "Alice" },
+    { id = "b2", direction = "in", kind = "user", text = "two", sentAt = 110, playerName = "Alice" },
+    { id = "b3", direction = "in", kind = "user", text = "three", sentAt = 120, playerName = "Alice" },
+    { id = "b4", direction = "out", kind = "user", text = "reply", sentAt = 200 },
+    { id = "b5", direction = "out", kind = "user", text = "again", sentAt = 210 },
+    { id = "b6", direction = "in", kind = "system", text = "Alice is offline.", sentAt = 300 },
+    { id = "b7", direction = "in", kind = "user", text = "back", sentAt = 400, playerName = "Alice" },
+    { id = "b8", direction = "in", kind = "user", text = "and again", sentAt = 410, playerName = "Alice" },
+  }
+  local descriptors = Win.TranscriptRows(alice, {})
+  check(#descriptors == 8, "W18. one descriptor per stored message")
+  local wantStart = { true, false, false, true, false, true, true, false }
+  for index, want in ipairs(wantStart) do
+    check(descriptors[index].groupStart == want,
+      "W18. descriptor " .. index .. " opens a burst: " .. tostring(want))
+  end
+
+  Win.Show()
+  Win.Select("wow::WOW::alice")
+  local pool = W.transcriptRows
+  check(pool[1]._sender:IsShown() == true and pool[1]._sender:GetText() == "Alice"
+    and pool[1]._time:GetText() == "12:01 AM",
+    "W18. a burst's first incoming bubble carries Name + Time")
+  check(pool[2]._sender:IsShown() == false and pool[2]._time:IsShown() == false
+    and pool[3]._sender:IsShown() == false,
+    "W18. grouped incoming bubbles carry no name/time line")
+  check(pool[4]._sender:IsShown() == true and pool[4]._sender:GetText() == "You"
+    and pool[4]._time:GetText() == "12:03 AM",
+    "W18. an outgoing burst opens with Time + You")
+  check(pool[5]._sender:IsShown() == false and pool[5]._time:IsShown() == false,
+    "W18. the second outgoing bubble of the burst is grouped")
+  check(pool[6]._sender:IsShown() == false and pool[6]._system:IsShown() == true,
+    "W18. a system line breaks the burst and paints its own centred line")
+  check(pool[7]._sender:IsShown() == true and pool[8]._sender:IsShown() == false,
+    "W18. the burst after a system line opens with its meta line again")
+  local sPoint, _, sRel, sX = pool[4]._sender:GetPoint(1)
+  check(sPoint == "TOPRIGHT" and sRel == "TOPRIGHT" and sX == -M.TRANSCRIPT_PAD,
+    "W18. outgoing 'You' is right-aligned at the well margin")
+  local tPoint, _, tRel, tX = pool[4]._time:GetPoint(1)
+  check(tPoint == "TOPRIGHT" and tRel == "TOPLEFT" and tX == -M.META_PART_GAP,
+    "W18. the outgoing time sits to the left of 'You'")
+
+  local function rowTop(row)
+    local _, _, _, _, y = row:GetPoint(1)
+    return -(tonumber(y) or 0)
+  end
+  local function gapAfter(index)
+    return rowTop(pool[index + 1]) - (rowTop(pool[index]) + pool[index]:GetHeight())
+  end
+  check(gapAfter(1) == M.BUBBLE_GAP_IN_GROUP,
+    "W18. 4px between bubbles of one burst (got " .. tostring(gapAfter(1)) .. ")")
+  check(gapAfter(3) == M.BUBBLE_GAP,
+    "W18. 12px where the sender switches (got " .. tostring(gapAfter(3)) .. ")")
+  check(gapAfter(5) == M.BUBBLE_GAP, "W18. 12px across a system line")
+  check(gapAfter(7) == M.BUBBLE_GAP_IN_GROUP, "W18. 4px once the burst resumes")
+  local metaHeight = math.max(M.META_HEIGHT, math.ceil(pool[1]._sender:GetStringHeight()))
+  local _, _, _, _, bubbleY = pool[1]._bubble:GetPoint(1)
+  check(-bubbleY == metaHeight + M.META_GAP,
+    "W18. the meta line sits META_GAP above its bubble (got " .. tostring(-bubbleY) .. ")")
+
+  -- The Seen read line: the marker is the newest outgoing line the contact
+  -- answered (b5), 4px under its bubble, right-aligned, statusGreen, 11px.
+  local marker = pool[5]
+  check(marker._seen:IsShown() == true and marker._seen:GetText() == "Seen 1:00 AM",
+    "W18. Seen rides the answered bubble (got " .. tostring(marker._seen:GetText()) .. ")")
+  check(pool[4]._seen:IsShown() == false and pool[1]._seen:IsShown() == false,
+    "W18. only the marked bubble carries the Seen line")
+  local _, _, _, _, my = marker._bubble:GetPoint(1)
+  local seenPoint, _, seenRel, seenX, seenY = marker._seen:GetPoint(1)
+  check(seenPoint == "TOPRIGHT" and seenRel == "TOPRIGHT" and seenX == -M.TRANSCRIPT_PAD,
+    "W18. the Seen line is right-aligned at the well margin")
+  check(-seenY == (-my) + marker._bubble:GetHeight() + M.SEEN_GAP,
+    "W18. the Seen line sits 4px below the bubble it marks (got " .. tostring(-seenY) .. ")")
+  check(marker._seen.size == M.LABEL_SIZE,
+    "W18. the Seen line is 11px (Bruce's type floor, got " .. tostring(marker._seen.size) .. ")")
+  local gr, gg, gb = T.R("statusGreen")
+  check(marker._seen.color ~= nil and math.abs(marker._seen.color[1] - gr) < 0.002
+    and math.abs(marker._seen.color[2] - gg) < 0.002
+    and math.abs(marker._seen.color[3] - gb) < 0.002,
+    "W18. the Seen line is statusGreen")
+
+  -- Bubble type + dressing: 12px textPrimary body, bubbleIn/cardLine @0.85 in,
+  -- bubbleOut/whisperRose @0.38 out.
+  check(pool[1]._text.size == M.BODY_SIZE, "W18. bubble body type is 12px")
+  local pr, _, pb = T.R("textPrimary")
+  check(math.abs(pool[1]._text.color[1] - pr) < 0.002
+    and math.abs(pool[1]._text.color[3] - pb) < 0.002, "W18. bubble body is textPrimary")
+  local inR = T.R("bubbleIn")
+  check(math.abs(pool[1]._bubble.backdropColor[1] - inR) < 0.002,
+    "W18. an incoming bubble is filled bubbleIn")
+  local clR = T.R("cardLine")
+  check(math.abs(pool[1]._bubble.backdropBorderColor[1] - clR) < 0.002
+    and math.abs(pool[1]._bubble.backdropBorderColor[4] - 0.85) < 0.002,
+    "W18. an incoming bubble's border is cardLine @0.85")
+  local outR = T.R("bubbleOut")
+  check(math.abs(pool[4]._bubble.backdropColor[1] - outR) < 0.002,
+    "W18. an outgoing bubble is filled bubbleOut")
+  local roseR, _, _, roseA = T.R("whisperRose")
+  check(math.abs(pool[4]._bubble.backdropBorderColor[1] - roseR) < 0.002
+    and math.abs(pool[4]._bubble.backdropBorderColor[4] - 0.38) < 0.002,
+    "W18. an outgoing bubble's border is whisperRose @0.38")
+  check(pool[1]._sender.size == M.LABEL_SIZE and pool[1]._time.size == M.LABEL_SIZE,
+    "W18. the meta line is 11px")
+  check(math.abs(roseA - 1) < 0.002, "precondition: whisperRose states alpha 1")
+  _G.RAID_CLASS_COLORS = nil
+end
+
+-- ── W19: Send states + the composer placeholder (Card B) ────────────────────
+-- Empty: #181615 (sendIdle) and a muted label. Ready: bubbleOut +
+-- whisperRose @0.65. Ready + hover: a whisperRose @0.30 wash. Send is exactly
+-- the EditBox height (32) and 56 wide.
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  local function near(a, b)
+    return a ~= nil and math.abs(a - b) < 0.002
+  end
+  _G.SendChatMessage = function(text, chatType, lang, target)
+    world.sent[#world.sent + 1] = { text = text, chatType = chatType, target = target }
+  end
+  Win.Bind(rt)
+  addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  Win.Show()
+  Win.Select("wow::WOW::alice")
+  local send, composer = W.sendBtn, W.composer
+  check(send:GetHeight() == M.COMPOSER_EDIT_HEIGHT and send:GetWidth() == M.SEND_BUTTON_WIDTH,
+    "W19. Send is 56 wide and exactly the box's 32 tall")
+  check(send:GetHeight() == W.composerBg:GetHeight(),
+    "W19. Send's height is the EditBox's height, not the footer's")
+  check(send._active == false, "W19. Send is idle while the box is empty")
+  local ir = T.R("sendIdle")
+  check(near(send.backdropColor[1], ir) and near(send.backdropColor[4], 1),
+    "W19. the empty Send wears #181615 (sendIdle)")
+  local mr = T.R("textMeta")
+  check(near(send._label.color[1], mr), "W19. the empty Send's label is the muted grey")
+  check(W.composerPlaceholder:IsShown() == true
+    and W.composerPlaceholder:GetText() == "Enter to send",
+    "W19. an empty box shows 'Enter to send'")
+  check(W.composerPlaceholder.size == M.LABEL_SIZE, "W19. the placeholder is 11px")
+
+  composer:SetText("hello")
+  check(send._active == true, "W19. typing readies Send")
+  local br = T.R("bubbleOut")
+  local rr = T.R("whisperRose")
+  check(near(send.backdropColor[1], br) and near(send.backdropColor[4], 1),
+    "W19. a ready Send wears bubbleOut")
+  check(near(send.backdropBorderColor[1], rr) and near(send.backdropBorderColor[4], 0.65),
+    "W19. a ready Send's border is whisperRose @0.65")
+  local ptr = T.R("textPrimary")
+  check(near(send._label.color[1], ptr), "W19. a ready Send's label is textPrimary")
+  check(W.composerPlaceholder:IsShown() == false, "W19. typing hides the placeholder")
+  send:GetScript("OnEnter")(send)
+  check(near(send.backdropColor[1], rr) and near(send.backdropColor[4], 0.30),
+    "W19. hovering a ready Send washes whisperRose @0.30")
+  send:GetScript("OnLeave")(send)
+  check(near(send.backdropColor[1], br), "W19. leaving returns a ready Send to bubbleOut")
+
+  composer:SetText("   ")
+  check(send._active == false, "W19. whitespace-only text leaves Send idle")
+  composer:SetText("hello")
+  composer:GetScript("OnEnterPressed")(composer)
+  check(#world.sent == 1, "precondition: Enter sent the line")
+  check(W.composerPlaceholder:IsShown() == true, "W19. after a send the placeholder is back")
+  check(send._active == false and near(send.backdropColor[1], ir),
+    "W19. after a send Send is idle again")
+  _G.SendChatMessage = nil
+end
+
+-- ── W20: rail rows — 48px, one left x, the four state paints ───────────────
+do
+  _G.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+  local world = freshWorld({ clock = { now = 1060 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  Win.Bind(rt)
+  local alice = addConversation(world, "wow::WOW::alice", {
+    channel = "WOW", displayName = "Alice", classTag = "MAGE",
+  })
+  alice.lastPreview = "hello there"
+  alice.lastActivityAt = 1000
+  alice.unreadCount = 3
+  local bob = addConversation(world, "wow::WOW::bob", { channel = "WOW", displayName = "Bob" })
+  bob.lastActivityAt = 500
+  Win.Show()
+  local rows = W.railRows
+  local function near(a, b)
+    return a ~= nil and math.abs(a - b) < 0.002
+  end
+  local function rowFor(key)
+    for _, row in ipairs(rows) do
+      if type(row) == "table" and row._key == key then return row end
+    end
+    return nil
+  end
+  local aliceRow, bobRow = rowFor("wow::WOW::alice"), rowFor("wow::WOW::bob")
+  check(aliceRow ~= nil and bobRow ~= nil, "W20. both conversations have a rail row")
+  check(aliceRow == rows[1], "precondition: the more recent conversation sorts first")
+  for _, row in ipairs({ aliceRow, bobRow }) do
+    check(row:GetHeight() == 48, "W20. a rail row is 48px tall (got " .. tostring(row:GetHeight()) .. ")")
+    check(C.Rect(row._name).left == C.Rect(row._preview).left,
+      "W20. name and preview share one left x (got " .. tostring(C.Rect(row._name).left)
+        .. " vs " .. tostring(C.Rect(row._preview).left) .. ")")
+    check(row._name.size == 12 and row._preview.size == 11 and row._time.size == 11,
+      "W20. row type: name 12, preview and time 11")
+    check(row._split ~= nil and near(row._split:GetAlpha(), 0.35),
+      "W20. a resting row is split from the next by a cardLine @0.35 hairline")
+    check(row._bar ~= nil and row._bar:GetWidth() == 2, "W20. the state bar is 2px wide")
+  end
+  -- Resting: transparent, no bar.
+  check(near(bobRow.backdropColor[4], 0), "W20. a resting row paints nothing")
+  check(bobRow._bar:IsShown() == false, "W20. no state bar on a resting row")
+  check(bobRow._badge:IsShown() == false, "W20. no pill on a read row")
+  -- Hover.
+  bobRow:GetScript("OnEnter")(bobRow)
+  local hr = T.R("rowHover")
+  check(near(bobRow.backdropColor[1], hr) and near(bobRow.backdropColor[4], 1),
+    "W20. a hovered row wears rowHover")
+  bobRow:GetScript("OnLeave")(bobRow)
+  check(near(bobRow.backdropColor[4], 0), "W20. leaving a row returns it to rest")
+  -- Unread: rose @0.08 wash, rose bar, 16px rose pill with an 11px count.
+  local wr = T.R("whisperRose")
+  check(near(aliceRow.backdropColor[1], wr) and near(aliceRow.backdropColor[4], 0.08),
+    "W20. an unread row wears the whisperRose @0.08 wash")
+  check(aliceRow._bar:IsShown() == true
+    and near(aliceRow._bar.colorTexture[1], wr),
+    "W20. an unread row carries a whisperRose bar")
+  check(aliceRow._badge:IsShown() == true and aliceRow._badge:GetHeight() == 16,
+    "W20. the unread pill is 16px tall")
+  check(near(aliceRow._badge.backdropColor[1], wr), "W20. the pill is whisperRose")
+  check(aliceRow._badgeText.size == 11, "W20. the pill's count is 11px (Bruce's floor)")
+  check(aliceRow._badgeText:GetText() == "3", "W20. the pill counts the unread lines")
+  check(aliceRow._preview:GetWidth() < bobRow._preview:GetWidth(),
+    "W20. the preview clears the pill (narrower while the pill shows)")
+  -- Selected: rowSelected + the goldDim bar; selecting clears the unread state.
+  aliceRow:GetScript("OnClick")(aliceRow)
+  Win.Refresh()
+  local sr = T.R("rowSelected")
+  local gr = T.R("goldDim")
+  check(near(aliceRow.backdropColor[1], sr) and near(aliceRow.backdropColor[4], 1),
+    "W20. the selected row wears rowSelected")
+  check(aliceRow._bar:IsShown() == true and near(aliceRow._bar.colorTexture[1], gr),
+    "W20. the selected row's bar is goldDim")
+  check(aliceRow._badge:IsShown() == false, "W20. selecting clears the unread pill")
+  check(aliceRow._preview:GetWidth() == bobRow._preview:GetWidth(),
+    "W20. with the pill gone the preview takes the full row back")
+  _G.RAID_CLASS_COLORS = nil
+end
+
+-- ── W21: the medallion + the toast (Card B) ────────────────────────────────
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W, Ingest = world.Win, world.rt, world.W, world.Ingest
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  local function near(a, b)
+    return a ~= nil and math.abs(a - b) < 0.002
+  end
+  Win.Bind(rt)
+  local icon = W.icon
+  local bp, brel, brelPoint, bx, by = W.iconBadge:GetPoint(1)
+  check(bp == "TOPRIGHT" and brel == icon and brelPoint == "TOPRIGHT"
+    and bx == -M.ICON_BADGE_INSET and by == -M.ICON_BADGE_INSET,
+    "W21. the badge anchors TOPRIGHT (-4,-4) on the medallion")
+  check(W.iconBadge:GetHeight() == 16, "W21. the badge is 16px tall")
+  local rr = T.R("whisperRose")
+  local dr = T.R("panelDeep")
+  local gr = T.R("goldDim")
+  check(near(W.iconBadge.backdropColor[1], rr), "W21. the badge is whisperRose")
+  check(near(W.iconBadgeRim.backdropColor[1], dr), "W21. the badge's knockout rim is panelDeep")
+  check(W.iconBadgeRim:GetHeight() == M.ICON_BADGE_HEIGHT + M.ICON_BADGE_RIM * 2,
+    "W21. the rim is one pixel proud of the pill on each side")
+  check(W.iconBadge:IsShown() == false and W.iconBadgeRim:IsShown() == false,
+    "W21. no unread, no badge and no rim")
+  check(near(W.iconRing.vertexColor[1], gr) and near(W.iconRing.vertexColor[4], 0.85),
+    "W21. the ring rests goldDim @0.85")
+  check(near(W.iconDisc.vertexColor[1], dr) and near(W.iconDisc.vertexColor[4], 0.94),
+    "W21. the medallion's face disc is panelDeep @0.94")
+  check(near(W.iconGlyphBack.vertexColor[1], rr), "W21. the back bubble is whisperRose")
+  local pr = T.R("textPrimary")
+  check(near(W.iconGlyphFront.vertexColor[1], pr), "W21. the front bubble is textPrimary")
+
+  icon:GetScript("OnEnter")(icon)
+  check(near(W.iconRing.vertexColor[1], rr) and near(W.iconRing.vertexColor[4], 1),
+    "W21. hovering the medallion turns the ring whisperRose @1.00")
+  icon:GetScript("OnLeave")(icon)
+  check(near(W.iconRing.vertexColor[1], gr), "W21. leaving returns the ring to goldDim")
+
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.unreadCount = 4
+  Win.Refresh()
+  check(W.iconBadge:IsShown() == true and W.iconBadgeText:GetText() == "4",
+    "W21. unread shows the count on the badge")
+  check(W.iconBadgeRim:IsShown() == true, "W21. the rim shows with the badge")
+  check(near(W.iconRing.vertexColor[1], rr), "W21. unread turns the ring whisperRose")
+  check(W.iconBadgeText.size == 11, "W21. the badge's count is 11px (Bruce's floor)")
+  alice.unreadCount = 15
+  Win.Refresh()
+  check(W.iconBadge:GetWidth() == Win.BadgePillWidth("15"),
+    "W21. a two-digit count widens the pill (got " .. tostring(W.iconBadge:GetWidth()) .. ")")
+
+  -- The toast: 280 wide, toastCard @0.96, a 2px whisperRose left bar, the
+  -- sender at 12px rose over the preview at 11px, hover border rose @0.75.
+  Win.Hide()
+  Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("well thank you", "Alice", 11, "Player-1-1"))
+  local toast = W.toast
+  check(type(toast) == "table" and toast:IsShown() == true, "W21. the whisper raised a toast")
+  check(toast:GetWidth() == 280 and toast:GetHeight() == 48,
+    "W21. the toast card is 280 × 48 (got " .. tostring(toast:GetWidth()) .. " × "
+      .. tostring(toast:GetHeight()) .. ")")
+  local tr = T.R("toastCard")
+  check(near(toast.backdropColor[1], tr) and near(toast.backdropColor[4], 0.96),
+    "W21. the toast is filled toastCard @0.96")
+  check(W.toastBar ~= nil and W.toastBar:GetWidth() == 2
+    and near(W.toastBar.colorTexture[1], rr),
+    "W21. the toast carries its 2px whisperRose left bar")
+  check(W.toastName.size == 12 and W.toastPreview.size == 11,
+    "W21. toast type: name 12, preview 11")
+  check(near(W.toastName.color[1], rr), "W21. the toast's sender is whisperRose")
+  local clR = T.R("cardLine")
+  check(near(toast.backdropBorderColor[1], clR), "W21. the toast border rests cardLine")
+  toast:GetScript("OnEnter")(toast)
+  check(near(toast.backdropBorderColor[1], rr) and near(toast.backdropBorderColor[4], 0.75),
+    "W21. the toast's hover border is whisperRose @0.75")
+  toast:GetScript("OnLeave")(toast)
+  check(near(toast.backdropBorderColor[1], clR), "W21. leaving the toast restores its hairline")
+  Win.HideToast()
+  _G.RAID_CLASS_COLORS = nil
 end
 
 if failed == 0 then
