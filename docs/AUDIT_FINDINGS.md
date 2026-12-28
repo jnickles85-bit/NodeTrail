@@ -1520,3 +1520,87 @@ with the revert entry above (`b5a751c`), whose **false** verdict covered the
 - **Fix.** `MightiePack/Bindings.xml` binding line → `<Binding name="MIGHTIEPACK_PROOF_INSPECT" category="MightiePack">`; the inert `header=` attribute dropped (Zygors keeps one beside `category=` and registers fine, so dropping is simplification, not a requirement); binding body unchanged. `Core.lua` untouched — `BINDING_NAME_MIGHTIEPACK_PROOF_INSPECT` stays (it is the row label) and `BINDING_HEADER_MIGHTIEPACK` stays. `MightiePack.toc` untouched (`Bindings.xml` remains out of it).
 - **Spec.** `tests/proof_inspector_entries_spec.lua` — the `header="MIGHTIEPACK"` static check is replaced by a `category="MightiePack"` check on the `<Binding ... MIGHTIEPACK_PROOF_INSPECT ...>` tag (1 check RED on `97036ad`, the base file). The #440 pin (`bindingsIdx == nil` — `Bindings.xml` NOT in the TOC) and the umbrella TOC-order pins are untouched. Full suite 351 specs / 7 pre-existing failures (same seven at base); `luac5.1 -p` clean over `MightiePack/**/*.lua`; `tools/sync_touchstone.py --verify-shipped` COPY 4 / PATCH 12.
 - **Acceptance (after merge + install, FULL client restart — a `/reload` cannot prove it, bindings enumerate at startup).** **Pass** = no XML errors on load AND a MightiePack section in Key Bindings AND binding a key there and pressing it on a hovered item opens the Proof Inspector. **Fail** = section still absent → stop, no new mechanism guessed; bring the result back to Bruce/Jeremy first.
+
+---
+
+## 2026-12-28 · Glimmer Spellbreak · Ruth · 6af4e22
+
+Whispers audit — 6af4e22 (Dec 28, 2026)
+
+Verdict: HOLD. One blocker — corrupt SavedVariables can kill Enable before the event frame, slash, or filters exist, and a retry then reports success. Everything else is shippable-with-notes. My verdict is advice only — only your named word ships or merges anything.
+
+| Field | Value |
+|---|---|
+| Date | 2026-12-28 |
+| Repo | github.com/jnickles85-bit/NodeTrail |
+| Commit | 6af4e22795cabcf670f6e65f2200633c7070d7fa (fetched, detached, clean) |
+| Client / .toc | MightiePack/MightiePack.toc:1 → Interface 16001 |
+| Model | Runtime shows muse-glimmer-1.5-spellbreak:30b; profile model.default is deepseek-v4.1-flash:1214-cloud — flagging the discrepancy, not asserting either |
+| Agent | Ruth (fresh-eyes, read-only) |
+| Prior log | docs/AUDIT_FINDINGS.md read first — no Whispers-specific entries exist yet, so nothing Whispers-specific was skipped as confirmed/fixed/false/stale |
+| Gates at the pin | TOC 94 listed / 0 missing / 0 orphans; luac5.1 -p clean on all 94 files; all 8 tests/whispers_*_spec.lua + tests/theme_tokens_spec.lua PASS locally (Lua 5.1.5); sync_touchstone.py --verify-shipped → COPY 4 / PATCH 12, exit 0; CI lua completed/success at this exact SHA. luacheck not installed locally — CI-verified only, not reproduced. Not appended to docs/AUDIT_FINDINGS.md (read-only). |
+
+## Findings
+
+### Blocker
+
+**W-01 · blocker · MightiePack/Modules/Whispers/Store.lua:78-80, 397, 643** — a messages array containing a non-table entry passes the usability check, then throws inside ExpireAll and on append. Evidence (live probe, Lua 5.1.5): a conversation whose messages is { {...}, "garbage", 42 } returns IsUsableConversation == true, then ExpireAll throws Store.lua:397: attempt to index local 'message' (a number value) and AppendIncoming throws Store.lua:643: attempt to index local 'existing' (a number value). The Enable-time quarantine (Core.lua:243-269) only checks that messages is a table, not that its entries are. Worse, W.Enable sets W.runtime = rt (Core.lua:823) before Store.ExpireAll (Core.lua:826), so the throw leaves the module half-initialized — and a second Enable returns true early (Core.lua:807-809) without ever registering the event frame, /wm, or filters. A hand-edited or truncated MightiePackWhisperDB bricks the module until the SavedVariables are fixed by hand. Fix class: validate entries in IsUsableConversation (or a dedicated entry-sanitizer that keeps bad entries under _corrupt, matching the record-level pattern), and set W.runtime only after the expire pass succeeds.
+
+### Major
+
+**W-02 · major · MightiePack/Options.lua (zero Whispers hits)** — no settings surface at this pin. Every Whispers setting (hideFromDefaultChat, auto-open, sounds, retention limits) is reachable only via /wm hide and the defaults in Core.lua:40-53. hideFromDefaultChat defaults OFF, so the feature's headline behaviour (hiding default-chat whispers) is undiscoverable from the UI. Note: a settings-surface PR merged after this pin (b2f0d30, #455) — this finding is true at 6af4e22 and may already be addressed on main; verify before acting.
+
+**W-03 · major · MightiePack/Modules/Whispers/Window.lua:2825-2850 + Store.lua:337-343 + Retention.lua:38-40** — typo'd "+ New" targets create permanent empty conversations. StartConversationWith calls Store.EnsureConversation for any parseable name, so one mistyped name leaves a persisted empty thread in the rail. Empty conversations are exempt from eviction (isUnused, Store.lua:337-343) and never expire (Retention.IsExpired keeps timestamp-0 records), so they accumulate in MightiePackWhisperDB forever — only a manual Del removes them. Fix class: don't persist on target entry; create the record on first send/ingest, or expire unused records older than the conversation max age.
+
+**W-04 · major · MightiePack/Modules/Whispers/Send.lua:416-421 + Window.lua (no sendStatus reads)** — a send that fails availability gives the user no feedback. Send.Handle records rt.sendStatusByConversation[key] = Transport.FromStatus("Send unavailable") and returns false; nothing in Window.lua ever reads that field. The text stays in the composer (good), but the Send button, transcript, and status line are unchanged — a user whispering an unresolved Battle.net target gets silence. Same gap for the Send.Handle false return in Win.SendComposer (Window.lua:2909-2923).
+
+### Minor
+
+**W-05 · minor · Pending.lua:243-251** — Pending.Resolve falls back to target+timing matching ignoring text. Two sends to the same target within the 15 s window can consume the wrong entry, and Ingest.HandleOutgoing (Ingest.lua:441-449) then substitutes that entry's text into the stored echo. Documented as "strict then soft"; flagging as a possible misattribution, not asserting it's unintended.
+
+**W-06 · minor · Send.lua:139-158** — OutgoingDelivery.BuildRecord drops battleTag (probe-confirmed: rec.battleTag == nil). Send.Retry (Send.lua:451-472) also omits battleTag from its payload, so BN retry relies entirely on conversation.battleTag. Retry degrades gracefully (returns false, no throw), so this is latent fragility, not a dead-end — but the failed record should carry the tag.
+
+**W-07 · minor · Window.lua:2775-2789** — DeleteActive removes the active conversation immediately, no confirm. Irreversible. (A confirm landed in the post-pin finish pass 6dda7c5; at the pin it is absent.)
+
+**W-08 · minor · Ingest.lua:664-668** — only payload.text == nil is dropped; an empty-string whisper is stored as a message. Contradicts the "only a line with no text at all is dropped" rule at Ingest.lua:661-662.
+
+**W-09 · minor · Store.lua:839-895** — MigrateConversation merges lines without running retention afterward; the target can exceed maxMessagesPerConversation until the next append or Apply.
+
+**W-10 · minor · Window.lua (no needsResolution surface)** — quarantine threads (A1) render as ordinary contacts; nothing in the rail or transcript tells the user a thread is unresolved/ambiguous. The header comment claims they "display, carry needsResolution" — they display, but the user can't tell why.
+
+**W-11 · minor · Window.lua (no empty state)** — first open with no conversations shows an empty rail and empty transcript with no guidance toward + New. Inference on impact: the header has + New, so this is friction, not a dead end.
+
+**W-12 · minor · Core.lua:604-606** — rt.isRestricted is hardcoded false, making the "not restricted" condition in Filters.Sync (Filters.lua:153) vacuous. Asking, not assuming: is the pack deliberately restriction-agnostic on this fork, or should this read a real gate?
+
+**W-13 · minor · Send.lua:349-380** — on a mid-sequence SendLong failure, already-sent parts keep their echoes (stored as outgoing, just without wire metadata) while a delivery="failed" record for the whole text is also stored — the transcript shows both the delivered parts and a failed whole-message line. Acceptable, but worth a deliberate decision.
+
+**W-14 · nit · Store.lua:806-814** — Store.Unpin calls Store.ExpireAll(state) with now = nil, bypassing the injectable state.now and falling back to _G.time/os.time. In-game identical; testability only.
+
+## Verified clean (checked, not assumed)
+
+- Corrupt top-level stores / malformed records: GuardStores + SeedAccountStore + QuarantineMalformedConversations handle non-table DBs and non-usable records correctly — the hole is only W-01's entry-level case.
+- Secret-value discipline: ingest sanitizes payloads (withoutSecret, Ingest.lua:67-76); Pending.TargetMatches's bare guid == (Pending.lua:93) is safe in live paths because the payload GUID is sanitized before Resolve and pending entries come from window-supplied values. Transport tag comparisons are pcall'd.
+- Theme tokens: all Whispers tokens (bubbleIn/Out, panelDeep, toastCard, sendIdle, dangerMuted, textPrimary/Secondary/Meta, statusGreen, rowHover/Selected, goldDim, whisperRose) resolve through T.pack/T.craft (Theme.lua:159-217, 343-386); theme_tokens_spec's Whispers legs pass. Contrast computed: textPrimary 15.9:1, textSecondary 6.7:1, textMeta 4.8:1, statusGreen 8.1:1, dangerMuted 4.6:1 on panelDeep — all ≥ 4.5:1. (textMeta on bubbleIn is 4.27:1 but that pairing is never used; meta text sits on panelDeep.) Type floor: no sub-11px text found in Window.lua. Off-scale spacing: none flagged — metrics live in M (Window.lua:235-325) on the Carbon scale.
+- TOC / load order / SavedVariables: 12 Whispers files listed, all present, load order matches dependencies; MightiePackWhisperDB + MightiePackWhisperCharDB declared (.toc:7-8); media + LICENSE_WHISPERS present and pinned by spec. Registration in Modules.lua:271 + Core.lua:244 (default ON) is correct.
+- Event/failsafe handling: dispatch is xpcall-wrapped with a 3-error failsafe that unhides chat (Ingest.lua:615-629); SendCharacterWhisper is correctly called directly, never under pcall (Transport.lua:136-145).
+- lastSeenAt (Send.lua:95) is a dead fallback — read but never written anywhere. Harmless; not filed as a defect.
+
+## Could not verify
+
+- In-game behaviour of anything (no client run): whether an offline-player whisper produces exactly ERR_CHAT_PLAYER_NOT_FOUND_S (the only failure system message HandleSystem matches, Ingest.lua:552) — if it produces a different message, WOW sends to offline players fail silently. Needs a live 16001 probe.
+- Whether pkg.InCombat() (Core.lua:215) can return a truthy non-true value, which chatLocked (Whispers/Core.lua:536) would pass straight through.
+
+## Improvements (separate from findings)
+
+- Paint sendStatusByConversation in the window — a one-line "Send unavailable" state under the composer. Buys: failed sends stop being silent. Size: small.
+- Confirm on Delete — reuse a pack popup pattern. Buys: no accidental history loss. Size: small. (Post-pin 6dda7c5 claims this; verify.)
+- Quarantine indicator in the rail — a small marker on needsResolution threads. Buys: users understand ambiguous-name threads instead of suspecting a bug. Size: small.
+- Empty-state hint — "No conversations yet — + New to start one" in the transcript well. Buys: first-open clarity. Size: small.
+- Defer record creation until first send/ingest — kills the W-03 typo-thread accumulation. Buys: a clean rail and bounded SavedVariables. Size: medium.
+- Entry-level SavedVariables sanitizer — the W-01 fix proper. Buys: hand-edited saves can't brick Enable. Size: medium.
+- Carry battleTag through BuildRecord + Retry — defense in depth for BN retries. Size: small.
+- Empty-string text drop in HandlePayload — one condition. Size: small.
+
+What to skip: no reskin/re-theme proposals (tokens and contrast hold); no changes to the vendored Touchstone tree; no wire protocol / P2 features — out of scope for this pin.
+
+Read-only throughout: git status --porcelain is empty; nothing was edited or appended. This report is ready to append to docs/AUDIT_FINDINGS.md as a new section the moment you say so.
