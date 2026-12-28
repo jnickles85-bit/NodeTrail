@@ -366,10 +366,52 @@ function T.WindowPos()
   return nil
 end
 
+--- Merges into the window's saved state (never replaces it): the position
+--- fields and the size fields (Item 3's resize) live side by side in
+--- `account.settings.window`, so a drag and a resize can never drop each
+--- other's half.
 function T.SetWindowPos(pos)
   local rt = T.runtime
+  if type(rt) ~= "table" or type(pos) ~= "table" then return end
+  local cur = rt.db.account.settings.window
+  if type(cur) ~= "table" then
+    cur = {}
+    rt.db.account.settings.window = cur
+  end
+  if type(pos.point) == "string" then
+    cur.point = pos.point
+    cur.x = tonumber(pos.x) or 0
+    cur.y = tonumber(pos.y) or 0
+  end
+  if tonumber(pos.w) then cur.w = tonumber(pos.w) end
+  if tonumber(pos.h) then cur.h = tonumber(pos.h) end
+end
+
+--- The user's saved window size (Item 3): width, height, or nil when the
+--- window has never been resized (the window then follows its content).
+function T.WindowSize()
+  local rt = T.runtime
+  if type(rt) ~= "table" then return nil end
+  local pos = rt.db.account.settings.window
+  if type(pos) ~= "table" then return nil end
+  local w, h = tonumber(pos.w), tonumber(pos.h)
+  if not w or not h then return nil end
+  return w, h
+end
+
+--- Persists the window's size after a grip drag (Item 3): stored beside the
+--- position in `account.settings.window` (MightiePack_TownListDB).
+function T.SetWindowSize(w, h)
+  local rt = T.runtime
   if type(rt) ~= "table" then return end
-  rt.db.account.settings.window = pos
+  w, h = tonumber(w), tonumber(h)
+  if not w or not h then return end
+  local cur = rt.db.account.settings.window
+  if type(cur) ~= "table" then
+    cur = {}
+    rt.db.account.settings.window = cur
+  end
+  cur.w, cur.h = w, h
 end
 
 -- ── The trigger machine's live facts ───────────────────────────────────────
@@ -495,6 +537,15 @@ function T.Enable()
   rt.events = Adapter.CreateEventFrame(T.EVENTS, function(event, ...)
     T.HandleEvent(event, ...)
   end)
+  -- Item 2: the bag-frame shift-click gesture (bag frames only — see the
+  -- Adapter's hook header). The link opens/focuses the window with the link
+  -- prefilled in the quick-add box; Enter commits through the shared parser.
+  if type(Adapter.HookBagShift) == "function" then
+    Adapter.HookBagShift(function(link)
+      if T.runtime ~= rt then return false end
+      return callWindow("PrefillAdd", link) == true
+    end)
+  end
   return true
 end
 

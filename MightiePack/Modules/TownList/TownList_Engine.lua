@@ -161,6 +161,11 @@ function Engine.Ensure(db)
   if account.settings.autoPopup == nil then
     account.settings.autoPopup = true
   end
+  -- the window's saved position/size (settings.window): a hand-edited
+  -- non-table value is dropped (the window then opens at its defaults)
+  if account.settings.window ~= nil and type(account.settings.window) ~= "table" then
+    account.settings.window = nil
+  end
   if type(account.nameCache) ~= "table" then
     account.nameCache = {}
   end
