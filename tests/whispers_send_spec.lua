@@ -315,8 +315,9 @@ local okMM = Send.Handle(rtMismatch, { conversationKey = mmKey, channel = "BN", 
 check(okMM == false, "A2: a resolved account whose battleTag differs from the stored tag aborts the send")
 check(mismatchCalls == 0, "BNSendWhisper was never called on a tag mismatch")
 check(rtMismatch.sendStatusByConversation[mmKey] ~= nil
-  and rtMismatch.sendStatusByConversation[mmKey].status == "Send unavailable",
-  "the abort sets the 'Send unavailable' status")
+  and rtMismatch.sendStatusByConversation[mmKey].status == "Send unavailable"
+  and rtMismatch.sendStatusByConversation[mmKey].reason == "BattleTag not resolved",
+"the abort sets the 'Send unavailable' status with its reason (W-01)")
 
 -- Stored tag vs payload tag disagree => abort before any lookup.
 local rtTagClash, _ = H.NewRuntime(W)
@@ -425,8 +426,9 @@ rtUnavail.chatApi = {} -- no SendChatMessage
 local okUnavail = Send.Handle(rtUnavail, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", text = "hello" })
 check(okUnavail == false, "an unavailable character gateway returns false")
 check(rtUnavail.sendStatusByConversation[KEY] ~= nil
-  and rtUnavail.sendStatusByConversation[KEY].status == "Send unavailable",
-  "the unavailable gateway sets the 'Send unavailable' status")
+  and rtUnavail.sendStatusByConversation[KEY].status == "Send unavailable"
+  and rtUnavail.sendStatusByConversation[KEY].reason == "No sender API",
+  "the unavailable gateway sets the 'Send unavailable' status with its reason (W-01)")
 check(Store.Find(rtUnavail.store, KEY) == nil, "no record is written when the gateway is unavailable")
 check(Pending.Count(rtUnavail) == 0, "no pending entry when the gateway is unavailable")
 

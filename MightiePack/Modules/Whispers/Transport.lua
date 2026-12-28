@@ -66,10 +66,16 @@ function Transport.NormalizeAvailabilityStatus(status)
   return byCode[status] or tostring(status)
 end
 
-function Transport.FromStatus(status)
+-- The status record the engine stores and the window reads. `status` is the
+-- availability word (whisperable or not); `reason`, when a caller passes one,
+-- is the short why a refusal carries to the player ("BattleTag mismatch",
+-- "BattleTag not resolved", "No sender API") — Send.Handle fills it on the
+-- availability refusal the composer status line shows (W-01).
+function Transport.FromStatus(status, reason)
   return {
     status = status,
     canWhisper = Transport.WHISPERABLE[status] == true,
+    reason = (type(reason) == "string" and reason ~= "") and reason or nil,
   }
 end
 
