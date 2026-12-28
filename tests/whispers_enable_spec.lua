@@ -370,6 +370,121 @@ check(type(_G.MightiePackWhisperDB._corrupt.conversationRecords["wow::WOW::late"
   "F2: the run-time malformed record is kept under _corrupt.conversationRecords")
 _G.ChatFrameUtil = nil
 
+-- ── F3: W-01 — non-table message entries at Enable + the Enable ordering ───
+-- (Whispers audit at 6af4e22, blocker W-01.) A saved conversation whose
+-- messages array holds a non-table entry passes the record-level check, then
+-- raises inside the Enable-time ExpireAll. Enable must complete fully with the
+-- bad entries quarantined under _corrupt (never silently dropped, valid lines
+-- kept); and W.runtime must only be published once Enable has fully
+-- succeeded, so a failed Enable stays retryable.
+resetClient()
+installAddons({ "MightiePack" })
+_G.ChatFrameUtil = {
+  AddMessageEventFilter = function() end,
+  RemoveMessageEventFilter = function() end,
+}
+local ENTRY_KEY = "wow::WOW::truncated"
+_G.MightiePackWhisperDB = {
+  schemaVersion = 1,
+  conversations = {
+    [ENTRY_KEY] = {
+      conversationKey = ENTRY_KEY,
+      channel = "WOW",
+      displayName = "Truncated",
+      unreadCount = 0,
+      unreadActivityCount = 0,
+      lastActivityAt = 1700000000 - 60,
+      messages = {
+        { id = "t1", direction = "in", kind = "user", text = "kept line", sentAt = 1700000000 - 60, channel = "WOW", lineID = 1 },
+        "garbage",
+        42,
+      },
+    },
+  },
+  settings = { hideFromDefaultChat = true },
+}
+_G.MightiePackWhisperCharDB = { window = {} }
+local pkgEntry, WEntry = H.Load(root)
+local defEntry = {}
+local okEntryEnable, entryResult = pcall(WEntry.Enable, defEntry)
+check(okEntryEnable, "W-01: Enable does not raise over non-table message entries: " .. tostring(entryResult))
+check(okEntryEnable and entryResult == true, "W-01: Enable reports success with the bad entries quarantined")
+local entryRT = WEntry.runtime
+check(entryRT ~= nil, "W-01: the runtime was built")
+local entryConv = okEntryEnable and _G.MightiePackWhisperDB.conversations[ENTRY_KEY]
+check(okEntryEnable and entryConv ~= nil and #entryConv.messages == 1
+  and entryConv.messages[1].text == "kept line",
+  "W-01: the valid line survived and only the non-table entries were removed")
+check(okEntryEnable and type(_G.MightiePackWhisperDB._corrupt) == "table"
+  and type(_G.MightiePackWhisperDB._corrupt.messageEntries) == "table"
+  and type(_G.MightiePackWhisperDB._corrupt.messageEntries[ENTRY_KEY]) == "table"
+  and #_G.MightiePackWhisperDB._corrupt.messageEntries[ENTRY_KEY] == 2
+  and _G.MightiePackWhisperDB._corrupt.messageEntries[ENTRY_KEY][1] == "garbage"
+  and _G.MightiePackWhisperDB._corrupt.messageEntries[ENTRY_KEY][2] == 42,
+  "W-01: the bad entries are quarantined under _corrupt.messageEntries in order")
+local printedEntry = false
+for _, msg in ipairs(pkgEntry.printed) do
+  if msg:find("malformed message", 1, true) then printedEntry = true end
+end
+check(printedEntry, "W-01: the malformed message entries were reported once")
+check(okEntryEnable and entryRT.eventFrame ~= nil and createdFrames[1] ~= nil
+  and createdFrames[1].events["CHAT_MSG_WHISPER"] == true,
+  "W-01: the event frame was created and the ingest events registered")
+check(okEntryEnable and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm",
+  "W-01: /wm was registered")
+check(okEntryEnable and entryRT.filtersRegistered == true, "W-01: Filters.Sync ran at Enable (hide on)")
+-- An append into that conversation after Enable does not raise either.
+local okEntryAppend, entryAppendErr = pcall(WEntry.Store.AppendIncoming, (entryRT and entryRT.store) or {}, ENTRY_KEY, {
+  id = "t2", direction = "in", kind = "user", text = "later line", sentAt = 1700000000 - 30, channel = "WOW", lineID = 2,
+}, true)
+check(okEntryAppend, "W-01: an append into the repaired conversation does not raise: " .. tostring(entryAppendErr))
+
+-- Enable ordering: the expire pass throws => Enable fails honestly (no
+-- runtime published), and a later Enable actually retries and registers
+-- everything (event frame, /wm, filters).
+resetClient()
+installAddons({ "MightiePack" })
+_G.MightiePackWhisperDB = {
+  schemaVersion = 1,
+  conversations = {
+    ["wow::WOW::good"] = {
+      conversationKey = "wow::WOW::good", channel = "WOW", displayName = "Good",
+      unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 1700000000 - 60,
+      messages = { { id = "g1", direction = "in", kind = "user", text = "fine", sentAt = 1700000000 - 60, channel = "WOW", lineID = 1 } },
+    },
+  },
+  settings = { hideFromDefaultChat = true },
+}
+_G.MightiePackWhisperCharDB = { window = {} }
+local pkgOrder, WOrder = H.Load(root)
+local defOrder = {}
+local realExpireAll = WOrder.Store.ExpireAll
+WOrder.Store.ExpireAll = function()
+  error("simulated expire-pass failure")
+end
+local okFirst, firstErr = pcall(WOrder.Enable, defOrder)
+WOrder.Store.ExpireAll = realExpireAll
+check(not okFirst or firstErr == false,
+  "W-01: Enable reports failure when the expire pass throws")
+check(WOrder.runtime == nil,
+  "W-01: W.runtime is NOT published when the Enable expire pass throws")
+check(createdFrames[1] == nil, "W-01: no event frame is created by a failed Enable")
+check(_G.SlashCmdList.WM == nil, "W-01: /wm is not registered by a failed Enable")
+-- The retry (data fixed / expire pass healthy) really enables: it must not be
+-- short-circuited by a stale runtime.
+local okRetry, retryResult = pcall(WOrder.Enable, defOrder)
+check(okRetry and retryResult == true, "W-01: the Enable retry succeeds: " .. tostring(retryResult))
+local orderRT = WOrder.runtime
+check(orderRT ~= nil, "W-01: the Enable retry publishes the runtime")
+check(orderRT ~= nil and orderRT.eventFrame ~= nil and createdFrames[1] ~= nil
+  and createdFrames[1].events["CHAT_MSG_WHISPER"] == true,
+  "W-01: the Enable retry registers the event frame and the ingest events")
+check(_G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "W-01: the Enable retry registers /wm")
+check(orderRT ~= nil and orderRT.filtersRegistered == true, "W-01: the Enable retry syncs the filters (hide on)")
+check(WOrder.Enable(defOrder) == true and #createdFrames == 1,
+  "W-01: a further Enable after the retry is idempotent")
+_G.ChatFrameUtil = nil
+
 -- ── N5/N6: the happy-path Enable sequence ───────────────────────────────────
 resetClient()
 installAddons({ "MightiePack", "BugSack" })
