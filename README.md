@@ -281,6 +281,7 @@ MightiePack/Modules/Whispers/Core.lua
 MightiePack/Modules/Whispers/Filters.lua
 MightiePack/Modules/Whispers/Identity.lua
 MightiePack/Modules/Whispers/Ingest.lua
+MightiePack/Modules/Whispers/Media/whisper-bubble.tga
 MightiePack/Modules/Whispers/Media/whisper-disc.tga
 MightiePack/Modules/Whispers/Media/whisper-glyph-back.tga
 MightiePack/Modules/Whispers/Media/whisper-glyph-front.tga

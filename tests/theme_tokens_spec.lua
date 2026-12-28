@@ -813,6 +813,7 @@ do
     glyphBack = "whisper-glyph-back.tga",
     glyphFront = "whisper-glyph-front.tga",
     disc = "whisper-disc.tga",
+    bubble = "whisper-bubble.tga",
   }
   for key, file in pairs(want) do
     check(T.whispersMedia[key] == file, "T.whispersMedia." .. key .. " names " .. file)
