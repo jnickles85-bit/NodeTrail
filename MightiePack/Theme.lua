@@ -224,6 +224,12 @@ T.pack = {
   statusGreen     = { craft = "statusGreen" },
   sendIdle        = { craft = "sendIdle" },
   dangerMuted     = { craft = "dangerMuted" },
+  -- The Del hover faces as tokens (Whispers Layout B, Dec 28 2026). The
+  -- T.Dropdown's danger row is a T.Button, and T.Button paints its face from
+  -- a token — the alpha lives on the token, so the 0.14 wash and the 0.65 edge
+  -- are stated here once instead of being re-typed per call site.
+  dangerWash      = { craft = "dangerMuted", alpha = 0.14 },
+  dangerEdge      = { craft = "dangerMuted", alpha = 0.65 },
   -- The two craft entries the polish pass names directly (Bruce's amendment 1:
   -- `panel` = frame/rail/header/footer, `goldDim` = selected bar / active Pin).
   -- Neither had a T.pack token before — T.R("panel") resolved to the WHITE
@@ -1269,6 +1275,10 @@ T.whispersMedia = {
   disc = "whisper-disc.tga",
   bubble = "whisper-bubble.tga",
   grip = "whisper-grip.tga",
+  -- Layout B (Dec 28 2026): the "+ New" pencil that moves into the rail's
+  -- search row — own art, 32x32 white RGB + alpha mask, drawn at 16px and
+  -- tinted textSecondary -> textPrimary (Modules/Whispers/LICENSE_WHISPERS).
+  pencil = "whisper-pencil.tga",
 }
 
 --- Resolve a Whispers module media texture path.
@@ -1796,16 +1806,28 @@ function T.Dropdown(parent, opts)
   opts = opts or {}
   local menu
   local rows = {}
+  local ruleTex
   local handle = {}
   local isOpen = false
   local function faceText()
     local lbl = type(opts.getLabel) == "function" and opts.getLabel() or ""
     return type(lbl) == "string" and lbl or ""
   end
+  -- Layout B (Whispers, Dec 28 2026): the face may be a caller-built button
+  -- (our 24x24 header control, which carries its own faces). A face that
+  -- carries SetFaceActive paints its own open state; T.Dropdown only tells
+  -- it. A kit face has none and is unaffected.
+  local function setFaceActive(flag)
+    local face = handle.button
+    if type(face) == "table" and type(face.SetFaceActive) == "function" then
+      pcall(face.SetFaceActive, face, flag)
+    end
+  end
   local function closeMenu()
     isOpen = false
     if type(menu) == "table" then call(menu, "Hide") end
     if openDropdown == handle then openDropdown = nil end
+    setFaceActive(false)
   end
   -- The menu drops below the face by default. When the face sits low in
   -- its window there is no room below: the menu is parented to the page
@@ -1879,10 +1901,35 @@ function T.Dropdown(parent, opts)
     local options = type(opts.getOptions) == "function"
       and opts.getOptions() or {}
     local w = type(opts.width) == "number" and opts.width or 220
+    -- Layout B (Whispers, Dec 28 2026): a row may be a DANGER row
+    -- (entry.danger = true) — the quiet danger faces at rest, the dangerMuted
+    -- wash and edge under the mouse, its label textPrimary — and a 1px
+    -- cardLine @0.35 rule is drawn above it with T.space.xs above and below.
+    -- Rows are re-anchored on every open so the rule's 9px of space pushes
+    -- the rows under it down; with no danger row the geometry is exactly the
+    -- old (xs + (i-1) * lg) stack.
+    local y = T.space.xs
+    local ruleShown = false
     for i, entry in ipairs(options) do
+      local isDanger = type(entry) == "table" and entry.danger == true
+      if isDanger then
+        y = y + T.space.xs
+        if type(ruleTex) ~= "table" and type(menu.CreateTexture) == "function" then
+          ruleTex = T.Rule(menu, "cardLine", T.space.hair)
+          if type(ruleTex) == "table" then call(ruleTex, "SetAlpha", 0.35) end
+        end
+        if type(ruleTex) == "table" then
+          call(ruleTex, "ClearAllPoints")
+          call(ruleTex, "SetPoint", "TOPLEFT", menu, "TOPLEFT", T.space.xs, -y)
+          call(ruleTex, "SetPoint", "TOPRIGHT", menu, "TOPRIGHT", -T.space.xs, -y)
+          call(ruleTex, "Show")
+          ruleShown = true
+        end
+        y = y + T.space.hair + T.space.xs
+      end
       local row = rows[i]
       if type(row) ~= "table" then
-        row = T.Button(menu, "", {
+        local rowOpts = {
           onClick = function()
             local e = row._entry
             closeMenu()
@@ -1891,28 +1938,41 @@ function T.Dropdown(parent, opts)
             end
             handle:Refresh()
           end,
-        })
+        }
+        if isDanger then
+          -- The danger faces as tokens (Theme.pack dangerWash / dangerEdge):
+          -- transparent at rest (tabOff = black @0), the dangerMuted @0.14
+          -- wash + @0.65 edge under the mouse, the word textPrimary both ways.
+          rowOpts.bg = "tabOff"
+          rowOpts.bgHover = "dangerWash"
+          rowOpts.edge = "tabOff"
+          rowOpts.edgeHover = "dangerEdge"
+          rowOpts.textColor = "textPrimary"
+          rowOpts.textHover = "textPrimary"
+        end
+        row = T.Button(menu, "", rowOpts)
         if type(row) == "table" then
-          call(row, "SetPoint", "TOPLEFT", menu, "TOPLEFT",
-            T.space.xs, -T.space.xs - (i - 1) * T.space.lg)
-          call(row, "SetPoint", "TOPRIGHT", menu, "TOPRIGHT",
-            -T.space.xs, -T.space.xs - (i - 1) * T.space.lg)
           call(row, "SetHeight", T.space.lg)
           rows[i] = row
         end
       end
       if type(row) == "table" then
+        call(row, "ClearAllPoints")
+        call(row, "SetPoint", "TOPLEFT", menu, "TOPLEFT", T.space.xs, -y)
+        call(row, "SetPoint", "TOPRIGHT", menu, "TOPRIGHT", -T.space.xs, -y)
         row._entry = entry
         local txt = (entry.current and "> " or "") .. tostring(entry.label or "")
         if type(row._label) == "table" then call(row._label, "SetText", txt) end
         call(row, "SetText", txt)
         call(row, "Show")
+        y = y + T.space.lg
       end
     end
     for i = #options + 1, #rows do
       if type(rows[i]) == "table" then call(rows[i], "Hide") end
     end
-    call(menu, "SetSize", w, #options * T.space.lg + T.space.sm)
+    if type(ruleTex) == "table" and not ruleShown then call(ruleTex, "Hide") end
+    call(menu, "SetSize", w, y + T.space.xs)
     placeMenu()
     -- Re-arm keyboard propagation on every show (Ara's review fix
     -- on S4-04/C07): Escape turns propagation off for its press and
@@ -1925,14 +1985,27 @@ function T.Dropdown(parent, opts)
     call(menu, "Show")
     isOpen = true
     openDropdown = handle
+    setFaceActive(true)
   end
-  local face = T.Button(parent, "", {
-    onClick = function()
-      if isOpen then closeMenu() else openMenu() end
-    end,
-    onEnter = opts.onEnter,
-    onLeave = opts.onLeave,
-  })
+  local face
+  if type(opts.face) == "table" then
+    -- The caller's own button (Layout B: the 24x24 header control). The
+    -- widget wires its click and its hide; the label is the caller's.
+    face = opts.face
+    if type(face.SetScript) == "function" then
+      pcall(face.SetScript, face, "OnClick", function()
+        if isOpen then closeMenu() else openMenu() end
+      end)
+    end
+  else
+    face = T.Button(parent, "", {
+      onClick = function()
+        if isOpen then closeMenu() else openMenu() end
+      end,
+      onEnter = opts.onEnter,
+      onLeave = opts.onLeave,
+    })
+  end
   if type(face) ~= "table" then return nil end
   menu = T.Panel(parent, { bg = "cardBg", edge = "cardLine" })
   if type(menu) == "table" then
@@ -1982,13 +2055,30 @@ function T.Dropdown(parent, opts)
     call(menu, "Hide")
   end
   if type(face.SetScript) == "function" then
-    pcall(face.SetScript, face, "OnHide", function() closeMenu() end)
+    -- The face may already carry its own OnHide (the header buttons reset
+    -- their hover face there). Hiding the face still has to close the menu,
+    -- so the widget's handler CHAINS the face's instead of replacing it —
+    -- otherwise the button stays stuck in its hover face after a hide.
+    local priorHide = nil
+    if type(face.GetScript) == "function" then
+      local okH, fn = pcall(face.GetScript, face, "OnHide")
+      if okH and type(fn) == "function" then priorHide = fn end
+    end
+    pcall(face.SetScript, face, "OnHide", function(self)
+      closeMenu()
+      if type(priorHide) == "function" then
+        pcall(priorHide, self)
+      end
+    end)
   end
   -- The caret is its own label riding the face's right edge, so the
-  -- face's own text stays exactly the current choice's name.
-  local caret = T.Text(face, "body", "textMuted", "v")
-  if type(caret) == "table" then
-    call(caret, "SetPoint", "RIGHT", face, "RIGHT", -T.space.sm, 0)
+  -- face's own text stays exactly the current choice's name. A caller-built
+  -- face (Layout B's header control) carries its own glyph and gets none.
+  if type(opts.face) ~= "table" then
+    local caret = T.Text(face, "body", "textMuted", "v")
+    if type(caret) == "table" then
+      call(caret, "SetPoint", "RIGHT", face, "RIGHT", -T.space.sm, 0)
+    end
   end
   handle.button = face
   handle.menu = menu
