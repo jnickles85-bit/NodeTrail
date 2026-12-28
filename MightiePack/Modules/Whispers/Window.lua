@@ -41,11 +41,16 @@
 --               cardLine @0.35 split, states rest transparent / hover
 --               rowHover / selected rowSelected + 2px goldDim bar / unread
 --               whisperRose @0.08 wash + 2px rose bar + 16px rose count pill.
---   composer    48px footer on `panel` (top hairline, 8×12 padding): 32px box
---               on panelDeep, rose border on focus, "Enter to send"; Send is
---               the box's own 32px height, 56 wide — sendIdle #181615 + muted
---               label when empty, bubbleOut + whisperRose @0.65 when ready,
---               whisperRose @0.30 wash on hover.
+--   composer    48px footer on `panel` at ONE line (top hairline, 8×12
+--               padding): 32px box on panelDeep, rose border on focus, "Enter
+--               to send"; Send is the box's own height, 56 wide — sendIdle
+--               #181615 + muted label when empty, bubbleOut + whisperRose
+--               @0.65 when ready, whisperRose @0.30 wash on hover. The footer
+--               GROWS with the box — COMPOSER_LINE_HEIGHT per extra visible
+--               line to a cap of 3 (footer 84, box 68, Send 68), the transcript
+--               well giving up exactly that much — and returns to one line when
+--               the box empties (live defect on 691d4fe: a long message painted
+--               below the panel); past the cap the EditBox scrolls its own text.
 --   icon        a 40px medallion: panelDeep @0.94 disc inside a 2px ring
 --               (goldDim @0.85 at rest, whisperRose @1.00 hovered or unread),
 --               the vendored WhisperMessenger two-bubble glyph (back rose,
@@ -92,7 +97,13 @@
 --                    is restored to the last accepted text + cursor (upstream
 --                    ComposerLimit.lua); Enter sends, Shift-Enter a newline;
 --                    blank text sends nothing; a send routes through
---                    Send.Handle with the selected conversation's target.
+--                    Send.Handle with the selected conversation's target. The
+--                    box grows with its text — wrapped lines and newlines — to
+--                    3 visible lines and the well shrinks to match (the
+--                    `composerLines` field on the CalculateLayout seam:
+--                    Win.ComposerLineCount measures, Win.Relayout applies);
+--                    past the cap the height stays and the EditBox scrolls;
+--                    Send rides the box's top at every size.
 --   floating icon    a draggable speech-bubble button parented to UIParent
 --                    (scope change vs §13, pulled forward by the owner's word:
 --                    the spec had a minimap icon in P2). Click toggles the
@@ -234,6 +245,17 @@ local M = {
   COMPOSER_PAD_X = 12,
   COMPOSER_PAD_Y = 8,
   COMPOSER_EDIT_HEIGHT = 32,
+  -- The composer grows with its text up to COMPOSER_MAX_LINES visible lines,
+  -- COMPOSER_LINE_HEIGHT per extra line — 18 covers a 13px font's 1.35 line box
+  -- (17.55), so a full line always fits inside the grown box with room to
+  -- spare. Past the cap the height stays and the EditBox scrolls its own text.
+  COMPOSER_MAX_LINES = 3,
+  COMPOSER_LINE_HEIGHT = 18,
+  -- Growth measuring: the text is measured this much narrower than the box so a
+  -- boundary line errs toward one more line, never one fewer; the fallback
+  -- counts glyphs at 8px each (wider than the box font's average advance).
+  COMPOSER_MEASURE_SLACK = 8,
+  COMPOSER_FALLBACK_CHAR = 8,
   CONTACT_SEARCH_HEIGHT = 32,
   CONTACT_SEARCH_MARGIN = 8,
   ROW_HEIGHT = 48,
@@ -343,10 +365,27 @@ function Win.ExpandedWindowWidth(expandedWidth)
   return math.max(M.WINDOW_MIN_WIDTH, needed)
 end
 
+-- Clamp a requested composer visible-line count into the shell's 1..cap range.
+-- The growth math lives on the CalculateLayout seam: 1 line is today's 48px
+-- footer, each extra line steps by COMPOSER_LINE_HEIGHT up to COMPOSER_MAX_LINES;
+-- past the cap the height stays and the EditBox scrolls its own text.
+function Win.ComposerVisibleLines(lines)
+  local n = tonumber(lines) or 1
+  if n < 1 then n = 1 end
+  if n > M.COMPOSER_MAX_LINES then n = M.COMPOSER_MAX_LINES end
+  return n
+end
+
 -- The §13 relayout math:
 --   contactsHeight = height - topBarHeight
 --   contentWidth   = width - contactsWidth - 1
 --   threadHeight   = contentHeight - composerHeight - 1
+-- state.composerLines is the composer's visible line count (Win.ComposerLineCount
+-- clamped to 1..COMPOSER_MAX_LINES): the footer grows COMPOSER_LINE_HEIGHT per
+-- extra line and the well gives up exactly that much, so the outer frame and
+-- the rail never move. At the WINDOW_MIN_HEIGHT floor (320) three lines leave
+-- threadHeight = 288 - 84 - 1 = 203; the math.max guards below are a belt-and-
+-- braces floor for a height below the minimum, never reached in the window.
 function Win.CalculateLayout(state, width, height, requestedContactsWidth)
   state = type(state) == "table" and state or {}
   local w = tonumber(width) or 900
@@ -359,8 +398,17 @@ function Win.CalculateLayout(state, width, height, requestedContactsWidth)
   local contactsHeight = h - M.TOP_BAR_HEIGHT
   local contentWidth = w - contactsWidth - M.DIVIDER
   local contentHeight = contactsHeight
-  local composerHeight = M.COMPOSER_HEIGHT
+  local composerLines = Win.ComposerVisibleLines(state.composerLines)
+  local composerExtra = (composerLines - 1) * M.COMPOSER_LINE_HEIGHT
+  local composerHeight = M.COMPOSER_HEIGHT + composerExtra
+  if composerHeight > contentHeight - M.DIVIDER then
+    composerHeight = math.max(M.COMPOSER_HEIGHT, contentHeight - M.DIVIDER)
+  end
+  -- The box keeps its 8px top + 8px bottom padding inside the footer: one line
+  -- is 48 - 16 = 32, each extra line adds COMPOSER_LINE_HEIGHT to both.
+  local composerEditHeight = composerHeight - (M.COMPOSER_HEIGHT - M.COMPOSER_EDIT_HEIGHT)
   local threadHeight = contentHeight - composerHeight - M.DIVIDER
+  if threadHeight < 0 then threadHeight = 0 end
   local contactsListHeight = math.max(0, contactsHeight - M.SEARCH_TOTAL_HEIGHT)
   return {
     width = w,
@@ -372,6 +420,8 @@ function Win.CalculateLayout(state, width, height, requestedContactsWidth)
     contentWidth = contentWidth,
     contentHeight = contentHeight,
     composerHeight = composerHeight,
+    composerLines = composerLines,
+    composerEditHeight = composerEditHeight,
     threadHeight = threadHeight,
     -- The transcript's own column: the content column minus the scroll cue's
     -- gutter, so a right-hand bubble never sits under the cue.
@@ -1241,6 +1291,96 @@ local function composerHasText()
   return string.match(text, "^%s*(.-)%s*$") ~= ""
 end
 
+-- ── Composer growth (live defect on 691d4fe, Dec 27 2026) ────────────────────
+-- The box is multi-line by design (Shift-Enter newlines, wrapped text), but the
+-- shell gave it a fixed one-line home: CalculateLayout read COMPOSER_HEIGHT as
+-- a constant, so a long message painted its lines below the panel. The box now
+-- grows with its content — wrapped lines and newlines — up to
+-- COMPOSER_MAX_LINES visible lines, the transcript well giving up the room
+-- through the same composerHeight seam; past the cap the height stays and the
+-- client's own multi-line EditBox scrolls its text to keep the caret line in
+-- view. An emptied box (send / clear) is one line again and the well is whole.
+local function composerTextOf(edit)
+  if type(edit) ~= "table" then
+    return ""
+  end
+  local ok, value = call(edit, "GetText")
+  return (ok and type(value) == "string") and value or ""
+end
+
+-- The box's inner text width at this layout: the box spans the footer between
+-- the left padding and Send and carries the EditBox's own text insets.
+local function composerInnerWidth(layout)
+  local contentWidth = tonumber(layout and layout.contentWidth) or 0
+  local boxWidth = contentWidth - M.COMPOSER_PAD_X
+    - (M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.SEND_BUTTON_GAP)
+  local inner = boxWidth - 2 * T.size.editInset
+  if inner < 1 then inner = 1 end
+  return inner
+end
+
+-- When the client gives no measurement (a FontString without GetStringHeight):
+-- count glyphs per line at COMPOSER_FALLBACK_CHAR, wider than the box font's
+-- average advance, so the estimate over-counts rather than under-counts.
+local function composerLinesFallback(text, innerWidth)
+  local capacity = math.max(1, math.floor(innerWidth / M.COMPOSER_FALLBACK_CHAR))
+  local lines = 0
+  for para in string.gmatch(text .. "\n", "(.-)\n") do
+    lines = lines + math.max(1, math.ceil(#para / capacity))
+  end
+  if lines < 1 then lines = 1 end
+  return lines
+end
+
+-- How many wrapped lines the composer's text needs in a box innerWidth wide:
+-- measured with the box's own font on the hidden measure FontString, at
+-- COMPOSER_MEASURE_SLACK narrower than the box so a boundary line errs toward
+-- one more line, never one fewer (an under-count would paint below the frame).
+function Win.ComposerLineCount(text, innerWidth)
+  text = type(text) == "string" and text or ""
+  local width = tonumber(innerWidth) or 0
+  if text == "" then
+    return 1
+  end
+  if width <= 0 then
+    return composerLinesFallback(text, 0)
+  end
+  local measure = W.composerMeasure
+  if type(measure) == "table" then
+    call(measure, "SetWordWrap", true)
+    call(measure, "SetWidth", math.max(1, width - M.COMPOSER_MEASURE_SLACK))
+    setText(measure, "Ag")
+    local okUnit, unit = call(measure, "GetStringHeight")
+    setText(measure, text)
+    local okHeight, height = call(measure, "GetStringHeight")
+    if okUnit and okHeight and type(unit) == "number" and unit > 0
+      and type(height) == "number" and height > 0 then
+      local lines = math.ceil(height / unit - 1e-6)
+      if lines < 1 then lines = 1 end
+      return lines
+    end
+  end
+  return composerLinesFallback(text, width)
+end
+
+-- Re-measure the composer at the current layout width; when the visible line
+-- count changes, the shell relayouts and the transcript re-pins its bottom
+-- (its well just changed height). Called on every composer text change and
+-- after the box is emptied by a send or an insert.
+local function updateComposerGrowth(edit)
+  if type(W.frame) ~= "table" or type(W.layout) ~= "table" then
+    return
+  end
+  local lines = Win.ComposerVisibleLines(
+    Win.ComposerLineCount(composerTextOf(edit or W.composer), composerInnerWidth(W.layout)))
+  if lines == (W.composerLines or 1) then
+    return
+  end
+  W.composerLines = lines
+  Win.Relayout()
+  Win.PaintTranscript()
+end
+
 local function refreshComposerChrome()
   local filled = composerHasText()
   local ph = W.composerPlaceholder
@@ -1280,6 +1420,9 @@ end
 
 local function onComposerTextChanged(edit)
   refreshComposerChrome()
+  -- The box follows its content: grow to the cap (or shrink back on a clear)
+  -- before anything else can look at the layout.
+  updateComposerGrowth(edit)
   if W._limitBusy == true then
     return false
   end
@@ -1294,6 +1437,8 @@ local function onComposerTextChanged(edit)
       call(edit, "SetText", type(W._acceptedText) == "string" and W._acceptedText or "")
       call(edit, "SetCursorPosition", tonumber(W._acceptedCursor) or 0)
       W._limitBusy = false
+      -- The restored text is what the box will show: size the box to it.
+      updateComposerGrowth(edit)
       return false
     end
   end
@@ -1593,6 +1738,26 @@ local function ensureFrame()
       end
     end)
   end
+  -- The composer's measure: a hidden FontString carrying the box's own font
+  -- (the font the kit gave the EditBox when the client reports one, else the
+  -- kit's edit font). Win.ComposerLineCount asks it for the wrapped height of
+  -- the box's text — the client's own text metrics, never a fixed guess.
+  local measure = T.Label(footer, "small", "")
+  W.composerMeasure = measure
+  if type(measure) == "table" then
+    call(measure, "Hide")
+    call(measure, "SetWordWrap", true)
+    local applied = false
+    if type(composer) == "table" and type(composer.GetFont) == "function" then
+      local okFont, path, size, flags = pcall(composer.GetFont, composer)
+      if okFont and type(path) == "string" and type(size) == "number" then
+        applied = call(measure, "SetFont", path, size, flags or "")
+      end
+    end
+    if not applied then
+      sizeText(measure, T.size.editFont)
+    end
+  end
   W.sendBtn = headerButton(footer, "Send", M.SEND_BUTTON_WIDTH, BUTTON_FACES.send,
     function() Win.SendComposer() end, M.COMPOSER_EDIT_HEIGHT)
 
@@ -1726,7 +1891,25 @@ function Win.Relayout()
   local okH, frameHeight = call(f, "GetHeight")
   local width = (okW and type(frameWidth) == "number") and frameWidth or 900
   local height = (okH and type(frameHeight) == "number") and frameHeight or 560
-  local layout = Win.CalculateLayout(state, width, height, state.contactsWidth)
+  -- The composer's visible line count rides the CalculateLayout seam (state.
+  -- composerLines), never the saved state: only a copy of the two fields the
+  -- layout reads goes in.
+  local layoutState = {
+    contactsCollapsed = state.contactsCollapsed,
+    contactsWidth = state.contactsWidth,
+    composerLines = W.composerLines or 1,
+  }
+  local layout = Win.CalculateLayout(layoutState, width, height, state.contactsWidth)
+  -- A resize changes how the composer's text wraps: re-measure at the laid-out
+  -- width and redo the split when the visible line count changed. (The box
+  -- width does not depend on the composer height, so one extra pass settles it.)
+  local lines = Win.ComposerVisibleLines(Win.ComposerLineCount(
+    composerTextOf(W.composer), composerInnerWidth(layout)))
+  if lines ~= layoutState.composerLines then
+    W.composerLines = lines
+    layoutState.composerLines = lines
+    layout = Win.CalculateLayout(layoutState, width, height, state.contactsWidth)
+  end
   W.layout = layout
 
   -- Header: the full width, 32px, on the frame's top edge.
@@ -1806,9 +1989,11 @@ function Win.Relayout()
     call(transcriptList.frame, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
     call(transcriptList.frame, "SetSize", layout.contentWidth, layout.threadHeight)
   end
-  -- Composer footer: the content column's bottom band (COMPOSER_HEIGHT tall);
-  -- the well stops one hairline above it. Inside: the 32px box with 8x12
-  -- padding, and Send the same 32px tall, 56 wide, 4px clear of the grip.
+  -- Composer footer: the content column's bottom band (one line 48 tall, one
+  -- COMPOSER_LINE_HEIGHT per extra visible line to the COMPOSER_MAX_LINES cap);
+  -- the well stops one hairline above it. Inside: the box at 8x12 padding (32
+  -- tall at one line, grown with the footer), and Send the box's own height,
+  -- 56 wide, 4px clear of the grip — its top on the box's top at every size.
   local footer = W.composerFooter
   if type(footer) == "table" then
     call(footer, "ClearAllPoints")
@@ -1822,12 +2007,12 @@ function Win.Relayout()
     call(composerBg, "SetPoint", "TOPLEFT", footer, "TOPLEFT", M.COMPOSER_PAD_X, -M.COMPOSER_PAD_Y)
     call(composerBg, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
       -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
-    call(composerBg, "SetHeight", M.COMPOSER_EDIT_HEIGHT)
+    call(composerBg, "SetHeight", layout.composerEditHeight)
   end
   if type(W.sendBtn) == "table" then
     call(W.sendBtn, "ClearAllPoints")
     call(W.sendBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", -M.SEND_RIGHT_INSET, -M.COMPOSER_PAD_Y)
-    call(W.sendBtn, "SetSize", M.SEND_BUTTON_WIDTH, M.COMPOSER_EDIT_HEIGHT)
+    call(W.sendBtn, "SetSize", M.SEND_BUTTON_WIDTH, layout.composerEditHeight)
   end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
@@ -2732,6 +2917,8 @@ function Win.SendComposer()
     -- The box was cleared inside the busy guard, so its own handler returned
     -- early: Send goes back to idle and the placeholder comes back here.
     refreshComposerChrome()
+    -- An emptied box is one line again: the transcript reclaims the height.
+    updateComposerGrowth(edit)
   end
   return sent
 end
@@ -2770,11 +2957,13 @@ function Win.InsertLinkIntoComposer(link)
     call(edit, "SetCursorPosition", tonumber(W._acceptedCursor) or #restoreText)
     W._limitBusy = false
     refreshComposerChrome()
+    updateComposerGrowth(edit)
     return false
   end
   W._acceptedText = nextText
   W._acceptedCursor = #nextText
   refreshComposerChrome()
+  updateComposerGrowth(edit)
   return true
 end
 
