@@ -425,6 +425,86 @@ check(Store.Find(rtOther.store, "wow::WOW::bob-elwynn") ~= nil and #Store.Find(r
 check(rtOther.characterState.activeConversationKey == "wow::WOW::alice",
   "F1: a migration leaves a different active selection alone, got " .. tostring(rtOther.characterState.activeConversationKey))
 
+-- ── G11 (Item 3, Dec 28 2026): the sender's class is captured on ingest and
+-- persisted on the conversation record ─────────────────────────────────────
+-- The rail's class icon (Window.lua W32) reads the class off the conversation
+-- record, so the DATA PATH has to hold end to end: a WOW whisper's GUID is
+-- resolved through GetPlayerInfoByGUID (Transport.ResolvePlayerInfo), carried
+-- on the contact and the line, and stored on the conversation — the account's
+-- own SavedVariables table. A thread that has no class yet is BACKFILLED by
+-- the next whisper; a Battle.net thread with no class known keeps nil (no
+-- guessed class). Green on f9e5686: the path already held, these are the pins.
+do
+  local classByGuid = {
+    ["Player-1-2"] = { "Mage", "MAGE", "Human", "Human" },
+  }
+  local function classInfo(guid)
+    local row = classByGuid[guid]
+    if row then return row[1], row[2], row[3], row[4] end
+    return nil
+  end
+  local function whisperArgs(text, name, lineID, guid)
+    return text, name, "Common", nil, nil, nil, 0, 0, "", 0, lineID, guid
+  end
+
+  -- 1. A fresh character whisper: class captured + stored on the record, and
+  -- the very same record is the SavedVariables one (account.conversations).
+  local rtClass = H.NewRuntime(W, { playerInfoByGUID = classInfo })
+  local builtClass = Ingest.BuildPayload(rtClass, "CHAT_MSG_WHISPER", whisperArgs("hey", "Bob-Realm", 201, "Player-1-2"))
+  check(builtClass ~= nil and builtClass.playerInfo ~= nil and builtClass.playerInfo.classTag == "MAGE",
+    "G11: the payload carries the class GetPlayerInfoByGUID answered")
+  local storedClass, metaClass = Ingest.HandlePayload(rtClass, "CHAT_MSG_WHISPER", builtClass)
+  check(storedClass ~= nil and metaClass ~= nil and metaClass.conversationKey == "wow::WOW::bob-realm",
+    "G11: the whisper landed in the character's thread")
+  local record = Store.Find(rtClass.store, "wow::WOW::bob-realm")
+  check(record ~= nil and record.classTag == "MAGE" and record.className == "Mage",
+    "G11: the conversation record carries the sender's class (got "
+      .. tostring(record and record.classTag) .. " / " .. tostring(record and record.className) .. ")")
+  local saved = rtClass.accountState.conversations["wow::WOW::bob-realm"]
+  check(saved ~= nil and saved == record and saved.classTag == "MAGE",
+    "G11: the class is on the SavedVariables record (account.conversations), not session-only")
+  -- The line itself need not repeat it (compaction drops what the record holds).
+  check(record.messages[1] ~= nil and record.messages[1].direction == "in",
+    "G11: precondition — the incoming line is stored")
+
+  -- 2. Backfill: a saved thread from before classes were kept has no classTag;
+  -- the next fresh whisper fills it in (and persists it).
+  local rtBack = H.NewRuntime(W, { playerInfoByGUID = classInfo })
+  local legacy = Store.NewRecord.New("wow::WOW::bob", { channel = "WOW", displayName = "Bob" })
+  legacy.messages = { { id = "1", direction = "in", kind = "user", text = "old line", sentAt = 900000, channel = "WOW" } }
+  rtBack.accountState.conversations["wow::WOW::bob"] = legacy
+  rtBack.store.conversations["wow::WOW::bob"] = legacy
+  check(legacy.classTag == nil and legacy.className == nil,
+    "G11: precondition — the saved record has no class")
+  Ingest.HandlePayload(rtBack, "CHAT_MSG_WHISPER",
+    Ingest.BuildPayload(rtBack, "CHAT_MSG_WHISPER", whisperArgs("fresh line", "Bob", 202, "Player-1-2")))
+  local backfilled = Store.Find(rtBack.store, "wow::WOW::bob")
+  check(backfilled ~= nil and #backfilled.messages == 2 and backfilled.classTag == "MAGE"
+    and backfilled.className == "Mage",
+    "G11: a fresh whisper backfills a classless thread (got " .. tostring(backfilled and backfilled.classTag) .. ")")
+  check(rtBack.accountState.conversations["wow::WOW::bob"].classTag == "MAGE",
+    "G11: the backfilled class is persisted on the saved record")
+
+  -- 3. A whisper whose GUID answers no class (a Battle.net thread, or a client
+  -- that cannot name the sender): nil is kept — no guessed class.
+  local rtNoClass = H.NewRuntime(W, {
+    playerInfoByGUID = function() return nil end,
+    bnetApi = {
+      GetAccountInfoByID = function(id)
+        return { bnetAccountID = id, battleTag = "Bob#1234",
+          gameAccountInfo = { characterName = "Bobby", realmName = "Realm" } }
+      end,
+    },
+  })
+  Ingest.HandlePayload(rtNoClass, "CHAT_MSG_BN_WHISPER",
+    Ingest.BuildPayload(rtNoClass, "CHAT_MSG_BN_WHISPER",
+      "hi", "Bobby-Realm", "Common", nil, nil, nil, 0, 0, "", 0, 203, "Player-1-2", 14))
+  local bnRecord = Store.Find(rtNoClass.store, "bnet::BN::bob#1234")
+  check(bnRecord ~= nil and bnRecord.channel == "BN" and bnRecord.classTag == nil,
+    "G11: a Battle.net thread with no class known keeps classTag nil (got "
+      .. tostring(bnRecord and bnRecord.classTag) .. ")")
+end
+
 if failed == 0 then
   print(("whispers_ingest_spec: ok (%d checks)"):format(checks))
 else

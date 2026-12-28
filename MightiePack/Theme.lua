@@ -607,6 +607,10 @@ T.tex = {
   -- The icon bevel crop T.IconFrame applies, as data, so a bare icon
   -- texture (Gear Radar's list rows) crops from the same statement.
   iconCrop = { 0.08, 0.92, 0.08, 0.92 },
+  -- The client's class-icon sheet (Item 3, Dec 28 2026): every class icon is
+  -- one cell of this sheet, cut by the client's own CLASS_ICON_TCOORDS — read
+  -- only through T.ClassIcon, never named at a call site.
+  classIcon = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
 }
 
 -- ── Blizzard art (Phase 2 groundwork, Jeremy's go Dec 5, 2026) ────────────
@@ -935,6 +939,37 @@ function T.ClassColor(classToken)
   return nil
 end
 
+--- The client's class-icon sheet and the cell for a class token (Item 3,
+--- Dec 28 2026): the rail draws the standard class icon beside a contact's
+--- name. The sheet is T.tex.classIcon; the cell is the client's own
+--- CLASS_ICON_TCOORDS[classTag] (english class token -> { left, right, top,
+--- bottom }), read through rawget so a headless harness stays unaffected and
+--- this module never reaches for the global itself.
+---
+--- Answers `path, left, right, top, bottom`, or nil for anything the client's
+--- table does not name: a Battle.net thread, a saved record from before
+--- classes were kept, a hand-edited or garbage value, a non-string, a value
+--- that is not a four-number cell. A nil answer means NO icon — never a
+--- placeholder, never a guessed class.
+function T.ClassIcon(classTag)
+  if type(classTag) ~= "string" or classTag == "" then
+    return nil
+  end
+  local coords = rawget(_G, "CLASS_ICON_TCOORDS")
+  if type(coords) ~= "table" then
+    return nil
+  end
+  local cell = coords[classTag]
+  if type(cell) ~= "table" then
+    return nil
+  end
+  local left, right, top, bottom = tonumber(cell[1]), tonumber(cell[2]), tonumber(cell[3]), tonumber(cell[4])
+  if left == nil or right == nil or top == nil or bottom == nil then
+    return nil
+  end
+  return T.tex.classIcon, left, right, top, bottom
+end
+
 --- A FontString. `fontToken` is a T.font key (or a raw client font-object name,
 --- for the vendored body's own callers).
 function T.Label(parent, fontToken, text)
@@ -1179,10 +1214,15 @@ end
 ---                              Modules/Whispers/LICENSE_WHISPERS)
 ---   whisper-disc               the white circular alpha mask the medallion's
 ---                              ring and its face are both drawn from
+---   whisper-bubble             the white rounded-rectangle mask the transcript
+---                              bubbles are sliced from (Item 2: 24x24, 8px
+---                              corner radius — the corners at the art's
+---                              thirds)
 T.whispersMedia = {
   glyphBack = "whisper-glyph-back.tga",
   glyphFront = "whisper-glyph-front.tga",
   disc = "whisper-disc.tga",
+  bubble = "whisper-bubble.tga",
 }
 
 --- Resolve a Whispers module media texture path.

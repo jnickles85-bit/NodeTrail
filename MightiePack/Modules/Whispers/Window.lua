@@ -308,6 +308,11 @@ local M = {
   STATUS_LINE_HEIGHT = 16,
   -- Transcript bubbles (Jeremy's ruling: option B; Card B polish).
   TRANSCRIPT_PAD = 12,
+  -- Item 2 (Dec 28 2026): the rounded plate's corner radius — the 8px third
+  -- of the whisper-bubble media mask (a 24x24 rounded rect), the Carbon step
+  -- between 4 and 12. The plate's rim is 1px, the fill inset by that 1px.
+  BUBBLE_CORNER = 8,
+  BUBBLE_RIM = 1,
   BUBBLE_MAX_FRACTION = 0.72,
   BUBBLE_PAD_H = 12,
   BUBBLE_PAD_V = 8,
@@ -1277,6 +1282,13 @@ Win.BUTTON_FACES = BUTTON_FACES
 -- one resting row from the next.
 local RAIL_GLYPH_COLUMN = 20
 local RAIL_TIME_SLOT = 40
+-- Item 3 (Dec 28 2026): the class icon column between the status glyph and
+-- the name — 16px icon + a 4px Carbon gap, always reserved so the names of
+-- rows with and without a class share one left edge (the glyph column is
+-- reserved the same way). The icon itself only ever draws for a known class.
+local RAIL_CLASS_SIZE = 16
+local RAIL_CLASS_GAP = 4
+local RAIL_CLASS_COLUMN = RAIL_CLASS_SIZE + RAIL_CLASS_GAP
 
 -- The unread pill: 16px tall, wider for a two- or three-character count.
 function Win.BadgePillWidth(text)
@@ -1345,14 +1357,31 @@ local function buildRow(parent, index, rowWidth)
     call(glyph, "SetPoint", "TOPLEFT", row, "TOPLEFT", M.ROW_PAD_X, -M.ROW_PAD_Y)
     call(glyph, "SetJustifyH", "LEFT")
   end
+  -- Item 3 (Dec 28 2026): the contact's class icon beside the name — the
+  -- client's own class sheet at CLASS_ICON_TCOORDS[classTag] (T.ClassIcon),
+  -- 16px, in the class column between the status glyph and the name. No class
+  -- known (a Battle.net thread, a record from before classes were kept):
+  -- PaintRail hides it — no placeholder, no guessed class.
+  local classIcon = nil
+  if type(row.CreateTexture) == "function" then
+    local okI, tex = pcall(row.CreateTexture, row, nil, "ARTWORK")
+    if okI and type(tex) == "table" then
+      classIcon = tex
+      call(classIcon, "SetSize", RAIL_CLASS_SIZE, RAIL_CLASS_SIZE)
+      call(classIcon, "SetPoint", "TOPLEFT", row, "TOPLEFT",
+        M.ROW_PAD_X + RAIL_GLYPH_COLUMN, -M.ROW_PAD_Y)
+      call(classIcon, "Hide")
+    end
+  end
   local name = T.Text(row, "body", "textPrimary", "")
   if type(name) == "table" then
     sizeText(name, M.BODY_SIZE)
-    call(name, "SetPoint", "TOPLEFT", row, "TOPLEFT", M.ROW_PAD_X + RAIL_GLYPH_COLUMN, -M.ROW_PAD_Y)
+    call(name, "SetPoint", "TOPLEFT", row, "TOPLEFT",
+      M.ROW_PAD_X + RAIL_GLYPH_COLUMN + RAIL_CLASS_COLUMN, -M.ROW_PAD_Y)
     call(name, "SetJustifyH", "LEFT")
     call(name, "SetWordWrap", false)
     call(name, "SetWidth", math.max(20,
-      rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_TIME_SLOT))
+      rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_CLASS_COLUMN - RAIL_TIME_SLOT))
   end
   -- W-02: the rail's meta words (preview, clock, the PIN label) are text, not
   -- accent trim — textSecondary clears 4.5:1 in every row state (rest 6.32,
@@ -1372,7 +1401,8 @@ local function buildRow(parent, index, rowWidth)
     call(preview, "SetPoint", "TOPLEFT", name, "BOTTOMLEFT", 0, -M.ROW_LINE_GAP)
     call(preview, "SetJustifyH", "LEFT")
     call(preview, "SetWordWrap", false)
-    call(preview, "SetWidth", math.max(20, rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN))
+    call(preview, "SetWidth", math.max(20,
+      rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_CLASS_COLUMN))
   end
   local pin = T.Text(row, "small", "textSecondary", "")
   if type(pin) == "table" then
@@ -1407,6 +1437,7 @@ local function buildRow(parent, index, rowWidth)
     paintRailRow(self)
   end)
   row._glyph = glyph
+  row._classIcon = classIcon
   row._name = name
   row._time = stamp
   row._preview = preview
@@ -2269,6 +2300,21 @@ function Win.PaintRail(entries)
         end
       end
       setText(row._preview, entry.preview)
+      -- Item 3: the class icon beside the name. T.ClassIcon answers the sheet
+      -- and cell for a class the client's own table names; anything else
+      -- (Battle.net, no class kept, a garbage token) answers nil and the icon
+      -- stays hidden — no placeholder, never a guessed class.
+      if type(row._classIcon) == "table" then
+        local iconPath, iconLeft, iconRight, iconTop, iconBottom = T.ClassIcon(entry.classTag)
+        if iconPath ~= nil then
+          -- The sheet is the client's own coloured art: no tint, just the cell.
+          call(row._classIcon, "SetTexture", iconPath)
+          call(row._classIcon, "SetTexCoord", iconLeft, iconRight, iconTop, iconBottom)
+          call(row._classIcon, "Show")
+        else
+          call(row._classIcon, "Hide")
+        end
+      end
       setText(row._time, Win.RelativeTime(entry.lastActivityAt, now))
       local glyphText = Win.GlyphText(entry.status)
       setText(row._glyph, glyphText or "")
@@ -2289,7 +2335,7 @@ function Win.PaintRail(entries)
       if type(row._preview) == "table" then
         local clear = pillWidth > 0 and (pillWidth + T.space.xs) or 0
         call(row._preview, "SetWidth", math.max(20,
-          rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - clear))
+          rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_CLASS_COLUMN - clear))
       end
       row._unreadCount = tonumber(entry.unread) or 0
       row._selected = activeKey ~= nil and entry.key == activeKey
@@ -2337,6 +2383,105 @@ local function stringHeightOf(fs, fallback)
   return fallback or M.META_HEIGHT
 end
 
+-- ── The rounded bubble plate (Item 2, Dec 28 2026) ──────────────────────────
+-- Jeremy's look ruling: rounded corners are the look, the square bubbles go.
+-- This client cannot set a corner radius on a frame, and a backdrop's own
+-- edgeFile tiling mangles a corner ring (the LogTab card-edge lesson), so the
+-- plate is drawn the pack's way — NINE textures sliced from one module media
+-- mask (whisper-bubble.tga: a 24x24 solid rounded rect whose 8px corner thirds
+-- carry the arcs), on two layers:
+--
+--   border  the full rect, tinted the edge token at the edge's own alpha —
+--           a solid rounded silhouette, so what shows around the fill is the
+--           1px rim
+--   fill    the same slices inset by BUBBLE_RIM (1px), tinted the plate token
+--
+-- The geometry rides the frame's own anchors (corners on the frame, straights
+-- and centre between them), so a resized bubble needs no relayout, and the
+-- nine textures are built once per pooled row. Every colour is a T.pack token
+-- read through T.R at the call site; the text sits on the frame's OVERLAY
+-- layer, above both plate layers (ARTWORK sublevels 0 / 1).
+local BUBBLE_SLICES = {
+  -- texcoords: the art's thirds. (kind, left, right, top, bottom)
+  { "tl", 0, 1 / 3, 0, 1 / 3 },
+  { "tr", 2 / 3, 1, 0, 1 / 3 },
+  { "bl", 0, 1 / 3, 2 / 3, 1 },
+  { "br", 2 / 3, 1, 2 / 3, 1 },
+  { "top", 1 / 3, 2 / 3, 0, 1 / 3 },
+  { "bottom", 1 / 3, 2 / 3, 2 / 3, 1 },
+  { "left", 0, 1 / 3, 1 / 3, 2 / 3 },
+  { "right", 2 / 3, 1, 1 / 3, 2 / 3 },
+  { "center", 1 / 3, 2 / 3, 1 / 3, 2 / 3 },
+}
+local BUBBLE_LAYERS = {
+  { key = "border", inset = 0, sub = 0 },
+  { key = "fill", inset = 1, sub = 1 },
+}
+
+local function buildBubblePlate(host)
+  if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
+    return nil
+  end
+  local path = T.WhispersMediaPath(T.whispersMedia.bubble)
+  if type(path) ~= "string" then
+    return nil
+  end
+  local corner = M.BUBBLE_CORNER
+  local plate = { corner = corner, border = {}, fill = {} }
+  for _, layer in ipairs(BUBBLE_LAYERS) do
+    local inset = M.BUBBLE_RIM * layer.inset
+    local pieces = plate[layer.key]
+    for _, slice in ipairs(BUBBLE_SLICES) do
+      local ok, tex = pcall(host.CreateTexture, host, nil, "ARTWORK", nil, layer.sub)
+      if not ok or type(tex) ~= "table" then
+        return nil
+      end
+      call(tex, "SetTexture", path)
+      call(tex, "SetTexCoord", slice[2], slice[3], slice[4], slice[5])
+      call(tex, "SetSize", corner, corner)
+      call(tex, "SetBlendMode", "BLEND")
+      call(tex, "SetDrawLayer", "ARTWORK", layer.sub)
+      pieces[slice[1]] = tex
+    end
+    local tl, tr, bl, br = pieces.tl, pieces.tr, pieces.bl, pieces.br
+    call(tl, "SetPoint", "TOPLEFT", host, "TOPLEFT", inset, -inset)
+    call(tr, "SetPoint", "TOPRIGHT", host, "TOPRIGHT", -inset, -inset)
+    call(bl, "SetPoint", "BOTTOMLEFT", host, "BOTTOMLEFT", inset, inset)
+    call(br, "SetPoint", "BOTTOMRIGHT", host, "BOTTOMRIGHT", -inset, inset)
+    call(pieces.top, "SetPoint", "TOPLEFT", tl, "TOPRIGHT", 0, 0)
+    call(pieces.top, "SetPoint", "BOTTOMRIGHT", tr, "BOTTOMLEFT", 0, 0)
+    call(pieces.bottom, "SetPoint", "BOTTOMLEFT", bl, "BOTTOMRIGHT", 0, 0)
+    call(pieces.bottom, "SetPoint", "TOPRIGHT", br, "TOPLEFT", 0, 0)
+    call(pieces.left, "SetPoint", "TOPLEFT", tl, "BOTTOMLEFT", 0, 0)
+    call(pieces.left, "SetPoint", "BOTTOMRIGHT", bl, "TOPRIGHT", 0, 0)
+    call(pieces.right, "SetPoint", "TOPRIGHT", tr, "BOTTOMRIGHT", 0, 0)
+    call(pieces.right, "SetPoint", "BOTTOMLEFT", br, "TOPLEFT", 0, 0)
+    call(pieces.center, "SetPoint", "TOPLEFT", tl, "BOTTOMRIGHT", 0, 0)
+    call(pieces.center, "SetPoint", "BOTTOMRIGHT", br, "TOPLEFT", 0, 0)
+  end
+  return plate
+end
+
+-- Tint both layers of a plate: the border layer first (the rim), then the fill.
+local function paintBubblePlate(plate, edgeR, edgeG, edgeB, edgeA, fillR, fillG, fillB, fillA)
+  if type(plate) ~= "table" then
+    return
+  end
+  for _, layer in ipairs(BUBBLE_LAYERS) do
+    local r, g, b, a = fillR, fillG, fillB, fillA
+    if layer.key == "border" then
+      r, g, b, a = edgeR, edgeG, edgeB, edgeA
+    end
+    local pieces = plate[layer.key] or {}
+    for _, slice in ipairs(BUBBLE_SLICES) do
+      local tex = pieces[slice[1]]
+      if type(tex) == "table" then
+        call(tex, "SetVertexColor", r, g, b, a)
+      end
+    end
+  end
+end
+
 local function buildTranscriptRow(parent)
   local row = T.NewFrame("Frame", nil, parent)
   if type(row) ~= "table" then
@@ -2357,10 +2502,14 @@ local function buildTranscriptRow(parent)
     call(row._system, "SetJustifyH", "CENTER")
     call(row._system, "SetWordWrap", true)
   end
-  -- The bubble plate: incoming bubbleIn, outgoing bubbleOut, the edge is set at
-  -- paint time (cardLine @0.85 / whisperRose @0.38). The body is 12px textPrimary.
-  local bubble = T.Fill(row, "bubbleIn", { kind = "Frame", edge = "cardLine" })
+  -- The bubble plate (Item 2, Dec 28 2026): a plain frame carrying the sliced
+  -- rounded mask — the border layer wears the edge token at paint time
+  -- (cardLine @0.85 / whisperRose @0.38 / dangerMuted @0.6) and the fill layer
+  -- inset 1px the plate token (bubbleIn / bubbleOut). The body is 12px
+  -- textPrimary, on the frame's OVERLAY layer above the plate.
+  local bubble = T.NewFrame("Frame", nil, row)
   row._bubble = bubble
+  row._bubblePlate = type(bubble) == "table" and buildBubblePlate(bubble) or nil
   if type(bubble) == "table" then
     local fs = T.Text(bubble, "body", "textPrimary", "")
     row._text = fs
@@ -2485,17 +2634,29 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     local look = side .. (failed and ":failed" or "")
     if row._bubbleSide ~= look then
       row._bubbleSide = look
+      -- Item 2: the rounded plate's two tints, both read from T.pack tokens
+      -- here (the W16 scan reads every literal):
+      --   outgoing  bubbleOut fill + whisperRose rim @0.38 (failed: dangerMuted @0.6)
+      --   incoming  bubbleIn fill  + cardLine rim @0.85
+      local fillR, fillG, fillB, fillA
+      local edgeR, edgeG, edgeB, edgeA
       if outgoing then
+        fillR, fillG, fillB, fillA = T.R("bubbleOut")
         if failed then
-          dress(bubble, "bubbleOut", { edge = "dangerMuted", edgeAlpha = 0.6 })
+          edgeR, edgeG, edgeB = T.R("dangerMuted")
+          edgeA = 0.6
         else
-          -- Yours: the raised bubble tone + the rose edge at 0.38.
-          dress(bubble, "bubbleOut", { edge = "whisperRose", edgeAlpha = 0.38 })
+          -- Yours: the raised bubble tone + the rose rim at 0.38.
+          edgeR, edgeG, edgeB = T.R("whisperRose")
+          edgeA = 0.38
         end
       else
         -- Theirs: the deeper bubble tone + the cardLine hairline at 0.85.
-        dress(bubble, "bubbleIn", { edge = "cardLine", edgeAlpha = 0.85 })
+        fillR, fillG, fillB, fillA = T.R("bubbleIn")
+        edgeR, edgeG, edgeB = T.R("cardLine")
+        edgeA = 0.85
       end
+      paintBubblePlate(row._bubblePlate, edgeR, edgeG, edgeB, edgeA, fillR, fillG, fillB, fillA)
     end
     -- A pooled row is laid out fresh every paint. The client's GetStringWidth
     -- lays the string out inside the width the FontString currently carries, so
@@ -2664,7 +2825,14 @@ function Win.PaintTranscript()
   local previousMax = tonumber(list.max) or 0
   local atBottom = previousMax <= 0 or offset >= previousMax - 1
 
-  local y = 0
+  -- Item 1 (Dec 28 2026): the transcript well's top and bottom air. The rows
+  -- used to start at the well's very top edge (y = 0) and the content stopped
+  -- flush with the last row, so the first line sat against the top of the box
+  -- and the trailing air was short. Both edges now carry TRANSCRIPT_PAD (12,
+  -- the well's own inset rhythm): the first row starts pad below the content
+  -- top, and the content ends pad below the last row — so the scroll range and
+  -- the bottom pin keep the newest line pad clear of the composer hairline.
+  local y = M.TRANSCRIPT_PAD
   local painted = 0
   for index, descriptor in ipairs(descriptors) do
     local row = pool[index]
@@ -2713,10 +2881,13 @@ function Win.PaintTranscript()
     end
   end
 
+  -- Item 1: the content is top pad + rows + the same pad at the foot, so the
+  -- scroll range and the bottom pin both honour the trailing air.
+  local contentHeight = math.max(1, y + M.TRANSCRIPT_PAD)
   if type(list.SetContent) == "function" then
-    call(list, "SetContent", columnWidth, math.max(1, y))
+    call(list, "SetContent", columnWidth, contentHeight)
   end
-  local range = math.max(0, y - viewHeight)
+  local range = math.max(0, contentHeight - viewHeight)
   if type(list.SetRange) == "function" then
     call(list, "SetRange", range)
   end
