@@ -126,6 +126,13 @@
 --       (whisper-grip.tga, no square outline, GRIP_SIZE / SEND_RIGHT_INSET
 --       kept); the group time dimmed to 45% (textTime) with names full and the
 --       Seen line untouched; burst pitch 4 / 12 pinned literally.
+--   W34 (W-10) the needsResolution rail marker: a quarantine / unresolved
+--       thread (conversation.needsResolution) wears a quiet 11px "?" token in
+--       textSecondary at the row's bottom-left; an ordinary thread shows
+--       nothing and a pooled row clears it when reused. (W-11, the first-open
+--       empty state, is already W26 — the #454 EMPTY_TRANSCRIPT_TEXT line
+--       shows whenever the transcript well is blank, including a fresh store
+--       with no conversations — so no second empty state was built.)
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
 
@@ -5025,6 +5032,82 @@ do
   W.menuBtn:Show()
   check(W.menuBtn:IsShown() == true and W.threadMenu.menu:IsShown() == false,
     "W35. N4: the face shows again with its menu still closed")
+
+end
+
+-- ── W36: W-10 — the needsResolution rail marker (on the Layout B rail) ──────
+-- Ruth's W-10: quarantine / unresolved (needsResolution) threads rendered as
+-- ordinary contacts. A quiet 11px "?" in the textSecondary token at the row's
+-- bottom-left marks them; an ordinary thread shows nothing and a pooled row
+-- clears the marker when reused.
+do
+  local world = freshWorld({ clock = { now = 4000 } })
+  local Win, rt, W, Store = world.Win, world.rt, world.W, world.Store
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local q = addConversation(world, "quarantine::bob", { channel = "WOW", displayName = "Bob", needsResolution = true })
+  q.lastActivityAt = 3900
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.lastActivityAt = 3800
+
+  local entries = {}
+  for _, entry in ipairs(Win.BuildEntries(rt, nil)) do entries[entry.key] = entry end
+  check(entries["quarantine::bob"] ~= nil and entries["quarantine::bob"].needsResolution == true,
+    "W-10. the rail entry carries needsResolution for a quarantine thread")
+  check(entries["wow::WOW::alice"] ~= nil and entries["wow::WOW::alice"].needsResolution ~= true,
+    "W-10. an ordinary thread carries no needsResolution flag")
+  check(type(Win.UNRESOLVED_MARKER) == "string" and #Win.UNRESOLVED_MARKER > 0,
+    "W-10. the marker text is one named token, not a literal in the paint code")
+
+  Win.Show()
+  local function rowByKey(key)
+    for _, row in ipairs(W.railRows or {}) do
+      if type(row) == "table" and row._key == key and row:IsShown() == true then
+        return row
+      end
+    end
+    return nil
+  end
+  local qRow = rowByKey("quarantine::bob")
+  check(qRow ~= nil, "precondition: the quarantine row is painted")
+  local marker = qRow and qRow._unresolved or nil
+  check(type(marker) == "table", "W-10. the rail row builds its unresolved marker")
+  check(type(marker) == "table" and marker:IsShown() == true,
+    "W-10. a needsResolution thread shows the rail marker")
+  check(type(marker) == "table" and marker:GetText() == Win.UNRESOLVED_MARKER,
+    "W-10. the marker reads the module's marker token (got "
+      .. tostring(type(marker) == "table" and marker:GetText()) .. ")")
+  check(type(marker) == "table" and marker.size == M.LABEL_SIZE and M.LABEL_SIZE == 11,
+    "W-10. the marker respects the 11px type floor")
+  local sr, sg, sb = T.R("textSecondary")
+  check(type(marker) == "table" and marker.color ~= nil
+    and math.abs(marker.color[1] - sr) < 0.002 and math.abs(marker.color[2] - sg) < 0.002
+    and math.abs(marker.color[3] - sb) < 0.002,
+    "W-10. the marker is painted in the textSecondary token (4.5:1+ in every row state)")
+  local mp, mrel, mx, my
+  if type(marker) == "table" then
+    local rel
+    mp, _, rel, mx, my = marker:GetPoint(1)
+    mrel = rel
+  end
+  check(mp == "BOTTOMLEFT" and mrel == "BOTTOMLEFT" and mx == M.ROW_PAD_X and my == M.ROW_PAD_Y,
+    "W-10. the marker sits at the row's bottom-left, clear of the status glyph and the name column")
+
+  local aRow = rowByKey("wow::WOW::alice")
+  local aMarker = aRow and aRow._unresolved or nil
+  check(aRow ~= nil and type(aMarker) == "table" and aMarker:IsShown() == false
+    and aMarker:GetText() == "",
+    "W-10. an ordinary thread shows no unresolved marker")
+
+  -- A pooled row reused for an ordinary thread clears the marker.
+  rt.store.conversations["quarantine::bob"] = nil
+  Win.Refresh()
+  local reused = rowByKey("wow::WOW::alice")
+  local reusedMarker = reused and reused._unresolved or nil
+  check(reused ~= nil and type(reusedMarker) == "table" and reusedMarker:IsShown() == false
+    and reusedMarker:GetText() == "",
+    "W-10. a pooled row clears the marker when reused for an ordinary thread")
 end
 
 if failed == 0 then

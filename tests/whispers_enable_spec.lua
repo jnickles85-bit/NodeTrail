@@ -706,6 +706,71 @@ _G.GetNumAddOns, _G.GetAddOnName = nil, nil
 _G.C_BattleNet = nil
 _G.ChatFrameUtil = nil
 
+-- ── N12 (Ruth's N1): Enable survives a table entry whose sentAt is not a number
+-- The #456 W-01 sweep quarantined non-table entries, but a *table* entry with a
+-- non-number sentAt ({}, "yesterday", true) still raised inside
+-- Retention.IsExpired at Enable. The sanitizer now treats it as an unusable
+-- entry and Enable completes with the bad entries quarantined under _corrupt.
+resetClient()
+installAddons({ "MightiePack" })
+_G.ChatFrameUtil = {
+  AddMessageEventFilter = function() end,
+  RemoveMessageEventFilter = function() end,
+}
+local N1_KEY = "wow::WOW::badsentat"
+_G.MightiePackWhisperDB = {
+  schemaVersion = 1,
+  conversations = {
+    [N1_KEY] = {
+      conversationKey = N1_KEY,
+      channel = "WOW",
+      displayName = "BadSentAt",
+      unreadCount = 0,
+      unreadActivityCount = 0,
+      lastActivityAt = 1700000000 - 60,
+      messages = {
+        { id = "a1", direction = "in", kind = "user", text = "kept line", sentAt = 1700000000 - 60, channel = "WOW", lineID = 1 },
+        { id = "a2", direction = "in", kind = "user", text = "yesterday", sentAt = "yesterday", channel = "WOW", lineID = 2 },
+        { id = "a3", direction = "in", kind = "user", text = "table", sentAt = {}, channel = "WOW", lineID = 3 },
+        { id = "a4", direction = "in", kind = "user", text = "bool", sentAt = true, channel = "WOW", lineID = 4 },
+        { id = "a5", direction = "in", kind = "user", text = "kept line 5", sentAt = 1700000000 - 50, channel = "WOW", lineID = 5 },
+      },
+    },
+  },
+  settings = { hideFromDefaultChat = true },
+}
+_G.MightiePackWhisperCharDB = { window = {} }
+local pkgN1, WN1 = H.Load(root)
+local okN1Enable, n1Result = pcall(WN1.Enable, {})
+check(okN1Enable, "N1: Enable does not raise over non-number sentAt entries: " .. tostring(n1Result))
+check(okN1Enable and n1Result == true, "N1: Enable reports success with the bad sentAt entries quarantined")
+local n1RT = WN1.runtime
+check(n1RT ~= nil, "N1: the runtime was built")
+local n1Conv = okN1Enable and _G.MightiePackWhisperDB.conversations[N1_KEY]
+check(okN1Enable and n1Conv ~= nil and #n1Conv.messages == 2
+  and n1Conv.messages[1].text == "kept line" and n1Conv.messages[2].text == "kept line 5",
+  "N1: the valid lines survive in order and only the non-number sentAt entries are removed")
+local n1Quarantine = okN1Enable and _G.MightiePackWhisperDB._corrupt
+  and _G.MightiePackWhisperDB._corrupt.messageEntries
+  and _G.MightiePackWhisperDB._corrupt.messageEntries[N1_KEY]
+check(type(n1Quarantine) == "table" and #n1Quarantine == 3
+  and n1Quarantine[1].text == "yesterday" and n1Quarantine[2].text == "table"
+  and n1Quarantine[3].text == "bool",
+  "N1: the bad entries are quarantined under _corrupt.messageEntries in order")
+local n1Printed = false
+for _, msg in ipairs(pkgN1.printed) do
+  if msg:find("malformed message", 1, true) then n1Printed = true end
+end
+check(n1Printed, "N1: the malformed message entries were reported once")
+check(okN1Enable and n1RT ~= nil and n1RT.eventFrame ~= nil and createdFrames[1] ~= nil
+  and createdFrames[1].events["CHAT_MSG_WHISPER"] == true,
+  "N1: the event frame was created and the ingest events registered")
+check(okN1Enable and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm",
+  "N1: /wm was registered")
+check(okN1Enable and n1RT ~= nil and n1RT.filtersRegistered == true,
+  "N1: Filters.Sync ran at Enable (hide on)")
+_G.ChatFrameUtil = nil
+
 if failed == 0 then
   print(("whispers_enable_spec: ok (%d checks)"):format(checks))
 else

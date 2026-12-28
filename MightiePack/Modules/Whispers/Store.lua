@@ -79,16 +79,19 @@ function Store.IsUsableConversation(conversation)
   return type(conversation) == "table" and type(conversation.messages) == "table"
 end
 
--- A message entry the store can read and write: a table. A hand-edited or
--- truncated saved conversation can hold a non-table entry ("garbage", 42)
--- inside its messages array — the record passes IsUsableConversation, then the
--- entry raises in the retention sweeps and on append (W-01). Every entry
--- reader checks this, and Store.SanitizeMessages moves bad entries aside.
+-- A message entry the store can read and write: a table whose sentAt is a
+-- number. A hand-edited or truncated saved conversation can hold a non-table
+-- entry ("garbage", 42) inside its messages array — the record passes
+-- IsUsableConversation, then the entry raises in the retention sweeps and on
+-- append (W-01). A table entry whose sentAt is not a number ({},
+-- "yesterday", true) raises inside Retention.IsExpired at Enable (Ruth's N1).
+-- Every entry reader checks IsUsableMessage, and Store.SanitizeMessages moves
+-- both kinds of bad entry aside under the _corrupt convention.
 function Store.IsUsableMessage(entry)
-  return type(entry) == "table"
+  return type(entry) == "table" and type(entry.sentAt) == "number"
 end
 
--- Removes every non-table entry from conversation.messages in place (the
+-- Removes every unusable entry from conversation.messages in place (the
 -- usable entries keep their order) and returns the bad entries as an array,
 -- or nil when every entry is usable. The bad entries are never dropped by the
 -- store: the caller quarantines them under the _corrupt convention.

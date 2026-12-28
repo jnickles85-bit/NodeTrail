@@ -12,11 +12,21 @@
 --   W4  an uncuttable oversize part sends NOTHING and records the whole text
 --       failed; BN carries one part (799 bytes) — over that is refused;
 --   W5  an echo consumes exactly one pending entry: strict (text) first, then
---       soft (channel + target + timing); a second echo finds nothing and an
---       echo past the 15s window does not match;
+--       a unique text-compatible soft match (channel + target + timing, the
+--       echo's text visibly the sent text minus a stripped envelope); a second
+--       echo finds nothing and an echo past the 15s window does not match;
+--   W5b (W-05) the soft fallback never stamps another send's text: two sends
+--       to one target inside the window leave the stripped echo of the newer
+--       send carrying its own text (not the older send's), an echo matching no
+--       pending text is a no-match stored with its own text, an echo fitting
+--       two pending entries is ambiguous (no-match), and exact text still pairs
+--       strictly with a second entry pending;
 --   W6  a gateway-reported failure pops the pending entry and records
 --       delivery="failed"; a failed part drops the whole wire and records the
 --       whole text once;
+--   W6b (W-06) OutgoingDelivery.BuildRecord carries battleTag and Send.Retry
+--       re-sends a Battle.net line through the record's tag even when the
+--       conversation holds none;
 --   W7  A2 — a BN send aborts on a battleTag mismatch (stored vs payload, and
 --       resolved vs expected) and never calls BNSendWhisper; the resolved
 --       bnetAccountID comes from the BattleTag, not a stored number;
@@ -125,13 +135,15 @@ local _, info2 = W.Ingest.HandlePayload(rt, "CHAT_MSG_WHISPER_INFORM", { text = 
 check(info2.outgoingFromPendingSend == false, "a second echo consumes nothing (no stale entry)")
 check(#conv.messages == 2, "an unmatched echo still records (it was sent by another path)")
 
--- Soft match: the echo text differs (Classic strips an envelope) => the
--- pending text wins and the entry is consumed by channel+target+timing.
-Pending.Record(rt, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2" }, "real sent text", { wireId = "w-soft" })
-local _, infoSoft = W.Ingest.HandlePayload(rt, "CHAT_MSG_WHISPER_INFORM", { text = "stripped echo", playerName = "Bob", lineID = 9003, guid = "Player-1-2" })
-check(infoSoft.outgoingFromPendingSend == true, "a differing echo text still matches softly (target + timing)")
-check(conv.messages[#conv.messages].text == "real sent text",
-  "the outgoing record is built from the pending text when the echo differs")
+-- Soft match (W-05): the echo's text is what we sent with the quest-link
+-- envelope stripped off it — a UNIQUE pending entry's text contains the echo
+-- text, so the pending text wins and the entry is consumed.
+local ENVELOPE_TEXT = "|cffa335ee|Hitem:19019|h[Thunderfury]|h|r real sent text"
+Pending.Record(rt, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2" }, ENVELOPE_TEXT, { wireId = "w-soft" })
+local _, infoSoft = W.Ingest.HandlePayload(rt, "CHAT_MSG_WHISPER_INFORM", { text = "real sent text", playerName = "Bob", lineID = 9003, guid = "Player-1-2" })
+check(infoSoft.outgoingFromPendingSend == true, "W-05: an echo that is the sent text minus a stripped envelope still matches softly")
+check(conv.messages[#conv.messages].text == ENVELOPE_TEXT,
+  "W-05: the outgoing record is built from the pending text when the echo differs")
 
 -- Outside the 15s window the entry is pruned and no longer matches.
 Pending.Record(rt, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2" }, "late text", { wireId = "w-late" })
@@ -139,6 +151,78 @@ clock.now = clock.now + 16
 local _, infoLate = W.Ingest.HandlePayload(rt, "CHAT_MSG_WHISPER_INFORM", { text = "late text", playerName = "Bob", lineID = 9004, guid = "Player-1-2" })
 check(infoLate.outgoingFromPendingSend == false, "an echo past the 15s window does not match")
 check(Pending.Count(rt) == 0, "the expired entry was pruned")
+
+-- ── W5b (W-05): the soft fallback never stamps another send's text ──────────
+-- Two sends to one target inside the 15 s window: the newer send's text carries
+-- a quest-link envelope the echo has stripped. The old soft fallback (target +
+-- timing alone) consumed the OLDER pending entry and stored its text as the
+-- echo; the tightened fallback pairs only a text-compatible, unique entry.
+local rtW05, w05Clock = H.NewRuntime(W)
+local w05Calls = {}
+rtW05.chatApi = { SendChatMessage = function(text, chatType, language, target)
+  w05Calls[#w05Calls + 1] = { text = text, target = target }
+end }
+local W05_A = "|cffa335ee|Hitem:19019|h[Thunderfury]|h|r second message"
+local W05_B = "first message"
+check(Send.Handle(rtW05, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2", text = W05_B }) == true,
+  "W-05: send B (the older send) went out")
+w05Clock.now = w05Clock.now + 1
+check(Send.Handle(rtW05, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2", text = W05_A }) == true,
+  "W-05: send A (the newer send, with a quest-link envelope) went out inside the window")
+check(Pending.Count(rtW05) == 2, "W-05: both sends are pending on the same target")
+local _, infoW05A = W.Ingest.HandlePayload(rtW05, "CHAT_MSG_WHISPER_INFORM", { text = "second message", playerName = "Bob", lineID = 9101, guid = "Player-1-2" })
+local w05Conv = Store.Find(rtW05.store, KEY)
+local w05EchoA = w05Conv and w05Conv.messages[#w05Conv.messages]
+check(infoW05A.outgoingFromPendingSend == true,
+  "W-05: the stripped echo of send A still pairs (a unique text-compatible entry)")
+check(w05EchoA ~= nil and w05EchoA.text == W05_A,
+  "W-05: the echo of send A carries send A's text, not send B's (got " .. tostring(w05EchoA and w05EchoA.text) .. ")")
+check(w05EchoA ~= nil and w05EchoA.text ~= W05_B, "W-05: the echo of send A never carries send B's text")
+check(Pending.Count(rtW05) == 1 and rtW05.pendingOutgoing[KEY] ~= nil
+  and rtW05.pendingOutgoing[KEY][1].text == W05_B,
+  "W-05: send B's pending entry is untouched — the older entry was not consumed")
+local _, infoW05B = W.Ingest.HandlePayload(rtW05, "CHAT_MSG_WHISPER_INFORM", { text = W05_B, playerName = "Bob", lineID = 9102, guid = "Player-1-2" })
+check(infoW05B.outgoingFromPendingSend == true and Pending.Count(rtW05) == 0,
+  "W-05: send B's own echo then pairs and empties the queue")
+check(w05Conv.messages[#w05Conv.messages].text == W05_B, "W-05: send B's echo carries send B's text")
+
+-- An echo whose text relates to none of the pending sends is a NO-MATCH: it is
+-- stored with its own text, never stamped with a pending entry's text.
+local rtW05n, _ = H.NewRuntime(W)
+rtW05n.chatApi = { SendChatMessage = function() end }
+check(Send.Handle(rtW05n, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2", text = "alpha" }) == true,
+  "precondition: send 1 pending")
+check(Send.Handle(rtW05n, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2", text = "beta" }) == true,
+  "precondition: send 2 pending")
+local _, infoOther = W.Ingest.HandlePayload(rtW05n, "CHAT_MSG_WHISPER_INFORM", { text = "from the stock chat box", playerName = "Bob", lineID = 9103, guid = "Player-1-2" })
+local w05nConv = Store.Find(rtW05n.store, KEY)
+check(infoOther.outgoingFromPendingSend == false,
+  "W-05: an echo whose text matches no pending send pairs with nothing")
+check(w05nConv ~= nil and w05nConv.messages[#w05nConv.messages].text == "from the stock chat box",
+  "W-05: and is stored with its own text, never a pending send's")
+check(Pending.Count(rtW05n) == 2, "W-05: no pending entry was consumed by the unrelated echo")
+
+-- Ambiguous: a stripped echo whose text fits TWO pending entries => no-match
+-- (prefer a no-match over a wrong-text match).
+local rtW05amb, _ = H.NewRuntime(W)
+rtW05amb.chatApi = { SendChatMessage = function() end }
+Send.Handle(rtW05amb, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2", text = "quest text one" })
+Send.Handle(rtW05amb, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2", text = "quest text two" })
+local _, infoAmb = W.Ingest.HandlePayload(rtW05amb, "CHAT_MSG_WHISPER_INFORM", { text = "quest text", playerName = "Bob", lineID = 9104, guid = "Player-1-2" })
+check(infoAmb.outgoingFromPendingSend == false,
+  "W-05: a stripped echo compatible with two pending entries is ambiguous => no-match")
+check(Pending.Count(rtW05amb) == 2, "W-05: an ambiguous echo consumes nothing")
+
+-- Exact text still pairs strictly even with a second pending entry present.
+local rtW05s, _ = H.NewRuntime(W)
+rtW05s.chatApi = { SendChatMessage = function() end }
+Send.Handle(rtW05s, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2", text = "alpha" })
+Send.Handle(rtW05s, { conversationKey = KEY, channel = "WOW", target = "Bob", displayName = "Bob", guid = "Player-1-2", text = "beta" })
+local _, infoStrict = W.Ingest.HandlePayload(rtW05s, "CHAT_MSG_WHISPER_INFORM", { text = "beta", playerName = "Bob", lineID = 9105, guid = "Player-1-2" })
+check(infoStrict.outgoingFromPendingSend == true, "W-05: an exact-text echo pairs strictly with two entries pending")
+check(Pending.Count(rtW05s) == 1 and rtW05s.pendingOutgoing[KEY] ~= nil
+  and rtW05s.pendingOutgoing[KEY][1].text == "alpha",
+  "W-05: the exact-text echo consumed the matching entry, not the older one")
 
 -- ── W3: a long WOW whisper — link-safe parts, one wireId, per-part pending ──
 local rtLong, longClock = H.NewRuntime(W)
@@ -419,6 +503,42 @@ check(retryEcho.outgoingFromPendingSend == true, "the retried send pairs with it
 local retried = Store.Find(rtAct.store, actKey)
 check(retried.messages[#retried.messages].text == "try again", "the delivered line is in the history")
 check(retried.messages[#retried.messages].delivery == nil, "the delivered line carries no delivery field")
+
+-- ── W6b (W-06): battleTag rides the failed record and Retry ─────────────────
+local recBN = OD.BuildRecord(rtAct, {
+  text = "bn lost one", target = "Bob#1234", displayName = "Bob#1234",
+  battleTag = "Bob#1234", channel = "BN", bnetAccountID = 14,
+}, 1700000000, "failed", "Send failed")
+check(recBN.battleTag == "Bob#1234",
+  "W-06: BuildRecord carries battleTag (got " .. tostring(recBN.battleTag) .. ")")
+check(recBN.channel == "BN" and recBN.bnetAccountID == 14,
+  "W-06: the BN failed record keeps its channel and bnetAccountID")
+
+local rtBt, _ = H.NewRuntime(W)
+local btCalls = {}
+rtBt.bnetApi = {
+  GetAccountInfoByID = function(id)
+    if id == 101 then
+      return { bnetAccountID = 101, battleTag = "Bob#1234", isOnline = true }
+    end
+    return nil
+  end,
+  SendWhisper = function(id, text) btCalls[#btCalls + 1] = { id = id, text = text } return true end,
+}
+local btKey = "bnet::BN::bob#1234"
+-- The stored conversation holds NO battleTag and its display name is not a
+-- tag: the retry can only address Bob through the failed record's own tag.
+rtBt.store.conversations[btKey] = Store.NewRecord.New(btKey, { channel = "BN", displayName = "Bob" })
+local btRec = OD.BuildRecord(rtBt, {
+  text = "retry with the tag", target = "Bob", displayName = "Bob",
+  battleTag = "Bob#1234", channel = "BN", bnetAccountID = 101,
+}, 1700000000, "failed", "Send failed")
+Store.AppendOutgoing(rtBt.store, btKey, btRec)
+check(btRec.battleTag == "Bob#1234", "W-06: the failed BN record carries the battleTag")
+local okBtRetry = Send.Retry(rtBt, btKey, btRec)
+check(okBtRetry == true, "W-06: Retry re-sends a BN line whose conversation holds no stored battleTag")
+check(#btCalls == 1 and btCalls[1].id == 101 and btCalls[1].text == "retry with the tag",
+  "W-06: the retry reaches the resolved account with the failed record's tag")
 
 -- ── W11: unavailable + empty text ───────────────────────────────────────────
 local rtUnavail, _ = H.NewRuntime(W)
