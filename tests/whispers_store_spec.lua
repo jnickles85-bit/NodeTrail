@@ -385,6 +385,93 @@ local recoveredStr = Store.Find(badState, "wow::WOW::string")
 check(recoveredStr ~= nil and type(recoveredStr.messages) == "table" and #recoveredStr.messages == 1,
   "F2: the non-table record was replaced by a fresh record")
 
+-- ── S10: W-01 — a non-table message entry never raises and is quarantined ───
+-- (Whispers audit at 6af4e22, blocker W-01.) A record whose messages array
+-- holds a non-table entry (hand-edited / truncated MightiePackWhisperDB:
+-- { {...}, "garbage", 42 }) passes Store.IsUsableConversation, then raises in
+-- ExpireAll (Retention.ExpireMessages reads entry.sentAt) and on append. The
+-- bad entries are moved aside (never silently dropped) and the valid lines
+-- and their order survive.
+local function corruptConversation()
+  return {
+    conversationKey = "wow::WOW::truncated",
+    channel = "WOW",
+    displayName = "Truncated",
+    unreadCount = 0,
+    unreadActivityCount = 0,
+    lastActivityAt = NOW - 60,
+    messages = {
+      { id = "t1", direction = "in", kind = "user", text = "kept line", sentAt = NOW - 60, channel = "WOW", lineID = 1 },
+      "garbage",
+      42,
+    },
+  }
+end
+local ekey = "wow::WOW::truncated"
+
+-- (a) ExpireAll does not raise; the valid line is retained and the bad entries
+-- are handed to the corruption callback.
+local entryState = newStore()
+local entryQuarantine = {}
+entryState.onCorruptMessages = function(key, entries)
+  entryQuarantine[key] = entryQuarantine[key] or {}
+  for _, entry in ipairs(entries) do
+    table.insert(entryQuarantine[key], entry)
+  end
+end
+entryState.conversations[ekey] = corruptConversation()
+local okEntryExpire, errEntryExpire = pcall(Store.ExpireAll, entryState, NOW)
+check(okEntryExpire, "W-01: ExpireAll does not raise over a non-table message entry: " .. tostring(errEntryExpire))
+local entryConv = Store.Find(entryState, ekey)
+check(entryConv ~= nil and #entryConv.messages == 1 and entryConv.messages[1].text == "kept line",
+  "W-01: ExpireAll keeps the valid line and drops only the non-table entries")
+check(type(entryQuarantine[ekey]) == "table" and #entryQuarantine[ekey] == 2
+  and entryQuarantine[ekey][1] == "garbage" and entryQuarantine[ekey][2] == 42,
+  "W-01: the non-table entries are quarantined aside in order (never silently dropped)")
+
+-- Same under the retention Apply pass and the throttled cross-conversation sweep.
+local applyEntryState = newStore()
+applyEntryState.conversations[ekey] = corruptConversation()
+local okEntryApply, errEntryApply = pcall(Store.ApplyRetention, applyEntryState, NOW)
+check(okEntryApply, "W-01: the retention Apply pass does not raise over a non-table entry: " .. tostring(errEntryApply))
+local applyConv = Store.Find(applyEntryState, ekey)
+check(applyConv ~= nil and #applyConv.messages == 1 and type(applyEntryState.corruptMessageEntries) == "table"
+  and type(applyEntryState.corruptMessageEntries[ekey]) == "table" and #applyEntryState.corruptMessageEntries[ekey] == 2,
+  "W-01: with no corruption callback the bad entries are kept under state.corruptMessageEntries")
+
+-- (b) AppendIncoming into a conversation carrying bad entries does not raise,
+-- keeps the valid line, stores the new line and quarantines the bad entries.
+local appendEntryState = newStore()
+appendEntryState.conversations[ekey] = corruptConversation()
+local okEntryHas, errEntryHas = pcall(Store.HasMessageId, Store.Find(appendEntryState, ekey), "t1")
+check(okEntryHas, "W-01: HasMessageId does not raise over a non-table entry: " .. tostring(errEntryHas))
+local okEntryAppend, errEntryAppend = pcall(Store.AppendIncoming, appendEntryState, ekey,
+  msg({ id = "t2", lineID = 2, sentAt = NOW - 30, text = "new line" }), true)
+check(okEntryAppend, "W-01: AppendIncoming does not raise over a non-table entry: " .. tostring(errEntryAppend))
+local appendConv = Store.Find(appendEntryState, ekey)
+check(appendConv ~= nil and #appendConv.messages == 2
+  and appendConv.messages[1].text == "kept line" and appendConv.messages[2].text == "new line",
+  "W-01: the append keeps the valid line and stores the new one")
+check(type(appendEntryState.corruptMessageEntries) == "table"
+  and type(appendEntryState.corruptMessageEntries[ekey]) == "table"
+  and #appendEntryState.corruptMessageEntries[ekey] == 2,
+  "W-01: the append quarantines the bad entries under state.corruptMessageEntries")
+
+-- A fresh append into a record whose FIRST lines are bad entries too.
+local leadEntryState = newStore()
+leadEntryState.conversations[ekey] = {
+  conversationKey = ekey, channel = "WOW", unreadCount = 0, unreadActivityCount = 0,
+  lastActivityAt = NOW - 60,
+  messages = { "garbage", { id = "t9", direction = "in", kind = "user", text = "valid", sentAt = NOW - 60, channel = "WOW", lineID = 9 }, 42 },
+}
+local okLeadAppend, errLeadAppend = pcall(Store.AppendIncoming, leadEntryState, ekey,
+  msg({ id = "t10", lineID = 10, sentAt = NOW - 10, text = "after" }), true)
+check(okLeadAppend, "W-01: an append over a leading bad entry does not raise: " .. tostring(errLeadAppend))
+local leadConv = Store.Find(leadEntryState, ekey)
+check(leadConv ~= nil and #leadConv.messages == 2
+  and leadConv.messages[1].text == "valid" and leadConv.messages[2].text == "after",
+  "W-01: the valid line before a bad entry survives the append")
+
 if failed == 0 then
   print(("whispers_store_spec: ok (%d checks)"):format(checks))
 else
