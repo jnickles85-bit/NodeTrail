@@ -11,8 +11,10 @@
 -- only pairing P1 has (A3: no WMRX wire protocol, no receiver reassembly).
 --
 -- Entries older than 15s are pruned on record and on resolve. Resolve tries
--- strict (channel + target + exact text) then soft (channel + target +
--- timing); a later echo never matches a consumed entry.
+-- strict (channel + target + exact text) then a unique soft match (channel +
+-- target + timing, with the echo's text visibly the sent text with something
+-- stripped off it — W-05); a later echo never matches a consumed entry, and a
+-- stored echo never carries another send's text.
 
 local _, pkg = ...
 pkg = pkg or {}
@@ -105,6 +107,29 @@ local function pendingMatchesOutgoing(pending, payload, sentAt)
   return true
 end
 
+-- W-05: the soft fallback's text test. An echo may pair with a pending entry
+-- whose text it does not equal only when the echo's text is what we sent with
+-- something stripped from it (the quest-link envelope the client removes): the
+-- echo text is a non-empty substring of the pending text. A different send's
+-- text, or an unrelated echo, is not a match — never a wrong-text match.
+local function softTextCompatible(pendingText, payloadText)
+  if type(pendingText) ~= "string" or type(payloadText) ~= "string" then
+    return false
+  end
+  if pendingText == payloadText then
+    return true
+  end
+  if payloadText == "" or pendingText == "" then
+    return false
+  end
+  return string.find(pendingText, payloadText, 1, true) ~= nil
+end
+
+local function softCandidateMatches(pending, payload, sentAt)
+  return Pending.TargetMatches(pending, payload, sentAt)
+    and softTextCompatible(pending.text, payload.text)
+end
+
 local function isPendingExpired(pending, sentAt)
   if type(sentAt) ~= "number" or type(pending) ~= "table" or type(pending.createdAt) ~= "number" then
     return false
@@ -182,6 +207,57 @@ local function consumeWithMatcher(rt, conversationKey, payload, sentAt, matchFn)
 end
 
 -- ── Record / resolve ────────────────────────────────────────────────────────
+
+-- W-05: the soft fallback pairs only when exactly ONE live pending entry is
+-- text-compatible with the echo (across the conversation's own queue and the
+-- spill queues alike). Two sends to one target inside the 15 s window, or an
+-- echo whose text relates to none of them, is a no-match: the echo is stored as
+-- it came rather than stamped with another send's text and wire metadata.
+local function consumeUniqueSoftMatch(rt, conversationKey, payload, sentAt)
+  if type(rt) ~= "table" or type(rt.pendingOutgoing) ~= "table" then
+    return nil, nil
+  end
+  local keys = {}
+  if conversationKey ~= nil then
+    keys[#keys + 1] = conversationKey
+  end
+  for key in pairs(rt.pendingOutgoing) do
+    if key ~= conversationKey then
+      keys[#keys + 1] = key
+    end
+  end
+  local foundEntry, foundKey, foundQueue, foundIndex, count = nil, nil, nil, nil, 0
+  for _, key in ipairs(keys) do
+    local queue = rt.pendingOutgoing[key]
+    if type(queue) == "table" then
+      for index = #queue, 1, -1 do
+        if isPendingExpired(queue[index], sentAt) then
+          table.remove(queue, index)
+        end
+      end
+      for index = 1, #queue do
+        if softCandidateMatches(queue[index], payload, sentAt) then
+          count = count + 1
+          if count == 1 then
+            foundEntry, foundKey, foundQueue, foundIndex = queue[index], key, queue, index
+          end
+        end
+      end
+      if #queue == 0 then
+        rt.pendingOutgoing[key] = nil
+      end
+    end
+  end
+  if count ~= 1 then
+    return nil, nil
+  end
+  table.remove(foundQueue, foundIndex)
+  if #foundQueue == 0 then
+    rt.pendingOutgoing[foundKey] = nil
+  end
+  return foundEntry, foundKey
+end
+
 -- payload carries the conversationKey and/or the target fields; metadata
 -- carries wireId, replyTo, fullText, partIndex, partCount, join.
 -- Returns conversationKey, entry.
@@ -247,7 +323,7 @@ end
 function Pending.Resolve(rt, conversationKey, payload, sentAt)
   local entry, entryKey = consumeWithMatcher(rt, conversationKey, payload, sentAt, pendingMatchesOutgoing)
   if entry == nil then
-    entry, entryKey = consumeWithMatcher(rt, conversationKey, payload, sentAt, Pending.TargetMatches)
+    entry, entryKey = consumeUniqueSoftMatch(rt, conversationKey, payload, sentAt)
   end
   if entry == nil then
     return false, nil, nil, nil

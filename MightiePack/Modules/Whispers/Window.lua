@@ -87,7 +87,10 @@
 --                    in the box — restores the full rail. A row shows the
 --                    display name (class-coloured when classTag is known), the
 --                    last preview, the relative
---                    time, the unread badge and the AFK/DND/offline glyph.
+--                    time, the unread badge, the AFK/DND/offline glyph and,
+--                    on a quarantine / unresolved (needsResolution) thread, a
+--                    quiet 11px "?" marker in textSecondary at the row's
+--                    bottom-left (W-10).
 --                    Dragging the divider collapses the pane to the 46px rail
 --                    below 110 and expands it again past 125 (hysteresis).
 --   transcript pane  a scrolling column of chat BUBBLES (the owner's choice):
@@ -566,6 +569,14 @@ function Win.GlyphText(kind)
   return GLYPH_TEXT[kind]
 end
 
+-- W-10: the rail marker on a quarantine / unresolved thread (A1:
+-- conversation.needsResolution == true) — a quiet 11px "?" in textSecondary at
+-- the row's bottom-left, clear of the status glyph (top-left), the class icon
+-- and the name/preview column. The colour is the textSecondary token (pinned
+-- at 4.5:1 in every row state by W25); the text is one named token so the
+-- marker is never a literal in the paint code.
+Win.UNRESOLVED_MARKER = "?"
+
 -- W-04: the blank transcript's one centred muted line — what to do on first
 -- open (and what /wm hide is). Painted in textMeta on the panelDeep well
 -- (4.77:1) only while nothing is painted.
@@ -877,6 +888,8 @@ function Win.BuildEntries(rt, query)
         pinned = conversation.pinned == true,
         sortOrder = tonumber(conversation.sortOrder) or 0,
         classTag = conversation.classTag,
+        -- W-10: a quarantine / unresolved thread (A1) wears the rail marker.
+        needsResolution = conversation.needsResolution == true,
       }
     end
   end)
@@ -1388,6 +1401,17 @@ local function buildRow(parent, index, rowWidth)
     call(glyph, "SetPoint", "TOPLEFT", row, "TOPLEFT", M.ROW_PAD_X, -M.ROW_PAD_Y)
     call(glyph, "SetJustifyH", "LEFT")
   end
+  -- W-10: the needsResolution marker — a quiet 11px "?" at the row's
+  -- bottom-left (under the status glyph, clear of the class icon and the
+  -- name/preview column), painted in the textSecondary token. Hidden unless
+  -- the entry is a quarantine / unresolved thread.
+  local unresolved = T.Text(row, "small", "textSecondary", "")
+  if type(unresolved) == "table" then
+    sizeText(unresolved, M.LABEL_SIZE)
+    call(unresolved, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", M.ROW_PAD_X, M.ROW_PAD_Y)
+    call(unresolved, "SetJustifyH", "LEFT")
+    call(unresolved, "Hide")
+  end
   -- Item 3 (Dec 28 2026): the contact's class icon beside the name — the
   -- client's own class sheet at CLASS_ICON_TCOORDS[classTag] (T.ClassIcon),
   -- 16px, in the class column between the status glyph and the name. No class
@@ -1468,6 +1492,7 @@ local function buildRow(parent, index, rowWidth)
     paintRailRow(self)
   end)
   row._glyph = glyph
+  row._unresolved = unresolved
   row._classIcon = classIcon
   row._name = name
   row._time = stamp
@@ -2380,6 +2405,17 @@ function Win.PaintRail(entries)
       setText(row._time, Win.RelativeTime(entry.lastActivityAt, now))
       local glyphText = Win.GlyphText(entry.status)
       setText(row._glyph, glyphText or "")
+      -- W-10: the quarantine / unresolved marker shows only on a
+      -- needsResolution thread (a pooled row clears it otherwise).
+      if type(row._unresolved) == "table" then
+        if entry.needsResolution == true then
+          setText(row._unresolved, Win.UNRESOLVED_MARKER)
+          call(row._unresolved, "Show")
+        else
+          setText(row._unresolved, "")
+          call(row._unresolved, "Hide")
+        end
+      end
       setText(row._pin, entry.pinned and "PIN" or "")
       local badgeText = Win.BadgeText(entry.unread)
       local pillWidth = 0
