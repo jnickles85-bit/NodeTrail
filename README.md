@@ -285,6 +285,7 @@ MightiePack/Modules/Whispers/Media/whisper-bubble.tga
 MightiePack/Modules/Whispers/Media/whisper-disc.tga
 MightiePack/Modules/Whispers/Media/whisper-glyph-back.tga
 MightiePack/Modules/Whispers/Media/whisper-glyph-front.tga
+MightiePack/Modules/Whispers/Media/whisper-grip.tga
 MightiePack/Modules/Whispers/MessageSplit.lua
 MightiePack/Modules/Whispers/Pending.lua
 MightiePack/Modules/Whispers/Retention.lua
