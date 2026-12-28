@@ -99,7 +99,12 @@
 --       contact-naming StaticPopup, and delete only on accept (a host with no
 --       popup surface falls back to the direct path);
 --   W28 (W-06) META_PART_GAP / TOAST_GAP are 8 (the between-items Carbon step),
---       and (#10) the icon tooltip lists the unread senders/counts, capped.
+--       and (#10) the icon tooltip lists the unread senders/counts, capped;
+--   W29 (W-03) a typo'd "+ New" target never persists an empty conversation:
+--       a name-only start holds the target (no record, nothing in the saved
+--       variables after a reload), the first send or first ingest creates the
+--       thread, a refused first send creates nothing, and the A1 quarantine
+--       flow still lands unresolved lines in their real thread.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
 
@@ -768,10 +773,18 @@ do
   local entry = W.newTargetEntry
   entry:SetText("Carol")
   entry:GetScript("OnEnterPressed")(entry)
-  check(Store.Find(rt.store, "wow::WOW::carol") ~= nil, "Enter starts a conversation with the typed name")
-  local carol = Store.Find(rt.store, "wow::WOW::carol")
-  check(carol.displayName == "Carol" and carol.channel == "WOW", "the new conversation carries the name + channel")
-  check(world.character.activeConversationKey == "wow::WOW::carol", "the new conversation is selected")
+  -- W-03: the typed target is HELD for its first line — no record is persisted
+  -- for a name-only start (a mistyped name used to leave an empty thread in
+  -- MightiePackWhisperDB forever).
+  check(Store.Find(rt.store, "wow::WOW::carol") == nil,
+    "W-03: Enter starts the target without persisting a conversation record")
+  local carolDraft = Win.PendingTarget("wow::WOW::carol")
+  check(type(carolDraft) == "table" and carolDraft.displayName == "Carol" and carolDraft.channel == "WOW",
+    "the held target carries the name + channel")
+  check(world.character.activeConversationKey == "wow::WOW::carol", "the held target is selected")
+  check(Win.ActiveKey() == "wow::WOW::carol", "ActiveKey resolves the held target")
+  check(W.title:GetText() == "Carol", "the header names the held target (got "
+    .. tostring(W.title:GetText()) .. ")")
   check(W._newTargetOpen == false and W.newTargetBg:IsShown() == false, "the entry closes after starting")
   check(W.composer.focused == true, "the composer takes focus for the message (an explicit user action)")
 
@@ -791,10 +804,12 @@ do
     .. tostring(bnKey))
   local started = Win.StartConversationWith("Sam#1234")
   check(started == "bnet::BN::sam#1234", "a BattleTag target starts its thread")
-  local sam = Store.Find(rt.store, "bnet::BN::sam#1234")
-  check(sam ~= nil and sam.channel == "BN" and sam.battleTag == "Sam#1234",
-    "the BN thread carries the BattleTag")
-  local entryName = Win.DisplayName(sam.displayName, Win.CollectClashingBattleTags(rt.store))
+  check(Store.Find(rt.store, "bnet::BN::sam#1234") == nil,
+    "W-03: a BattleTag target persists nothing until its first line")
+  local samDraft = Win.PendingTarget("bnet::BN::sam#1234")
+  check(type(samDraft) == "table" and samDraft.channel == "BN" and samDraft.battleTag == "Sam#1234"
+    and samDraft.displayName == "Sam#1234", "the held BN target carries the BattleTag")
+  local entryName = Win.DisplayName(samDraft.displayName, Win.CollectClashingBattleTags(rt.store))
   check(entryName == "Sam", "the rail shows the short BattleTag name")
 
   -- Blank target changes nothing.
@@ -972,7 +987,9 @@ do
   stripEntry:SetText("Carol")
   check(W.newTargetHint:IsShown() == false, "typing hides the hint")
   stripEntry:GetScript("OnEnterPressed")(stripEntry)
-  check(Store.Find(rt.store, "wow::WOW::carol") ~= nil, "Enter starts a conversation with the typed name")
+  check(Store.Find(rt.store, "wow::WOW::carol") == nil,
+    "W-03: Enter holds the typed target — no record persists for a name-only start")
+  check(type(Win.PendingTarget("wow::WOW::carol")) == "table", "the typed target is held for its first line")
   check(world.character.activeConversationKey == "wow::WOW::carol", "the new conversation is selected")
   check(W._newTargetOpen == false and stripBg:IsShown() == false, "the box hides once the conversation starts")
   check(stripEntry:GetText() == "", "the entry clears after starting")
@@ -3374,6 +3391,176 @@ do
   local short = Win.UnreadTooltipLines(2)
   check(#short == 3 and short[3] == "+4 more", "#10. the cap is a parameter (2 -> +4 more)")
   check(Win.UnreadTotal() == 21, "precondition: the badge total is the sum of the counts")
+end
+
+-- ── W29 (W-03): a typo'd "+ New" target never persists an empty record ──────
+-- Ruth W-03 (major): StartConversationWith called Store.EnsureConversation for
+-- ANY parseable name, so one mistyped name left an empty conversation in
+-- MightiePackWhisperDB forever — isUnused kept it out of eviction and
+-- Retention.IsExpired refuses timestamp-0 records, so nothing ever removed it.
+-- Now "+ New" only HOLDS the target for its first line: the store record is
+-- created by the first send (SendComposer) or the first incoming whisper
+-- (Ingest), and a reload after a name-only start finds nothing in the DB.
+do
+  local function deepCopy(value)
+    if type(value) ~= "table" then
+      return value
+    end
+    local out = {}
+    for k, v in pairs(value) do
+      out[k] = deepCopy(v)
+    end
+    return out
+  end
+  local function countConversations(state)
+    local n = 0
+    for _ in pairs(state.conversations) do
+      n = n + 1
+    end
+    return n
+  end
+
+  local world = freshWorld({ clock = { now = 1798442000 } })
+  local Win, rt, W, Store, Ingest = world.Win, world.rt, world.W, world.Store, world.Ingest
+  local chatCalls = {}
+  rt.chatApi = { SendChatMessage = function(text, chatType, language, target)
+    chatCalls[#chatCalls + 1] = { text = text, chatType = chatType, target = target }
+  end }
+  Win.Bind(rt)
+  Win.Show()
+
+  -- 1. A name-only start holds the target and persists nothing.
+  local composer = W.composer
+  local typoKey = Win.StartConversationWith("Zylophone")
+  check(typoKey == "wow::WOW::zylophone",
+    "W-03. a typed name resolves to the key its first line would use (got " .. tostring(typoKey) .. ")")
+  check(Store.Find(rt.store, typoKey) == nil, "W-03. a name-only start persists NO conversation record")
+  check(countConversations(rt.store) == 0, "W-03. the saved conversation table stays empty")
+  check(world.character.activeConversationKey == typoKey, "W-03. the held target is the selected thread")
+  check(Win.ActiveKey() == typoKey, "W-03. ActiveKey resolves the held target (composer + header follow it)")
+  check(#Win.BuildEntries(rt, nil) == 0, "W-03. the rail paints no row for a held target")
+  check(W.title:GetText() == "Zylophone",
+    "W-03. the header names the held target (got " .. tostring(W.title:GetText()) .. ")")
+  check(composer.focused == true, "W-03. the composer takes focus for the held target")
+
+  -- Controls on a held target are safe no-ops: none of them may EnsureConversation
+  -- an empty record behind the player's back.
+  check(Win.TogglePin() == false and Store.Find(rt.store, typoKey) == nil,
+    "W-03. Pin on a held target creates no record and stays unpinned")
+  check(Win.MarkReadActive() == false and Store.Find(rt.store, typoKey) == nil,
+    "W-03. Mark-Read on a held target creates no record")
+  Win.Hide()
+  check(Win.Toggle() == true and Store.Find(rt.store, typoKey) == nil,
+    "W-03. closing and reopening the window on a held target creates no record")
+  check(Win.ActiveKey() == typoKey, "W-03. the held target is still selected after the window reopens")
+
+  -- 2. Reload (the SavedVariables round trip) right after the name-only start:
+  -- nothing was written to the account store, so nothing comes back.
+  local saved = deepCopy(world.account)
+  local reloaded = freshWorld({ accountState = saved, clock = { now = world.clock.now + 10 } })
+  check(countConversations(reloaded.rt.store) == 0,
+    "W-03. reload after a name-only start: no empty record persists in the DB")
+  check(reloaded.Store.Find(reloaded.rt.store, typoKey) == nil,
+    "W-03. reload: the typo'd key is not in MightiePackWhisperDB")
+
+  -- 3. A real first send creates the thread, and its echo renders normally.
+  composer:SetText("hello there")
+  composer.cursor = #"hello there"
+  composer:GetScript("OnEnterPressed")(composer)
+  check(#chatCalls == 1 and chatCalls[1].target == "Zylophone" and chatCalls[1].text == "hello there",
+    "W-03. the first send leaves the gateway for the held target")
+  local created = Store.Find(rt.store, typoKey)
+  check(created ~= nil, "W-03. the first send creates the conversation record")
+  check(created ~= nil and created.displayName == "Zylophone" and created.channel == "WOW",
+    "W-03. the created thread carries the held target's name + channel")
+  check(Win.PendingTarget(typoKey) == nil, "W-03. the held target retires once the record exists")
+  check(Win.ActiveKey() == typoKey, "W-03. the thread stays selected after the send")
+  check((composer:GetText() or "") == "", "W-03. a successful first send clears the composer")
+
+  world.clock.now = world.clock.now + 1
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER_INFORM", whisperArgs("hello there", "Zylophone", 15, "Player-1-8"))
+  local echoed = Store.Find(rt.store, typoKey)
+  local outCount = 0
+  for _, message in ipairs(echoed.messages) do
+    if message.direction == "out" and message.text == "hello there" then
+      outCount = outCount + 1
+    end
+  end
+  check(outCount == 1, "W-03. the send echo is stored once in the thread it was sent to (got "
+    .. tostring(outCount) .. ")")
+  local painted = 0
+  for _, row in ipairs(Win.TranscriptRows(echoed, Win.CollectClashingBattleTags(rt.store))) do
+    if row.direction == "out" and row.text == "hello there" then
+      painted = painted + 1
+    end
+  end
+  check(painted == 1, "W-03. the echoed line renders once in the transcript (got " .. tostring(painted) .. ")")
+
+  -- 4. A refused first send leaves no record behind either: the BattleTag has
+  -- no resolvable account, Send.Handle refuses, the target stays held.
+  local bnKey = Win.StartConversationWith("Ghostie#9999")
+  check(bnKey == "bnet::BN::ghostie#9999", "W-03. a BattleTag target keys as BN (got " .. tostring(bnKey) .. ")")
+  local bnDraft = Win.PendingTarget(bnKey)
+  check(type(bnDraft) == "table" and bnDraft.channel == "BN" and bnDraft.battleTag == "Ghostie#9999",
+    "W-03. a BattleTag target is held with its BattleTag")
+  check(Store.Find(rt.store, bnKey) == nil, "W-03. a BattleTag target persists nothing yet")
+  composer:SetText("anyone there?")
+  composer.cursor = #"anyone there?"
+  composer:GetScript("OnEnterPressed")(composer)
+  check(Store.Find(rt.store, bnKey) == nil, "W-03. a refused first send creates no empty record")
+  check(type(Win.PendingTarget(bnKey)) == "table", "W-03. the refused target stays held for the next attempt")
+  check((composer:GetText() or "") == "anyone there?", "W-03. a refused send keeps the text in the box")
+  check(Win.ActiveKey() == bnKey, "W-03. the refused target stays selected")
+  check((Win.SendStatusText(Win.SendStatus(bnKey)) or ""):find("Send unavailable", 1, true) ~= nil,
+    "W-03. the refusal is shown under the composer")
+
+  -- 5. A first INGEST creates the thread just the same: a held target that gets
+  -- a whisper first lands in its real thread and the draft retires.
+  local ingestKey = Win.StartConversationWith("Yolanda")
+  check(ingestKey == "wow::WOW::yolanda" and Store.Find(rt.store, ingestKey) == nil,
+    "W-03. precondition: Yolanda is held, not persisted")
+  world.clock.now = world.clock.now + 1
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("hi from Yolanda", "Yolanda", 21, "Player-1-9"))
+  local ingested = Store.Find(rt.store, ingestKey)
+  check(ingested ~= nil and #ingested.messages == 1 and ingested.messages[1].text == "hi from Yolanda",
+    "W-03. the first incoming whisper creates the held target's thread")
+  check(Win.PendingTarget(ingestKey) == nil, "W-03. the held target retires once the line lands")
+  check(Win.ActiveKey() == ingestKey, "W-03. the incoming thread is the selected one")
+
+  -- 6. A held target can be dropped without leaving a record (Del / header Del).
+  local dropKey = Win.StartConversationWith("Qwerty")
+  check(dropKey == "wow::WOW::qwerty" and Store.Find(rt.store, dropKey) == nil,
+    "W-03. precondition: Qwerty is held, not persisted")
+  check(Win.ConfirmDeleteActive() == true, "W-03. Del drops a held target")
+  check(Win.PendingTarget(dropKey) == nil and world.character.activeConversationKey == nil,
+    "W-03. dropping the held target clears the draft and the selection")
+  check(Store.Find(rt.store, dropKey) == nil, "W-03. dropping a held target persists nothing")
+
+  -- 7. A1 quarantine flow intact while a held target is open: an ambiguous
+  -- name still files under quarantine::<name>, and a later qualified whisper
+  -- moves those lines onto the real thread (the held target never captures them).
+  local worldA1 = freshWorld({ clock = { now = 1798443000 } })
+  local WinA, rtA, StoreA, IngestA = worldA1.Win, worldA1.rt, worldA1.Store, worldA1.Ingest
+  WinA.Bind(rtA)
+  WinA.Show()
+  addConversation(worldA1, "wow::WOW::bob-elwynn", { channel = "WOW", displayName = "Bob-Elwynn" })
+  addConversation(worldA1, "wow::WOW::bob-stormwind", { channel = "WOW", displayName = "Bob-Stormwind" })
+  local bobDraftKey = WinA.StartConversationWith("Bob")
+  check(bobDraftKey == "wow::WOW::bob" and StoreA.Find(rtA.store, bobDraftKey) == nil,
+    "W-03. an ambiguous short name is held as a draft, not persisted")
+  IngestA.Dispatch(rtA, "CHAT_MSG_WHISPER", whisperArgs("who am i", "Bob", 30, "Player-1-2"))
+  local quarantine = StoreA.Find(rtA.store, "quarantine::bob")
+  check(quarantine ~= nil and quarantine.needsResolution == true and #quarantine.messages == 1,
+    "W-03. A1: the ambiguous line still lands in quarantine::bob (needsResolution)")
+  IngestA.Dispatch(rtA, "CHAT_MSG_WHISPER", whisperArgs("it's me, Elwynn", "Bob-Elwynn", 31, "Player-1-2"))
+  local elwynn = StoreA.Find(rtA.store, "wow::WOW::bob-elwynn")
+  check(elwynn ~= nil and #elwynn.messages == 2 and elwynn.messages[1].text == "who am i"
+    and elwynn.messages[2].text == "it's me, Elwynn",
+    "W-03. A1: the unresolved target that later resolves still lands in its real thread")
+  check(StoreA.Find(rtA.store, "quarantine::bob") == nil,
+    "W-03. A1: the quarantine thread was retired")
+  check(StoreA.Find(rtA.store, bobDraftKey) == nil and type(WinA.PendingTarget(bobDraftKey)) == "table",
+    "W-03. A1: the held draft captured nothing and stays a draft")
 end
 
 if failed == 0 then

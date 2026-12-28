@@ -874,6 +874,44 @@ function Win.IsVisible()
   return ok and shown == true
 end
 
+-- ── Held target (W-03): "+ New" persists nothing until its first line ───────
+-- Win.StartConversationWith resolves a typed target to the key its first line
+-- will land on (Win.ResolveTargetKey) but does NOT write it to the store: one
+-- mistyped name used to leave an empty conversation in MightiePackWhisperDB
+-- forever (isUnused keeps an empty record out of eviction, and
+-- Retention.IsExpired refuses timestamp-0 records, so nothing ever removed it).
+-- The target — its key plus the metadata a record would carry — is held in
+-- W._draft, session-only and never saved. The store record is created by the
+-- first send (Win.SendComposer) or the first incoming whisper (Ingest).
+--
+-- How a not-yet-persisted thread is held: the character's
+-- activeConversationKey names the held key (so the selection, the header
+-- title, the composer's target and isConversationOpen all follow it), the
+-- draft carries the display name / channel / BattleTag for the readers that
+-- would otherwise read them off the record, and there is no rail row and no
+-- transcript until a line lands. Pin and Mark-Read are no-ops on it; Del drops
+-- the draft (nothing was persisted to lose).
+local function draftTarget(rt, key)
+  local draft = W._draft
+  if type(draft) ~= "table" or type(draft.metadata) ~= "table" or draft.key ~= key then
+    return nil
+  end
+  if type(rt) == "table" and type(rt.store) == "table" and Store.Find(rt.store, key) ~= nil then
+    -- A line landed (the send echo, or an incoming whisper): the record exists
+    -- and the draft is done.
+    W._draft = nil
+    return nil
+  end
+  return draft
+end
+
+-- The metadata a not-yet-persisted "+ New" target is held with (channel,
+-- displayName, battleTag …), or nil when `key` is not a held target.
+function Win.PendingTarget(key)
+  local draft = draftTarget(W.rt, key)
+  return draft ~= nil and draft.metadata or nil
+end
+
 function Win.ActiveKey()
   local rt = W.rt
   local char = type(rt) == "table" and rt.characterState or nil
@@ -881,10 +919,17 @@ function Win.ActiveKey()
   if key == nil or type(rt) ~= "table" or type(rt.store) ~= "table" then
     return nil
   end
-  if Store.Find(rt.store, key) == nil then
-    return nil
+  if Store.Find(rt.store, key) ~= nil then
+    if type(W._draft) == "table" and W._draft.key == key then
+      W._draft = nil
+    end
+    return key
   end
-  return key
+  -- A "+ New" target held for its first line (W-03): selected, not yet saved.
+  if draftTarget(rt, key) ~= nil then
+    return key
+  end
+  return nil
 end
 
 -- W-01: the availability refusal Send.Handle recorded for a conversation (nil
@@ -2789,6 +2834,14 @@ function Win.Refresh()
       if type(conversation) == "table" then
         activeName = Win.DisplayName(conversation.displayName or conversation.contactDisplayName
           or conversation.battleTag or activeKey, Win.CollectClashingBattleTags(rt.store))
+      else
+        -- W-03: a "+ New" target held for its first line has no rail row yet —
+        -- the header names it from the held metadata.
+        local draft = draftTarget(rt, activeKey)
+        if draft ~= nil then
+          local rawName = draft.metadata.displayName or draft.metadata.battleTag or activeKey
+          activeName = Win.DisplayName(rawName, Win.CollectClashingBattleTags(rt.store))
+        end
       end
     end
   end
@@ -2868,6 +2921,8 @@ function Win.Select(key, deferPaint)
   if type(rt.characterState) == "table" then
     rt.characterState.activeConversationKey = key
   end
+  -- Opening a real conversation always ends a held "+ New" target (W-03).
+  W._draft = nil
   Store.MarkRead(rt.store, key)
   -- Opening the conversation the toast is previewing retires the toast.
   if W._toastKey == key then
@@ -2954,7 +3009,11 @@ function Win.Toggle()
   end
   Win.Show()
   if key ~= nil then
-    Store.MarkRead(rt.store, key)
+    -- W-03: a held "+ New" target has no record yet — Store.MarkRead would
+    -- EnsureConversation an empty one, so only a real conversation is marked.
+    if Store.Find(rt.store, key) ~= nil then
+      Store.MarkRead(rt.store, key)
+    end
     Win.Refresh()
   end
   return true
@@ -2995,6 +3054,11 @@ function Win.MarkReadActive()
   if key == nil then
     return false
   end
+  -- W-03: a held "+ New" target has no record (and nothing to mark) — MarkRead
+  -- would EnsureConversation an empty one.
+  if Store.Find(rt.store, key) == nil then
+    return false
+  end
   Store.MarkRead(rt.store, key)
   Win.Refresh()
   return true
@@ -3009,7 +3073,17 @@ function Win.DeleteKey(key)
     return false
   end
   if Store.Find(rt.store, key) == nil then
-    return false
+    -- W-03: a "+ New" target that never held a line has no record to delete —
+    -- Del just drops the held target.
+    if draftTarget(rt, key) == nil then
+      return false
+    end
+    W._draft = nil
+    if type(rt.characterState) == "table" and rt.characterState.activeConversationKey == key then
+      rt.characterState.activeConversationKey = nil
+    end
+    Win.Refresh()
+    return true
   end
   Store.Remove(rt.store, key)
   if type(rt.characterState) == "table" and rt.characterState.activeConversationKey == key then
@@ -3137,22 +3211,35 @@ function Win.StartConversationWith(rawTarget)
     return nil
   end
   local conversation = Store.Find(rt.store, key)
-  if conversation == nil then
-    local target = TextLimits.Trim(rawTarget)
-    local metadata
-    if channel == "BN" then
-      metadata = { channel = "BN", displayName = target, battleTag = target }
-    else
-      local contact = Identity.FromWhisper(target, nil, nil)
-      metadata = { channel = "WOW", displayName = (type(contact) == "table" and contact.displayName) or target }
-    end
-    conversation = Store.EnsureConversation(rt.store, key, metadata)
+  if conversation ~= nil then
+    -- An existing thread: no held target, just open it.
+    W._draft = nil
+    showFrameOnly()
+    Win.Select(key)
+    Win.FocusComposer()
+    return key
   end
-  if conversation == nil then
-    return nil
+  -- W-03: nothing is persisted for a typed target until its first line. Hold
+  -- the target (its key + the metadata a record would carry) in the
+  -- session-only draft and select it — the first send or the first incoming
+  -- whisper creates the store record.
+  local target = TextLimits.Trim(rawTarget)
+  local metadata
+  if channel == "BN" then
+    metadata = { channel = "BN", displayName = target, battleTag = target }
+  else
+    local contact = Identity.FromWhisper(target, nil, nil)
+    metadata = { channel = "WOW", displayName = (type(contact) == "table" and contact.displayName) or target }
   end
+  W._draft = { key = key, metadata = metadata }
   showFrameOnly()
-  Win.Select(key)
+  if type(rt.characterState) == "table" then
+    rt.characterState.activeConversationKey = key
+  end
+  if W._toastKey == key then
+    Win.HideToast()
+  end
+  Win.Refresh()
   Win.FocusComposer()
   return key
 end
@@ -3210,12 +3297,23 @@ function Win.SendComposer()
     return false
   end
   local conversation = Store.Find(rt.store, key)
-  if conversation == nil then
+  -- W-03: a "+ New" target held for its first line is not in the store yet.
+  -- The payload comes off the held target; the record is created only when the
+  -- send actually leaves — a refused send leaves no empty record behind.
+  local draft = conversation == nil and draftTarget(rt, key) or nil
+  if conversation == nil and draft == nil then
     return false
   end
-  local payload = Win.BuildPayload(rt, conversation, text)
+  local source = conversation or Store.NewRecord.New(key, draft.metadata)
+  local payload = Win.BuildPayload(rt, source, text)
   local sent = Send.Handle(rt, payload)
   if sent then
+    if draft ~= nil then
+      -- The first send materializes the thread with the held metadata; the
+      -- echo fills it (Ingest lands the outgoing line on this key).
+      Store.EnsureConversation(rt.store, key, draft.metadata)
+      W._draft = nil
+    end
     W._limitBusy = true
     call(edit, "SetText", "")
     call(edit, "SetCursorPosition", 0)
