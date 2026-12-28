@@ -25,11 +25,20 @@
 --               (Read) before it, Del, Pin, + New — 4px apart, 11px labels,
 --               + New the quiet primary, the rest ghosts.
 --   bubbles     shrink-wrapped (text + 24, min 48, 12×8 padding, 72% column
---               cap, 12px well margins): incoming `bubbleIn` + cardLine @0.85,
---               outgoing `bubbleOut` + whisperRose @0.38, body in textPrimary.
+--               cap, 12px well margins), body in textPrimary. POLISH #2 (Dec 28
+--               2026, Jeremy's ruling): BORDERLESS, CLASS-TINTED — the plate
+--               has no rim (one rounded nine-slice layer, no stroke); the fill
+--               is the speaker's class colour washed over the dark bubble base
+--               at the direction's own alpha (incoming: the sender's class,
+--               bubbleWashIn @0.20 over bubbleIn; outgoing: the player's OWN
+--               class — rt.localPlayerClassTag — bubbleWashOut @0.32 over
+--               bubbleOut, the deeper of the two; no class known ⇒ the neutral
+--               base fill). A failed line wears the dangerMuted wash instead
+--               (tinted, not stroked) with its "Not sent" caption and actions.
 --               BURST GROUPING: consecutive same-sender bubbles group — the
 --               name/time line paints on the first bubble only (4px above:
---               Name + Time incoming, Time + "You" outgoing, right-aligned),
+--               Name + Time incoming, Time + "You" outgoing, right-aligned;
+--               the TIME is the textTime token — textMeta at 45%, names full),
 --               4px gaps in-group against 12px on switch. The Seen read line
 --               sits 4px UNDER the last read outgoing bubble, right-aligned in
 --               11px statusGreen. System lines still paint as one centred
@@ -60,6 +69,10 @@
 --   toast       280×48, toastCard @0.96, a 2px whisperRose left bar, the
 --               sender at 12px rose over the preview at 11px, × top-right, and
 --               the hover border whisperRose @0.75.
+--   grip        a ghost affordance (polish #2, Item 2): the bottom-right
+--               GRIP_SIZE hit box carries only a corner glyph — three diagonal
+--               ticks from the module's own whisper-grip mask — hidden at rest
+--               and revealed on hover; Send stays clear of it (SEND_RIGHT_INSET).
 --
 --   title bar        "Whispers" (or the open contact's name) + the thread and
 --                    window buttons: New, Pin, Read, Del, close; a resize grip
@@ -133,8 +146,8 @@
 --          (status + the short reason Send.Handle records) is read by the
 --          window and shown under the composer; the footer grows 16px and the
 --          well gives it up; a send that proceeds clears it. A failed line
---          paints the dangerMuted edge @0.6 and a textPrimary "Not sent —
---          <reason>" caption beside Retry / Discard.
+--          paints the dangerMuted wash (polish #2: no stroke) and a
+--          textPrimary "Not sent — <reason>" caption beside Retry / Discard.
 --   W-02   a word is text: the rail's preview / clock / PIN and every button
 --          label render in textSecondary or textPrimary, clearing 4.5:1 in
 --          every state; goldDim / whisperRose / dangerMuted stay on bars,
@@ -310,9 +323,9 @@ local M = {
   TRANSCRIPT_PAD = 12,
   -- Item 2 (Dec 28 2026): the rounded plate's corner radius — the 8px third
   -- of the whisper-bubble media mask (a 24x24 rounded rect), the Carbon step
-  -- between 4 and 12. The plate's rim is 1px, the fill inset by that 1px.
+  -- between 4 and 12. Polish #2: the 1px rim is gone — the plate is ONE layer
+  -- at inset 0 (the full rounded silhouette); depth comes from the class wash.
   BUBBLE_CORNER = 8,
-  BUBBLE_RIM = 1,
   BUBBLE_MAX_FRACTION = 0.72,
   BUBBLE_PAD_H = 12,
   BUBBLE_PAD_V = 8,
@@ -698,6 +711,14 @@ function Win.TranscriptRows(conversation, clashes)
   local markerIndex = Win.ReadMarkerIndex(conversation)
   local fallbackName = conversation.displayName or conversation.contactDisplayName
     or conversation.battleTag or ""
+  -- Polish #2 (Item 1): the outgoing bubble wears the PLAYER's own class — the
+  -- character being played (rt.localPlayerClassTag), with the stored
+  -- senderClassTag (Ingest.BuildMessage) as the fallback when the runtime
+  -- carries none. The incoming bubble wears the sender's class, from the
+  -- message when it differs from the thread's class and the conversation
+  -- record otherwise. A token that is not a string is no class at all.
+  local ownClassTag = type(W.rt) == "table" and W.rt.localPlayerClassTag or nil
+  if type(ownClassTag) ~= "string" then ownClassTag = nil end
   for index, message in ipairs(conversation.messages) do
     if type(message) == "table" then
       local isSystem = message.kind == "system"
@@ -712,6 +733,15 @@ function Win.TranscriptRows(conversation, clashes)
       local previous = rows[#rows]
       local sameSender = previous ~= nil and previous.kind == "bubble" and not isSystem
         and previous.direction == direction and previous.sender == sender
+      local classTag
+      local bubbleClassTag
+      if direction == "out" then
+        bubbleClassTag = ownClassTag or message.senderClassTag
+      else
+        classTag = message.classTag or conversation.classTag
+        bubbleClassTag = classTag
+      end
+      if type(bubbleClassTag) ~= "string" then bubbleClassTag = nil end
       rows[#rows + 1] = {
         index = index,
         id = message.id,
@@ -719,7 +749,8 @@ function Win.TranscriptRows(conversation, clashes)
         direction = direction,
         text = tostring(message.text or ""),
         sender = sender,
-        classTag = (direction == "in") and (message.classTag or conversation.classTag) or nil,
+        classTag = (direction == "in") and classTag or nil,
+        bubbleClassTag = bubbleClassTag,
         time = Win.FormatClock(message.sentAt),
         sentAt = tonumber(message.sentAt),
         seenAt = (index == markerIndex) and tonumber(conversation.lastIncomingAt) or nil,
@@ -1968,12 +1999,43 @@ local function ensureFrame()
     call(W.sendStatusLine, "Hide")
   end
 
-  -- Resize grip (OnTheGrind's shape): drag sizes the frame; the release
-  -- settles it and saves the geometry to MightiePackWhisperCharDB.window.
-  local grip = T.Fill(f, "panel", { kind = "Button", edge = "cardLine" })
+  -- Resize grip (OnTheGrind's shape; polish #2, Item 2): a GHOST affordance.
+  -- The bare square outline read as a bug, so the grip is now only its corner
+  -- glyph — three diagonal ticks in the module's own whisper-grip mask —
+  -- hidden at rest and revealed on hover. The hit box stays GRIP_SIZE square
+  -- at the frame's bottom-right (SEND_RIGHT_INSET keeps Send clear of it);
+  -- drag sizes the frame; the release settles it and saves the geometry to
+  -- MightiePackWhisperCharDB.window.
+  local grip = T.Fill(f, "panel", { kind = "Button", alpha = 0 })
   W.grip = grip
   if type(grip) == "table" then
     call(grip, "EnableMouse", true)
+    local glyph = nil
+    local glyphPath = T.WhispersMediaPath(T.whispersMedia.grip)
+    if type(glyphPath) == "string" and type(grip.CreateTexture) == "function" then
+      local ok, tex = pcall(grip.CreateTexture, grip, nil, "ARTWORK")
+      if ok and type(tex) == "table" then
+        call(tex, "SetTexture", glyphPath)
+        call(tex, "SetAllPoints", grip)
+        call(tex, "SetDrawLayer", "ARTWORK", 0)
+        call(tex, "SetBlendMode", "BLEND")
+        local gr, gg, gb, ga = T.R("textMeta")
+        call(tex, "SetVertexColor", gr, gg, gb, ga)
+        call(tex, "Hide")
+        glyph = tex
+      end
+    end
+    W.gripGlyph = glyph
+    call(grip, "SetScript", "OnEnter", function()
+      if type(W.gripGlyph) == "table" then
+        call(W.gripGlyph, "Show")
+      end
+    end)
+    call(grip, "SetScript", "OnLeave", function()
+      if type(W.gripGlyph) == "table" then
+        call(W.gripGlyph, "Hide")
+      end
+    end)
     call(grip, "SetScript", "OnMouseDown", function(_, button)
       if button == "LeftButton" then
         call(f, "StartSizing", "BOTTOMRIGHT")
@@ -2383,24 +2445,27 @@ local function stringHeightOf(fs, fallback)
   return fallback or M.META_HEIGHT
 end
 
--- ── The rounded bubble plate (Item 2, Dec 28 2026) ──────────────────────────
+-- ── The rounded bubble plate (Item 2, Dec 28 2026; borderless, polish #2) ────
 -- Jeremy's look ruling: rounded corners are the look, the square bubbles go.
 -- This client cannot set a corner radius on a frame, and a backdrop's own
 -- edgeFile tiling mangles a corner ring (the LogTab card-edge lesson), so the
 -- plate is drawn the pack's way — NINE textures sliced from one module media
 -- mask (whisper-bubble.tga: a 24x24 solid rounded rect whose 8px corner thirds
--- carry the arcs), on two layers:
+-- carry the arcs), on ONE layer:
 --
---   border  the full rect, tinted the edge token at the edge's own alpha —
---           a solid rounded silhouette, so what shows around the fill is the
---           1px rim
---   fill    the same slices inset by BUBBLE_RIM (1px), tinted the plate token
+--   fill    the full rounded silhouette at inset 0, tinted the bubble's fill
+--
+-- POLISH #2 (Dec 28 2026): the 1px rim layer is GONE — the bubble is
+-- borderless (the gate's §1: depth from tonal fills, zero per-bubble strokes).
+-- The fill is the speaker's class colour washed over the dark base
+-- (Theme.ClassWash), or the neutral base when the class is unknown; a failed
+-- line wears the dangerMuted wash instead. No stroke anywhere on the bubble.
 --
 -- The geometry rides the frame's own anchors (corners on the frame, straights
 -- and centre between them), so a resized bubble needs no relayout, and the
 -- nine textures are built once per pooled row. Every colour is a T.pack token
 -- read through T.R at the call site; the text sits on the frame's OVERLAY
--- layer, above both plate layers (ARTWORK sublevels 0 / 1).
+-- layer, above the plate (ARTWORK sublevel 0).
 local BUBBLE_SLICES = {
   -- texcoords: the art's thirds. (kind, left, right, top, bottom)
   { "tl", 0, 1 / 3, 0, 1 / 3 },
@@ -2414,8 +2479,7 @@ local BUBBLE_SLICES = {
   { "center", 1 / 3, 2 / 3, 1 / 3, 2 / 3 },
 }
 local BUBBLE_LAYERS = {
-  { key = "border", inset = 0, sub = 0 },
-  { key = "fill", inset = 1, sub = 1 },
+  { key = "fill", inset = 0, sub = 0 },
 }
 
 local function buildBubblePlate(host)
@@ -2427,9 +2491,9 @@ local function buildBubblePlate(host)
     return nil
   end
   local corner = M.BUBBLE_CORNER
-  local plate = { corner = corner, border = {}, fill = {} }
+  local plate = { corner = corner, fill = {} }
   for _, layer in ipairs(BUBBLE_LAYERS) do
-    local inset = M.BUBBLE_RIM * layer.inset
+    local inset = layer.inset
     local pieces = plate[layer.key]
     for _, slice in ipairs(BUBBLE_SLICES) do
       local ok, tex = pcall(host.CreateTexture, host, nil, "ARTWORK", nil, layer.sub)
@@ -2462,21 +2526,17 @@ local function buildBubblePlate(host)
   return plate
 end
 
--- Tint both layers of a plate: the border layer first (the rim), then the fill.
-local function paintBubblePlate(plate, edgeR, edgeG, edgeB, edgeA, fillR, fillG, fillB, fillA)
+-- Tint the plate's one layer with the bubble's fill colour (r, g, b at alpha 1).
+local function paintBubblePlate(plate, fillR, fillG, fillB, fillA)
   if type(plate) ~= "table" then
     return
   end
   for _, layer in ipairs(BUBBLE_LAYERS) do
-    local r, g, b, a = fillR, fillG, fillB, fillA
-    if layer.key == "border" then
-      r, g, b, a = edgeR, edgeG, edgeB, edgeA
-    end
     local pieces = plate[layer.key] or {}
     for _, slice in ipairs(BUBBLE_SLICES) do
       local tex = pieces[slice[1]]
       if type(tex) == "table" then
-        call(tex, "SetVertexColor", r, g, b, a)
+        call(tex, "SetVertexColor", fillR, fillG, fillB, fillA)
       end
     end
   end
@@ -2491,7 +2551,10 @@ local function buildTranscriptRow(parent)
   -- outgoing bubble (Card B moved it below the bubble it marks).
   row._seen = T.Text(row, "small", "statusGreen", "")
   row._sender = T.Text(row, "small", "textPrimary", "")
-  row._time = T.Text(row, "small", "textMeta", "")
+  -- Polish #2 (Item 3): the group header's TIME dims — textMeta at 45%
+  -- (T.pack.textTime). The sender name keeps full strength; the Seen line is
+  -- untouched (statusGreen, below the bubble).
+  row._time = T.Text(row, "small", "textTime", "")
   row._system = T.Text(row, "small", "textMeta", "")
   for _, key in ipairs({ "_seen", "_sender", "_time", "_system" }) do
     if type(row[key]) == "table" then
@@ -2502,11 +2565,13 @@ local function buildTranscriptRow(parent)
     call(row._system, "SetJustifyH", "CENTER")
     call(row._system, "SetWordWrap", true)
   end
-  -- The bubble plate (Item 2, Dec 28 2026): a plain frame carrying the sliced
-  -- rounded mask — the border layer wears the edge token at paint time
-  -- (cardLine @0.85 / whisperRose @0.38 / dangerMuted @0.6) and the fill layer
-  -- inset 1px the plate token (bubbleIn / bubbleOut). The body is 12px
-  -- textPrimary, on the frame's OVERLAY layer above the plate.
+  -- The bubble plate (Item 2, Dec 28 2026; borderless, polish #2): a plain
+  -- frame carrying the sliced rounded mask on one fill layer — tinted the
+  -- speaker's class wash at paint time (Theme.ClassWash: incoming the sender's
+  -- class at 0.20 over bubbleIn, outgoing the player's own class at 0.32 over
+  -- bubbleOut; no class ⇒ the neutral base; failed ⇒ the dangerMuted wash),
+  -- full silhouette, NO rim. The body is 12px textPrimary, on the frame's
+  -- OVERLAY layer above the plate.
   local bubble = T.NewFrame("Frame", nil, row)
   row._bubble = bubble
   row._bubblePlate = type(bubble) == "table" and buildBubblePlate(bubble) or nil
@@ -2627,36 +2692,28 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
   local bubbleHeight = 0
   if type(bubble) == "table" and type(textFs) == "table" then
     local side = outgoing and "out" or "in"
-    -- W-01: a failed line wears the dangerMuted edge @0.6 instead of the rose
-    -- one, so an unsent bubble reads differently while scrolling; the words
-    -- ("Not sent — <reason>") sit beside Retry / Discard.
+    -- W-01 / polish #2: a failed line wears the dangerMuted WASH over its dark
+    -- base — tinted, not stroked (the rim is gone) — and the words ("Not sent —
+    -- <reason>") sit beside Retry / Discard, so it still reads clearly.
     local failed = descriptor.delivery == "failed"
-    local look = side .. (failed and ":failed" or "")
+    local fillClassTag = descriptor.bubbleClassTag
+    local look = side .. (failed and ":failed" or "") .. ":" .. tostring(fillClassTag or "")
     if row._bubbleSide ~= look then
       row._bubbleSide = look
-      -- Item 2: the rounded plate's two tints, both read from T.pack tokens
-      -- here (the W16 scan reads every literal):
-      --   outgoing  bubbleOut fill + whisperRose rim @0.38 (failed: dangerMuted @0.6)
-      --   incoming  bubbleIn fill  + cardLine rim @0.85
-      local fillR, fillG, fillB, fillA
-      local edgeR, edgeG, edgeB, edgeA
-      if outgoing then
-        fillR, fillG, fillB, fillA = T.R("bubbleOut")
-        if failed then
-          edgeR, edgeG, edgeB = T.R("dangerMuted")
-          edgeA = 0.6
-        else
-          -- Yours: the raised bubble tone + the rose rim at 0.38.
-          edgeR, edgeG, edgeB = T.R("whisperRose")
-          edgeA = 0.38
-        end
+      -- Polish #2 (Item 1): the borderless, class-tinted bubble. One plate
+      -- layer, tinted the speaker's class colour washed over the dark base at
+      -- the direction's own alpha (Theme.ClassWash — incoming the sender's
+      -- class, outgoing the player's OWN class, deeper). No class known (a
+      -- Battle.net thread, a legacy record, a token the client does not name):
+      -- the neutral base fill. A failed line wears the dangerMuted wash.
+      local r, g, b
+      if failed then
+        local _, _, _, washA = T.R("bubbleWashFailed")
+        r, g, b = T.Wash(outgoing and "bubbleOut" or "bubbleIn", "dangerMuted", washA)
       else
-        -- Theirs: the deeper bubble tone + the cardLine hairline at 0.85.
-        fillR, fillG, fillB, fillA = T.R("bubbleIn")
-        edgeR, edgeG, edgeB = T.R("cardLine")
-        edgeA = 0.85
+        r, g, b = T.ClassWash(outgoing and "bubbleWashOut" or "bubbleWashIn", fillClassTag)
       end
-      paintBubblePlate(row._bubblePlate, edgeR, edgeG, edgeB, edgeA, fillR, fillG, fillB, fillA)
+      paintBubblePlate(row._bubblePlate, r, g, b, 1)
     end
     -- A pooled row is laid out fresh every paint. The client's GetStringWidth
     -- lays the string out inside the width the FontString currently carries, so

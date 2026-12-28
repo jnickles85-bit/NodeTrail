@@ -50,4 +50,8 @@ Modules/Whispers/Media/whisper-bubble.tga is MightiePack's own: a 24x24 white
 rounded-rectangle alpha mask (8px corner radius, the corners on the art's
 thirds) generated for the transcript bubbles' rounded plate. No third-party
 art.
+
+Modules/Whispers/Media/whisper-grip.tga is MightiePack's own: an 18x18 white
+alpha mask — three short diagonal ticks nested in the bottom-right corner —
+generated for the resize grip's hover-only corner glyph. No third-party art.
 ---------------------------------------------------------------------------

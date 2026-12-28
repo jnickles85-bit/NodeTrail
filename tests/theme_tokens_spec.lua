@@ -805,6 +805,48 @@ do
     "the brand danger is untouched by Card B")
 end
 
+-- ── Whispers polish #2 (Dec 28 2026): class-tint wash tokens + accessors ────
+do
+  -- The wash tokens state the base fill AND the wash alpha; outgoing is deeper.
+  check(type(T.pack.bubbleWashIn) == "table" and type(T.pack.bubbleWashOut) == "table"
+    and type(T.pack.bubbleWashFailed) == "table" and type(T.pack.textTime) == "table",
+    "polish #2: the wash and dim-time tokens are T.pack tokens")
+  local inR, _, _, inA = T.R("bubbleWashIn")
+  local outR, _, _, outA = T.R("bubbleWashOut")
+  local baseIn = T.R("bubbleIn")
+  local baseOut = T.R("bubbleOut")
+  check(inR == baseIn and outR == baseOut,
+    "polish #2: the wash tokens resolve to their base bubble fills")
+  check(inA == 0.20 and outA == 0.32,
+    ("polish #2: the wash alphas are 0.20 in / 0.32 out (got %s / %s)"):format(
+      tostring(inA), tostring(outA)))
+  check(outA > inA, "polish #2: the outgoing class wash is the deeper of the two")
+  local _, _, _, failA = T.R("bubbleWashFailed")
+  local dmR = T.R("dangerMuted")
+  local _, _, _, dmA = T.R("dangerMuted")
+  check(failA == 0.28 and dmA == 1,
+    "polish #2: bubbleWashFailed is dangerMuted @0.28")
+  check(dmR == T.R("bubbleWashFailed"), "polish #2: the failed wash is the dangerMuted colour")
+  local metaR, _, _, metaA = T.R("textMeta")
+  local timeR, _, _, timeA = T.R("textTime")
+  check(metaR == timeR and metaA == 1 and timeA == 0.45,
+    "polish #2: textTime is textMeta at 45% (the token itself stays alpha 1)")
+  -- The wash accessors: class composed at the token's alpha, unknown untouched.
+  _G.RAID_CLASS_COLORS = { MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+  local r1 = { T.ClassWash("bubbleWashIn", "MAGE") }
+  local b1, b2, b3 = T.R("bubbleIn")
+  check(math.abs(r1[1] - (b1 + (0.25 - b1) * 0.20)) < 0.001
+    and math.abs(r1[2] - (b2 + (0.78 - b2) * 0.20)) < 0.001
+    and math.abs(r1[3] - (b3 + (0.92 - b3) * 0.20)) < 0.001 and r1[4] == 1,
+    "polish #2: T.ClassWash composes the class over the base at the token alpha")
+  local r2 = { T.ClassWash("bubbleWashIn", "GARBAGE") }
+  local r3 = { T.ClassWash("bubbleWashIn", nil) }
+  check(r2[1] == b1 and r2[2] == b2 and r2[3] == b3 and r2[4] == 1
+    and r3[1] == b1 and r3[2] == b2 and r3[3] == b3 and r3[4] == 1,
+    "polish #2: T.ClassWash returns the neutral base for an unknown / missing class")
+  _G.RAID_CLASS_COLORS = nil
+end
+
 -- ── Whispers' module media (Card B) ────────────────────────────────────────
 do
   check(type(T.whispersMedia) == "table",
@@ -814,6 +856,7 @@ do
     glyphFront = "whisper-glyph-front.tga",
     disc = "whisper-disc.tga",
     bubble = "whisper-bubble.tga",
+    grip = "whisper-grip.tga",
   }
   for key, file in pairs(want) do
     check(T.whispersMedia[key] == file, "T.whispersMedia." .. key .. " names " .. file)
@@ -832,6 +875,10 @@ do
     "the vendored glyph art is noticed in LICENSE_WHISPERS")
   check(licence:find("whisper-disc.tga", 1, true) ~= nil,
     "the authored disc mask is noticed in LICENSE_WHISPERS")
+  check(licence:find("whisper-bubble.tga", 1, true) ~= nil,
+    "the authored bubble mask is noticed in LICENSE_WHISPERS")
+  check(licence:find("whisper-grip.tga", 1, true) ~= nil,
+    "the authored grip glyph is noticed in LICENSE_WHISPERS")
   -- The TOC's Assets line ships them (the packager reads that line).
   local tocText = readFile(root .. "/MightiePack/MightiePack.toc") or ""
   for key, file in pairs(want) do
