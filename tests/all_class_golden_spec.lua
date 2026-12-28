@@ -1,7 +1,8 @@
 -- all_class_golden_spec.lua — All-Class Golden Regression Matrix &
 -- Crit/Defense pool-fence pins (Phase 1, fix/crit-defense-pool-fence).
 --
--- Covers all 9 WoW Forever classes (33 shipped spec profiles), putting
+-- Covers all 9 WoW Forever classes (34 shipped spec profiles: the 33 Wowhead
+-- packs plus the hand-written Shockadin kit, card t_42499400), putting
 -- the crew's mains (Paladin, Warrior, Shaman, Druid) first alongside all
 -- 5 alt classes (Hunter, Rogue, Priest, Mage, Warlock), and pins the
 -- poolFromTotals folds for Spell Crit (caster/healer profiles) and bonus
@@ -49,7 +50,7 @@ local TOTALS_CASTER = {
 }
 
 -- ═══════════════════════════════════════════════════════════════════════════════
--- A. STRUCTURAL MATRIX: all 9 classes / 33 profiles (endgame + leveling + caps)
+-- A. STRUCTURAL MATRIX: all 9 classes / 34 profiles (33 Wowhead packs + Shockadin; endgame + leveling + caps)
 -- ═══════════════════════════════════════════════════════════════════════════════
 local totalProfiles = 0
 for _, cls in ipairs(CLASSES) do

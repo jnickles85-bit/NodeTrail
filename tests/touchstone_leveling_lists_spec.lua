@@ -112,9 +112,11 @@ for class, byKey in pairs(V.WEIGHTS) do
         check(lv.url == "docs/forever-l60-stat-priorities-2026-11-29.txt",
           id .. " has no original page; it names the doc")
       elseif class == "PALADIN" and key == "shockadin" then
-        -- (card t_42499400) The hand-written Shockadin leveling list: its
-        -- order is the Retribution line of the priorities doc with the
-        -- Shockadin lift, and its page record is W21 (Retribution leveling
+        -- (card t_42499400; HOLD fix t_078078f5) The hand-written Shockadin
+        -- leveling list: its order is the doc's OWN Shockadin line
+        -- (docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes
+        -- — 'Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit >
+        -- Expertise 6.5%.'), and its page record is W21 (Retribution leveling
         -- tips), the page that prints the Shockadin gear direction.
         check(lv.listSource == "Mightie stat priority doc"
             and lv.url == "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips",
@@ -125,8 +127,8 @@ for class, byKey in pairs(V.WEIGHTS) do
       end
       check(lv.source:find("Leveling context below 60 only", 1, true) ~= nil, id .. " source says when it applies")
       if class == "PALADIN" and key == "shockadin" then
-        check(lv.source:find("DIRECTIONAL", 1, true) ~= nil,
-          id .. " source says the spell-power lift is directional")
+        check(lv.source:find("Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%", 1, true) ~= nil,
+          id .. " source quotes the doc's own Shockadin line")
         check(lv.source:find("Mightie's WoW Forever level 60", 1, true) ~= nil,
           id .. " source cites the doc line its order comes from")
       else

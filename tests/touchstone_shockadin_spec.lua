@@ -19,7 +19,12 @@
 --      list and a dungeon list. Spell Power / Spell Damage / Holy Power share
 --      the Spell Damage tier; Spell Penetration is NOT ranked (W2: it does
 --      nothing for the Paladin); Hit keeps the melee 8% cap and Expertise the
---      6.5% soft cap.
+--      6.5% soft cap. The LEVELING list is the doc's own Shockadin line
+--      (docs/forever-l60-stat-priorities-2026-11-29.txt: "Shockadin build:
+--      Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%") — Weapon
+--      DPS, Hit (doc's same-level 5% weapon cap), Spell Damage, Crit (the one
+--      crit stat), Expertise 6.5%, and nothing past Expertise (card
+--      t_078078f5, Ruth's HOLD fix on PR #451).
 --   C. THE JUDGING — with the shockadin kit the paladin's gear prices spell
 --      power and spell crit: a +10 Spell Power, a +10 Holy Damage and a
 --      +14 Critical Strike Rating each read UPGRADE with the spell tier named;
@@ -314,13 +319,73 @@ check(type(kit.leveling) == "table" and kit.leveling.context == "leveling"
 check(type(kit.dungeon) == "table" and kit.dungeon.context == "dungeon"
     and kit.dungeon.kind == "order" and #(kit.dungeon.tiers or {}) > 0,
   "the kit carries a dungeon list")
-check(names(kit.leveling) ==
-    "Weapon DPS,Hit,Expertise,Spell Damage,Strength,Intellect,Crit,Agility & Attack Power,Stamina",
-  "the Shockadin leveling order lifts Spell Damage above Strength (got "
-    .. names(kit.leveling) .. ")")
+check(names(kit.leveling) == "Weapon DPS,Hit,Spell Damage,Crit,Expertise",
+  "the Shockadin leveling order is the doc's Shockadin line: Weapon DPS > Hit > "
+    .. "Spell Power > Crit > Expertise (got " .. names(kit.leveling) .. ")")
+check(#(kit.leveling.tiers or {}) == 5,
+  "the Shockadin leveling list carries only the five tiers the doc's Shockadin line names (got "
+    .. tostring(#(kit.leveling.tiers or {})) .. ")")
+check(kit.leveling.tiers[1] and kit.leveling.tiers[1].name == "Weapon DPS"
+    and kit.leveling.tiers[1].stats[1] == "WeaponDps",
+  "the Shockadin leveling list leads with Weapon DPS")
 check(kit.leveling.tiers[2] and kit.leveling.tiers[2].capPercent == 5
     and kit.leveling.tiers[2].hitKind == "melee",
   "the Shockadin leveling Hit uses the doc's same-level 5% weapon cap")
+check(kit.leveling.tiers[3] and kit.leveling.tiers[3].name == "Spell Damage"
+    and #(kit.leveling.tiers[3].stats or {}) == 3
+    and kit.leveling.tiers[3].stats[1] == "SpellPower"
+    and kit.leveling.tiers[3].stats[2] == "SpellDamage"
+    and kit.leveling.tiers[3].stats[3] == "HolyPower",
+  "the Shockadin leveling Spell Power tier stands third and carries SpellPower, SpellDamage and HolyPower")
+check(kit.leveling.tiers[4] and kit.leveling.tiers[4].name == "Crit"
+    and kit.leveling.tiers[4].stats[1] == "Crit",
+  "the Shockadin leveling Crit stands fourth (the single crit stat, pricing spell crit)")
+check(kit.leveling.tiers[5] and kit.leveling.tiers[5].name == "Expertise"
+    and kit.leveling.tiers[5].capPercent == 6.5 and kit.leveling.tiers[5].valueUnit == "percent",
+  "the Shockadin leveling Expertise is the last tier, on the doc's 6.5% cap")
+check(kit.leveling.intellectCotl == nil,
+  "the Shockadin leveling list ranks no Intellect, so it carries no Champion of the Light note")
+-- the doc's Shockadin line ranks nothing past Expertise: no tier is invented
+-- for Strength, Intellect, Agility, Attack Power, Stamina, Haste or Weapon Skill
+do
+  local outOfLine = { Strength = true, Intellect = true, Agility = true,
+    AttackPower = true, Stamina = true, Haste = true, WeaponSkill = true,
+    SpellPenetration = true }
+  for _, t in ipairs(kit.leveling.tiers or {}) do
+    for _, w in ipairs(t.stats or {}) do
+      check(outOfLine[w] == nil,
+        "the Shockadin leveling list ranks no word the doc's Shockadin line leaves out (found " .. tostring(w) .. ")")
+    end
+  end
+end
+do
+  local lvSource = type(kit.leveling) == "table" and type(kit.leveling.source) == "string"
+    and kit.leveling.source or ""
+  check(lvSource:find("Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%", 1, true) ~= nil,
+    "the Shockadin leveling source quotes the doc's Shockadin line")
+  check(lvSource:find("forever-l60-stat-priorities-2026-11-29.txt", 1, true) ~= nil,
+    "the Shockadin leveling source cites the priorities doc")
+  check(lvSource:find("Mightie's WoW Forever level 60", 1, true) ~= nil,
+    "the Shockadin leveling source names the doc line its order comes from")
+  check(lvSource:find("no source publishes", 1, true) == nil,
+    "the Shockadin leveling source no longer claims no source publishes a Shockadin leveling order")
+  check(lvSource:find("DIRECTIONAL", 1, true) == nil,
+    "the Shockadin leveling order is the doc's own line, so its source claims no directional reading")
+  check(lvSource:find("unranked", 1, true) ~= nil,
+    "the Shockadin leveling source says what the doc's Shockadin line leaves unranked")
+  check(lvSource:find("Order-only", 1, true) ~= nil,
+    "the Shockadin leveling source still says Order-only")
+  check(lvSource:find("Leveling context below 60 only", 1, true) ~= nil,
+    "the Shockadin leveling source says when it applies")
+end
+-- the raid list is not the doc's Shockadin line: its source says so plainly
+do
+  local raidSource = type(kit.source) == "string" and kit.source or ""
+  check(raidSource:find("that line is this kit's LEVELING list", 1, true) ~= nil,
+    "the raid source says the doc's Shockadin line is the leveling list, not the raid list")
+  check(raidSource:find("the owner's call", 1, true) ~= nil,
+    "the raid source flags the raid-list question as the owner's call")
+end
 check(kit.dungeon.tiers[1] and kit.dungeon.tiers[1].capPercent == 6
     and kit.dungeon.tiers[1].hitKind == "melee",
   "the Shockadin dungeon Hit uses the level-62 6% cap")

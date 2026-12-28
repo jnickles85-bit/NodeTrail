@@ -8161,6 +8161,15 @@ Verdict.WEIGHTS = {
 -- Judgement of Righteousness k 0.42, Holy Strike Holy part k 0.19.
 -- DIRECTIONAL: the lift and the drop are the pack's reading of the Shockadin
 -- lines, not a published ordering. Order-only; no invented numeric weights.
+--
+-- THE LEVELING LIST IS THE DOC'S OWN SHOCKADIN LINE, not this raid list.
+-- Mightie's WoW Forever level 60 PvE stat priority doc (compiled 2026-11-29;
+-- docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes) prints
+-- "Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise
+-- 6.5%." By the pack rule that the priority sheet is the source for leveling
+-- lists (Mightie, 2026-11-30) the leveling sub-kit below is that line as
+-- written; the raid list above stays the fetched Wowhead Retribution raid
+-- list, as every endgame list in this table is (card t_078078f5).
 Verdict.WEIGHTS.PALADIN.shockadin = {
 	name = "Shockadin",
 	kind = "order",
@@ -8186,7 +8195,7 @@ Verdict.WEIGHTS.PALADIN.shockadin = {
 	-- the Retribution lists: Verdict.orderReason annotates a deciding
 	-- Intellect; detail.decidedBy keeps the bare word.
 	intellectCotl = true,
-	source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps (updated 2026-11-23, dossier read 2026-12-22). Shockadin order (card t_42499400, Dec 27 2026): no approved source publishes a Shockadin page or a ranked Shockadin stat list, so this kit is the Retribution raid list of W3, Wowhead Retribution Paladin Stat Priority in WoW Forever by Surveillant, with the two movements the Retribution corpus supports for the 23/0/28 Shockadin build (W9): Spell Damage lifted above Strength (W15, Ret BiS, updated 2026-12-21: 'Shockadins will also tend to favor the spell power options'; 'Shockadin prefers Spell Power a bit more' — W21, Ret leveling guide, updated 2026-12-13, Shockadin: 'Aim for spell power on gear', and Seal of Righteousness has 'No benefit from attack power') and Spell Penetration dropped (W2, Protection stat page: 'there is no Holy resistance in the game, so Spell Penetration does nothing for the Paladin'). Hit keeps W3's melee 8% cap (seals trigger only on a landed melee swing, W3; Precision 3% plus Divine Precision 2/3 so the two do not overcap, W2); Crit is the single crit stat for melee and spells (W3); Intellect is ranked for Champion of the Light, 60% of Intellect to Spell Power at 3/3 (W3, W17; strong from level 39, M3). Pack-measured ret channel (Physical.lua, owner-measured Dec 19 2026): Seal of Righteousness 0.0765-0.12 SP per swing, Judgement of Righteousness k 0.42, Holy Strike Holy part k 0.19. DIRECTIONAL: the spell-power lift and the Spell Penetration drop are this pack's reading of the Shockadin lines, not a published ordering. Order-only; no invented numeric weights.",
+	source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps (updated 2026-11-23, dossier read 2026-12-22). Shockadin order (card t_42499400, Dec 27 2026): no approved source publishes a Shockadin page or a ranked Shockadin stat list, so this kit is the Retribution raid list of W3, Wowhead Retribution Paladin Stat Priority in WoW Forever by Surveillant, with the two movements the Retribution corpus supports for the 23/0/28 Shockadin build (W9): Spell Damage lifted above Strength (W15, Ret BiS, updated 2026-12-21: 'Shockadins will also tend to favor the spell power options'; 'Shockadin prefers Spell Power a bit more' — W21, Ret leveling guide, updated 2026-12-13, Shockadin: 'Aim for spell power on gear', and Seal of Righteousness has 'No benefit from attack power') and Spell Penetration dropped (W2, Protection stat page: 'there is no Holy resistance in the game, so Spell Penetration does nothing for the Paladin'). Hit keeps W3's melee 8% cap (seals trigger only on a landed melee swing, W3; Precision 3% plus Divine Precision 2/3 so the two do not overcap, W2); Crit is the single crit stat for melee and spells (W3); Intellect is ranked for Champion of the Light, 60% of Intellect to Spell Power at 3/3 (W3, W17; strong from level 39, M3). Pack-measured ret channel (Physical.lua, owner-measured Dec 19 2026): Seal of Righteousness 0.0765-0.12 SP per swing, Judgement of Righteousness k 0.42, Holy Strike Holy part k 0.19. DIRECTIONAL: the spell-power lift and the Spell Penetration drop are this pack's reading of the Shockadin lines, not a published ordering. Mightie's priorities doc (docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes) prints the Shockadin line 'Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%.' — that line is this kit's LEVELING list (see leveling.source), by the pack rule that the priority sheet is the source for leveling lists (Mightie, 2026-11-30); the RAID list stays the fetched Wowhead Retribution raid list, the source every endgame list in this table comes from, and whether the doc's Shockadin line should also govern the raid list is the owner's call (flagged on PR #451, card t_078078f5). Order-only; no invented numeric weights.",
 	leveling = {
 		name = "Shockadin",
 		kind = "order",
@@ -8195,26 +8204,35 @@ Verdict.WEIGHTS.PALADIN.shockadin = {
 		url = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips",
 		updated = "2026-12-13",
 		fetched = "2026-12-22",
-		-- order note: DIRECTIONAL (card t_42499400, Dec 27 2026): the tier order is the Retribution leveling line of Mightie's WoW Forever level 60 PvE stat priority doc (compiled 2026-11-29; docs/forever-l60-stat-priorities-2026-11-29.txt: 'Retribution (2H): Weapon damage > Hit 8% > Expertise 6.5% > Strength ≈ Spell Power > Intellect > Crit > Agility / AP > Stamina') with Spell Power lifted above Strength for the Shockadin build. Leveling context below 60 only (Mightie, 2026-11-29); Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). The doc ties Strength and Spell Power; a Shockadin is where the tie breaks toward Spell Power (W21 Shockadin: 'Aim for spell power on gear'; W15: 'Shockadin prefers Spell Power a bit more'). No source publishes a Shockadin leveling order.
+		-- order note (card t_42499400; HOLD fix card t_078078f5, Dec 27 2026):
+		-- the tier order is the SHOCKADIN line of Mightie's WoW Forever level 60
+		-- PvE stat priority doc (compiled 2026-11-29;
+		-- docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes),
+		-- as written: 'Shockadin build: Weapon DPS > Hit 8% > Spell Power >
+		-- Crit > Expertise 6.5%.' That line is this spec's own line, so the
+		-- leveling list is the doc's line and not the Retribution one: '>'
+		-- separates tiers and nothing is tied. Mightie, 2026-11-30: the
+		-- priority sheet is the source for leveling lists, and Hit, Expertise
+		-- and Defense carry caps on leveling lists at the doc's numbers — Hit
+		-- at the doc's same-level 5% weapon cap (the 'Hit 8%' the line prints
+		-- is the raid-boss cap every doc line prints; the same convention
+		-- gives the Retribution leveling list Hit 5%), Expertise at the 6.5%
+		-- the line prints. The doc's 'Spell Power' is this pack's Spell Damage
+		-- tier (SpellPower, SpellDamage, HolyPower), as on the raid and dungeon
+		-- lists; Crit is the ONE crit stat (W3), so its tier prices spell crit
+		-- beside melee crit. The line names nothing past Expertise: Strength,
+		-- Intellect, Agility, Attack Power, Stamina, Haste and Weapon Skill are
+		-- unranked while leveling — no tier is invented for them, and
+		-- Intellect's Champion of the Light note is the raid and dungeon
+		-- lists' alone. Leveling context below 60 only (Mightie, 2026-11-29).
 		tiers = {
 			{ name = "Weapon DPS", stats = { "WeaponDps" } },
 			{ name = "Hit", stats = { "Hit" }, capPercent = 5, hitKind = "melee", ratingPerPercent = 10 }, -- leveling: the doc's same-level weapon hit cap (Mightie, 2026-11-30)
+			{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } }, -- the doc's 'Spell Power' (this pack's Spell Damage tier)
+			{ name = "Crit", stats = { "Crit" } }, -- the single crit stat: prices spell crit beside melee crit (W3)
 			{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
-			{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage", "HolyPower" } },
-			{ name = "Strength", stats = { "Strength" } },
-			{ name = "Intellect", stats = { "Intellect" } },
-			{ name = "Crit", stats = { "Crit" } },
-			{ name = "Agility & Attack Power", stats = { "Agility", "AttackPower" } },
-			{ name = "Stamina", stats = { "Stamina" } },
 		},
-		-- Champion of the Light (Ret tree, 60% of Intellect to Spell Power at
-		-- 3/3; W3, W17) is why Intellect is ranked, and M3 (Maxroll Paladin
-		-- leveling guide, updated 2026-12-08) notes Intellect only becomes a
-		-- powerful damage stat at level 39 with the talent. Same ruling as the
-		-- Retribution lists: Verdict.orderReason annotates a deciding
-		-- Intellect; detail.decidedBy keeps the bare word.
-		intellectCotl = true,
-		source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips (updated 2026-12-13, dossier read 2026-12-22). Shockadin leveling order (card t_42499400, Dec 27 2026): the Retribution leveling line of Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (docs/forever-l60-stat-priorities-2026-11-29.txt) — Weapon damage > Hit 8% > Expertise 6.5% > Strength tied with Spell Power > Intellect > Crit > Agility / AP > Stamina — with Spell Power lifted above Strength for the Shockadin build. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). DIRECTIONAL: no source publishes a Shockadin leveling order; W21 (Ret leveling guide, updated 2026-12-13) prints the Shockadin gear direction — 'Aim for spell power on gear'; 'Use Seal of Righteousness as your primary seal, always. Aim for faster weapons, ideally with high spell power, a spell power-based proc, and/or high weapon DPS. This can sometimes include 1-handed weapons.' — and W15 (updated 2026-12-21) says 'Shockadin prefers Spell Power a bit more'; the tie the doc prints is broken toward Spell Power by this pack. Order-only; no invented numeric weights.",
+		source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips (updated 2026-12-13, dossier read 2026-12-22). Shockadin leveling order (card t_42499400; HOLD fix card t_078078f5, Dec 27 2026): the Shockadin line of Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes) — 'Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%.' — as written: Weapon DPS, Hit, Spell Power (this pack's Spell Damage tier: SpellPower, SpellDamage, HolyPower), Crit, Expertise. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30): Hit at the doc's same-level 5% weapon cap — the 8% the line prints is the raid-boss cap, and the pack's leveling convention is the same-level 5% melee figure, as on the Retribution leveling list — and Expertise at the 6.5% the line prints. Crit is the single crit stat for melee and spells (W3: 'Critical Strike Chance is now a single stat that affects your melee attacks and your spells at the same time'), so the Crit tier prices spell crit beside melee crit. The line ranks nothing past Expertise: Strength, Intellect, Agility, Attack Power, Stamina, Haste and Weapon Skill are unranked on it and no tier is invented for them (Intellect's Champion of the Light note is the raid and dungeon lists' alone). W21 (Ret leveling guide, updated 2026-12-13) stays the list's page record and prints the Shockadin gear direction — 'Aim for spell power on gear'; 'Use Seal of Righteousness as your primary seal, always. Aim for faster weapons, ideally with high spell power, a spell power-based proc, and/or high weapon DPS. This can sometimes include 1-handed weapons.' — which agrees with the doc line's Spell Power placement. Order-only; no invented numeric weights.",
 	},
 	dungeon = {
 		name = "Shockadin",
@@ -14554,8 +14572,13 @@ Verdict.OFF_HAND_BUCKETS = {
 		TANK    = { shield = "required" },  -- Protection
 		HEALER  = { shield = "allowed", contested = true },  -- Holy (contested in corpus; settled to allowed, §4.2)
 		-- §4: retribution is a two-hand commitment, exactly like warrior Arms.
-		-- The role word is unambiguous here (ret is the only paladin DAMAGER
-		-- spec), so no name lookup is needed.
+		-- The client's role word is unambiguous here: the only paladin
+		-- DAMAGER the client names is Retribution (the pack's Shockadin
+		-- pick, card t_42499400, is an explicit Gear-for selection on the
+		-- Ret tree and never a client spec name), so no name lookup is
+		-- needed. A Shockadin's own off-hand policy — W21: Shockadin weapons
+		-- "can sometimes include 1-handed weapons" — is a flagged follow-up,
+		-- not settled by this row.
 		DAMAGER = { shield = "irrelevant" },
 	},
 	SHAMAN = {

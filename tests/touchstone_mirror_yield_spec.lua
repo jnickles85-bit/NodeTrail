@@ -1048,9 +1048,16 @@ for _, id in ipairs({
 -- or below the spell family's floor, the same mechanism THE FLOOR'S
 -- AMENDMENT and THE STACKED CENSUS describe. Measured from a dump of the
 -- corpora on this board, never predicted: 693 -> 735. The grid corpus grew
--- 108,288 -> 111,744 cases and the sweep 61,732 -> 62,902 (both construction
+-- 108,288 -> 111,744 cases and the sweep 61,732 -> 62,677 (both construction
 -- counts gain the new pack's own cases); the sweep's walk x mirror
 -- population went 627 -> 677, the grid's stands. No existing pair moved.
+-- The HOLD fix (card t_078078f5, Dec 27 2026) put the Shockadin LEVELING
+-- list on the doc's own five-tier Shockadin line (Weapon DPS, Hit, Spell
+-- Damage, Crit, Expertise) instead of the nine-tier Ret line with the lift:
+-- twelve tier words become seven, so the pack's sweep construction drops
+-- 1,170 -> 945 cases and the sweep corpus 62,902 -> 62,677. Re-measured from
+-- a dump: the 42 fixture pairs above still stand, the walk x mirror
+-- population is unmoved, the grid is untouched (this list is leveling-only).
 for _, id in ipairs({
   "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.03",
   "sweep|PALADIN|shockadin|leveling|loss=HolyPower|set=hi2|ls=0.08|gs=0.05",
@@ -1396,8 +1403,8 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 check(caseCount.grid == 111744,
   "grid corpus construction: 111,744 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 62902,
-  "sweep corpus construction: 62,902 cases (got " .. caseCount.sweep .. ")")
+check(caseCount.sweep == 62677,
+  "sweep corpus construction: 62,677 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")
