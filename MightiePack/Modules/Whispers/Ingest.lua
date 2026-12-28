@@ -26,7 +26,14 @@
 --     recording; only hiding stops.
 --
 -- `delivery`-free outgoing lines come from the `_INFORM` echo, never written
--- optimistically (settled, do not "fix").
+-- optimistically (settled, do not "fix"). The echo pairs with its pending
+-- entry FIRST and stores the line in the conversation that entry was recorded
+-- under — the one the composer sent into — because the echo's own contact
+-- resolution reads live data again and can disagree with it (a Battle.net
+-- account id the API no longer answers for lands on the session-only
+-- `unresolved::bn:<id>` thread, or on another friend's thread when the numeric
+-- id has shifted). A stock-chat echo (no pending entry) keeps resolving its
+-- key exactly as before.
 
 local _, pkg = ...
 pkg = pkg or {}
@@ -429,14 +436,101 @@ function Ingest.HandleIncoming(rt, eventName, payload)
   }
 end
 
+-- A7 drops a line whose id the conversation already holds. When the line came
+-- from a pending send that is only right when the stored line IS this send:
+-- then the pending metadata is stamped onto it. A reused chat line id (chat
+-- line ids restart every UI session) points at a DIFFERENT line — the new
+-- message gets its own id instead of being swallowed. Returns true when the
+-- conversation holds the line afterwards.
+local function storePairedOutgoing(rt, conversationKey, outgoing, entry)
+  local conversation = Store.Find(rt.store, conversationKey)
+  if conversation == nil then
+    return false
+  end
+  local existing
+  for _, message in ipairs(conversation.messages or {}) do
+    if message.id == outgoing.id then
+      existing = message
+      break
+    end
+  end
+  if existing ~= nil and existing.direction == "out" and existing.text == outgoing.text then
+    if existing.wireId == nil then
+      existing.wireId = entry.wireId
+    end
+    if existing.replyTo == nil then
+      existing.replyTo = entry.replyTo
+    end
+    if existing.partIndex == nil then
+      existing.partIndex = entry.partIndex
+    end
+    if existing.partCount == nil then
+      existing.partCount = entry.partCount
+    end
+    if existing.join == nil then
+      existing.join = entry.join
+    end
+    return true
+  end
+  if existing == nil then
+    return false
+  end
+  local baseId = tostring(outgoing.id)
+  local candidate = baseId .. "-out"
+  local suffix = 1
+  while Store.HasMessageId(conversation, candidate) do
+    suffix = suffix + 1
+    candidate = baseId .. "-out" .. tostring(suffix)
+  end
+  outgoing.id = candidate
+  return Store.AppendOutgoing(rt.store, conversationKey, outgoing) ~= false
+end
+
+-- The contact a stored conversation describes — what a composer-paired echo
+-- stamps on its line when the echo's own resolution could not name the
+-- contact (a Battle.net account the live API no longer answers for).
+local function contactFromConversation(conversation)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  return {
+    channel = conversation.channel,
+    displayName = conversation.displayName or conversation.contactDisplayName,
+    guid = conversation.guid,
+    bnetAccountID = conversation.bnetAccountID,
+    battleTag = conversation.battleTag,
+    gameAccountName = conversation.gameAccountName,
+    className = conversation.className,
+    classTag = conversation.classTag,
+    raceName = conversation.raceName,
+    raceTag = conversation.raceTag,
+    factionName = conversation.factionName,
+  }
+end
+
 function Ingest.HandleOutgoing(rt, eventName, payload)
-  local contact, conversationKey = Ingest.BuildConversationContact(rt, payload)
+  local contact, resolvedKey = Ingest.BuildConversationContact(rt, payload)
   local sentAt = type(payload.replayedAt) == "number" and payload.replayedAt
     or (type(rt.now) == "function" and rt.now() or 0)
 
-  Ingest.ConfirmWhisperAvailability(rt, payload, contact)
+  local fromPending, pendingText, entry, pendingKey = Pending.Resolve(rt, resolvedKey, payload, sentAt)
+  -- The pending entry knows the conversation the composer sent into. The
+  -- echo's own resolution reads live data again (the name, the Battle.net
+  -- account id on the event) and can disagree with it — an unresolved
+  -- `unresolved::bn:<id>` thread, or another friend's thread when the numeric
+  -- id has shifted. A consumed pending entry must never leave the line in a
+  -- conversation the window is not showing: promote it into the pending
+  -- entry's conversation.
+  local conversationKey = resolvedKey
+  if entry ~= nil and pendingKey ~= nil and pendingKey ~= resolvedKey then
+    local pendingConversation = Store.Find(rt.store, pendingKey)
+    if pendingConversation ~= nil then
+      conversationKey = pendingKey
+      contact = contactFromConversation(pendingConversation) or contact
+    end
+  end
 
-  local fromPending, pendingText, entry = Pending.Resolve(rt, conversationKey, payload, sentAt)
+  Ingest.ConfirmWhisperAvailability(rt, payload, contact)
   local informPayload = payload
   if pendingText ~= nil and pendingText ~= payload.text then
     -- Classic can strip a quest-link envelope from the echo; the pending text
@@ -459,11 +553,16 @@ function Ingest.HandleOutgoing(rt, eventName, payload)
 
   -- A replayed reply older than the newest message leaves unread alone.
   local isNewest = true
+  local appended
   if payload.replayedAt then
     local _, insertedNewest = Store.InsertOutgoingChronological(rt.store, conversationKey, outgoing)
     isNewest = insertedNewest ~= false
+    appended = isNewest
   else
-    Store.AppendOutgoing(rt.store, conversationKey, outgoing)
+    appended = Store.AppendOutgoing(rt.store, conversationKey, outgoing) ~= false
+  end
+  if not appended and entry ~= nil then
+    storePairedOutgoing(rt, conversationKey, outgoing, entry)
   end
   if isNewest then
     Store.MarkRead(rt.store, conversationKey)
