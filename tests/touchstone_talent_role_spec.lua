@@ -620,8 +620,8 @@ if type(open) == "function" then pcall(open, host.gearForButton) end
 check(host and host.gearForMenu:IsShown() == true, "H: a click opens the list")
 local items = (host and host.gearForItems) or {}
 local want = { "> Auto (Holy)", "Holy", "Protection", "Protection (Defensive)",
-  "Protection (Offensive)", "Retribution" }
-check(#items == #want, "H: Auto plus the five Paladin specs (got " .. #items .. ")")
+  "Protection (Offensive)", "Retribution", "Shockadin" }
+check(#items == #want, "H: Auto plus the six Paladin specs (got " .. #items .. ")")
 for i, w in ipairs(want) do
   check(items[i] and btnText(items[i]) == w,
     "H: item " .. i .. " is " .. w .. " (got " .. tostring(items[i] and btnText(items[i])) .. ")")
@@ -709,10 +709,11 @@ gBtn:Hide()
 check(gMenu:IsShown() ~= true and gCatch:IsShown() ~= true, "H2: the button's OnHide closes the list and the catcher")
 gBtn:Show()
 
--- Surplus items: six Paladin rows, then a Mage's four on the same host.
+-- Surplus items: seven Paladin rows (Shockadin joined the picker, card
+-- t_42499400), then a Mage's four on the same host.
 if type(gOpen) == "function" then pcall(gOpen, gBtn) end
 local gItems = host.gearForItems or {}
-check(#gItems == 6, "H2: six Paladin rows (got " .. #gItems .. ")")
+check(#gItems == 7, "H2: seven Paladin rows (got " .. #gItems .. ")")
 C.FireScript(gCatch, "OnMouseDown", "LeftButton")
 setClass("Mage", "MAGE")
 if type(gOpen) == "function" then pcall(gOpen, gBtn) end
