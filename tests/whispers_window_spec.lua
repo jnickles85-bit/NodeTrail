@@ -54,7 +54,8 @@
 --       UIParent, right-edge default, drag persistence in
 --       MightiePackWhisperCharDB.icon, click toggles, shift-click marks all
 --       read, the unread badge (total, 99+, hidden at zero), the badge flush
---       with the window closed, the hover tooltip's two bindings;
+--       with the window closed, the hover tooltip's two bindings — and the
+--       unread senders/counts above them while the badge is non-zero (#10);
 --   W13 the toast preview: rides the alert gate (2s throttle, no toast while
 --       the conversation is open, never in combat lockdown, A8 sound coupling
 --       unchanged), sender + preview + ×, click-to-open, lifetime + fade;
@@ -81,6 +82,24 @@
 --       one line again with the well restored; Send stays on the box's top; the
 --       frame, header and rail never move; no content length (800 bytes, N
 --       newlines) overflows the box geometry.
+--   W23 the finish pass (W-01): a refused send is never silent — the reason
+--       Send.Handle records ("No sender API", "BattleTag mismatch",
+--       "BattleTag not resolved") is read from rt.sendStatusByConversation
+--       and shown under the composer, the footer grows 16px and the well gives
+--       it up, and the next send that proceeds clears the record and the line;
+--   W24 (W-01 Improvement #2): a failed line wears the dangerMuted edge @0.6
+--       and a textPrimary "Not sent — <reason>" caption beside Retry / Discard
+--       (blocked and delivered lines do not);
+--   W25 (W-02): a word is text — every rail label and every button-face label
+--       clears 4.5:1 in every state, computed from the tokens; gold / rose /
+--       danger stay on washes, edges and bars;
+--   W26 (W-04): the blank transcript shows one centred muted line (+ New,
+--       /wm hide) and hides it once a line is painted;
+--   W27 (W-05): the header Del and /wm clear both confirm through the
+--       contact-naming StaticPopup, and delete only on accept (a host with no
+--       popup surface falls back to the direct path);
+--   W28 (W-06) META_PART_GAP / TOAST_GAP are 8 (the between-items Carbon step),
+--       and (#10) the icon tooltip lists the unread senders/counts, capped.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_window_spec.lua
 
@@ -1702,7 +1721,9 @@ do
   check(rp == "BOTTOMLEFT" and rrp == "BOTTOMLEFT" and rx == 12 and ry == 34,
     "a saved icon position wins over the default")
 
-  -- The tooltip carries the reference's two bindings.
+  -- The tooltip carries the reference's two bindings — and, while the badge is
+  -- non-zero, the unread sender above them (#10; one whisper from Alice is
+  -- unread at this point).
   local tipLines, tipShown, tipOwner, tipAnchor = {}, false, nil, nil
   local realSetOwner, realSetText = GameTooltip.SetOwner, GameTooltip.SetText
   local realAddLine, realShow, realHide = GameTooltip.AddLine, GameTooltip.Show, GameTooltip.Hide
@@ -1714,8 +1735,11 @@ do
   icon:GetScript("OnEnter")(icon)
   check(tipOwner == icon and tipAnchor == "ANCHOR_RIGHT", "the tooltip owns the icon")
   check(tipShown == true and tipLines[1] == "Whispers", "the tooltip titles Whispers")
-  check(tipLines[2] == "Open/close: /wm", "the tooltip states the open/close binding")
-  check(tipLines[3] == "Shift-click: mark all as read", "the tooltip states the shift-click binding")
+  check(tipLines[2] == "Alice — 1 unread",
+    "#10. the tooltip lists the unread sender while the badge is non-zero (got "
+      .. tostring(tipLines[2]) .. ")")
+  check(tipLines[3] == "Open/close: /wm", "the tooltip states the open/close binding")
+  check(tipLines[4] == "Shift-click: mark all as read", "the tooltip states the shift-click binding")
   icon:GetScript("OnLeave")(icon)
   check(tipShown == false, "leaving the icon hides the tooltip")
   GameTooltip.SetOwner, GameTooltip.SetText = realSetOwner, realSetText
@@ -2382,8 +2406,9 @@ do
   local ir = T.R("sendIdle")
   check(near(send.backdropColor[1], ir) and near(send.backdropColor[4], 1),
     "W19. the empty Send wears #181615 (sendIdle)")
-  local mr = T.R("textMeta")
-  check(near(send._label.color[1], mr), "W19. the empty Send's label is the muted grey")
+  local mr = T.R("textSecondary")
+  check(near(send._label.color[1], mr),
+    "W19. the empty Send's label is textSecondary (W-02: a word is text — 6.24:1 on sendIdle)")
   check(W.composerPlaceholder:IsShown() == true
     and W.composerPlaceholder:GetText() == "Enter to send",
     "W19. an empty box shows 'Enter to send'")
@@ -2888,6 +2913,467 @@ do
   check(bg:GetHeight() == base.box and list:GetOffset() == 10,
     "W22. and keeps it when the box clears back to one line")
   _G.SendChatMessage = nil
+end
+
+-- ── W23: W-01 — a refused send is never silent; the status line under the box
+-- The availability refusal Send.Handle records in rt.sendStatusByConversation
+-- (with the short reason Transport.FromStatus now carries: "No sender API",
+-- "BattleTag mismatch", "BattleTag not resolved") is read by the window: it
+-- shows under the composer, the footer grows by STATUS_LINE_HEIGHT and the
+-- well gives it up, the text stays in the box — and the next send that
+-- proceeds clears both the record and the line.
+do
+  local world = freshWorld()
+  local Win, rt, W, Send = world.Win, world.rt, world.W, world.W.Send
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  Win.Show()
+  Win.Select("wow::WOW::alice")
+  local line = W.sendStatusLine
+  check(type(line) == "table", "W-01. the footer carries a send-status line")
+  check(line:IsShown() == false, "W-01. no status line at rest")
+  check(line.size == M.LABEL_SIZE, "W-01. the status line is an 11px label")
+  local pr = { T.R("textPrimary") }
+  check(line.color ~= nil and math.abs(line.color[1] - pr[1]) < 0.002,
+    "W-01. the status line is textPrimary (dangerMuted on panel is 4.36:1, under the word floor)")
+  local baseFooter = W.composerFooter:GetHeight()
+  local baseThread = W.transcriptPane:GetHeight()
+  local baseBox = W.composerBg:GetHeight()
+  check(baseFooter == M.COMPOSER_HEIGHT and baseThread == 479, "precondition: footer 48, well 479")
+
+  -- No sender API in this world: pressing Send is refused.
+  W.composer:SetText("hello Alice")
+  check(Win.SendComposer() == false, "W-01. a send with no sender API is refused")
+  check(#alice.messages == 0, "W-01. a refused send stores no line")
+  check(W.composer:GetText() == "hello Alice", "W-01. the refused text stays in the box")
+  local rec = Win.SendStatus("wow::WOW::alice")
+  check(rec ~= nil and rec.status == "Send unavailable" and rec.reason == "No sender API",
+    "W-01. Send.Handle records the status and the reason (reason " .. tostring(rec and rec.reason) .. ")")
+  check(W.sendStatusLine:IsShown() == false, "W-01. nothing paints until the frame's dirty flush")
+  rt.refreshWindow()  -- Send.Handle already marked it dirty; the frame's OnUpdate flushes
+  W.frame:GetScript("OnUpdate")(W.frame, 0.016)
+  check(W.sendStatusLine:IsShown() == true, "W-01. the frame's flush shows the status line under the composer")
+  check(W.sendStatusLine:GetText() == "Send unavailable — No sender API",
+    "W-01. the line states the status and its short reason (got "
+      .. tostring(W.sendStatusLine:GetText()) .. ")")
+  check(W.composerFooter:GetHeight() == baseFooter + M.STATUS_LINE_HEIGHT,
+    "W-01. the footer grows by the 16px status band")
+  check(W.transcriptPane:GetHeight() == baseThread - M.STATUS_LINE_HEIGHT,
+    "W-01. the transcript well gives the band up")
+  check(W.composerBg:GetHeight() == baseBox,
+    "W-01. the composer box itself does not grow")
+  local lp, lrel, lrelPoint, lx, ly = W.sendStatusLine:GetPoint(1)
+  check(lp == "BOTTOMLEFT" and lrel == W.composerFooter and lrelPoint == "BOTTOMLEFT"
+    and lx == M.COMPOSER_PAD_X and ly == M.COMPOSER_PAD_Y,
+    "W-01. the status line sits at the footer's bottom-left margin, under the box")
+
+  -- A sender appears: the next send proceeds and clears the record + the line.
+  _G.SendChatMessage = function(text, chatType, lang, target)
+    world.sent[#world.sent + 1] = { text = text, chatType = chatType, target = target }
+  end
+  check(Win.SendComposer() == true, "W-01. with a sender API the send proceeds")
+  check(rt.sendStatusByConversation["wow::WOW::alice"] == nil,
+    "W-01. a send that proceeds clears the stored status")
+  W.frame:GetScript("OnUpdate")(W.frame, 0.016)
+  check(W.sendStatusLine:IsShown() == false, "W-01. the status line clears on the next successful send")
+  check(W.composerFooter:GetHeight() == baseFooter and W.transcriptPane:GetHeight() == baseThread,
+    "W-01. the footer and the well return to 48 / 479")
+  _G.SendChatMessage = nil
+
+  -- The text helper.
+  check(Win.SendStatusText(nil) == nil, "W-01. no record, no status text")
+  check(Win.SendStatusText({ status = "Send unavailable" }) == "Send unavailable",
+    "W-01. a record with no reason shows the status alone")
+  check(Win.SendStatusText({ status = "Send unavailable", reason = "No sender API" })
+    == "Send unavailable — No sender API", "W-01. status plus reason reads as one line")
+
+  -- A Battle.net target that cannot be addressed carries its own reason too.
+  local bworld = freshWorld()
+  local BWin, brt, BW, BSend = bworld.Win, bworld.rt, bworld.W, bworld.W.Send
+  BWin.Bind(brt)
+  brt.bnetApi = {
+    GetAccountInfoByID = function()
+      return { bnetAccountID = 55, battleTag = "Eve#9999", isOnline = true }
+    end,
+    SendWhisper = function() return true end,
+  }
+  local bkey = "bnet::BN::bob#1234"
+  brt.store.conversations[bkey] = bworld.Store.NewRecord.New(bkey, {
+    channel = "BN", displayName = "Bob#1234", battleTag = "Bob#1234", bnetAccountID = 14,
+  })
+  BWin.Show()
+  BWin.Select(bkey)
+  BW.composer:SetText("hi there")
+  check(BWin.SendComposer() == false, "W-01. a Battle.net target whose resolved account disagrees is refused")
+  local brec = BWin.SendStatus(bkey)
+  check(brec ~= nil and brec.reason == "BattleTag not resolved",
+    "W-01. a Battle.net target that cannot be resolved says so (got "
+      .. tostring(brec and brec.reason) .. ")")
+  BW.frame:GetScript("OnUpdate")(BW.frame, 0.016)
+  check(BW.sendStatusLine:IsShown() == true
+    and BW.sendStatusLine:GetText() == "Send unavailable — BattleTag not resolved",
+    "W-01. the window shows the Battle.net reason (got "
+      .. tostring(BW.sendStatusLine:GetText()) .. ")")
+  -- Stored tag vs payload tag disagree: Send.Handle's own mismatch reason.
+  local okClash = BSend.Handle(brt, {
+    conversationKey = bkey, channel = "BN", battleTag = "Other#1111",
+    bnetAccountID = 14, displayName = "Bob#1234", text = "hi",
+  })
+  local crec = BWin.SendStatus(bkey)
+  check(okClash == false and crec ~= nil and crec.reason == "BattleTag mismatch",
+    "W-01. a stored/payload BattleTag disagreement is 'BattleTag mismatch' (got "
+      .. tostring(crec and crec.reason) .. ")")
+  BW.frame:GetScript("OnUpdate")(BW.frame, 0.016)
+  check(BW.sendStatusLine:GetText() == "Send unavailable — BattleTag mismatch",
+    "W-01. the window shows the BattleTag mismatch reason (got "
+      .. tostring(BW.sendStatusLine:GetText()) .. ")")
+end
+
+-- ── W24: W-01 Improvement #2 — a failed line is visibly "Not sent" ──────────
+-- A failed line wears the dangerMuted edge @0.6 and says "Not sent — <its own
+-- stored reason>" beside its Retry / Discard buttons; a blocked line and a
+-- delivered one do not.
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local M = Win.METRICS
+  Win.Bind(rt)
+  local lee = addConversation(world, "wow::WOW::lee", { channel = "WOW", displayName = "Lee" })
+  lee.messages = {
+    { id = "f1", direction = "out", kind = "user", text = "hello?", sentAt = 300,
+      delivery = "failed", blockedReason = "Send failed" },
+    { id = "b1", direction = "out", kind = "user", text = "blocked one", sentAt = 310,
+      delivery = "blocked", blockedReason = "Target offline" },
+    { id = "d1", direction = "out", kind = "user", text = "delivered", sentAt = 320 },
+  }
+  Win.Show()
+  Win.Select("wow::WOW::lee")
+  local pool = W.transcriptRows
+  check(pool[1]._kind == "bubble" and pool[1]._messageId == "f1", "precondition: the failed line is row 1")
+  local dm = T.R("dangerMuted")
+  check(math.abs(pool[1]._bubble.backdropBorderColor[1] - dm) < 0.002
+    and math.abs(pool[1]._bubble.backdropBorderColor[4] - 0.6) < 0.002,
+    "W-01b. a failed bubble wears the dangerMuted edge @0.6")
+  check(pool[1]._notSent:IsShown() == true
+    and pool[1]._notSent:GetText() == "Not sent — Send failed",
+    "W-01b. the failed line says 'Not sent' with its stored reason (got "
+      .. tostring(pool[1]._notSent:GetText()) .. ")")
+  check(pool[1]._notSent.size == M.LABEL_SIZE, "W-01b. the caption is an 11px label")
+  local ptr = T.R("textPrimary")
+  check(math.abs(pool[1]._notSent.color[1] - ptr) < 0.002,
+    "W-01b. the caption word is textPrimary — danger stays on the edge")
+  check(pool[1]._retry:IsShown() == true and pool[1]._discard:IsShown() == true,
+    "W-01b. Retry / Discard still sit on a failed line")
+  local _, _, _, _, cy = pool[1]._notSent:GetPoint(1)
+  local rp, _, _, _, ry = pool[1]._retry:GetPoint(1)
+  check(rp == "TOPRIGHT" and cy == ry,
+    "W-01b. the caption rides the actions' own line beside Retry / Discard")
+  -- Blocked: Discard only, no caption, rose edge as before.
+  local rose = T.R("whisperRose")
+  check(pool[2]._notSent:IsShown() == false and pool[2]._discard:IsShown() == true
+    and pool[2]._retry:IsShown() == false,
+    "W-01b. a blocked line keeps Discard alone, with no Not sent caption")
+  check(math.abs(pool[2]._bubble.backdropBorderColor[1] - rose) < 0.002
+    and math.abs(pool[2]._bubble.backdropBorderColor[4] - 0.38) < 0.002,
+    "W-01b. a blocked line keeps the whisperRose @0.38 edge")
+  -- Delivered: nothing of the sort.
+  check(pool[3]._notSent:IsShown() == false and pool[3]._retry:IsShown() == false
+    and pool[3]._discard:IsShown() == false,
+    "W-01b. a delivered line carries no actions and no caption")
+  -- The caption's words.
+  check(Win.NotSentText({ delivery = "failed", blockedReason = "Message too long" })
+    == "Not sent — Message too long", "W-01b. NotSentText reuses the record's reason")
+  check(Win.NotSentText({ delivery = "failed" }) == "Not sent",
+    "W-01b. a failed line with no reason still says 'Not sent'")
+  check(Win.NotSentText({ delivery = "blocked", blockedReason = "x" }) == nil
+    and Win.NotSentText({}) == nil and Win.NotSentText(nil) == nil,
+    "W-01b. only a failed line carries the caption")
+end
+
+-- ── W25: W-02 — a word is text: 4.5:1 in every row and button state ─────────
+do
+  local world = freshWorld({ clock = { now = 1060 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  local function channel(v)
+    if v <= 0.03928 then return v / 12.92 end
+    return ((v + 0.055) / 1.055) ^ 2.4
+  end
+  local function lum(c)
+    return 0.2126 * channel(c[1]) + 0.7152 * channel(c[2]) + 0.0722 * channel(c[3])
+  end
+  local function contrast(a, b)
+    local la, lb = lum(a), lum(b)
+    if la < lb then la, lb = lb, la end
+    return (la + 0.05) / (lb + 0.05)
+  end
+  local function blend(fg, bg, alpha)
+    return {
+      bg[1] + (fg[1] - bg[1]) * alpha,
+      bg[2] + (fg[2] - bg[2]) * alpha,
+      bg[3] + (fg[3] - bg[3]) * alpha,
+    }
+  end
+  local function token(name)
+    local r, g, b = T.R(name)
+    return { r, g, b }
+  end
+  local function same(c, want)
+    return c ~= nil and math.abs(c[1] - want[1]) < 0.002
+      and math.abs(c[2] - want[2]) < 0.002 and math.abs(c[3] - want[3]) < 0.002
+  end
+
+  local panel = token("panel")
+  local rowStates = {
+    rest = panel,
+    hover = token("rowHover"),
+    selected = token("rowSelected"),
+    unread = blend(token("whisperRose"), panel, 0.08),
+  }
+  for state, bg in pairs(rowStates) do
+    local ratio = contrast(token("textSecondary"), bg)
+    check(ratio >= 4.5,
+      ("W-02. textSecondary clears 4.5:1 on the rail's %s state (%.2f:1)"):format(state, ratio))
+    local primary = contrast(token("textPrimary"), bg)
+    check(primary >= 4.5,
+      ("W-02. textPrimary clears 4.5:1 on the rail's %s state (%.2f:1)"):format(state, primary))
+  end
+
+  -- The tokens the rail's words actually wear (rest / hover / selected / unread
+  -- all keep the same label token — the row never recolours its words).
+  Win.Bind(rt)
+  local pinned = addConversation(world, "wow::WOW::pinned", { channel = "WOW", displayName = "Pinned" })
+  pinned.pinned = true
+  pinned.lastActivityAt = 1000
+  pinned.lastPreview = "hi"
+  local bree = addConversation(world, "wow::WOW::bree", { channel = "WOW", displayName = "Bree" })
+  bree.lastActivityAt = 900
+  bree.lastPreview = "yo"
+  bree.unreadCount = 2
+  Win.Show()
+  local function rowFor(key)
+    for _, row in ipairs(W.railRows) do
+      if type(row) == "table" and row._key == key then return row end
+    end
+    return nil
+  end
+  local pRow, bRow = rowFor("wow::WOW::pinned"), rowFor("wow::WOW::bree")
+  check(pRow ~= nil and bRow ~= nil, "precondition: the rail built both rows")
+  local sec = token("textSecondary")
+  check(pRow._preview:GetText() == "hi" and bRow._preview:GetText() == "yo", "precondition: previews painted")
+  for _, row in ipairs({ pRow, bRow }) do
+    check(same(row._preview.color, sec) and same(row._time.color, sec),
+      "W-02. the rail preview and clock are textSecondary, not the accent trim")
+    check(row._preview.size == 11 and row._time.size == 11, "precondition: both are 11px labels")
+  end
+  check(same(pRow._pin.color, sec),
+    "W-02. the PIN word is textSecondary (was goldDim: 3.15 / 2.95 / 2.86 / 2.82:1)")
+  -- Hover and select keep the token (and the bar stays gold as the decoration).
+  bRow:GetScript("OnEnter")(bRow)
+  check(same(bRow._preview.color, sec) and same(bRow._time.color, sec),
+    "W-02. hovering the row never recolours its words")
+  bRow:GetScript("OnLeave")(bRow)
+
+  -- Every button face's label clears 4.5:1 over its own wash, on the two
+  -- surfaces a face can sit on (the panel chrome and the toast card), and is a
+  -- text token — never gold / rose / danger.
+  local bases = { panel = panel, toastCard = token("toastCard") }
+  local judged = 0
+  for name, face in pairs(Win.BUTTON_FACES) do
+    for stateName, state in pairs(face) do
+      check(state.label == "textPrimary" or state.label == "textSecondary",
+        "W-02. the " .. name .. " " .. stateName .. " label is a text token (got "
+          .. tostring(state.label) .. ")")
+      for baseName, base in pairs(bases) do
+        local eff = blend(token(state.bg), base, state.bgAlpha or 0)
+        local ratio = contrast(token(state.label), eff)
+        judged = judged + 1
+        check(ratio >= 4.5,
+          ("W-02. %s %s clears 4.5:1 over %s@%.2f on %s (%.2f:1)")
+            :format(name, stateName, state.bg, state.bgAlpha or 0, baseName, ratio))
+      end
+    end
+  end
+  check(judged >= 20, "W-02. the face scan judged every state (got " .. tostring(judged) .. ")")
+  local source = readFile(root .. "/MightiePack/Modules/Whispers/Window.lua") or ""
+  local labels = 0
+  for tok in source:gmatch('label%s*=%s*"([%w_]+)"') do
+    labels = labels + 1
+    check(tok == "textPrimary" or tok == "textSecondary",
+      "W-02. every face label in Window.lua is a text token (found " .. tok .. ")")
+  end
+  check(labels >= 8, "W-02. the source scan saw the face labels (got " .. tostring(labels) .. ")")
+
+  -- The live frames wear those tokens: pinned Pin and hovered Del keep a
+  -- legible word over the gold / danger wash.
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  Win.Select("wow::WOW::alice")
+  Win.TogglePin()
+  local pri = token("textPrimary")
+  local gold = token("goldDim")
+  check(W.pinBtn._active == true and same(W.pinBtn._label.color, pri),
+    "W-02. a pinned Pin button's word is textPrimary (was goldDim on gold: 2.78:1)")
+  check(math.abs(W.pinBtn.backdropColor[1] - gold[1]) < 0.002
+    and math.abs(W.pinBtn.backdropColor[4] - 0.15) < 0.002,
+    "W-02. the gold stays on the pinned wash")
+  W.pinBtn:GetScript("OnEnter")(W.pinBtn)
+  check(same(W.pinBtn._label.color, pri)
+    and math.abs(W.pinBtn.backdropColor[4] - 0.24) < 0.002,
+    "W-02. pinned + hover keeps textPrimary over the goldDim @0.24 wash")
+  W.pinBtn:GetScript("OnLeave")(W.pinBtn)
+  W.deleteBtn:GetScript("OnEnter")(W.deleteBtn)
+  local dm = token("dangerMuted")
+  check(same(W.deleteBtn._label.color, pri),
+    "W-02. a hovered Del's word is textPrimary (was dangerMuted on danger: 3.78:1)")
+  check(math.abs(W.deleteBtn.backdropColor[1] - dm[1]) < 0.002
+    and math.abs(W.deleteBtn.backdropColor[4] - 0.14) < 0.002,
+    "W-02. the danger stays on the hover wash")
+  W.deleteBtn:GetScript("OnLeave")(W.deleteBtn)
+  -- The toast's close x sits on toastCard: same face, same legible word.
+  local toastBase = token("toastCard")
+  check(contrast(pri, blend(dm, toastBase, 0.14)) >= 4.5,
+    "W-02. the toast close x clears 4.5:1 over its danger wash on toastCard")
+end
+
+-- ── W26: W-04 — the empty state ─────────────────────────────────────────────
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  local T = world.pkg.Theme
+  Win.Bind(rt)
+  Win.Show()
+  local empty = W.emptyState
+  check(type(empty) == "table", "W-04. the transcript builds an empty-state line")
+  check(empty:IsShown() == true, "W-04. a fresh install's blank transcript explains itself")
+  check(empty:GetText() == Win.EMPTY_TRANSCRIPT_TEXT, "W-04. the empty state is the module's one line")
+  check(string.find(empty:GetText(), "+ New", 1, true) ~= nil
+    and string.find(empty:GetText(), "/wm hide", 1, true) ~= nil,
+    "W-04. the line says what to do (+ New) and what /wm hide is")
+  check(empty.size == Win.METRICS.LABEL_SIZE, "W-04. the empty state is an 11px label")
+  local tm = { T.R("textMeta") }
+  check(empty.color ~= nil and math.abs(empty.color[1] - tm[1]) < 0.002,
+    "W-04. the empty state is muted (textMeta on the panelDeep well, 4.77:1)")
+  local ep, erel, erelPoint = empty:GetPoint(1)
+  check(ep == "CENTER" and erel == W.emptyHost and erelPoint == "CENTER",
+    "W-04. the line is centred in the well")
+  check(W.emptyHost:GetFrameLevel() > W.transcriptList.frame:GetFrameLevel() + 3,
+    "W-04. the empty state draws above every pooled row")
+  -- A conversation with no lines yet still shows it.
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  Win.Select("wow::WOW::alice")
+  check(empty:IsShown() == true, "W-04. an empty thread still says what to do")
+  -- A line hides it.
+  alice.messages = {
+    { id = "m1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Alice" },
+  }
+  Win.Refresh()
+  check(empty:IsShown() == false, "W-04. a thread with lines hides the empty state")
+end
+
+-- ── W27: W-05 — deleting a thread confirms, naming the contact ──────────────
+do
+  local world = freshWorld()
+  local Win, rt, W, Store = world.Win, world.rt, world.W, world.Store
+  W.runtime = rt
+  Win.Bind(rt)
+  local alice = addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  alice.messages = {
+    { id = "m1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Alice" },
+  }
+  Win.Show()
+  Win.Select("wow::WOW::alice")
+  local calls = {}
+  _G.StaticPopup_Show = function(which, a1, a2, data)
+    calls[#calls + 1] = { which = which, a1 = a1, data = data }
+  end
+  W.deleteBtn:GetScript("OnClick")(W.deleteBtn)
+  check(#calls == 1, "W-05. the header Del button asks before deleting")
+  check(calls[1].which == "MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION",
+    "W-05. Del shows the Whispers delete dialog (got " .. tostring(calls[1].which) .. ")")
+  local registry = rawget(_G, "StaticPopupDialogs")
+  local dialog = type(registry) == "table" and registry["MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION"]
+  check(type(dialog) == "table", "W-05. the dialog is registered on StaticPopupDialogs")
+  check(type(dialog.text) == "string" and dialog.text:find("%s", 1, true) ~= nil
+    and dialog.text:find("Delete", 1, true) ~= nil,
+    "W-05. the dialog names the contact through %s")
+  check(calls[1].a1 == "Alice", "W-05. the dialog names the contact (got " .. tostring(calls[1].a1) .. ")")
+  check(type(calls[1].data) == "table" and calls[1].data.key == "wow::WOW::alice",
+    "W-05. the dialog carries the conversation key")
+  check(type(dialog.button1) == "string" and type(dialog.button2) == "string"
+    and dialog.timeout == 0 and dialog.hideOnEscape == true,
+    "W-05. the dialog has Delete / Cancel, no timeout, Esc hides")
+  check(Store.Find(rt.store, "wow::WOW::alice") ~= nil,
+    "W-05. nothing is deleted until the dialog is accepted")
+  dialog.OnAccept(nil, calls[1].data)
+  check(Store.Find(rt.store, "wow::WOW::alice") == nil, "W-05. accepting the dialog deletes the thread")
+  check(rt.characterState.activeConversationKey == nil, "W-05. accepting clears the active key")
+
+  -- /wm clear asks through the same dialog.
+  local bob = addConversation(world, "wow::WOW::bob", { channel = "WOW", displayName = "Bob" })
+  bob.messages = {
+    { id = "m2", direction = "in", kind = "user", text = "yo", sentAt = 200, playerName = "Bob" },
+  }
+  Win.Select("wow::WOW::bob")
+  calls = {}
+  W.Slash("clear")
+  check(#calls == 1 and calls[1].which == "MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION",
+    "W-05. /wm clear routes through the same delete dialog")
+  check(calls[1].a1 == "Bob", "W-05. /wm clear names the contact (got " .. tostring(calls[1].a1) .. ")")
+  check(Store.Find(rt.store, "wow::WOW::bob") ~= nil,
+    "W-05. /wm clear does not delete before the dialog is accepted")
+  dialog.OnAccept(nil, calls[1].data)
+  check(Store.Find(rt.store, "wow::WOW::bob") == nil,
+    "W-05. accepting /wm clear's dialog deletes the thread")
+
+  -- No popup surface (a headless host): both paths still delete, and /wm clear
+  -- reports it as it always did.
+  local carol = addConversation(world, "wow::WOW::carol", { channel = "WOW", displayName = "Carol" })
+  Win.Select("wow::WOW::carol")
+  _G.StaticPopup_Show = nil
+  world.pkg.printed = {}
+  W.Slash("clear")
+  check(Store.Find(rt.store, "wow::WOW::carol") == nil,
+    "W-05. with no popup surface /wm clear still clears")
+  check(world.pkg.printed[#world.pkg.printed] ~= nil
+    and world.pkg.printed[#world.pkg.printed]:find("cleared", 1, true) ~= nil,
+    "W-05. and reports it")
+  local dave = addConversation(world, "wow::WOW::dave", { channel = "WOW", displayName = "Dave" })
+  Win.Select("wow::WOW::dave")
+  check(Win.ConfirmDeleteActive() == true and Store.Find(rt.store, "wow::WOW::dave") == nil,
+    "W-05. with no popup surface the header Del falls back to a direct delete")
+  _G.StaticPopup_Show = nil
+end
+
+-- ── W28: W-06 the two pure gaps, and #10 the icon tooltip's unread list ─────
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  local M = Win.METRICS
+  check(M.META_PART_GAP == 8 and M.TOAST_GAP == 8,
+    "W-06. both pure gaps are snapped to the Carbon scale (8 — the between-items step)")
+  Win.Bind(rt)
+  check(#Win.UnreadTooltipLines() == 0, "#10. no unread, no tooltip lines")
+  local names = { "Alice", "Bob", "Cara", "Dale", "Eve", "Finn" }
+  for index, name in ipairs(names) do
+    local conversation = addConversation(world, "wow::WOW::" .. string.lower(name),
+      { channel = "WOW", displayName = name })
+    conversation.lastActivityAt = 1000 + index
+    conversation.unreadCount = index
+  end
+  local lines = Win.UnreadTooltipLines()
+  check(#lines == M.ICON_TOOLTIP_UNREAD_MAX + 1,
+    "#10. the tooltip lists 4 senders and one summary line (got " .. tostring(#lines) .. ")")
+  check(lines[1] == "Finn — 6 unread" and lines[4] == "Cara — 3 unread",
+    "#10. the senders are listed in rail order with their counts (got "
+      .. tostring(lines[1]) .. " / " .. tostring(lines[4]) .. ")")
+  check(lines[5] == "+2 more", "#10. the rest collapse to one +N more line (got "
+    .. tostring(lines[5]) .. ")")
+  local short = Win.UnreadTooltipLines(2)
+  check(#short == 3 and short[3] == "+4 more", "#10. the cap is a parameter (2 -> +4 more)")
+  check(Win.UnreadTotal() == 21, "precondition: the badge total is the sum of the counts")
 end
 
 if failed == 0 then

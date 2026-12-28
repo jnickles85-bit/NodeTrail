@@ -288,21 +288,22 @@ local function isBattleTag(value)
 end
 
 -- Resolves the live bnetIDAccount for a Battle.net send and fills
--- payload.bnetAccountID. False when there is no resolved BattleTag, when the
--- tags disagree, or when no account id can be resolved.
+-- payload.bnetAccountID. False (plus the short reason the composer status line
+-- shows, W-01) when there is no resolved BattleTag, when the tags disagree, or
+-- when no account id can be resolved.
 function Send.PrepareBattleNetTarget(rt, payload, conversationKey)
   local conversation = Store.Find(rt.store, conversationKey)
   local storedBattleTag = conversation and conversation.battleTag or nil
   local payloadBattleTag = payload.battleTag
   if Transport.TagsDiffer(storedBattleTag, payloadBattleTag) then
-    return false
+    return false, "BattleTag mismatch"
   end
   local expectedBattleTag = storedBattleTag or payloadBattleTag
   if expectedBattleTag == nil and isBattleTag(payload.displayName) then
     expectedBattleTag = payload.displayName
   end
   if expectedBattleTag == nil then
-    return false
+    return false, "BattleTag not resolved"
   end
 
   local oldBnetAccountID = payload.bnetAccountID or (conversation and conversation.bnetAccountID)
@@ -315,14 +316,14 @@ function Send.PrepareBattleNetTarget(rt, payload, conversationKey)
   if accountInfo ~= nil and accountInfo.battleTag ~= nil
     and not Transport.TagsEqual(accountInfo.battleTag, expectedBattleTag) then
     -- Stored tag and the resolved account disagree: abort, never mis-address.
-    return false
+    return false, "BattleTag mismatch"
   end
   if accountInfo == nil then
     accountInfo = Transport.ResolveFriendByBattleTag(rt.bnetApi, expectedBattleTag, guid)
   end
   if accountInfo ~= nil and accountInfo.battleTag ~= nil
     and not Transport.TagsEqual(accountInfo.battleTag, expectedBattleTag) then
-    return false
+    return false, "BattleTag mismatch"
   end
 
   local resolvedBnetAccountID
@@ -334,7 +335,7 @@ function Send.PrepareBattleNetTarget(rt, payload, conversationKey)
     resolvedBnetAccountID = Transport.ResolveBattleNetIDForTag(rt, expectedBattleTag)
   end
   if type(resolvedBnetAccountID) ~= "number" then
-    return false
+    return false, "BattleTag not resolved"
   end
 
   payload.bnetAccountID = resolvedBnetAccountID
@@ -403,19 +404,28 @@ function Send.Handle(rt, payload)
     payload.conversationKey = conversationKey
   end
 
-  -- 1. Availability
-  local available
+  -- 1. Availability — and, when it refuses, the short reason the window shows
+  -- under the composer (W-01): a Battle.net target that cannot be addressed
+  -- ("BattleTag mismatch" / "BattleTag not resolved") against a client with no
+  -- sender function ("No sender API").
+  local available, reason
   if channel == "BN" then
-    available = Send.PrepareBattleNetTarget(rt, payload, conversationKey)
+    available, reason = Send.PrepareBattleNetTarget(rt, payload, conversationKey)
     if available then
       available = Transport.CanSendBattleNetWhisper(rt.bnetApi)
+      if not available then
+        reason = "No sender API"
+      end
     end
   else
     available = Transport.CanSendCharacterWhisper(rt.chatApi)
+    if not available then
+      reason = "No sender API"
+    end
   end
   rt.sendStatusByConversation = type(rt.sendStatusByConversation) == "table" and rt.sendStatusByConversation or {}
   if not available then
-    rt.sendStatusByConversation[conversationKey] = Transport.FromStatus("Send unavailable")
+    rt.sendStatusByConversation[conversationKey] = Transport.FromStatus("Send unavailable", reason)
     refresh(rt)
     return false
   end
