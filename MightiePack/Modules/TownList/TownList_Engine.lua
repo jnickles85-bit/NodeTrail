@@ -90,6 +90,19 @@ T.Trigger = Trigger
 Engine.SCHEMA_VERSION = 1
 Engine.KINDS = { oneoff = true, restock = true, note = true }
 
+-- The engine's clock fallback. `time()` is the client's clock (the WoW client
+-- has no `os` table at all); os.time() is kept only as the headless-spec
+-- fallback behind the time() check, the same guarded pattern as Adapter.Now.
+-- A bare `or os.time()` here threw on the client the moment a caller passed no
+-- `now` — the fault that killed the Whispers session stamp, found pack-wide
+-- by tests/whispers_session_stamp_spec.lua.
+local function clockNow()
+  if type(_G.time) == "function" then
+    return _G.time()
+  end
+  return os.time()
+end
+
 -- ── Small helpers ───────────────────────────────────────────────────────────
 
 local function trim(s)
@@ -360,7 +373,7 @@ function Engine.Add(db, charKey, parsed, counts, now)
   if type(parsed) ~= "table" or not Engine.KINDS[parsed.kind] then
     return nil, "invalid parsed entry"
   end
-  now = tonumber(now) or os.time()
+  now = tonumber(now) or clockNow()
   counts = type(counts) == "table" and counts or {}
   local kind = parsed.kind
 
@@ -564,7 +577,7 @@ function Engine.SetNoteDone(db, entryID, done, now)
     return false
   end
   entry.done = done
-  entry.doneAt = done and (tonumber(now) or os.time()) or nil
+  entry.doneAt = done and (tonumber(now) or clockNow()) or nil
   return true
 end
 
@@ -586,7 +599,7 @@ function Engine.SetTarget(db, entryID, target, counts, now)
   if not target or target < 1 then
     return nil, "target must be at least 1"
   end
-  now = tonumber(now) or os.time()
+  now = tonumber(now) or clockNow()
   local oldTarget = tonumber(entry.target)
   entry.target = target
   if entry.kind == "oneoff" then
@@ -650,7 +663,7 @@ end
 -- drop, because nothing here ever clears done. Returns the rows newly latched.
 function Engine.Refresh(db, charKey, counts, now)
   db = Engine.Ensure(db)
-  now = tonumber(now) or os.time()
+  now = tonumber(now) or clockNow()
   counts = type(counts) == "table" and counts or {}
   local newlyDone = {}
   local function pass(rows)
@@ -828,7 +841,7 @@ end
 -- or "none" (no change), and keeps state.visible in step.
 function Trigger.Update(state, facts)
   facts = facts or {}
-  local now = tonumber(facts.now) or os.time()
+  local now = tonumber(facts.now) or clockNow()
   local zone = facts.zone or ""
   local resting = facts.resting and true or false
   local actionable = tonumber(facts.actionable) or 0
