@@ -514,6 +514,13 @@ function W.FillCharacterDefaults(character)
   if character.activeTab == nil then
     character.activeTab = "whispers"
   end
+  -- P2: per-tab remembered active key (tab -> conversation key). Fill-only-nil
+  -- so a character saved before the map keeps its single
+  -- activeConversationKey, which Win.ActiveKey still resolves while its family
+  -- matches the active tab.
+  if type(character.activeKeyByTab) ~= "table" then
+    character.activeKeyByTab = {}
+  end
   -- Card 4: the opt-in tracked channels (base name, lowercased -> true).
   if type(character.trackedChannels) ~= "table" then
     character.trackedChannels = {}
@@ -1284,8 +1291,19 @@ function W.BuildRuntime(opts)
     rt.sendStatusByConversation[key] = nil
     rt.lastAlertAtByConversation[key] = nil
     local charState = rt.characterState
-    if type(charState) == "table" and charState.activeConversationKey == key then
-      charState.activeConversationKey = nil
+    if type(charState) == "table" then
+      if charState.activeConversationKey == key then
+        charState.activeConversationKey = nil
+      end
+      -- P2: the per-tab remembered keys point at the same conversation —
+      -- drop every slot that names it, not just the current-tab mirror.
+      if type(charState.activeKeyByTab) == "table" then
+        for tab, remembered in pairs(charState.activeKeyByTab) do
+          if remembered == key then
+            charState.activeKeyByTab[tab] = nil
+          end
+        end
+      end
     end
     if type(rt.scheduleRefresh) == "function" then
       rt.scheduleRefresh("store")

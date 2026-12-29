@@ -940,9 +940,12 @@ Win.EMPTY_TRANSCRIPT_TEXT =
 -- that matches nothing. §2.6: "Every state below is painted, not assumed."
 Win.EMPTY_RAIL_TEXT = "No chats yet"
 
--- §2.1 empty-rail copy, per tab. Channels distinguish "joined nothing"
--- from "joined but tracking nothing" (the + checklist is the fix for the
--- second); when the joined list cannot be read, the tracked line stands.
+-- Card 4 (§2.1) empty-rail copy, per tab.
+-- Channels distinguish "joined nothing" from "joined, tracking nothing" (the
+-- + checklist is the fix for the second) and "tracking, nothing to list yet"
+-- — the old test was row count alone, so a ticked channel whose thread record
+-- did not exist yet read "No channels tracked" (P2, live on 55845fe). When the
+-- joined list cannot be read, the tracked line stands.
 function Win.EmptyRailText()
   local tab = Win.ActiveTab()
   if tab == "groups" then
@@ -959,6 +962,12 @@ function Win.EmptyRailText()
     end
     if joined ~= nil and #joined == 0 then
       return "You have not joined any channels."
+    end
+    local rt = W.rt
+    local tracked = type(rt) == "table" and type(rt.characterState) == "table"
+      and rt.characterState.trackedChannels or nil
+    if type(tracked) == "table" and next(tracked) ~= nil then
+      return "No channel messages yet."
     end
     return "No channels tracked — use + to pick one."
   end
@@ -1070,7 +1079,86 @@ local function isTab(tab)
   return tab == "whispers" or tab == "groups" or tab == "channels"
 end
 
+-- The tab a conversation belongs to: the inverse of tabFamily. A key's family
+-- is authoritative (Identity.FamilyOfKey), so a whisper, group thread and
+-- channel thread each belong to exactly one tab.
+local function tabForFamily(family)
+  if family == "group" then
+    return "groups"
+  end
+  if family == "channel" then
+    return "channels"
+  end
+  return "whispers"
+end
+
+local function familyOfKey(key)
+  if Identity ~= nil and type(Identity.FamilyOfKey) == "function" then
+    return Identity.FamilyOfKey(key)
+  end
+  return "whisper"
+end
+
+-- The tab a conversation key belongs to ("whispers" | "groups" | "channels").
+function Win.TabForKey(key)
+  return tabForFamily(familyOfKey(key))
+end
+
+-- Each tab remembers its own active key: char.activeKeyByTab[tab] -> key.
+-- The table is created lazily on the character DB (saved shape: a plain
+-- map of tab name to conversation key) so an older save needs no migration.
+local function activeKeysByTab(char)
+  if type(char) ~= "table" then
+    return nil
+  end
+  if type(char.activeKeyByTab) ~= "table" then
+    char.activeKeyByTab = {}
+  end
+  return char.activeKeyByTab
+end
+
+-- Forget `key` wherever it is remembered: the current-tab mirror
+-- (activeConversationKey) and every tab slot that names it. Used when the
+-- conversation is deleted, removed by retention, or marked unread.
+local function forgetActiveKey(char, key)
+  if type(char) ~= "table" then
+    return false
+  end
+  local forgot = false
+  if char.activeConversationKey == key then
+    char.activeConversationKey = nil
+    forgot = true
+  end
+  if type(char.activeKeyByTab) == "table" then
+    for tab, remembered in pairs(char.activeKeyByTab) do
+      if remembered == key then
+        char.activeKeyByTab[tab] = nil
+        forgot = true
+      end
+    end
+  end
+  return forgot
+end
+
+-- Remember `key` as the current tab's selection: the per-tab slot plus the
+-- activeConversationKey mirror the rest of the module reads. Called only for
+-- a key whose family matches the active tab (Win.Select brings the key's own
+-- tab forward first).
+local function rememberActiveKey(char, tab, key)
+  if type(char) ~= "table" then
+    return false
+  end
+  local keys = activeKeysByTab(char)
+  if keys ~= nil then
+    keys[tab] = key
+  end
+  char.activeConversationKey = key
+  return true
+end
+
 -- The most recently active conversation key in one family (or nil).
+-- An untracked channel has no row on the Channels tab, so it is never that
+-- tab's selection either.
 function Win.MostRecentKeyForTab(tab)
   local rt = W.rt
   if type(rt) ~= "table" or type(rt.store) ~= "table" then
@@ -1080,11 +1168,17 @@ function Win.MostRecentKeyForTab(tab)
   local bestKey, bestAt, bestName = nil, nil, nil
   Store.ForEachConversation(rt.store, function(key, conversation)
     if type(conversation) == "table" then
-      local family = "whisper"
-      if Identity ~= nil and type(Identity.FamilyOfKey) == "function" then
-        family = Identity.FamilyOfKey(key)
+      local family = familyOfKey(key)
+      local eligible = family == want
+      if eligible and family == "channel" then
+        local baseName = conversation.channelBaseName
+        if type(baseName) ~= "string" and Identity ~= nil
+          and type(Identity.CHANNEL_PREFIX) == "string" then
+          baseName = string.sub(key, #Identity.CHANNEL_PREFIX + 1)
+        end
+        eligible = Win.IsChannelTracked(baseName)
       end
-      if family == want then
+      if eligible then
         local at = tonumber(conversation.lastActivityAt) or 0
         local name = tostring(conversation.title or conversation.displayName
           or conversation.contactDisplayName or conversation.battleTag or key)
@@ -1107,23 +1201,39 @@ function Win.MostRecentKeyForTab(tab)
   return bestKey
 end
 
--- Switch the active tab: persist, clear the search, select the tab's most
--- recent thread (or none), repaint. Never disabled, works in combat.
+-- Switch the active tab: persist, clear the search, restore that tab's OWN
+-- remembered thread (or its most recent one on a first visit / its empty
+-- state), repaint. Never disabled, works in combat.
 function Win.SelectTab(tab)
   if not isTab(tab) then
     return false
   end
   local rt = W.rt
-  if type(rt) == "table" and type(rt.characterState) == "table" then
-    rt.characterState.activeTab = tab
+  local char = type(rt) == "table" and type(rt.characterState) == "table"
+    and rt.characterState or nil
+  if char ~= nil then
+    char.activeTab = tab
   end
   Win.ClearSearch()
-  local key = Win.MostRecentKeyForTab(tab)
+  local keys = activeKeysByTab(char)
+  local key = keys ~= nil and keys[tab] or nil
+  if key ~= nil and (type(rt.store) ~= "table" or Store.Find(rt.store, key) == nil) then
+    -- The remembered thread is gone (deleted, evicted, or a draft that never
+    -- got a line): this tab shows its most recent thread instead.
+    keys[tab] = nil
+    key = nil
+  end
+  if key == nil then
+    key = Win.MostRecentKeyForTab(tab)
+  end
   if key ~= nil then
     Win.Select(key, true)
   else
-    if type(rt) == "table" and type(rt.characterState) == "table" then
-      rt.characterState.activeConversationKey = nil
+    if char ~= nil then
+      char.activeConversationKey = nil
+      if keys ~= nil then
+        keys[tab] = nil
+      end
     end
     Win.RequestRefresh("tab")
   end
@@ -1716,11 +1826,35 @@ function Win.PendingTarget(key)
   return draft ~= nil and draft.metadata or nil
 end
 
+-- The active key resolves against the ACTIVE TAB only: each tab keeps its own
+-- remembered key (char.activeKeyByTab[tab]), and a key from another tab's
+-- family is never returned — the tab shows its empty state instead. A
+-- character saved before the per-tab map (only activeConversationKey set)
+-- still resolves while its family matches the active tab.
 function Win.ActiveKey()
   local rt = W.rt
   local char = type(rt) == "table" and rt.characterState or nil
-  local key = type(char) == "table" and char.activeConversationKey or nil
-  if key == nil or type(rt) ~= "table" or type(rt.store) ~= "table" then
+  if type(char) ~= "table" or type(rt.store) ~= "table" then
+    return nil
+  end
+  local tab = Win.ActiveTab()
+  local keys = type(char.activeKeyByTab) == "table" and char.activeKeyByTab or nil
+  local key = keys ~= nil and keys[tab] or nil
+  if type(key) ~= "string" then
+    key = nil
+    local legacy = char.activeConversationKey
+    if type(legacy) == "string" and tabForFamily(familyOfKey(legacy)) == tab then
+      key = legacy
+    end
+  end
+  if key == nil then
+    return nil
+  end
+  if tabForFamily(familyOfKey(key)) ~= tab then
+    -- A stale cross-family key: the tab has no selected thread.
+    if keys ~= nil then
+      keys[tab] = nil
+    end
     return nil
   end
   if Store.Find(rt.store, key) ~= nil then
@@ -5895,6 +6029,15 @@ end
 -- Card 4 (Q1): opt in / out of a channel. Tick = track; untick = stop
 -- capture and hide the row (the stored record stays under retention).
 -- The tracked set is per character (MightiePackWhisperCharDB.trackedChannels).
+--
+-- P2 (live on 55845fe: ticking General left the rail reading "No channels
+-- tracked"): the tracked set was written, but the rail is built from stored
+-- conversations (Win.BuildEntries) and no thread existed for a channel that
+-- had never carried a line — so a tick produced zero rows until a message
+-- happened to arrive. A tick now also gives the channel its (empty) thread
+-- at once, so the row is on the rail on the same refresh and is clickable
+-- straight away; the store's own "unused" rule keeps an empty record out of
+-- eviction and retention.
 function Win.ToggleChannelTrack(baseName, on)
   if type(baseName) ~= "string" or baseName == "" then
     return false
@@ -5904,13 +6047,29 @@ function Win.ToggleChannelTrack(baseName, on)
   if type(char) ~= "table" then
     return false
   end
-  char.trackedChannels = type(char.trackedChannels) == "table" and char.trackedChannels or {}
-  local ok, lowered = pcall(string.lower, baseName)
-  if not ok then
+  local trimmed = TextLimits.Trim(baseName)
+  if type(trimmed) ~= "string" or trimmed == "" then
     return false
   end
+  local ok, lowered = pcall(string.lower, trimmed)
+  if not ok or type(lowered) ~= "string" then
+    return false
+  end
+  char.trackedChannels = type(char.trackedChannels) == "table" and char.trackedChannels or {}
   if on then
     char.trackedChannels[lowered] = true
+    if type(rt.store) == "table" and Identity ~= nil
+      and type(Identity.ChannelKey) == "function" then
+      local key = Identity.ChannelKey(trimmed)
+      if key ~= nil and Store.Find(rt.store, key) == nil then
+        Store.EnsureConversation(rt.store, key, {
+          family = "channel",
+          channel = "CHANNEL",
+          title = trimmed,
+          channelBaseName = trimmed,
+        })
+      end
+    end
   else
     char.trackedChannels[lowered] = nil
   end
@@ -5918,17 +6077,67 @@ function Win.ToggleChannelTrack(baseName, on)
   return true
 end
 
+-- A tracked channel whose thread record is missing — ticked under a build
+-- that wrote only the opt-in set, so the tick stuck in trackedChannels but
+-- no record existed until a line arrived — gets its empty thread back at
+-- Bind, so the rail lists it on the first open after the upgrade. The
+-- display name is the tracked key with its words capitalised (the original
+-- casing was never saved for those; a record created since keeps its own).
+local function displayChannelName(lowerName)
+  local text = tostring(lowerName or "")
+  local capped = string.gsub(text, "(%a)([%w']*)", function(first, rest)
+    return string.upper(first) .. rest
+  end)
+  return capped
+end
+
+function Win.RepairTrackedChannelThreads(rt)
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return 0
+  end
+  local char = type(rt.characterState) == "table" and rt.characterState or nil
+  local tracked = char ~= nil and char.trackedChannels or nil
+  if type(tracked) ~= "table" or Identity == nil
+    or type(Identity.ChannelKey) ~= "function" then
+    return 0
+  end
+  local repaired = 0
+  for lowerName, on in pairs(tracked) do
+    if on == true and type(lowerName) == "string" and lowerName ~= "" then
+      local key = Identity.ChannelKey(lowerName)
+      if key ~= nil and Store.Find(rt.store, key) == nil then
+        local display = displayChannelName(lowerName)
+        Store.EnsureConversation(rt.store, key, {
+          family = "channel",
+          channel = "CHANNEL",
+          title = display,
+          channelBaseName = display,
+        })
+        repaired = repaired + 1
+      end
+    end
+  end
+  return repaired
+end
+
 function Win.IsChannelTracked(baseName)
+  if type(baseName) ~= "string" then
+    return false
+  end
+  local trimmed = TextLimits.Trim(baseName)
+  if type(trimmed) ~= "string" or trimmed == "" then
+    return false
+  end
   local rt = W.rt
   if type(rt) == "table" and type(rt.isChannelTracked) == "function" then
-    return rt.isChannelTracked(baseName) == true
+    return rt.isChannelTracked(trimmed) == true
   end
   local char = type(rt) == "table" and rt.characterState or nil
   local tracked = type(char) == "table" and char.trackedChannels or nil
-  if type(tracked) ~= "table" or type(baseName) ~= "string" then
+  if type(tracked) ~= "table" then
     return false
   end
-  local ok, lowered = pcall(string.lower, baseName)
+  local ok, lowered = pcall(string.lower, trimmed)
   return ok and tracked[lowered] == true
 end
 
@@ -5970,8 +6179,17 @@ function Win.Select(key, deferPaint)
   if previousKey ~= nil and previousKey ~= key then
     saveActiveDraft()
   end
-  if type(rt.characterState) == "table" then
-    rt.characterState.activeConversationKey = key
+  local char = type(rt.characterState) == "table" and rt.characterState or nil
+  if char ~= nil then
+    local keyTab = tabForFamily(familyOfKey(key))
+    if Win.ActiveTab() ~= keyTab then
+      -- A thread selected from outside its own tab (an incoming whisper, /wm
+      -- reply, the New target): bring its tab forward. The tab being left
+      -- keeps its remembered key untouched.
+      char.activeTab = keyTab
+      Win.ClearSearch()
+    end
+    rememberActiveKey(char, keyTab, key)
   end
   -- Opening a real conversation always ends a held "+ New" target (W-03).
   W._draft = nil
@@ -6100,9 +6318,12 @@ function Win.Toggle()
   local rt = W.rt
   local key = Win.ActiveKey()
   if key == nil then
-    key = Win.MostRecentKey()
+    -- Reopen on the ACTIVE TAB's most recent thread, never another tab's: a
+    -- window-wide pick put the Party thread on the Channels tab.
+    local tab = Win.ActiveTab()
+    key = Win.MostRecentKeyForTab(tab)
     if key ~= nil and type(rt) == "table" and type(rt.characterState) == "table" then
-      rt.characterState.activeConversationKey = key
+      rememberActiveKey(rt.characterState, tab, key)
     end
   end
   Win.Show()
@@ -6214,9 +6435,7 @@ function Win.MarkUnreadKey(key)
   if type(conversation) ~= "table" then
     return false
   end
-  if type(rt.characterState) == "table" and rt.characterState.activeConversationKey == key then
-    rt.characterState.activeConversationKey = nil
-  end
+  forgetActiveKey(rt.characterState, key)
   conversation.unreadCount = math.max(1, tonumber(conversation.unreadCount) or 0)
   conversation.unreadActivityCount = math.max(1, tonumber(conversation.unreadActivityCount) or 0)
   Win.Refresh()
@@ -6521,16 +6740,12 @@ function Win.DeleteKey(key)
       return false
     end
     W._draft = nil
-    if type(rt.characterState) == "table" and rt.characterState.activeConversationKey == key then
-      rt.characterState.activeConversationKey = nil
-    end
+    forgetActiveKey(rt.characterState, key)
     Win.Refresh()
     return true
   end
   Store.Remove(rt.store, key)
-  if type(rt.characterState) == "table" and rt.characterState.activeConversationKey == key then
-    rt.characterState.activeConversationKey = nil
-  end
+  forgetActiveKey(rt.characterState, key)
   Win.Refresh()
   return true
 end
@@ -6687,7 +6902,13 @@ function Win.StartConversationWith(rawTarget)
   W._draft = { key = key, metadata = metadata }
   showFrameOnly()
   if type(rt.characterState) == "table" then
-    rt.characterState.activeConversationKey = key
+    local char = rt.characterState
+    local keyTab = tabForFamily(familyOfKey(key))
+    if Win.ActiveTab() ~= keyTab then
+      char.activeTab = keyTab
+      Win.ClearSearch()
+    end
+    rememberActiveKey(char, keyTab, key)
   end
   if W._toastKey == key then
     Win.HideToast()
@@ -7916,6 +8137,9 @@ function Win.Bind(rt)
   rt.startConversation = function(key)
     return Win.StartConversation(key)
   end
+  -- P2: a channel ticked before this build saved its opt-in but no thread —
+  -- give it its empty thread now so the Channels rail lists it on first open.
+  Win.RepairTrackedChannelThreads(rt)
   ensureFrame()
   ensureIcon()
   Win.WatermarkActivity()
