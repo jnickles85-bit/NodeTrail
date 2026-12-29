@@ -1206,7 +1206,6 @@ local function buildWhispersSection()
   -- live block with an Unblock button (a block expires on its own); the
   -- keyword editor adds a rule from the box (Enter or Add) and removes one per
   -- row. Keyword rules are channel-chat only and stand down in fights/PvP.
-  anchor, anchorY = anchor, 0
   local Moderation = type(W) == "table" and W.Moderation or nil
   local rtMod = type(W) == "table" and W.runtime or nil
   -- The block labels read the module's own clock (S5: never a bare os.time()

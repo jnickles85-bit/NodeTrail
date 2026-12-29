@@ -650,7 +650,7 @@ function Moderation.BlockLabel(record, now)
   if type(record) ~= "table" then
     return ""
   end
-  local name = nil
+  local name
   if type(record.displayName) == "string" and record.displayName ~= "" then
     name = record.displayName
   elseif type(record.battleTag) == "string" and record.battleTag ~= "" then
