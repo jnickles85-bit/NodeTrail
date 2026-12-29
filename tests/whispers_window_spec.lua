@@ -691,6 +691,7 @@ do
   -- toggle: opens on the active conversation, or the most recent when none.
   Win.Hide()
   world.character.activeConversationKey = nil
+  world.character.activeKeyByTab = {}
   local opened = rt.toggle()
   check(opened == true and rt.isWindowVisible() == true, "rt.toggle opens the window")
   check(world.character.activeConversationKey == "wow::WOW::alice",
@@ -4967,8 +4968,10 @@ do
   check(railEmpty:IsShown() == false,
     "W34. B1: reopening the rail with a conversation still paints no empty line")
   -- A vanished thread (deleted elsewhere): ActiveKey() nil → the composer says
-  -- "No chat selected" again (§2.6(5)).
+  -- "No chat selected" again (§2.6(5)). P2: the per-tab remembered key is the
+  -- selection's authority now, so the ghost is written to both places.
   rt6.characterState.activeConversationKey = "wow::WOW::ghost"
+  rt6.characterState.activeKeyByTab.whispers = "wow::WOW::ghost"
   Win6.Refresh()
   check(Win6.ActiveKey() == nil
     and W6.composerPlaceholder:GetText() == "No chat selected"
