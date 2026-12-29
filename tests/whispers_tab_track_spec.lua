@@ -49,7 +49,11 @@
 --       it (FAILS on 55845fe);
 --   C6  the Channels empty-rail copy is honest: tracked channels with zero
 --       rows read "No channel messages yet.", never "No channels tracked"
---       (FAILS on 55845fe).
+--       (FAILS on 55845fe);
+--   C7  deleting a ticked channel's thread unticks the channel too: the tick
+--       is cleared, the row leaves the rail, a Bind + RepairTrackedChannelThreads
+--       pass does not bring it back empty, and the recording gate refuses the
+--       channel (FAILS on 1e37b59 — the row returns at the next Bind).
 --
 -- Run from the repo root:  lua5.1 tests/whispers_tab_track_spec.lua
 
@@ -656,6 +660,54 @@ do
   local count = 0
   for _ in pairs(world.rt.store.threads) do count = count + 1 end
   check(count == 1, "C5. exactly one channel thread exists after the repair")
+end
+
+-- ── C7: deleting a ticked channel's thread unticks the channel (Ruth's #480) ─
+-- On 1e37b59 Win.DeleteKey removed the record but left trackedChannels["general"]
+-- true, so Win.Bind's RepairTrackedChannelThreads re-created the empty thread
+-- and the row came straight back. Deleting the thread must untick the channel
+-- too. FAILS on 1e37b59.
+do
+  local world = newWorld()
+  local Win = world.Win
+  world.character.activeTab = "channels"
+  Win.Show()
+  Win.Flush()
+  check(clickChecklistRow(world, "General") == true, "C7. General ticked through the + checklist")
+  Win.Flush()
+  check(world.character.trackedChannels["general"] == true, "C7. the tick is written")
+  check(world.rt.store.threads[GENERAL] ~= nil, "C7. the tick created General's empty thread")
+  check(#world.rt.store.threads[GENERAL].messages == 0, "C7. General's thread starts empty")
+  local names = railNames(world)
+  check(#names == 1 and names[1] == "General", "C7. the rail lists General before the delete")
+
+  check(Win.DeleteKey(GENERAL) == true, "C7. deleting General's thread succeeds")
+  Win.Flush()
+  check(world.character.trackedChannels["general"] == nil,
+    "C7. deleting the channel thread clears char.trackedChannels[\"general\"] — got "
+      .. tostring(world.character.trackedChannels["general"]))
+  check(Win.IsChannelTracked("General") == false and world.rt.isChannelTracked("General") == false,
+    "C7. the channel reads untracked for the window and the runtime")
+  check(world.rt.store.threads[GENERAL] == nil, "C7. the thread record is removed")
+  check(#railNames(world) == 0, "C7. the rail no longer lists General — got ["
+    .. table.concat(railNames(world), ", ") .. "]")
+
+  -- A fresh Bind + the repair pass must not resurrect the row as an empty thread.
+  check(Win.Bind(world.rt) == true, "C7. a second Bind runs")
+  local repaired = Win.RepairTrackedChannelThreads(world.rt)
+  check(repaired == 0, "C7. RepairTrackedChannelThreads repairs nothing after the delete (got "
+    .. tostring(repaired) .. ")")
+  check(world.rt.store.threads[GENERAL] == nil, "C7. a Bind + repair pass does not re-create the thread")
+  Win.Show()
+  Win.Flush()
+  check(#railNames(world) == 0, "C7. the rail still lists no row after the re-Bind — got ["
+    .. table.concat(railNames(world), ", ") .. "]")
+
+  -- Recording gate: the unticked channel refuses lines now.
+  local _, result = world.Ingest.Dispatch(world.rt, "CHAT_MSG_CHANNEL", "after delete", "Alice",
+    "", "General", "", "", "", 1, "General", "", "L7", nil)
+  check(result == nil and world.rt.store.threads[GENERAL] == nil,
+    "C7. the recording gate refuses the unticked channel after the delete")
 end
 
 print((("-- whispers_tab_track_spec: %d checks, %d failed"):format(checks, failed)))

@@ -1470,6 +1470,11 @@ function W.Slash(msg)
       and Window.ConfirmDelete(activeKey) then
       return
     end
+    -- No popup surface (headless): the direct remove still unticks a channel
+    -- thread's channel, the same as Win.DeleteKey does in the client.
+    if type(Window) == "table" and type(Window.UntickChannelForThread) == "function" then
+      Window.UntickChannelForThread(rt, activeKey)
+    end
     Store.Remove(rt.store, activeKey)
     rt.characterState.activeConversationKey = nil
     pkg.Print("Whispers: cleared the active conversation.")
