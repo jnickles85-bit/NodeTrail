@@ -288,6 +288,39 @@ local function commWord(name, fallback)
   return fallback
 end
 
+-- ── The /who lookup + presence (Who.lua, Bundle A-2) ─────────────────────────
+-- Resolved at call time, pcall'd: a lookup or presence fault must never cost a
+-- window paint or a click.
+local function whoCall(name, ...)
+  local WhoModule = W.Who
+  if type(WhoModule) ~= "table" then
+    return nil
+  end
+  local fn = WhoModule[name]
+  if type(fn) ~= "function" then
+    return nil
+  end
+  local results = { pcall(fn, ...) }
+  if results[1] then
+    return unpack(results, 2)
+  end
+  return nil
+end
+
+-- "|cffRRGGBB" from 0..1 components — for a FontString that carries two token
+-- colours on one line (the gold "Note:" label beside the note text, the level's
+-- difficulty colour beside the race and class). The components come from
+-- T.R / Who.LevelColor — never a literal.
+local function colorEscape(r, g, b)
+  local function byte(v)
+    local n = tonumber(v) or 0
+    if n < 0 then n = 0 end
+    if n > 1 then n = 1 end
+    return math.floor(n * 255 + 0.5)
+  end
+  return string.format("|cff%02x%02x%02x", byte(r), byte(g), byte(b))
+end
+
 local function setText(fs, text)
   if type(fs) == "table" then
     call(fs, "SetText", text or "")
@@ -376,6 +409,19 @@ local M = {
   HEADER_BADGE_GAP = 6,
   HEADER_TYPING_RESERVE = 44,
   HEADER_RAIL_CAPTION = "Contacts",
+  -- Bundle A-2: the thread header's second line and the right-aligned note.
+  -- The header stays 32px: the name row rides up a little (TITLE_Y) and the
+  -- second line (level, race, class + presence) sits under it (SUB_Y), so the
+  -- two never collide with the name or the close x. The note is right-aligned
+  -- on the name row up to groupRight (the close x's clearance) and caps at 40%
+  -- of the thread row's width, hiding below 60px (the original's own rule).
+  HEADER_TITLE_Y = 5,
+  HEADER_SUB_Y = -9,
+  HEADER_NOTE_MAX_FRACTION = 0.4,
+  HEADER_NOTE_MIN_WIDTH = 60,
+  HEADER_NOTE_GAP = 12,
+  HEADER_NOTE_LABEL = "Note:",
+  HEADER_PRESENCE_GAP = 8,
   -- The rail's search row + pencil.
   SEARCH_PENCIL_SIZE = 24,
   SEARCH_PENCIL_GAP = 8,
@@ -690,6 +736,7 @@ function Win.CalculateLayout(state, width, height)
   -- W-01: while a refused send's status line shows under the box the footer
   -- carries one STATUS_LINE_HEIGHT band more and the well gives it up.
   local composerStatus = state.sendStatus == true and M.STATUS_LINE_HEIGHT or 0
+  local readOnly = state.readOnly == true
   local composerHeight = M.COMPOSER_HEIGHT + composerExtra + composerStatus
   if composerHeight > contentHeight - M.RAIL_DIVIDER then
     composerHeight = math.max(M.COMPOSER_HEIGHT, contentHeight - M.RAIL_DIVIDER)
@@ -718,6 +765,7 @@ function Win.CalculateLayout(state, width, height)
     composerLines = composerLines,
     composerEditHeight = composerEditHeight,
     composerStatusHeight = composerStatus,
+    readOnly = readOnly,
     threadHeight = threadHeight,
     -- The transcript's own column: the conversation column minus the scroll
     -- cue's gutter, so a right-hand bubble never sits under the cue.
@@ -783,6 +831,31 @@ function Win.DisplayName(name, clashing)
     return name
   end
   return base
+end
+
+-- Bundle A-2: the displayed name of a conversation — its nickname when set,
+-- else the display name (BattleTag #number folded by the existing rule). The
+-- real name stays reachable: the header's second line leads with it and a rail
+-- row's hover tooltip names it. Returns display, real, nickname.
+function Win.ContactNickname(conversation)
+  local nickname = type(conversation) == "table" and conversation.nickname or nil
+  if type(nickname) ~= "string" then
+    return nil
+  end
+  local trimmed = string.match(nickname, "^%s*(.-)%s*$")
+  if trimmed == nil or trimmed == "" then
+    return nil
+  end
+  return trimmed
+end
+
+function Win.ContactDisplayName(conversation, clashes)
+  local raw = type(conversation) == "table"
+    and (conversation.displayName or conversation.contactDisplayName or conversation.battleTag)
+    or nil
+  local real = Win.DisplayName(raw or "", clashes)
+  local nickname = Win.ContactNickname(conversation)
+  return nickname or real, real, nickname
 end
 
 -- AFK / DND / offline glyph state from the stored activeStatus (§10).
@@ -1090,6 +1163,11 @@ function Win.TranscriptRows(conversation, clashes)
         sentAt = tonumber(message.sentAt),
         seenAt = seenAt,
         seenReceipt = receiptSeenAt ~= nil,
+        -- Bundle A-2: the character that sent an outgoing line (the store is
+        -- account-wide; Ingest.BuildMessage writes senderName = the local
+        -- player's name at send time), so the Seen line names it.
+        senderName = direction == "out" and type(message.senderName) == "string"
+          and message.senderName ~= "" and message.senderName or nil,
         delivery = message.delivery,
         blockedReason = message.blockedReason,
         actions = Win.DeliveryActions(message.delivery),
@@ -1191,21 +1269,23 @@ function Win.BuildEntries(rt, query)
     if type(conversation) ~= "table" then
       return
     end
-    local rawName = conversation.displayName or conversation.contactDisplayName
-      or conversation.battleTag or key
-    local displayName = Win.DisplayName(rawName, clashes)
-    -- The query matches what the row shows (its display name) or the
+    local displayName, realName, nickname = Win.ContactDisplayName(conversation, clashes)
+    if displayName == "" then displayName = tostring(key) end
+    -- The query matches what the row shows (its displayed name) or the
     -- contact's own identity — the raw name and BattleTag it was derived
     -- from — so "sam#1234" finds a Sam whose row reads "Sam". An empty
     -- query matches everything (matchesQuery's first line).
     local identity = conversation.displayName or conversation.contactDisplayName
       or conversation.battleTag
     if matchesQuery(displayName, trimmed) or matchesQuery(identity, trimmed)
+      or matchesQuery(nickname, trimmed)
       or matchesQuery(conversation.battleTag, trimmed) then
       entries[#entries + 1] = {
         key = key,
         conversation = conversation,
         displayName = displayName,
+        realName = realName,
+        nickname = nickname,
         preview = type(conversation.lastPreview) == "string" and conversation.lastPreview or "",
         lastActivityAt = tonumber(conversation.lastActivityAt) or 0,
         unread = tonumber(conversation.unreadCount) or 0,
@@ -1333,6 +1413,36 @@ function Win.SendStatusText(record)
   return status .. " — " .. reason
 end
 
+-- ── Cross-character history read-only (Bundle A-2) ──────────────────────────
+-- Whisper threads are shared across the account; a thread keyed to ANOTHER of
+-- the player's characters (the `<profileId>::…` key family, or a record whose
+-- ownerProfileId names someone else — Identity's rule) is viewable but
+-- read-only: the original's line, the composer unusable, Send refused.
+Win.READ_ONLY_NOTICE = "Another character's history — read-only."
+
+-- The read-only marker for a thread, or nil when it is shared / the player's
+-- own. Fail closed: an unreadable key reads as not foreign.
+function Win.ReadOnlyNotice(key)
+  local rt = W.rt
+  if type(rt) ~= "table" or key == nil then
+    return nil
+  end
+  local conversation = type(rt.store) == "table" and Store.Find(rt.store, key) or nil
+  if type(Identity) ~= "table" or type(Identity.IsForeignCharacterConversation) ~= "function" then
+    return nil
+  end
+  local ok, foreign = pcall(Identity.IsForeignCharacterConversation, key, conversation,
+    rt.localProfileId)
+  if ok and foreign then
+    return Win.READ_ONLY_NOTICE
+  end
+  return nil
+end
+
+function Win.ActiveReadOnlyNotice()
+  return Win.ReadOnlyNotice(Win.ActiveKey())
+end
+
 -- isConversationOpen(key) = window visible AND selected key — the isActive
 -- ingest passes, so unread only increments for non-open chats (§13).
 function Win.IsConversationOpen(key)
@@ -1429,6 +1539,23 @@ function Win.UpdatePresenceExpiry()
   return false
 end
 
+-- Bundle A-2: the /who lookup's own clock. The window's OnUpdate calls this:
+-- an answer-less query expires after WINDOW_SECONDS (Who.Tick forgets the
+-- name, presence untouched), and a cache entry older than STALE_SECONDS
+-- repaints once so the second line leaves the header on its own. Returns true
+-- when something expired and marked one refresh.
+function Win.UpdateWhoExpiry()
+  local rt = W.rt
+  if type(rt) ~= "table" and type(W.Who) ~= "table" then
+    return false
+  end
+  if whoCall("Tick", rt) == true or whoCall("HasStaleCache", rt) == true then
+    Win.RequestRefresh("who")
+    return true
+  end
+  return false
+end
+
 function Win.RequestRefresh(source)
   W._dirty = true
   if W._dirtySource == nil then
@@ -1503,6 +1630,10 @@ function Win.AutoOpen()
       and type(newest) == "table" and newest.kind == "user" then
       local allowed = (newest.direction == "in" and wantIn)
         or (newest.direction == "out" and wantOut)
+      -- Bundle A-2: a muted thread never auto-opens the window.
+      if allowed and Store.IsMuted ~= nil and Store.IsMuted(conversation) then
+        allowed = false
+      end
       if allowed then
         local at = tonumber(conversation.lastActivityAt) or 0
         if chosenAt == nil or at >= chosenAt then
@@ -2100,9 +2231,17 @@ local function buildRow(parent, index, rowWidth)
   end)
   call(row, "SetScript", "OnEnter", function(self)
     setRowHover(self, true)
+    -- Bundle A-2: a nicknamed contact's row shows the nickname; the real name
+    -- stays reachable on hover.
+    if type(self._realName) == "string" and type(T.Tooltip) == "function" then
+      T.Tooltip(self, self._realName)
+    end
   end)
   call(row, "SetScript", "OnLeave", function(self)
     setRowHover(self, false)
+    if type(self._realName) == "string" and type(T.HideTooltip) == "function" then
+      T.HideTooltip()
+    end
   end)
   row._glyph = glyph
   row._unresolved = unresolved
@@ -2461,6 +2600,16 @@ function Win.ContextMenuSelect(entry, key)
       return Win.MarkReadKey(key)
     end
     return Win.MarkUnreadKey(key)
+  elseif value == "mute" then
+    return Win.ToggleMuteFor(key)
+  elseif value == "notify_online" then
+    return Win.ToggleNotifyFor(key)
+  elseif value == "set_nickname" then
+    return Win.PromptNickname(key)
+  elseif value == "edit_note" then
+    return Win.PromptNote(key)
+  elseif value == "export" then
+    return Win.ExportConversation(key) ~= nil
   end
   local Actions = W.Actions
   if type(Actions) == "table" and type(Actions.SelectGame) == "function" then
@@ -2616,6 +2765,8 @@ local function ensureFrame()
     -- "(Uses MP)" badge leaves the screen even when nothing else dirties.
     Win.UpdateTypingExpiry()
     Win.UpdatePresenceExpiry()
+    -- Bundle A-2: the /who lookup window and the cached second line's TTL.
+    Win.UpdateWhoExpiry()
   end)
   call(f, "SetScript", "OnShow", function()
     setPropagate(f, true)
@@ -2755,6 +2906,25 @@ local function ensureFrame()
       call(W.headerTyping, "SetWordWrap", false)
       call(W.headerTyping, "SetPoint", "RIGHT", W.headerStatus or header, "RIGHT", 0, 0)
       call(W.headerTyping, "Hide")
+    end
+    -- Bundle A-2: the header's second line (level, race, class + presence) and
+    -- the right-aligned contact note. The name row rides up a little
+    -- (HEADER_TITLE_Y) so the second line sits under it (HEADER_SUB_Y) — the
+    -- two never collide with the name or the close x. Both are hidden while
+    -- they have nothing true to say.
+    W.headerSub = T.Text(header, "small", "textSecondary", "")
+    if type(W.headerSub) == "table" then
+      sizeText(W.headerSub, M.LABEL_SIZE)
+      call(W.headerSub, "SetJustifyH", "LEFT")
+      call(W.headerSub, "SetWordWrap", false)
+      call(W.headerSub, "Hide")
+    end
+    W.headerNote = T.Text(header, "small", "textPrimary", "")
+    if type(W.headerNote) == "table" then
+      sizeText(W.headerNote, M.LABEL_SIZE)
+      call(W.headerNote, "SetJustifyH", "RIGHT")
+      call(W.headerNote, "SetWordWrap", false)
+      call(W.headerNote, "Hide")
     end
     -- Right cluster: the close x (12px clearance to its left is kept — the
     -- "..." thread-menu button is GONE, Parity Card 1: the right-click context
@@ -3235,9 +3405,12 @@ function Win.Relayout()
     railOpen = state.railOpen ~= false,
     composerLines = W.composerLines or 1,
     -- W-01: the footer carries the status band while the active conversation
-    -- has a refused-send record to show.
+    -- has a refused-send record to show. Bundle A-2: a read-only thread
+    -- (another character's history) shows its marker in the same band.
     sendStatus = Win.SendStatus(Win.ActiveKey()) ~= nil,
+    readOnly = Win.ActiveReadOnlyNotice() ~= nil,
   }
+  layoutState.sendStatus = layoutState.sendStatus or layoutState.readOnly
   local layout = Win.CalculateLayout(layoutState, width, height)
   -- A resize changes how the composer's text wraps: re-measure at the laid-out
   -- width and redo the split when the visible line count changed. (The box
@@ -3277,12 +3450,25 @@ function Win.Relayout()
   local nameLeft = threadLeft + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP
   local statusLeft = groupRight - M.HEADER_STATUS_SLOT
   local nameWidth = math.max(40, groupRight - nameLeft - M.HEADER_TITLE_GAP - M.HEADER_STATUS_SLOT)
+  -- Bundle A-2: the header's second line runs under the name row from the
+  -- name's own left edge; the contact note sits right-aligned on the name row,
+  -- ending at the status slot's left edge (never under the AFK/DND glyph or
+  -- the close x), capped at 40% of the thread row (the original's rule).
+  local noteRight = statusLeft
+  local noteWidth = math.max(0, math.floor((noteRight - nameLeft) * M.HEADER_NOTE_MAX_FRACTION))
+  local subWidth = math.max(40, noteRight - nameLeft)
   W.headerLayout = {
     threadLeft = threadLeft,
     nameLeft = nameLeft,
     nameWidth = nameWidth,
     statusLeft = statusLeft,
     groupRight = groupRight,
+    titleY = M.HEADER_TITLE_Y,
+    subLeft = nameLeft,
+    subWidth = subWidth,
+    subY = M.HEADER_SUB_Y,
+    noteRight = noteRight,
+    noteWidth = noteWidth,
   }
   if type(W.headerClassIcon) == "table" then
     call(W.headerClassIcon, "ClearAllPoints")
@@ -3299,6 +3485,17 @@ function Win.Relayout()
     call(W.headerStatus, "ClearAllPoints")
     call(W.headerStatus, "SetPoint", "LEFT", W.header, "LEFT", statusLeft, 0)
     call(W.headerStatus, "SetWidth", M.HEADER_STATUS_SLOT)
+  end
+  if type(W.headerSub) == "table" then
+    call(W.headerSub, "ClearAllPoints")
+    call(W.headerSub, "SetPoint", "LEFT", W.header, "LEFT", nameLeft, M.HEADER_SUB_Y)
+    call(W.headerSub, "SetWidth", subWidth)
+  end
+  if type(W.headerNote) == "table" then
+    call(W.headerNote, "ClearAllPoints")
+    call(W.headerNote, "SetPoint", "RIGHT", W.header, "RIGHT", -(layout.width - noteRight),
+      M.HEADER_TITLE_Y)
+    call(W.headerNote, "SetWidth", math.max(1, noteWidth))
   end
   local contacts = W.contactsPane
   if type(contacts) == "table" then
@@ -3436,6 +3633,22 @@ function Win.Relayout()
     call(W.sendStatusLine, "SetWidth", math.max(40, layout.columnWidth - M.COMPOSER_PAD_X * 2
       - M.SEND_RIGHT_INSET - M.SEND_BUTTON_WIDTH - M.SEND_BUTTON_GAP))
   end
+  -- Bundle A-2: another character's history is read-only — the composer is not
+  -- usable for that thread: the box (and the placeholder inside it) and Send
+  -- step aside while the footer's status band carries the read-only marker.
+  local composerUsable = layout.readOnly ~= true
+  if type(W.composerBg) == "table" then
+    if composerUsable then call(W.composerBg, "Show") else call(W.composerBg, "Hide") end
+  end
+  if type(W.composer) == "table" then
+    if composerUsable then call(W.composer, "Show") else call(W.composer, "Hide") end
+  end
+  if type(W.composerPlaceholder) == "table" and not composerUsable then
+    call(W.composerPlaceholder, "Hide")
+  end
+  if type(W.sendBtn) == "table" then
+    if composerUsable then call(W.sendBtn, "Show") else call(W.sendBtn, "Hide") end
+  end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
     call(W.grip, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -3483,6 +3696,7 @@ function Win.PaintRail(entries)
     end
     if type(row) == "table" then
       row._key = entry.key
+      row._realName = entry.nickname ~= nil and entry.realName or nil
       call(row, "SetWidth", rowWidth)
       call(row, "Show")
       setText(row._name, entry.displayName)
@@ -3570,6 +3784,7 @@ function Win.PaintRail(entries)
     local row = W.railRows[index]
     if type(row) == "table" then
       row._key = nil
+      row._realName = nil
       row._selected = false
       row._unreadCount = 0
       call(row, "Hide")
@@ -3918,9 +4133,16 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
   y = y + bubbleHeight
 
   -- The Seen read line: 4px under the last read outgoing bubble, right-aligned
-  -- in 11px statusGreen ("You" rides the outgoing meta line now).
+  -- in 11px statusGreen. Bundle A-2: the line names the sending character —
+  -- "Seen 9:41 PM — You – Mightie" (the store is account-wide, so the Seen
+  -- line says which of the player's characters sent it); a line recorded
+  -- before characters were kept (no senderName) reads "Seen 9:41 PM".
   if outgoing and descriptor.seenAt ~= nil then
-    setText(row._seen, "Seen " .. Win.FormatClock(descriptor.seenAt))
+    local seenText = "Seen " .. Win.FormatClock(descriptor.seenAt)
+    if type(descriptor.senderName) == "string" and descriptor.senderName ~= "" then
+      seenText = seenText .. " — You – " .. descriptor.senderName
+    end
+    setText(row._seen, seenText)
     call(row._seen, "SetJustifyH", "RIGHT")
     call(row._seen, "SetWidth", math.max(40, columnWidth - pad * 2))
     y = y + M.SEEN_GAP
@@ -4186,7 +4408,9 @@ local function paintSendStatus(key)
   if type(line) ~= "table" then
     return nil
   end
-  local text = Win.SendStatusText(Win.SendStatus(key))
+  -- Bundle A-2: the read-only marker (another character's history) outranks a
+  -- refused-send record in the same band — a read-only thread is never sent.
+  local text = Win.ReadOnlyNotice(key) or Win.SendStatusText(Win.SendStatus(key))
   if text == nil then
     setText(line, "")
     call(line, "Hide")
@@ -4292,6 +4516,7 @@ function Win.PaintHeaderThread()
   end
   local hasThread = key ~= nil and (type(conversation) == "table" or draft ~= nil)
   local name, classTag, statusKind = "Whispers", nil, nil
+  local realName, nickname = nil, nil
   if hasThread then
     local clashes = Win.CollectClashingBattleTags(rt.store)
     local rawName
@@ -4300,11 +4525,44 @@ function Win.PaintHeaderThread()
         or conversation.battleTag or key
       classTag = conversation.classTag
       statusKind = Win.StatusGlyph(conversation)
+      -- Bundle A-2: the nickname overrides the displayed name; the real name
+      -- stays reachable on the second line.
+      name, realName, nickname = Win.ContactDisplayName(conversation, clashes)
     else
       rawName = draft.metadata.displayName or draft.metadata.battleTag or key
       classTag = draft.metadata.classTag
+      name = Win.DisplayName(rawName, clashes)
+      realName = name
     end
-    name = Win.DisplayName(rawName, clashes)
+    if type(name) ~= "string" or name == "" then
+      name = Win.DisplayName(rawName, clashes)
+    end
+  end
+  -- Bundle A-2: the contact note (right-aligned on the name row). The note
+  -- shrinks the name's width cap so the two never collide; it hides below
+  -- HEADER_NOTE_MIN_WIDTH (the original's rule) rather than wrapping.
+  local note = hasThread and type(conversation) == "table" and conversation.note or nil
+  if type(note) == "string" then
+    note = string.match(note, "^%s*(.-)%s*$")
+  end
+  if type(note) ~= "string" or note == "" then
+    note = nil
+  end
+  local noteShownWidth = 0
+  local titleCap = nil
+  if type(W.headerNote) == "table" then
+    local cap = tonumber(hl.noteWidth) or 0
+    if hasThread and note ~= nil and cap >= M.HEADER_NOTE_MIN_WIDTH then
+      noteShownWidth = cap
+      local ar, ag, ab = T.R("accent")
+      setText(W.headerNote,
+        colorEscape(ar, ag, ab) .. M.HEADER_NOTE_LABEL .. "|r " .. note)
+      call(W.headerNote, "SetWidth", noteShownWidth)
+      call(W.headerNote, "Show")
+    else
+      setText(W.headerNote, "")
+      call(W.headerNote, "Hide")
+    end
   end
   if type(W.headerClassIcon) == "table" then
     local iconPath, iconLeft, iconRight, iconTop, iconBottom = T.ClassIcon(classTag)
@@ -4321,10 +4579,18 @@ function Win.PaintHeaderThread()
     local threadLeft = hl.threadLeft or Win.ThreadLeft(railOpen)
     local left = hasThread and (hl.nameLeft or (threadLeft + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP))
       or threadLeft
+    local titleY = type(hl.titleY) == "number" and hl.titleY or M.HEADER_TITLE_Y
     call(W.title, "ClearAllPoints")
-    call(W.title, "SetPoint", "LEFT", W.header, "LEFT", left, 0)
+    call(W.title, "SetPoint", "LEFT", W.header, "LEFT", left, titleY)
     if type(hl.nameWidth) == "number" then
-      call(W.title, "SetWidth", math.max(40, hl.nameWidth))
+      local cap = math.max(40, hl.nameWidth)
+      if noteShownWidth > 0 and type(hl.noteRight) == "number" and type(hl.nameLeft) == "number" then
+        -- The note's left edge bounds the name (never under the note).
+        local noteLeft = hl.noteRight - noteShownWidth
+        cap = math.max(40, math.min(cap, noteLeft - hl.nameLeft - M.HEADER_NOTE_GAP))
+      end
+      titleCap = cap
+      call(W.title, "SetWidth", cap)
     end
     local r, g, b
     if hasThread then
@@ -4386,7 +4652,58 @@ function Win.PaintHeaderThread()
     end
   end
   if type(W.title) == "table" and type(hl.nameWidth) == "number" and typing then
-    call(W.title, "SetWidth", math.max(40, hl.nameWidth - M.HEADER_TYPING_RESERVE))
+    local baseCap = titleCap or hl.nameWidth
+    call(W.title, "SetWidth", math.max(40, baseCap - M.HEADER_TYPING_RESERVE))
+  end
+  -- 5. Bundle A-2: the header's second line — the real name while a nickname
+  -- is shown, then level / race / class from the fresh /who cache (the level in
+  -- its own difficulty colour, the original's treatment) and the presence word
+  -- ("Online" in statusGreen, "Offline – last online <duration>" otherwise).
+  -- Unknown stays unknown: a field the cache has no answer for is left out,
+  -- and with nothing known the line hides.
+  local parts = {}
+  if hasThread and nickname ~= nil and type(realName) == "string" and realName ~= "" then
+    parts[#parts + 1] = realName
+  end
+  local whoLine = hasThread and type(conversation) == "table"
+    and whoCall("CachedLine", rt, conversation) or nil
+  if type(whoLine) == "table" then
+    if type(whoLine.level) == "number" then
+      local levelText = "Level " .. tostring(whoLine.level)
+      local lr, lg, lb = whoCall("LevelColor", whoLine.level)
+      if type(lr) == "number" then
+        parts[#parts + 1] = colorEscape(lr, lg, lb) .. levelText .. "|r"
+      else
+        parts[#parts + 1] = levelText
+      end
+    end
+    if type(whoLine.raceName) == "string" then
+      parts[#parts + 1] = whoLine.raceName
+    end
+    if type(whoLine.className) == "string" then
+      parts[#parts + 1] = whoLine.className
+    end
+  end
+  local presenceText = hasThread and type(conversation) == "table"
+    and whoCall("PresenceText", rt, conversation) or nil
+  if type(presenceText) == "string" and presenceText ~= "" then
+    local whoModule = W.Who
+    local onlineText = type(whoModule) == "table" and whoModule.ONLINE_TEXT or "Online"
+    if presenceText == onlineText then
+      local gr, gg, gb = T.R("statusGreen")
+      parts[#parts + 1] = colorEscape(gr, gg, gb) .. presenceText .. "|r"
+    else
+      parts[#parts + 1] = presenceText
+    end
+  end
+  if type(W.headerSub) == "table" then
+    if #parts > 0 then
+      setText(W.headerSub, table.concat(parts, "  -  "))
+      call(W.headerSub, "Show")
+    else
+      setText(W.headerSub, "")
+      call(W.headerSub, "Hide")
+    end
   end
   return true
 end
@@ -4452,6 +4769,15 @@ function Win.Select(key, deferPaint)
   -- Opening a real conversation always ends a held "+ New" target (W-03).
   W._draft = nil
   Store.MarkRead(rt.store, key)
+  -- Bundle A-2: another character's history is read-only — the composer is not
+  -- usable for that thread, so focus leaves it; a shared / own thread asks the
+  -- quiet /who for the header's second line (inside the click: Who.MaybeLookup
+  -- is the rate-limited, cached, combat-safe gate).
+  if Win.ReadOnlyNotice(key) ~= nil then
+    Win.ClearComposerFocus()
+  else
+    whoCall("MaybeLookup", rt, key)
+  end
   -- The comm channel (Comm.lua): opening a thread greets a contact not yet
   -- known to run MightiePack (the answer is the "(Uses MP)" badge), and
   -- acknowledges the lines just read with a true Seen receipt.
@@ -4657,6 +4983,289 @@ function Win.MarkUnreadKey(key)
   conversation.unreadActivityCount = math.max(1, tonumber(conversation.unreadActivityCount) or 0)
   Win.Refresh()
   return true
+end
+
+-- ── Contact data actions (Bundle A-2: parity Card 3) ────────────────────────
+-- Mute / notify-when-online / Set nickname… / Edit note… / Export
+-- conversation — every write goes through Store.SetContactPrefs on the
+-- conversation record (nil-safe for old saves; the A-1 identity key untouched).
+
+-- The name a prompt dialog names the contact by (the displayed name).
+function Win.ContactDisplayForPrompt(key)
+  local rt = W.rt
+  local conversation = type(rt) == "table" and type(rt.store) == "table"
+    and Store.Find(rt.store, key) or nil
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  local clashes = Win.CollectClashingBattleTags(rt.store)
+  local display = Win.ContactDisplayName(conversation, clashes)
+  if type(display) ~= "string" or display == "" then
+    display = tostring(key)
+  end
+  return display, conversation
+end
+
+function Win.ToggleMuteFor(key)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" then
+    return false
+  end
+  Store.SetContactPrefs(rt.store, key, { muted = conversation.muted ~= true })
+  Win.Refresh()
+  return conversation.muted == true
+end
+
+function Win.ToggleNotifyFor(key)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" then
+    return false
+  end
+  Store.SetContactPrefs(rt.store, key, { notifyOnline = conversation.notifyOnline ~= true })
+  Win.Refresh()
+  return conversation.notifyOnline == true
+end
+
+-- The dialogs' answers (also the seam a spec drives the real dialog through).
+function Win.ApplyNickname(key, text)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  if Store.SetContactPrefs(rt.store, key, { nickname = text }) == nil then
+    return false
+  end
+  Win.Refresh()
+  return true
+end
+
+function Win.ApplyNote(key, text)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  if Store.SetContactPrefs(rt.store, key, { note = text }) == nil then
+    return false
+  end
+  Win.Refresh()
+  return true
+end
+
+local NICKNAME_DIALOG = "MIGHTIEPACK_WHISPERS_SET_NICKNAME"
+local NOTE_DIALOG = "MIGHTIEPACK_WHISPERS_EDIT_NOTE"
+
+-- The text the popup's EditBox holds: the client names it
+-- StaticPopup<which>EditBox; a calling test may instead hand the text in
+-- data.editText. nil when neither answers (the field is then left as it was —
+-- a dialog with no readable box never clears a stored value).
+local function dialogEditText(self, data)
+  if type(data) == "table" and type(data.editText) == "string" then
+    return data.editText
+  end
+  if type(self) ~= "table" or type(self.GetName) ~= "function" then
+    return nil
+  end
+  local ok, name = pcall(self.GetName, self)
+  if not ok or type(name) ~= "string" then
+    return nil
+  end
+  local edit = rawget(_G, name .. "EditBox")
+  if type(edit) ~= "table" or type(edit.GetText) ~= "function" then
+    return nil
+  end
+  local okT, text = pcall(edit.GetText, edit)
+  if okT and type(text) == "string" then
+    return text
+  end
+  return nil
+end
+
+local function editBoxOf(self)
+  if type(self) ~= "table" or type(self.GetName) ~= "function" then
+    return nil
+  end
+  local ok, name = pcall(self.GetName, self)
+  if not ok or type(name) ~= "string" then
+    return nil
+  end
+  return rawget(_G, name .. "EditBox")
+end
+
+-- The small input dialog, registered once on the client's StaticPopupDialogs
+-- table (the same shape the delete confirm uses, with the client's own edit
+-- box: hasEditBox = true, prefilled on show, the text read on accept).
+local function ensurePrefDialog(dialogKey, spec)
+  local registry = rawget(_G, "StaticPopupDialogs")
+  if type(registry) ~= "table" then
+    return nil
+  end
+  if type(registry[dialogKey]) ~= "table" then
+    registry[dialogKey] = {
+      text = spec.text,
+      button1 = rawget(_G, "OK") or "Save",
+      button2 = rawget(_G, "CANCEL") or "Cancel",
+      hasEditBox = true,
+      maxLetters = spec.maxLetters,
+      editBoxWidth = 280,
+      OnShow = function(self, data)
+        local edit = editBoxOf(self)
+        if type(edit) ~= "table" or type(edit.SetText) ~= "function" then
+          return
+        end
+        local prefill = type(data) == "table" and data.text or ""
+        pcall(edit.SetText, edit, prefill)
+        if type(edit.HighlightText) == "function" then
+          pcall(edit.HighlightText, edit)
+        end
+      end,
+      OnAccept = function(self, data)
+        local key = type(data) == "table" and data.key or nil
+        if key == nil then
+          return
+        end
+        local text = dialogEditText(self, data)
+        if text == nil then
+          return
+        end
+        if type(spec.apply) == "function" then
+          spec.apply(key, text)
+        end
+      end,
+      OnCancel = function() end,
+      timeout = 0,
+      whileDead = true,
+      hideOnEscape = true,
+      preferredIndex = 3,
+    }
+  end
+  return registry[dialogKey]
+end
+
+local function promptPref(key, dialogKey, textFormat, maxLetters, apply)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" then
+    return false
+  end
+  local show = rawget(_G, "StaticPopup_Show")
+  if type(show) ~= "function" then
+    return false
+  end
+  if ensurePrefDialog(dialogKey, { text = textFormat, maxLetters = maxLetters, apply = apply }) == nil then
+    return false
+  end
+  local display = Win.ContactDisplayForPrompt(key) or tostring(key)
+  local ok = pcall(show, dialogKey, display, nil, { key = key })
+  return ok
+end
+
+function Win.PromptNickname(key)
+  return promptPref(key, NICKNAME_DIALOG,
+    "Set a nickname for %s (leave it empty to clear):",
+    Store.MAX_NICKNAME_CHARS or 32, Win.ApplyNickname)
+end
+
+function Win.PromptNote(key)
+  return promptPref(key, NOTE_DIALOG,
+    "Note for %s (leave it empty to clear):",
+    Store.MAX_NOTE_BYTES or 255, Win.ApplyNote)
+end
+
+-- ── Export conversation (Bundle A-2) ────────────────────────────────────────
+-- WoW addons cannot write the clipboard, so Export hands the thread's text to
+-- the pack's own copyable popup (pkg.OpenCopyPopup — the bug-report popup,
+-- Ctrl+C to copy): one line per stored message, "[<date time>] <sender>: <text>".
+-- Outgoing lines name the sending character ("You – <char>", the same
+-- annotation the Seen line carries); a host without the popup prints the lines
+-- to chat instead.
+function Win.ExportStamp(sentAt)
+  local stamp = tonumber(sentAt)
+  if stamp == nil or stamp <= 0 then
+    return ""
+  end
+  local dateFn = rawget(_G, "date")
+  if type(dateFn) == "function" then
+    local ok, text = pcall(dateFn, "%Y-%m-%d %H:%M", stamp)
+    if ok and type(text) == "string" and text ~= "" then
+      return text
+    end
+  end
+  return Win.FormatClock(stamp)
+end
+
+function Win.BuildExportText(conversation, clashes)
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return ""
+  end
+  local fallback = conversation.displayName or conversation.contactDisplayName
+    or conversation.battleTag or ""
+  local lines = {}
+  for _, message in ipairs(conversation.messages) do
+    if type(message) == "table" then
+      local who
+      if message.kind == "system" then
+        who = "system"
+      elseif message.direction == "out" then
+        who = "You"
+        if type(message.senderName) == "string" and message.senderName ~= "" then
+          who = who .. " – " .. message.senderName
+        end
+      else
+        who = message.playerName or fallback
+        who = Win.DisplayName(tostring(who), clashes)
+      end
+      lines[#lines + 1] = string.format("[%s] %s: %s",
+        Win.ExportStamp(message.sentAt), who, tostring(message.text or ""))
+    end
+  end
+  return table.concat(lines, "\n")
+end
+
+function Win.ExportConversation(key)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return nil
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  local clashes = Win.CollectClashingBattleTags(rt.store)
+  local text = Win.BuildExportText(conversation, clashes)
+  if text == "" then
+    return nil
+  end
+  local open = type(pkg) == "table" and pkg.OpenCopyPopup or nil
+  if type(open) == "function" then
+    local opts = {
+      frameName = "MightiePackWhispersExportFrame",
+      editName = "MightiePackWhispersExportEdit",
+      title = "Export conversation",
+      hint = "Press Ctrl+C to copy, then paste it anywhere.",
+    }
+    local ok = pcall(open, "whispers-export", opts, text, "could not open the export: ")
+    if ok then
+      return text
+    end
+  end
+  -- A headless host (no copy popup): print the lines so Export still works.
+  if type(pkg) == "table" and type(pkg.Print) == "function" then
+    for line in string.gmatch(text .. "\n", "(.-)\n") do
+      pkg.Print(line)
+    end
+  end
+  return text
 end
 
 -- Remove one conversation now (no confirm): the store's retention callback
@@ -4900,6 +5509,10 @@ function Win.SendComposer()
   end
   local key = Win.ActiveKey()
   if key == nil then
+    return false
+  end
+  -- Bundle A-2: another character's history is read-only — send is refused.
+  if Win.ReadOnlyNotice(key) ~= nil then
     return false
   end
   local conversation = Store.Find(rt.store, key)
@@ -5468,6 +6081,11 @@ function Win.Toast(conversationKey, message, isActive)
     return false
   end
   if type(rt.isChatLocked) == "function" and rt.isChatLocked() then
+    return false
+  end
+  -- Bundle A-2: a muted thread collects silently — no toast.
+  if conversationKey ~= nil and type(rt.store) == "table"
+    and Store.IsMuted ~= nil and Store.IsMuted(Store.Find(rt.store, conversationKey)) then
     return false
   end
   local toast = ensureToast()

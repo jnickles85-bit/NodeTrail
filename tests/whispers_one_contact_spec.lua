@@ -885,7 +885,7 @@ end
 
 local ENGINE_FILES = {
   "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
-  "Store.lua", "Transport.lua", "Comm.lua", "Pending.lua", "Ingest.lua", "Send.lua",
+  "Store.lua", "Transport.lua", "Comm.lua", "Who.lua", "Pending.lua", "Ingest.lua", "Send.lua",
   "Filters.lua", "Core.lua",
 }
 
@@ -1016,8 +1016,13 @@ do
   check(#entries == 1, "A8: ONE rail row for the person, got " .. #entries)
   local entry = findEntry(entries, BN_KEY)
   check(entry ~= nil, "A8: the row is the account's thread")
-  check(entry ~= nil and entry.displayName == "Hellswarden",
-    "A8: the row shows the BattleTag with #number hidden, got " .. tostring(entry and entry.displayName))
+  -- Bundle A-2: the thread carries the A-1 fixture's nickname "Crush", so the
+  -- row shows the NICKNAME (the display override) while the real name — the
+  -- BattleTag with #number hidden — stays reachable (entry.realName).
+  check(entry ~= nil and entry.displayName == "Crush" and entry.realName == "Hellswarden"
+    and entry.nickname == "Crush",
+    "A8: the row shows the nickname and keeps the real BattleTag name, got "
+      .. tostring(entry and entry.displayName) .. " / " .. tostring(entry and entry.realName))
   check(entry ~= nil and entry.classTag == "WARRIOR",
     "A8: the class icon/colour data is kept, got " .. tostring(entry and entry.classTag))
   check(entry ~= nil and entry.pinned == true, "A8: the row is pinned (either thread's pin)")
@@ -1072,8 +1077,11 @@ do
   })
   local clashed = Win.BuildEntries(rt)
   local mergedEntry = findEntry(clashed, BN_KEY)
-  check(mergedEntry ~= nil and mergedEntry.displayName == "Hellswarden#1234",
-    "A8: with a clashing friend the row shows the whole tag, got " .. tostring(mergedEntry and mergedEntry.displayName))
+  check(mergedEntry ~= nil and mergedEntry.displayName == "Crush"
+    and mergedEntry.realName == "Hellswarden#1234",
+    "A8: with a clashing friend the nickname still shows and the real name carries the whole tag, got "
+      .. tostring(mergedEntry and mergedEntry.displayName) .. " / "
+      .. tostring(mergedEntry and mergedEntry.realName))
 end
 
 do

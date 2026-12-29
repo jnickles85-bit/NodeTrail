@@ -27,9 +27,13 @@
 --   Pin to top / Unpin           the pinned state (Window owns the store)
 --   Delete            always available — separated, danger, confirm popup
 --
--- Later parity cards (Mute · Set nickname… · Edit note… · Notify when online ·
--- Export conversation) append their rows into these sections; nothing here
--- renders a row for a feature that does not exist yet.
+-- Bundle A-2 (Dec 28 2026) lands the conversation rows the later cards left
+-- out: Mute / Unmute (per-contact; a muted thread collects silently), Notify
+-- when online (a checkbox row: disabled unless the client can report the
+-- contact's online state — a character friend or a Battle.net friend — or the
+-- watch is already armed), Set nickname…, Edit note… and Export conversation
+-- (disabled on a thread with no lines yet). The Window owns those writes (the
+-- store's per-contact data); this model only decides labels, order and state.
 
 local _, pkg = ...
 pkg = pkg or {}
@@ -587,6 +591,31 @@ function Actions.IgnoreRule(rt, contact)
   return Actions.IgnoreState(contact) ~= nil
 end
 
+-- Bundle A-2: can this contact's online state be watched? The client reports
+-- online state only for character friends and Battle.net friends — the
+-- original's OnlineWatch.CanWatch rule. An already-armed watch always keeps
+-- its row so it can be turned off.
+function Actions.NotifyOnlineAllowed(contact)
+  if type(contact) ~= "table" then
+    return false
+  end
+  local conversation = contact.conversation
+  if type(conversation) == "table" and conversation.notifyOnline == true then
+    return true
+  end
+  if contact.channel == "BN" then
+    return battleNet() ~= nil
+  end
+  return Actions.FriendState(contact) == true
+end
+
+-- Export needs something to export: a thread holding at least one line.
+function Actions.HasExportableMessages(contact)
+  local conversation = type(contact) == "table" and contact.conversation or nil
+  return type(conversation) == "table" and type(conversation.messages) == "table"
+    and #conversation.messages > 0
+end
+
 -- ── The actions ──────────────────────────────────────────────────────────────
 local function run(name, ...)
   local fn = globalFn(name)
@@ -661,15 +690,18 @@ function Actions.SetIgnored(rt, contact, ignore)
   return ok
 end
 
--- ── The context menu model (Parity Card 1) ───────────────────────────────────
+-- ── The context menu model (Parity Card 1; Bundle A-2 rows) ──────────────────
 -- Sectioned, in this order; rebuilt on every open so each label and disabled
 -- state follows the live client + thread state:
 --   1 GAME ACTIONS   Invite to Party · Invite to Guild · Target · Add Friend ·
 --                    Ignore / Unignore
---   2 CONVERSATION   Mark as unread / Mark read (one row) · Pin to top / Unpin
+--   2 CONVERSATION   Mark as unread / Mark read (one row) · Pin to top / Unpin ·
+--                    Mute / Unmute · Notify when online (checkbox) ·
+--                    Set nickname… · Edit note… · Export conversation
 --   3 DELETE         a rule above it (entry.danger), danger treatment, confirm
 -- state: { draft = bool, pinned = bool, unread = bool } — the thread's own state
--- (Window owns the store; this model owns the game rules).
+-- (Window owns the store; this model owns the game rules). The per-contact
+-- fields (muted / notifyOnline) are read off the conversation record.
 function Actions.MenuOptions(rt, contact, state)
   state = type(state) == "table" and state or {}
   if contact == nil or state.draft == true then
@@ -678,6 +710,9 @@ function Actions.MenuOptions(rt, contact, state)
     return { { value = "discard", label = "Discard draft", danger = true } }
   end
   local ignored = Actions.IgnoreState(contact)
+  local conversation = type(contact.conversation) == "table" and contact.conversation or {}
+  local muted = conversation.muted == true
+  local notifyOn = conversation.notifyOnline == true
   return {
     { value = "invite_party", label = "Invite to Party",
       disabled = not Actions.InviteToPartyRule(rt, contact) },
@@ -692,6 +727,13 @@ function Actions.MenuOptions(rt, contact, state)
     { value = "toggle_read", section = true,
       label = state.unread == true and "Mark read" or "Mark as unread" },
     { value = "pin", label = state.pinned == true and "Unpin" or "Pin to top" },
+    { value = "mute", label = muted and "Unmute" or "Mute" },
+    { value = "notify_online", label = (notifyOn and "[x] " or "[ ] ") .. "Notify when online",
+      disabled = not Actions.NotifyOnlineAllowed(contact) },
+    { value = "set_nickname", label = "Set nickname…" },
+    { value = "edit_note", label = "Edit note…" },
+    { value = "export", label = "Export conversation",
+      disabled = not Actions.HasExportableMessages(contact) },
     { value = "delete", danger = true, label = "Delete" },
   }
 end

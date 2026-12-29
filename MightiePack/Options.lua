@@ -620,6 +620,15 @@ local WHISPERS_FLAG_ROWS = {
     tipTitle = "Typing indicators",
     tipBody = "Lets contacts who also run MightiePack see \"typing…\" while you type to them, and shows it to you while they type. On by default. Off: nothing is sent on the channel.",
   },
+  -- Bundle A-2: the /who lookup gate (the original's own switch). The thread
+  -- header's level / race / class second line comes from quiet /who answers,
+  -- rate-limited and cached; off means no /who query ever goes out.
+  {
+    key = "whoLookups", box = "WhispersWhoLookups",
+    label = "Look up players with /who",
+    tipTitle = "Look up players with /who",
+    tipBody = "Fills in a player's level, race and class in the thread header with a quiet /who when you open a chat. /who is rate-limited, so lookups are spaced out (one per 5 s, one per name per 10 minutes) and the answer is cached. On by default; off means no /who lookup ever goes out.",
+  },
 }
 
 -- Retention: ONE days control writing BOTH age fields the engine keeps
@@ -684,6 +693,10 @@ local function whispersFlagValue(key, settings)
   end
   if key == "flashTaskbarOnWhisper" then
     return settings.flashTaskbarOnWhisper ~= false
+  end
+  if key == "whoLookups" then
+    -- Bundle A-2: a missing saved key means ON (the original's default).
+    return settings.whoLookups ~= false
   end
   return settings[key] == true
 end

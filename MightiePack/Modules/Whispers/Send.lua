@@ -426,6 +426,18 @@ function Send.Handle(rt, payload)
     payload.conversationKey = conversationKey
   end
 
+  -- 0. Bundle A-2: another character's history is read-only — never send into
+  -- a thread that belongs to a different character (the Window also hides the
+  -- composer and refuses the send; this is the send path's own gate).
+  if type(Identity) == "table" and type(Identity.IsForeignCharacterConversation) == "function" then
+    local stored = type(rt.store) == "table" and Store.Find(rt.store, conversationKey) or nil
+    local okForeign, foreign = pcall(Identity.IsForeignCharacterConversation, conversationKey,
+      stored, rt.localProfileId)
+    if okForeign and foreign then
+      return false
+    end
+  end
+
   -- 1. Availability — and, when it refuses, the short reason the window shows
   -- under the composer (W-01): a Battle.net target that cannot be addressed
   -- ("BattleTag mismatch" / "BattleTag not resolved") against a client with no
