@@ -12,7 +12,11 @@
 -- CAN_LOCAL_WHISPER_TARGET_RESPONSE, CHAT_MSG_BN_WHISPER,
 -- CHAT_MSG_BN_WHISPER_INFORM, CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE,
 -- CHAT_MSG_SYSTEM, PLAYER_ENTERING_WORLD, PLAYER_LOGOUT.
--- A3: CHAT_MSG_ADDON / BN_CHAT_MSG_ADDON are NOT registered — WMRX is P2.
+-- A3 (superseded Dec 28 2026 — the WhisperMessenger parity FOUNDATION card):
+-- CHAT_MSG_ADDON / BN_CHAT_MSG_ADDON are registered by Modules/Whispers/Comm.lua
+-- on their own frame ("MightiePackWhispersComm"), never here — the chat event
+-- frame's list above is unchanged, so a chat whisper never waits on the comm
+-- channel.
 --
 -- Dispatch rules:
 --   * A1 — a whisper that cannot be keyed or resolves ambiguously lands in a
@@ -44,6 +48,20 @@ local Identity = W.Identity
 local Store = W.Store
 local Transport = W.Transport
 local Pending = W.Pending
+local Comm = W.Comm
+
+-- A comm-channel call from ingest must never cost a whisper: pcall'd and
+-- resolved at call time (the channel is optional to the chat path).
+local function commCall(name, ...)
+  if type(Comm) ~= "table" then
+    return
+  end
+  local fn = Comm[name]
+  if type(fn) ~= "function" then
+    return
+  end
+  pcall(fn, ...)
+end
 
 local Ingest = {}
 W.Ingest = Ingest
@@ -422,8 +440,15 @@ function Ingest.HandleIncoming(rt, eventName, payload)
   markNeedsResolution(rt, conversationKey, info)
 
   if stored ~= false then
+    -- The comm channel (Comm.lua): stamp a waiting identity / manifest on the
+    -- line and merge a long whisper's parts; then, when the thread is on
+    -- screen, acknowledge it with a true Seen receipt.
+    commCall("NoteIncoming", rt, conversationKey, message)
     if type(rt.alertIncoming) == "function" then
       rt.alertIncoming(conversationKey, message, isActive)
+    end
+    if isActive then
+      commCall("OnConversationRead", rt, conversationKey)
     end
   end
   scheduleRefresh(rt)

@@ -35,6 +35,20 @@ local MessageSplit = W.MessageSplit
 local Store = W.Store
 local Transport = W.Transport
 local Pending = W.Pending
+local Comm = W.Comm
+
+-- A comm-channel call from the send path must never cost a whisper: pcall'd
+-- and resolved at call time (the channel is optional to the chat path).
+local function commCall(name, ...)
+  if type(Comm) ~= "table" then
+    return
+  end
+  local fn = Comm[name]
+  if type(fn) ~= "function" then
+    return
+  end
+  pcall(fn, ...)
+end
 
 local Send = {}
 W.Send = Send
@@ -362,6 +376,11 @@ function Send.SendLong(rt, payload, parts)
   local wireId = payload.wireId or Send.NewWireId(rt)
   payload.wireId = wireId
   local partCount = #parts
+  -- Tell a known pack peer how many whispers make up this one message (the
+  -- manifest names the wire id, the part count and the joins) — the receiver
+  -- reassembles the parts into ONE stored line. A non-pack recipient gets
+  -- nothing extra: the plain whispers are exactly what they were before.
+  commCall("AnnounceParts", rt, payload.conversationKey, wireId, parts)
   for index, part in ipairs(parts) do
     Pending.Record(rt, payload, part.text, {
       wireId = wireId,
@@ -434,6 +453,11 @@ function Send.Handle(rt, payload)
   end
   rt.sendStatusByConversation[conversationKey] = nil
 
+  -- 2b. The comm channel (Comm.lua): hello a contact not yet known to run
+  -- the pack (the answer is the "(Uses MP)" badge). A known peer is left
+  -- alone — Hello no-ops while live presence stands.
+  commCall("Hello", rt, conversationKey)
+
   -- 2. Normalize text: as typed (D4).
   payload.text = text
 
@@ -446,6 +470,10 @@ function Send.Handle(rt, payload)
   -- 4. Single send
   local wireId = payload.wireId or Send.NewWireId(rt)
   payload.wireId = wireId
+  -- Announce the wire id (with the text's fingerprint) to a known pack peer,
+  -- so its Seen receipt and its reactions can name this line. A non-pack
+  -- contact gets nothing extra.
+  commCall("AnnounceIdentity", rt, conversationKey, wireId, text)
   Pending.Record(rt, payload, text, { wireId = wireId, replyTo = payload.replyTo })
   if not transmit(rt, payload, text) then
     popPending(rt, conversationKey)

@@ -219,6 +219,7 @@ local Send = W.Send
 local MessageSplit = W.MessageSplit
 local TextLimits = W.TextLimits
 local PerfCounters = W.PerfCounters
+local Comm = W.Comm
 
 local Win = {}
 W.Window = Win
@@ -240,6 +241,51 @@ local function call(obj, name, ...)
   end
   local ok, result = pcall(obj[name], obj, ...)
   return ok, result
+end
+
+-- ── The comm channel (Comm.lua) ─────────────────────────────────────────────
+-- Every call into the comm channel goes through this: a channel fault must
+-- never cost a window paint, a keypress or a send. Resolved at call time so a
+-- harness that loads the window without Comm.lua still works.
+local function commCall(name, ...)
+  if type(Comm) ~= "table" then
+    return nil
+  end
+  local fn = Comm[name]
+  if type(fn) ~= "function" then
+    return nil
+  end
+  local ok, result = pcall(fn, ...)
+  if ok then
+    return result
+  end
+  return nil
+end
+
+-- True when the conversation runs MightiePack (a live presence answer).
+local function commPeer(rt, key)
+  if type(rt) ~= "table" or key == nil then
+    return false
+  end
+  return commCall("IsPeerKey", rt, key) == true
+end
+
+-- True while the contact's client has a live typing signal for this thread.
+local function commTyping(rt, key)
+  if type(rt) ~= "table" or key == nil then
+    return false
+  end
+  return commCall("IsTyping", rt, key) == true
+end
+
+-- The two comm-channel words the header and the rail paint (Comm.BADGE_PEER /
+-- BADGE_INVITE / TYPING_TEXT, resolved with the same fallbacks so the window
+-- never paints nil).
+local function commWord(name, fallback)
+  if type(Comm) == "table" and type(Comm[name]) == "string" then
+    return Comm[name]
+  end
+  return fallback
 end
 
 local function setText(fs, text)
@@ -324,6 +370,11 @@ local M = {
   HEADER_ICON_SIZE = 16,
   HEADER_TITLE_GAP = 8,
   HEADER_STATUS_SLOT = 32,
+  -- The comm channel's header words (Comm.lua): the badge sits 6px right of
+  -- the thread name; while "typing…" shows, the name's width cap gives up this
+  -- much so a long name never runs under the word.
+  HEADER_BADGE_GAP = 6,
+  HEADER_TYPING_RESERVE = 44,
   HEADER_RAIL_CAPTION = "Contacts",
   -- The rail's search row + pencil.
   SEARCH_PENCIL_SIZE = 24,
@@ -999,6 +1050,19 @@ function Win.TranscriptRows(conversation, clashes)
         bubbleClassTag = classTag
       end
       if type(bubbleClassTag) ~= "string" then bubbleClassTag = nil end
+      -- True Seen receipts (Comm.lua): a pack peer's acknowledgement
+      -- (message.seenAt, stamped by Comm.MarkSeen) is the Seen line for that
+      -- contact, and for that contact the local inference is NOT used — a
+      -- peer that has not acknowledged yet shows no Seen line rather than a
+      -- guessed time. Every other contact keeps today's local-inference Seen,
+      -- derived from conversation.lastIncomingAt, unchanged.
+      local inferredSeen = (index == markerIndex) and tonumber(conversation.lastIncomingAt) or nil
+      local trueReceipts = commPeer(W.rt, conversation.conversationKey)
+        and commCall("ReceiptsAllowed", W.rt) ~= false
+      local seenAt = tonumber(message.seenAt)
+      if seenAt == nil and not trueReceipts then
+        seenAt = inferredSeen
+      end
       rows[#rows + 1] = {
         index = index,
         id = message.id,
@@ -1010,7 +1074,8 @@ function Win.TranscriptRows(conversation, clashes)
         bubbleClassTag = bubbleClassTag,
         time = Win.FormatClock(message.sentAt),
         sentAt = tonumber(message.sentAt),
-        seenAt = (index == markerIndex) and tonumber(conversation.lastIncomingAt) or nil,
+        seenAt = seenAt,
+        seenReceipt = tonumber(message.seenAt) ~= nil,
         delivery = message.delivery,
         blockedReason = message.blockedReason,
         actions = Win.DeliveryActions(message.delivery),
@@ -1306,6 +1371,30 @@ function Win.Flush()
   end
   Win.Refresh()
   return true
+end
+
+-- The comm channel's "typing…" word (Comm.lua) lives on a receiver TTL. The
+-- window's OnUpdate calls this: when a signal has expired, the expired entry
+-- is dropped and the window marks one refresh, so the word leaves the header
+-- and the rail even when nothing else dirties the window. Returns true when
+-- it pruned something.
+function Win.UpdateTypingExpiry()
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.commTyping) ~= "table" then
+    return false
+  end
+  local now = nowOf(rt)
+  local expired = false
+  for key, expiresAt in pairs(rt.commTyping) do
+    if type(expiresAt) == "number" and expiresAt <= now then
+      rt.commTyping[key] = nil
+      expired = true
+    end
+  end
+  if expired then
+    Win.RequestRefresh("comm")
+  end
+  return expired
 end
 
 function Win.RequestRefresh(source)
@@ -2158,6 +2247,11 @@ local function onComposerTextChanged(edit)
   -- The box follows its content: grow to the cap (or shrink back on a clear)
   -- before anything else can look at the layout.
   updateComposerGrowth(edit)
+  -- The comm channel's typing signal (Comm.lua): a throttled "typing" while
+  -- the box holds text and one "stopped" when it empties; never sent to a
+  -- contact not known to run MightiePack, and silent with the
+  -- typingIndicators toggle off.
+  commCall("OnComposerText", W.rt, Win.ActiveKey(), composerTextOf(edit))
   if W._limitBusy == true then
     return false
   end
@@ -2485,6 +2579,9 @@ local function ensureFrame()
   end)
   call(f, "SetScript", "OnUpdate", function()
     Win.Flush()
+    -- The comm channel's "typing…" word is on a TTL: repaint once when a signal
+    -- expires, so the word leaves the screen even when nothing else dirties.
+    Win.UpdateTypingExpiry()
   end)
   call(f, "SetScript", "OnShow", function()
     setPropagate(f, true)
@@ -2602,6 +2699,28 @@ local function ensureFrame()
       call(W.headerStatus, "SetJustifyH", "LEFT")
       call(W.headerStatus, "SetPoint", "LEFT", header, "LEFT", 0, 0)
       call(W.headerStatus, "SetWordWrap", false)
+    end
+    -- The comm channel's two words (Comm.lua, whisper-parity foundation):
+    --   W.headerBadge  — "(Uses MP)" (accent) when the contact's client answered
+    --                    the hello handshake, "(Invite)" (textSecondary) when it
+    --                    did not. Sits right of the thread name, 6px.
+    --   W.headerTyping — "typing…" (statusGreen, right-aligned in the presence
+    --                    slot's right edge) while the peer's client says so.
+    -- Text only, pack tokens only — no new textures, no literals.
+    W.headerBadge = T.Text(header, "small", "textSecondary", "")
+    if type(W.headerBadge) == "table" then
+      sizeText(W.headerBadge, M.LABEL_SIZE)
+      call(W.headerBadge, "SetJustifyH", "LEFT")
+      call(W.headerBadge, "SetWordWrap", false)
+      call(W.headerBadge, "Hide")
+    end
+    W.headerTyping = T.Text(header, "small", "statusGreen", "")
+    if type(W.headerTyping) == "table" then
+      sizeText(W.headerTyping, M.LABEL_SIZE)
+      call(W.headerTyping, "SetJustifyH", "RIGHT")
+      call(W.headerTyping, "SetWordWrap", false)
+      call(W.headerTyping, "SetPoint", "RIGHT", W.headerStatus or header, "RIGHT", 0, 0)
+      call(W.headerTyping, "Hide")
     end
     -- Right cluster: the close x (12px clearance to its left is kept — the
     -- "..." thread-menu button is GONE, Parity Card 1: the right-click context
@@ -2859,6 +2978,8 @@ local function ensureFrame()
     call(composer, "SetScript", "OnEditFocusLost", function()
       -- Re-assert the consumed flag: it is never put back to propagating.
       consumeEditKeyboard(composer)
+      -- Losing focus ends the typing signal on the comm channel.
+      commCall("StopTyping", W.rt)
       if type(composerBg) == "table" then
         local er, eg, eb = T.R("cardLine")
         call(composerBg, "SetBackdropBorderColor", er, eg, eb, 1)
@@ -3343,7 +3464,21 @@ function Win.PaintRail(entries)
           call(row._name, "SetTextColor", tr, tg, tb, ta)
         end
       end
-      setText(row._preview, entry.preview)
+      -- The comm channel's typing line: while the contact's client says it is
+      -- typing, the row's preview line reads "typing…" in the pack's own
+      -- statusGreen (the Seen line's token) instead of the last-message
+      -- preview. It ends when the signal clears, the TTL expires or the send
+      -- lands — the row then paints its preview again.
+      local typing = commTyping(rt, entry.key)
+      if typing then
+        setText(row._preview, commWord("TYPING_TEXT", "typing…"))
+      else
+        setText(row._preview, entry.preview)
+      end
+      if type(row._preview) == "table" then
+        local pr, pg, pb = T.R(typing and "statusGreen" or "textSecondary")
+        call(row._preview, "SetTextColor", pr, pg, pb, 1)
+      end
       -- Item 3: the class icon beside the name. T.ClassIcon answers the sheet
       -- and cell for a class the client's own table names; anything else
       -- (Battle.net, no class kept, a garbage token) answers nil and the icon
@@ -4171,8 +4306,53 @@ function Win.PaintHeaderThread()
       call(W.title, "SetTextColor", ar, ag, ab, 1)
     end
   end
+  -- 3. The comm channel's badge (Comm.lua): "(Uses MP)" for a contact whose
+  -- client answered the hello handshake and is still inside the presence TTL,
+  -- "(Invite)" for one that has not — the badge's other half. Hidden while no
+  -- thread is open. Both are pack tokens (accent / textSecondary).
+  local typing = hasThread and commTyping(rt, key) or false
+  if type(W.headerBadge) == "table" then
+    if hasThread then
+      if commPeer(rt, key) then
+        setText(W.headerBadge, commWord("BADGE_PEER", "(Uses MP)"))
+        local ar, ag, ab = T.R("accent")
+        call(W.headerBadge, "SetTextColor", ar, ag, ab, 1)
+      else
+        setText(W.headerBadge, commWord("BADGE_INVITE", "(Invite)"))
+        local sr, sg, sb = T.R("textSecondary")
+        call(W.headerBadge, "SetTextColor", sr, sg, sb, 1)
+      end
+      call(W.headerBadge, "ClearAllPoints")
+      call(W.headerBadge, "SetPoint", "LEFT", W.title or W.header, "RIGHT",
+        M.HEADER_BADGE_GAP, 0)
+      call(W.headerBadge, "Show")
+    else
+      setText(W.headerBadge, "")
+      call(W.headerBadge, "Hide")
+    end
+  end
+  -- 4. The typing line: while the peer's client says it is typing the presence
+  -- slot reads "typing…" in statusGreen (right-aligned on the slot's right
+  -- edge) and the status glyph gives way to it; the title's width cap shrinks
+  -- by HEADER_TYPING_RESERVE so a long name never runs under the word.
+  local statusText = hasThread and (Win.GlyphText(statusKind) or "") or ""
+  if typing then
+    statusText = ""
+  end
   if type(W.headerStatus) == "table" then
-    setText(W.headerStatus, hasThread and (Win.GlyphText(statusKind) or "") or "")
+    setText(W.headerStatus, statusText)
+  end
+  if type(W.headerTyping) == "table" then
+    if typing then
+      setText(W.headerTyping, commWord("TYPING_TEXT", "typing…"))
+      call(W.headerTyping, "Show")
+    else
+      setText(W.headerTyping, "")
+      call(W.headerTyping, "Hide")
+    end
+  end
+  if type(W.title) == "table" and type(hl.nameWidth) == "number" and typing then
+    call(W.title, "SetWidth", math.max(40, hl.nameWidth - M.HEADER_TYPING_RESERVE))
   end
   return true
 end
@@ -4238,6 +4418,11 @@ function Win.Select(key, deferPaint)
   -- Opening a real conversation always ends a held "+ New" target (W-03).
   W._draft = nil
   Store.MarkRead(rt.store, key)
+  -- The comm channel (Comm.lua): opening a thread greets a contact not yet
+  -- known to run MightiePack (the answer is the "(Uses MP)" badge), and
+  -- acknowledges the lines just read with a true Seen receipt.
+  commCall("Hello", rt, key)
+  commCall("OnConversationRead", rt, key)
   -- Opening the conversation the toast is previewing retires the toast.
   if W._toastKey == key then
     Win.HideToast()
@@ -4266,6 +4451,8 @@ end
 
 function Win.Hide()
   Win.ClearComposerFocus()
+  -- Closing the window ends any typing signal on the comm channel.
+  commCall("StopTyping", W.rt)
   if type(W.frame) == "table" then
     call(W.frame, "Hide")
   end
@@ -4377,6 +4564,7 @@ function Win.MarkReadActive()
     return false
   end
   Store.MarkRead(rt.store, key)
+  commCall("OnConversationRead", rt, key)
   Win.Refresh()
   return true
 end
@@ -4409,6 +4597,7 @@ function Win.MarkReadKey(key)
     return false
   end
   Store.MarkRead(rt.store, key)
+  commCall("OnConversationRead", rt, key)
   Win.Refresh()
   return true
 end
@@ -4691,6 +4880,8 @@ function Win.SendComposer()
   local payload = Win.BuildPayload(rt, source, text)
   local sent = Send.Handle(rt, payload)
   if sent then
+    -- The send ends the typing signal on the comm channel (Comm.lua).
+    commCall("StopTyping", rt)
     if draft ~= nil then
       -- The first send materializes the thread with the held metadata; the
       -- echo fills it (Ingest lands the outgoing line on this key).
@@ -4843,6 +5034,7 @@ function Win.MarkAllRead()
   Store.ForEachConversation(rt.store, function(key, conversation)
     if type(conversation) == "table" and (tonumber(conversation.unreadCount) or 0) > 0 then
       Store.MarkRead(rt.store, key)
+      commCall("OnConversationRead", rt, key)
       cleared = cleared + 1
     end
   end)

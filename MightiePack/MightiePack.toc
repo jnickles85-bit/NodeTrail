@@ -28,6 +28,7 @@ Modules/Whispers/MessageSplit.lua
 Modules/Whispers/Retention.lua
 Modules/Whispers/Store.lua
 Modules/Whispers/Transport.lua
+Modules/Whispers/Comm.lua
 Modules/Whispers/Pending.lua
 Modules/Whispers/Ingest.lua
 Modules/Whispers/Send.lua

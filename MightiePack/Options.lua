@@ -605,6 +605,21 @@ local WHISPERS_FLAG_ROWS = {
     tipTitle = "Flash the taskbar on an incoming whisper",
     tipBody = "Flashes the game icon on the Windows taskbar when a new whisper arrives and its conversation is not open. On by default. Applies immediately.",
   },
+  -- The comm channel's two behaviour toggles (Comm.lua, Dec 28 2026). Both are
+  -- the original's own switches and both mean the same thing off: nothing is
+  -- sent on the channel for that feature.
+  {
+    key = "trueSeenReceipts", box = "WhispersTrueSeen",
+    label = "True Seen receipts with other MightiePack users",
+    tipTitle = "True Seen receipts",
+    tipBody = "When a contact also runs MightiePack, their client confirms the moment they read your whisper and that confirmation is your Seen line; their whispers are acknowledged the same way. Contacts without the pack keep the local Seen you have today. Off: no receipts are sent or shown on the channel.",
+  },
+  {
+    key = "typingIndicators", box = "WhispersTyping",
+    label = "Typing indicators with other MightiePack users",
+    tipTitle = "Typing indicators",
+    tipBody = "Lets contacts who also run MightiePack see \"typing…\" while you type to them, and shows it to you while they type. On by default. Off: nothing is sent on the channel.",
+  },
 }
 
 -- Retention: ONE days control writing BOTH age fields the engine keeps

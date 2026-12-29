@@ -1,6 +1,6 @@
 -- tests/support/whispers.lua — the loader the Whispers specs share.
 --
--- Loads the eleven engine files of MightiePack/Modules/Whispers/ in TOC order
+-- Loads the twelve engine files of MightiePack/Modules/Whispers/ in TOC order
 -- into a fresh package table (exactly the contract the client gives them:
 -- `local addonName, pkg = ...`), and builds a headless runtime over fresh
 -- stores. No client emulator — each spec stubs only the globals its scenario
@@ -15,6 +15,7 @@ H.FILES = {
   "Retention.lua",
   "Store.lua",
   "Transport.lua",
+  "Comm.lua",
   "Pending.lua",
   "Ingest.lua",
   "Send.lua",
