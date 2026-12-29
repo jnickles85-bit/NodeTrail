@@ -22,6 +22,13 @@
 --       (the paint itself shipped with the comm foundation).
 --   X6  Settings surface: Options.lua builds the ten quick-reply slots
 --       and commits through W.SetQuickReplies.
+--   X7  Fix round: wireId reactions end to end (two clients) + drafts
+--       restore across a /reload on Show/Toggle/Refresh/Select(active);
+--       Quick button hides at zero saved replies.
+--   X8  Draft restore sends no typing frame: a known pack peer gets zero
+--       1|T| frames on Show / Toggle / Refresh / Select(active), and one
+--       real keystroke after the restore still sends exactly one 1|T|1;
+--       chrome, growth and the byte-cap revert still run on restore.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_composer_extras_spec.lua
 
@@ -509,6 +516,111 @@ do
   addConversation(bare, "wow::WOW::alice", {})
   bare.Win.Select("wow::WOW::alice")
   check(bare.W.quickBtn:IsShown() == false, "X7/N3: the Quick button hides at zero saved replies")
+end
+
+-- ── X8: draft restore sends no typing frame (Hark Pro round t_e56e1c36) ────
+do
+  -- A draft restored by restoreDraft's SetText is not the player typing:
+  -- with a known pack peer on the wire, Show / Toggle / Refresh /
+  -- Select(active) must send ZERO 1|T| frames, and one real keystroke after
+  -- the restore must still send exactly one 1|T|1.
+  local KEY = "wow::WOW::alice"
+  local DRAFT = "half-typed thought"
+  local function typingFrames(frames)
+    local out = {}
+    for _, frame in ipairs(frames) do
+      if frame[1] == "MPWH" and type(frame[2]) == "string"
+        and frame[2]:find("|T|", 1, true) ~= nil then
+        out[#out + 1] = frame[2]
+      end
+    end
+    return out
+  end
+  local function peerWorld(draft)
+    local sent = {}
+    local chatApi = {
+      SendChatMessage = function() end,
+      SendAddonMessage = function(...) sent[#sent + 1] = { ... } return true end,
+      RegisterAddonMessagePrefix = function() return true end,
+    }
+    local world = freshWorld({ chatApi = chatApi })
+    world.sent = sent
+    world.Win.Bind(world.rt)
+    addConversation(world, KEY, {})
+    -- A known pack peer: presence unexpired, so Comm.OnComposerText would
+    -- send 1|T|1 if it were called with the restored text.
+    world.rt.commPresence = { [KEY] = { expiresAt = 1700000600, capabilities = 15 } }
+    world.Store.SetDraft(world.rt.store, KEY, draft or DRAFT)
+    return world
+  end
+  local function clearSent(world)
+    for i = #world.sent, 1, -1 do
+      world.sent[i] = nil
+    end
+  end
+  local function noTyping(world, label)
+    local frames = typingFrames(world.sent)
+    check(#frames == 0, "X8: " .. label .. " restore sends zero typing frames (got "
+      .. tostring(#frames) .. ": " .. tostring(frames[1]) .. ")")
+  end
+
+  -- Show (post-/reload re-open on the persisted active key)
+  local showWorld = peerWorld()
+  showWorld.character.activeConversationKey = KEY
+  showWorld.Win.Show()
+  check(showWorld.W.composer:GetText() == DRAFT, "X8: Show restores the stored draft")
+  noTyping(showWorld, "Show")
+
+  -- Toggle (window opens from hidden)
+  local toggleWorld = peerWorld()
+  toggleWorld.character.activeConversationKey = KEY
+  toggleWorld.Win.Toggle()
+  check(toggleWorld.W.composer:GetText() == DRAFT, "X8: Toggle restores the stored draft")
+  noTyping(toggleWorld, "Toggle")
+
+  -- Refresh (the box was never loaded for the active key)
+  local refreshWorld = peerWorld()
+  refreshWorld.Win.Show()
+  refreshWorld.character.activeConversationKey = KEY
+  clearSent(refreshWorld)
+  refreshWorld.Win.Refresh()
+  check(refreshWorld.W.composer:GetText() == DRAFT, "X8: Refresh restores the stored draft")
+  noTyping(refreshWorld, "Refresh")
+
+  -- Select on the already-active contact
+  local selectWorld = peerWorld()
+  selectWorld.Win.Show()
+  selectWorld.character.activeConversationKey = KEY
+  clearSent(selectWorld)
+  selectWorld.Win.Select(KEY)
+  check(selectWorld.W.composer:GetText() == DRAFT, "X8: Select(active) restores the stored draft")
+  noTyping(selectWorld, "Select(active)")
+
+  -- A real keystroke after the restore sends exactly one typing frame.
+  clearSent(showWorld)
+  showWorld.W.composer:SetText(DRAFT .. "!")
+  local frames = typingFrames(showWorld.sent)
+  check(#frames == 1, "X8: a keystroke after restore sends exactly one typing frame (got "
+    .. tostring(#frames) .. ")")
+  check(frames[1] == "1|T|1", "X8: the keystroke frame is the typing-start 1|T|1 (got "
+    .. tostring(frames[1]) .. ")")
+
+  -- The restore still runs the rest of onComposerTextChanged: chrome, growth
+  -- and the byte-cap revert.
+  check(showWorld.W.sendBtn._active == true
+    and showWorld.W.composerPlaceholder:IsShown() == false,
+    "X8: the restore runs refreshComposerChrome (Send active, placeholder hidden)")
+  local longWorld = peerWorld(string.rep("long draft line ", 12))
+  longWorld.character.activeConversationKey = KEY
+  longWorld.Win.Show()
+  check(longWorld.W.composerLines ~= nil and longWorld.W.composerLines > 1,
+    "X8: the restore runs updateComposerGrowth (long draft grows the box, lines="
+      .. tostring(longWorld.W.composerLines) .. ")")
+  -- The byte-cap revert still falls back to the restored/accepted text.
+  showWorld.W.composer:SetText(string.rep("y", 1200))
+  check(showWorld.W.composer:GetText() == DRAFT .. "!",
+    "X8: the byte-cap logic still reverts over-cap text to the accepted baseline (got "
+      .. tostring(showWorld.W.composer:GetText()) .. ")")
 end
 
 if failed > 0 then
