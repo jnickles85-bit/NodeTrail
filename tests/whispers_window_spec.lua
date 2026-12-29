@@ -1342,8 +1342,26 @@ do
   check(W.contactsPane:IsShown() == true and W.searchBg:IsShown() == true
     and W.railList.frame:IsShown() == true, "an open rail shows the pane, search and list")
   check(W.railToggle._label:GetText() == "<", "the toggle reads \"<\" with the rail open")
-  check(W.railCaption:IsShown() == true and W.railCaption:GetText() == "Whispers",
-    "the rail caption names the active tab (\"Whispers\") while the rail is open")
+  check(W.railCaption:IsShown() == true and W.railCaption:GetText() == "Contacts",
+    "the rail caption names the active tab (\"Contacts\" on Whispers, §2.1) while the rail is open")
+
+  -- B1 (Q6): the tab band is the window's bottom 32px, UNDER the composer:
+  -- band bottom flush with the window's bottom edge, composer footer
+  -- directly on top of the band (no gap, no overlap), well height shrunk
+  -- by the band so the well ends at the footer's top hairline.
+  local tbP, _, _, tbX, tbY = W.tabBar:GetPoint(1)
+  local tbP2, _, _, tbX2, tbY2 = W.tabBar:GetPoint(2)
+  local ftP, _, _, ftX, ftY = W.composerFooter:GetPoint(1)
+  local ftP2, _, _, ftX2, ftY2 = W.composerFooter:GetPoint(2)
+  check(tbP == "BOTTOMLEFT" and tbY == 0 and tbP2 == "BOTTOMRIGHT" and tbY2 == 0 and tbX2 == 0,
+    "B1: the tab band sits on the window's bottom edge (y 0, to the right edge) — got "
+      .. tostring(tbP) .. " y=" .. tostring(tbY) .. " / " .. tostring(tbP2) .. " y=" .. tostring(tbY2))
+  check(ftP == "BOTTOMLEFT" and ftY == M.TAB_BAR_HEIGHT and ftP2 == "BOTTOMRIGHT" and ftY2 == M.TAB_BAR_HEIGHT,
+    "B1: the composer footer sits directly above the tab band (bottom y = TAB_BAR_HEIGHT)")
+  check(ftY == tbY + M.TAB_BAR_HEIGHT
+    and W.layout.height - M.TOP_BAR_HEIGHT - W.transcriptPane:GetHeight()
+      == ftY + W.composerFooter:GetHeight() + M.RAIL_DIVIDER,
+    "B1: composer bottom meets the band top and the well ends one hairline above the composer")
 
   -- Closing while a search filter is up clears it, so the drawer reopens
   -- unfiltered (§2.2).
@@ -4535,8 +4553,8 @@ do
   check(W2.closeBtn._faces == Win2.BUTTON_FACES.close
     and W2.closeBtn.backdropColor ~= nil and near(W2.closeBtn.backdropColor[4], 1),
     "W34. the close x is a real pack button at rest (cardBg fill + cardLine edge), not a bare glyph")
-  check(W2.railCaption:IsShown() == true and W2.railCaption:GetText() == "Whispers",
-    "W34. the rail caption names the active tab (\"Whispers\") while the rail is open")
+  check(W2.railCaption:IsShown() == true and W2.railCaption:GetText() == "Contacts",
+    "W34. the rail caption names the active tab (\"Contacts\" on Whispers, §2.1) while the rail is open")
   local lp, lrel, lrelPoint, lx = W2.title:GetPoint(1)
   check(lp == "LEFT" and lx == Win2.ThreadLeft(true),
     "W34. with no thread selected the title starts at the column's left edge (233, rail open)")
@@ -5993,6 +6011,38 @@ do
   _G.C_AddOns, _G.ChatFrameUtil = nil, nil
   _G.UnitName, _G.UnitClass, _G.UnitGUID, _G.BNGetInfo = nil, nil, nil, nil
   _G.GetRealmName, _G.InCombatLockdown = nil, nil
+end
+
+-- ── Fix round (PR #471 audit): N4 action slot + B2 caption drift ────────────
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  local M = Win.METRICS
+  local T = world.pkg.Theme
+  Win.Bind(rt)
+  Win.Show()
+  -- Whispers: pencil in the search row's slot, no "+".
+  check(W.searchPencil:IsShown() == true and W.channelPick:IsShown() == false,
+    "N4: Whispers tab shows the pencil and no +")
+  check(W.railCaption:GetText() == "Contacts", "B2: caption is Contacts on Whispers")
+  -- Groups: no pencil, no "+".
+  Win.SelectTab("groups")
+  Win.Relayout()
+  check(W.searchPencil:IsShown() == false and W.channelPick:IsShown() == false,
+    "N4: Groups tab hides the pencil and shows no +")
+  Win.PaintHeaderThread()
+  check(W.railCaption:GetText() == "Groups", "B2: caption is Groups on Groups")
+  -- Channels: "+" in the pencil's slot (-8, -12), pencil hidden.
+  Win.SelectTab("channels")
+  Win.Relayout()
+  local cp, crel, _, cx, cy = W.channelPick:GetPoint(1)
+  check(W.searchPencil:IsShown() == false and W.channelPick:IsShown() == true
+    and cp == "TOPRIGHT" and crel == W.contactsPane
+    and cx == -M.CONTACT_SEARCH_MARGIN and cy == -(M.CONTACT_SEARCH_MARGIN + T.space.xs),
+    "N4: Channels tab shows + in the pencil's slot (-8, -12) and hides the pencil — got "
+      .. tostring(cp) .. " " .. tostring(cx) .. "," .. tostring(cy))
+  Win.PaintHeaderThread()
+  check(W.railCaption:GetText() == "Channels", "B2: caption is Channels on Channels")
 end
 
 if failed == 0 then
