@@ -9,6 +9,12 @@ end
 if rawget(_G, "BINDING_NAME_MIGHTIEPACK_PROOF_INSPECT") == nil then
   BINDING_NAME_MIGHTIEPACK_PROOF_INSPECT = "Inspect hovered item (Why? Proof)"
 end
+-- Bundle B (parity Card 6): the Whispers window's CTRL-O toggle, listed
+-- under the MightiePack header in the game's Key Bindings. The global
+-- handler MIGHTIEPACK_WHISPERS_TOGGLE is installed by Window.Bind.
+if rawget(_G, "BINDING_NAME_MIGHTIEPACK_WHISPERS_TOGGLE") == nil then
+  BINDING_NAME_MIGHTIEPACK_WHISPERS_TOGGLE = "Toggle Whispers window"
+end
 
 function pkg.Print(msg)
   local frame = rawget(_G, "DEFAULT_CHAT_FRAME")

@@ -77,6 +77,7 @@ Modules/TownList/TownList_Window.lua
 Modules/Whispers/Actions.lua
 Modules/Whispers/Comm.lua
 Modules/Whispers/Core.lua
+Modules/Whispers/Emoji.lua
 Modules/Whispers/Filters.lua
 Modules/Whispers/Identity.lua
 Modules/Whispers/Ingest.lua

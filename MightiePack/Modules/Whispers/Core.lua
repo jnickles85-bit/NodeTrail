@@ -61,6 +61,17 @@ W.SETTINGS_DEFAULTS = {
   -- WhoLookup.SetEnabled(settings.whoLookups ~= false) does); off = no /who
   -- query ever goes out.
   whoLookups = true,
+  -- Bundle B (parity Card 6): behaviour toggles. escClosesWindow and
+  -- showPlayerLevels default ON so a fresh save keeps the header level
+  -- and gains the one-key close; the rest default OFF (lock / hide on
+  -- combat / dim / auto-focus / deselect are opt-ins).
+  escClosesWindow = true,
+  lockWindowPosition = false,
+  hideOnCombat = false,
+  dimWhenMoving = false,
+  autoFocusChatInput = false,
+  deselectAfterSend = false,
+  showPlayerLevels = true,
 }
 
 -- Fill order for the keys that are actually written at Enable. playSoundOnWhisper
@@ -82,6 +93,14 @@ W.SETTINGS_FILL_KEYS = {
   "trueSeenReceipts",
   "typingIndicators",
   "whoLookups",
+  -- Bundle B behaviour toggles.
+  "escClosesWindow",
+  "lockWindowPosition",
+  "hideOnCombat",
+  "dimWhenMoving",
+  "autoFocusChatInput",
+  "deselectAfterSend",
+  "showPlayerLevels",
 }
 
 function W.FillSettingsDefaults(settings)
@@ -131,6 +150,14 @@ W.USER_SETTINGS = {
   "typingIndicators",
   -- Bundle A-2: the /who lookup gate (Who.lua reads it live on every lookup).
   "whoLookups",
+  -- Bundle B (parity Card 6): behaviour toggles, read live by Window.lua.
+  "escClosesWindow",
+  "lockWindowPosition",
+  "hideOnCombat",
+  "dimWhenMoving",
+  "autoFocusChatInput",
+  "deselectAfterSend",
+  "showPlayerLevels",
 }
 
 W.DAY_SECONDS = 86400
@@ -263,6 +290,87 @@ function W.SetRetentionDays(days)
   W.ApplyRetention()
   W.NotifySettingsChanged()
   return seconds
+end
+
+-- ── Storage caps as settings (Bundle B, parity Card 6) ────────────────────
+-- maxMessagesPerConversation (default 200) and maxConversations (default
+-- 100) used to be tuning constants; the page now sets them. Each write is
+-- clamped to a sane range, stored in the one settings table, copied into
+-- the running store's config, and applied immediately (a StoreRetention
+-- pass trims / evicts now, not at the next reload). Pinned conversations
+-- stay exempt from the message trim, exactly as before.
+W.CAP_RANGES = {
+  maxMessagesPerConversation = { min = 10, max = 1000, default = 200 },
+  maxConversations = { min = 10, max = 500, default = 100 },
+}
+
+function W.ApplyCaps(rt)
+  rt = type(rt) == "table" and rt or W.runtime
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return false
+  end
+  local settings = W.ActiveSettings(rt)
+  local config = rt.store.config
+  if type(settings) ~= "table" or type(config) ~= "table" then
+    return false
+  end
+  for key, range in pairs(W.CAP_RANGES) do
+    local value = tonumber(settings[key])
+    if value == nil or value ~= value or value == math.huge or value == -math.huge then
+      value = range.default
+    end
+    value = math.floor(math.min(range.max, math.max(range.min, value)))
+    settings[key] = value
+    config[key] = value
+  end
+  if type(Store) == "table" and type(Store.ApplyRetention) == "function" then
+    local now = type(rt.now) == "function" and rt.now() or os.time()
+    local protectedKey = type(rt.characterState) == "table"
+      and rt.characterState.activeConversationKey or nil
+    pcall(Store.ApplyRetention, rt.store, now, protectedKey)
+  end
+  return true
+end
+
+-- Writes one cap, clamped, and applies it without a reload. Returns the
+-- stored (clamped) value, or nil for a key that is not a cap or a
+-- non-numeric value.
+function W.SetCap(key, value)
+  local range = type(key) == "string" and W.CAP_RANGES[key] or nil
+  if range == nil then
+    return nil
+  end
+  local number = tonumber(value)
+  if number == nil or number ~= number or number == math.huge or number == -math.huge then
+    return nil
+  end
+  local settings = W.ActiveSettings()
+  if type(settings) ~= "table" then
+    return nil
+  end
+  settings[key] = math.floor(math.min(range.max, math.max(range.min, number)))
+  W.ApplyCaps()
+  W.NotifySettingsChanged()
+  return settings[key]
+end
+
+-- Notification-sound choices (Bundle B): requestSound (incoming) and
+-- sentSound (sent) keep their existing keys and defaults; the page now
+-- offers a choice from W.SOUND_IDS through this setter. Unknown keys
+-- are refused, so a hand-edited value can never reach PlaySound.
+function W.SetNotificationSound(which, key)
+  local field = which == "incoming" and "requestSound"
+    or which == "sent" and "sentSound" or nil
+  if field == nil or type(key) ~= "string" or W.SOUND_IDS[key] == nil then
+    return nil
+  end
+  local settings = W.ActiveSettings()
+  if type(settings) ~= "table" then
+    return nil
+  end
+  settings[field] = key
+  W.NotifySettingsChanged()
+  return settings[field]
 end
 
 -- ── Character store defaults (§5) ───────────────────────────────────────────
@@ -560,6 +668,14 @@ function W.PlaySoundKey(key)
     return false
   end
   local id = W.SOUND_IDS[key or ""] or W.SOUND_IDS.ping
+  -- Bundle B: the "Master" channel is the play path — it is independent
+  -- of the per-category mutes (Music / SFX / Ambience), so the cue still
+  -- fires when the game's sound categories are muted, unlike a default
+  -- PlaySound(id) or an SFX-channel play. (A full master-volume mute
+  -- silences every channel; no Lua play path can bypass that.) The
+  -- channel is recorded so a spec can prove the call went there.
+  W._lastSoundChannel = "Master"
+  W._lastSoundId = id
   local ok = pcall(play, id, "Master")
   return ok
 end

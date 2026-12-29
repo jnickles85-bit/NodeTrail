@@ -477,8 +477,9 @@ do
   check(world.W.composerBg:GetHeight() == world.Win.METRICS.COMPOSER_EDIT_HEIGHT
     and world.W.composerBg:GetWidth() == 420 - world.Win.METRICS.COMPOSER_PAD_X
       - world.Win.METRICS.SEND_RIGHT_INSET - world.Win.METRICS.SEND_BUTTON_GAP
-      - world.Win.METRICS.SEND_BUTTON_WIDTH,
-    "the composer box is 32 tall, inset 12 left and clear of Send + the grip")
+      - world.Win.METRICS.SEND_BUTTON_WIDTH - world.Win.METRICS.EMOJI_BUTTON_WIDTH
+      - world.Win.METRICS.SEND_BUTTON_GAP,
+    "the composer box is 32 tall, inset 12 left and clear of emoji + Send + the grip")
   check(world.W.composerFooter:GetHeight() == world.Win.METRICS.COMPOSER_HEIGHT
     and world.W.composerFooter:GetWidth() == 420,
     "the composer footer spans the conversation column at 48")
@@ -1262,13 +1263,18 @@ do
   check(composer.focused == false, "Esc clears the composer focus")
   check(rt.isWindowVisible() == true, "Esc in the composer does not close the window")
 
-  -- Esc on the frame with the composer focused clears the focus only.
+  -- Esc on the frame with the composer focused clears the focus only —
+  -- Bundle B: that is the escClosesWindow OFF (two-step) rule; ON
+  -- (the default, pinned in whispers_bundle_b_spec B3) closes at once.
+  local savedEscCloses = world.account.settings.escClosesWindow
+  world.account.settings.escClosesWindow = false
   Win.FocusComposer()
   f:GetScript("OnKeyDown")(f, "ESCAPE")
   check(composer.focused == false, "Esc on the frame clears composer focus first")
   check(rt.isWindowVisible() == true, "the first Esc leaves the window open")
   f:GetScript("OnKeyDown")(f, "ESCAPE")
   check(rt.isWindowVisible() == false, "the next Esc closes the window")
+  world.account.settings.escClosesWindow = savedEscCloses
   f:GetScript("OnKeyDown")(f, "W")
   check(rt.isWindowVisible() == false, "other keys do not touch the window")
 
@@ -1974,8 +1980,10 @@ do
   check(tipLines[2] == "Alice — 1 unread",
     "#10. the tooltip lists the unread sender while the badge is non-zero (got "
       .. tostring(tipLines[2]) .. ")")
-  check(tipLines[3] == "Open/close: /wm", "the tooltip states the open/close binding")
-  check(tipLines[4] == "Shift-click: mark all as read", "the tooltip states the shift-click binding")
+  -- Bundle B: the newest-message preview rides between the unread list
+  -- and the bindings; the binding line now names CTRL-O too.
+  check(tipLines[4] == "Open/close: /wm or CTRL-O", "the tooltip states the open/close binding")
+  check(tipLines[5] == "Shift-click: mark all as read", "the tooltip states the shift-click binding")
   icon:GetScript("OnLeave")(icon)
   check(tipShown == false, "leaving the icon hides the tooltip")
   GameTooltip.SetOwner, GameTooltip.SetText = realSetOwner, realSetText

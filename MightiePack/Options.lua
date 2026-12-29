@@ -561,8 +561,9 @@ end
 -- Shown only while the Whispers module is enabled and actually running — the
 -- rule Touchstone's and TownList's sub-options already follow (a standalone
 -- WhisperMessenger folder makes the module inert, and the engine then reads
--- no whisper setting). The storage caps (200 lines a chat, 100 chats) are
--- tuning constants, not settings, and stay off this page.
+-- The storage caps (200 lines a chat, 100 chats) are Bundle B settings
+-- now: the choice rows below set them through W.SetCap, clamped and
+-- applied without a reload.
 local whispersHeading, whispersRule
 local whispersRows = {}
 local whispersWidgets = {}
@@ -629,6 +630,49 @@ local WHISPERS_FLAG_ROWS = {
     tipTitle = "Look up players with /who",
     tipBody = "Fills in a player's level, race and class in the thread header with a quiet /who when you open a chat. /who is rate-limited, so lookups are spaced out (one per 5 s, one per name per 10 minutes) and the answer is cached. On by default; off means no /who lookup ever goes out.",
   },
+  -- Bundle B behaviour toggles (parity Card 6).
+  {
+    key = "escClosesWindow", box = "WhispersEscCloses",
+    label = "Esc closes the Whispers window",
+    tipTitle = "Esc closes the Whispers window",
+    tipBody = "Esc hides the window at once, even while the composer is focused. Off: the first Esc only clears the composer focus and the next Esc closes. On by default. Applies immediately.",
+  },
+  {
+    key = "lockWindowPosition", box = "WhispersLockPosition",
+    label = "Lock the window position",
+    tipTitle = "Lock the window position",
+    tipBody = "The window cannot be dragged to a new place while this is on. Off by default. Applies immediately.",
+  },
+  {
+    key = "hideOnCombat", box = "WhispersHideOnCombat",
+    label = "Hide the window when combat starts",
+    tipTitle = "Hide the window when combat starts",
+    tipBody = "The window closes the moment combat starts (unread whispers stay in the store and still open the rail afterwards). Off by default. Applies immediately.",
+  },
+  {
+    key = "dimWhenMoving", box = "WhispersDimWhenMoving",
+    label = "Dim the window while moving it",
+    tipTitle = "Dim the window while moving it",
+    tipBody = "The window fades a little while you drag it and returns to full brightness when you let go. Off by default. Applies immediately.",
+  },
+  {
+    key = "autoFocusChatInput", box = "WhispersAutoFocus",
+    label = "Focus the chat input when the window opens",
+    tipTitle = "Focus the chat input when the window opens",
+    tipBody = "Opening the window puts the caret in the composer straight away. Off by default — an incoming whisper never focuses it. Applies immediately.",
+  },
+  {
+    key = "deselectAfterSend", box = "WhispersDeselectAfterSend",
+    label = "Deselect the chat input after sending",
+    tipTitle = "Deselect the chat input after sending",
+    tipBody = "After a whisper goes out, the keyboard goes back to the game instead of staying in the composer. Off by default. Applies immediately.",
+  },
+  {
+    key = "showPlayerLevels", box = "WhispersShowLevels",
+    label = "Show player levels in the thread header",
+    tipTitle = "Show player levels in the thread header",
+    tipBody = "The header's second line shows the player's level (from the /who lookup) ahead of race and class. Off hides only the level word. On by default. Applies immediately.",
+  },
 }
 
 -- Retention: ONE days control writing BOTH age fields the engine keeps
@@ -643,6 +687,53 @@ local WHISPERS_RETENTION_CHOICES = {
   { value = 180, label = "180 days" },
   { value = 365, label = "365 days" },
   { value = "forever", label = "Never delete" },
+}
+
+-- Bundle B choice rows: the two storage caps (engine clamps: messages
+-- 10..1000, contacts 10..500) and the notification-sound picks. Caps
+-- write through W.SetCap, sounds through W.SetNotificationSound.
+local WHISPERS_CAP_CHOICES = {
+  { value = 50, label = "50" }, { value = 100, label = "100" },
+  { value = 200, label = "200" }, { value = 300, label = "300" },
+  { value = 500, label = "500" }, { value = 1000, label = "1000" },
+}
+local WHISPERS_CONTACT_CHOICES = {
+  { value = 25, label = "25" }, { value = 50, label = "50" },
+  { value = 100, label = "100" }, { value = 200, label = "200" },
+  { value = 500, label = "500" },
+}
+local WHISPERS_SOUND_LABELS = {
+  whisper = "Whisper", ping = "Ping", chime = "Chime", bell = "Bell",
+  raid_warning = "Raid warning", ready = "Ready check", queue = "Queue",
+  alert = "Alert", sigil = "Sigil", map = "Map", ding = "Ding",
+  glyph = "Glyph", orb = "Orb", spark = "Spark", echo = "Echo",
+  pulse = "Pulse",
+}
+local WHISPERS_CHOICE_ROWS = {
+  {
+    kind = "cap", box = "WhispersMaxMessages", label = "Max messages per chat",
+    choices = WHISPERS_CAP_CHOICES, field = "maxMessagesPerConversation",
+    tipTitle = "Max messages per chat",
+    tipBody = "How many lines one chat keeps (newest first). Lowering it trims older lines at once; pinned chats keep theirs. Range 10 to 1000. Applies immediately.",
+  },
+  {
+    kind = "cap", box = "WhispersMaxContacts", label = "Max contacts",
+    choices = WHISPERS_CONTACT_CHOICES, field = "maxConversations",
+    tipTitle = "Max contacts",
+    tipBody = "How many chats are kept before the oldest idle one goes. Range 10 to 500. Applies immediately.",
+  },
+  {
+    kind = "sound", box = "WhispersIncomingSound", label = "Incoming whisper sound",
+    which = "incoming", field = "requestSound",
+    tipTitle = "Incoming whisper sound",
+    tipBody = "The sound for a new whisper (only while the sound toggle above is on). It plays on the Master channel, so it still fires when the game's sound categories are muted. Applies immediately.",
+  },
+  {
+    kind = "sound", box = "WhispersSentSound", label = "Sent whisper sound",
+    which = "sent", field = "sentSound",
+    tipTitle = "Sent whisper sound",
+    tipBody = "The sound for a whisper you send (only while the sent-sound toggle above is on). It plays on the Master channel. Applies immediately.",
+  },
 }
 
 local function whispersEngine()
@@ -697,6 +788,10 @@ local function whispersFlagValue(key, settings)
   if key == "whoLookups" then
     -- Bundle A-2: a missing saved key means ON (the original's default).
     return settings.whoLookups ~= false
+  end
+  if key == "escClosesWindow" or key == "showPlayerLevels" then
+    -- Bundle B: a missing saved key means ON (the engine defaults).
+    return settings[key] ~= false
   end
   return settings[key] == true
 end
@@ -788,8 +883,113 @@ local function buildWhispersSection()
     end
   end
 
+  -- Bundle B choice rows (caps + notification sounds): label then a
+  -- dropdown, each writing through its engine setter and re-syncing.
+  for _, spec in ipairs(WHISPERS_CHOICE_ROWS) do
+    local row = whispersWidgets[spec.box .. "Row"]
+    if type(row) ~= "table" then
+      row = (type(T.NewFrame) == "function") and T.NewFrame("Frame", nil, content) or nil
+      if type(row) == "table" then
+        call(row, "SetHeight", T.size.rowPitch)
+        whispersWidgets[spec.box .. "Row"] = row
+        whispersRows[#whispersRows + 1] = row
+      end
+    end
+    if type(row) == "table" then
+      call(row, "ClearAllPoints")
+      call(row, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, anchorY)
+      call(row, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, anchorY)
+      local txt = whispersWidgets[spec.box .. "Txt"]
+      if type(txt) ~= "table" then
+        txt = label(row, "body", "textMuted", spec.label)
+        if type(txt) == "table" then
+          call(txt, "SetPoint", "LEFT", row, "LEFT", 0, 0)
+          whispersWidgets[spec.box .. "Txt"] = txt
+        end
+      end
+      local dd = whispersWidgets[spec.box]
+      if type(dd) ~= "table" and type(T.Dropdown) == "function" then
+        local field, kind, which = spec.field, spec.kind, spec.which
+        local function currentValue()
+          local settings = whispersSettings()
+          if type(settings) ~= "table" then return nil end
+          return settings[field]
+        end
+        local function choiceList()
+          if kind == "sound" then
+            local W = whispersEngine()
+            local out = {}
+            if type(W) == "table" and type(W.SOUND_IDS) == "table" then
+              local names = {}
+              for name in pairs(W.SOUND_IDS) do names[#names + 1] = name end
+              table.sort(names)
+              for _, name in ipairs(names) do
+                out[#out + 1] = { value = name,
+                  label = WHISPERS_SOUND_LABELS[name] or name }
+              end
+            end
+            return out
+          end
+          return spec.choices
+        end
+        dd = T.Dropdown(row, {
+          width = T.size.gearForW,
+          getLabel = function()
+            local current = currentValue()
+            for _, choice in ipairs(choiceList()) do
+              if choice.value == current then return choice.label end
+            end
+            return tostring(current or "—")
+          end,
+          getOptions = function()
+            local current = currentValue()
+            local out = {}
+            for _, choice in ipairs(choiceList()) do
+              out[#out + 1] = { value = choice.value, label = choice.label,
+                current = choice.value == current }
+            end
+            return out
+          end,
+          onSelect = function(entry)
+            local W = whispersEngine()
+            if type(W) ~= "table" then return end
+            if kind == "cap" and type(W.SetCap) == "function" then
+              pcall(W.SetCap, field, entry.value)
+            elseif kind == "sound" and type(W.SetNotificationSound) == "function" then
+              pcall(W.SetNotificationSound, which, entry.value)
+            end
+            pkg.SyncOptionsRows()
+          end,
+          onEnter = function(self) tip(self, spec.tipTitle, spec.tipBody) end,
+          onLeave = function() hideTip() end,
+        })
+        if type(dd) == "table" then
+          whispersWidgets[spec.box] = dd
+          boxes[spec.box] = dd
+        end
+      end
+      if type(dd) == "table" and type(dd.button) == "table" then
+        local btn = dd.button
+        call(btn, "ClearAllPoints")
+        call(btn, "SetPoint", "LEFT", whispersWidgets[spec.box .. "Txt"] or row, "RIGHT",
+          T.space.sm, 0)
+        call(btn, "SetSize", T.size.gearForW, T.space.lg)
+        if type(dd.Refresh) == "function" then
+          dd:Refresh()
+        end
+        if shown then call(btn, "Show") else call(btn, "Hide") end
+      end
+      if type(whispersWidgets[spec.box .. "Txt"]) == "table" then
+        if shown then call(whispersWidgets[spec.box .. "Txt"], "Show")
+        else call(whispersWidgets[spec.box .. "Txt"], "Hide") end
+      end
+      if shown then call(row, "Show") else call(row, "Hide") end
+      anchor, anchorY = row, 0
+    end
+  end
+
   -- Retention days — the last row of the section: label, then the dropdown.
-  local retIndex = #WHISPERS_FLAG_ROWS + 1
+  local retIndex = #whispersRows + 1
   if type(whispersRetentionRow) ~= "table" then
     whispersRetentionRow = (type(T.NewFrame) == "function")
       and T.NewFrame("Frame", nil, content) or nil

@@ -155,6 +155,14 @@ local FLAG_BOXES = {
   { box = "WhispersFlashTaskbar", key = "flashTaskbarOnWhisper" },
   -- Bundle A-2: the /who lookup gate.
   { box = "WhispersWhoLookups", key = "whoLookups" },
+  -- Bundle B behaviour toggles.
+  { box = "WhispersEscCloses", key = "escClosesWindow" },
+  { box = "WhispersLockPosition", key = "lockWindowPosition" },
+  { box = "WhispersHideOnCombat", key = "hideOnCombat" },
+  { box = "WhispersDimWhenMoving", key = "dimWhenMoving" },
+  { box = "WhispersAutoFocus", key = "autoFocusChatInput" },
+  { box = "WhispersDeselectAfterSend", key = "deselectAfterSend" },
+  { box = "WhispersShowLevels", key = "showPlayerLevels" },
 }
 check(findText("WHISPERS"), "S1: the Settings page carries the WHISPERS section heading")
 for _, entry in ipairs(FLAG_BOXES) do
@@ -186,6 +194,18 @@ end
 check(findText("Keep whisper history"), "S1: the retention control is labelled in words")
 check(settings.maxMessagesPerConversation == 200 and settings.maxConversations == 100,
   "S1: the storage caps start at the engine's defaults (200 / 100)")
+-- Bundle B: the caps and the sound picks are page controls now.
+for _, box in ipairs({ "WhispersMaxMessages", "WhispersMaxContacts",
+  "WhispersIncomingSound", "WhispersSentSound" }) do
+  local dd = boxes[box]
+  check(type(dd) == "table" and type(dd.button) == "table",
+    "S1: the page carries the Bundle B control " .. box)
+  if type(dd) == "table" and type(dd.button) == "table" then
+    check(dd.button:IsShown() == true, "S1: " .. box .. " is shown while the Whispers module is on")
+  end
+end
+check(findText("Max messages per chat") and findText("Max contacts"),
+  "S1: the cap controls are labelled in words")
 check(settings.messageMaxAge == 2592000 and settings.conversationMaxAge == 2592000,
   "S1: the retention defaults are the engine's 30 days (2592000 s)")
 
@@ -526,13 +546,20 @@ check(W.SetRetentionDays(0) == nil and W.SetRetentionDays("abc") == nil,
   "S6: a non-positive / non-numeric days value writes nothing")
 check(settings.messageMaxAge == 5 * 86400, "S6: the refused write left the settings untouched")
 
--- A storage cap is not a user setting: the engine refuses it from the page's
--- write path, and the values are what they were at boot.
-check(W.SetUserSetting("maxMessagesPerConversation", 5) == nil and
-  W.SetUserSetting("maxConversations", 5) == nil,
-  "S1/S8: the storage caps are refused by the page's write path")
+-- Bundle B: the storage caps ARE user settings now (W.SetCap, clamped,
+-- applied to the running store without a reload) — and the flag write
+-- path still refuses them, since caps are numbers, not booleans.
+check(W.SetUserSetting("maxMessagesPerConversation", true) == nil
+  and W.SetUserSetting("maxConversations", true) == nil,
+  "S1: caps are refused by the boolean flag write path (they go through SetCap)")
+check(W.SetCap("maxMessagesPerConversation", 50) == 50, "S1: SetCap stores 50 messages")
+check(rt.store.config.maxMessagesPerConversation == 50,
+  "S1: the cap reaches the running store's config at once")
+check(W.SetCap("maxMessagesPerConversation", 200) == 200
+  and W.SetCap("maxConversations", 100) == 100,
+  "S1: the caps restore to the engine defaults")
 check(settings.maxMessagesPerConversation == 200 and settings.maxConversations == 100,
-  "S1: the storage caps are untouched after every control has been driven")
+  "S1: the storage caps are back at 200 / 100 after the drive")
 
 -- ── S7: hidden while the module is off; FEATURES re-flows under the card ────
 pkg.SetModuleEnabled("Whispers", false)
@@ -586,10 +613,13 @@ if blockStart and blockEnd and blockEnd > blockStart then
   local code = table.concat(codeLines, "\n")
   check(code:find("MightiePackWhisperDB", 1, true) == nil,
     "S8: the page never names MightiePackWhisperDB (it goes through the engine)")
-  check(code:find("maxMessagesPerConversation", 1, true) == nil,
-    "S8: the storage cap maxMessagesPerConversation is not on the page")
-  check(code:find("maxConversations", 1, true) == nil,
-    "S8: the storage cap maxConversations is not on the page")
+  check(code:find("maxMessagesPerConversation", 1, true) ~= nil
+    and code:find("maxConversations", 1, true) ~= nil,
+    "S8: the Bundle B cap rows name the caps they set")
+  check(code:find("SetCap", 1, true) ~= nil,
+    "S8: the cap rows write through the engine's SetCap")
+  check(code:find("SetNotificationSound", 1, true) ~= nil,
+    "S8: the sound rows write through the engine's SetNotificationSound")
   check(code:find("messageMaxAge", 1, true) == nil and code:find("conversationMaxAge", 1, true) == nil,
     "S8: the page does not write the age fields itself (SetRetentionDays does)")
   check(code:find("SetUserSetting", 1, true) ~= nil,
