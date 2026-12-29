@@ -1147,6 +1147,197 @@ do
     "A11: the send sits before the reply in the transcript (" .. table.concat(ordered, " | ") .. ")")
 end
 
+-- ── A12 (F1): a merge keeps a distinct line whose chat line id collides ─────
+-- Ruth's audit t_ef7b0e11, F1: ids are per-session chat lineIDs that restart
+-- every session, so deduping merged lines on id alone silently dropped a
+-- character-thread line sharing an id with a Battle.net-thread line. The
+-- merge must dedupe on the line's real identity (or re-key the colliding
+-- source line) so every distinct line survives and ids stay unique.
+do
+  local rt = H.NewRuntime(W, { bnetApi = friendGateway(), playerInfoByGUID = playerInfoFor })
+  seed(rt, WOW_KEY, {
+    channel = "WOW", displayName = "Carol Crusher", contactDisplayName = "Carol Crusher",
+    guid = "Player-1-40", className = "Warrior", classTag = "WARRIOR",
+    unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999200, lastPreview = "yo",
+  }, {
+    { id = "10", direction = "in", kind = "user", lineID = 10, text = "hey from my warrior",
+      sentAt = 999100, channel = "WOW", playerName = "Carol Crusher", classTag = "WARRIOR" },
+    { id = "11", direction = "out", kind = "user", lineID = 11, text = "yo",
+      sentAt = 999200, senderName = "Tester", senderClassTag = "MAGE", wireId = "w-source-11" },
+  })
+  seed(rt, BN_KEY, {
+    channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-Whitemane",
+    unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999700, lastPreview = "bnet later",
+  }, {
+    { id = "10", direction = "in", kind = "user", lineID = 10, text = "bnet hello",
+      sentAt = 999300, channel = "BN", playerName = "Alice#1234" },
+    { id = "11", direction = "out", kind = "user", lineID = 11, text = "on my way",
+      sentAt = 999500, senderName = "Tester", senderClassTag = "MAGE", wireId = "w-target-11" },
+    { id = "12", direction = "in", kind = "user", lineID = 12, text = "bnet later",
+      sentAt = 999700, channel = "BN", playerName = "Alice#1234" },
+  })
+  local merged = migrateLinked(rt)
+  check(merged == 1, "A12 (F1): the saved split's WOW thread merged (1), got " .. tostring(merged))
+  local conversation = Store.Find(rt.store, BN_KEY)
+  check(conversation ~= nil and #(conversation.messages or {}) == 5,
+    "A12 (F1): 5 lines in (2 WOW + 3 BN), 5 lines out, got "
+      .. tostring(conversation and #(conversation.messages or {})))
+  if conversation ~= nil then
+    check(messageTexts(conversation)
+      == "hey from my warrior | yo | bnet hello | on my way | bnet later",
+      "A12 (F1): every source line survived in chronological order, got " .. messageTexts(conversation))
+    check(messageIds(conversation) == "10-merge,11-merge,10,11,12",
+      "A12 (F1): the colliding source lines were re-keyed and the target ids kept, got "
+        .. messageIds(conversation))
+    local seenIds, unique = {}, true
+    for _, message in ipairs(conversation.messages) do
+      if seenIds[tostring(message.id)] then
+        unique = false
+      end
+      seenIds[tostring(message.id)] = true
+    end
+    check(unique, "A12 (F1): message ids are unique in the merged thread")
+    check(Store.HasMessageId(conversation, "10") and Store.HasMessageId(conversation, "10-merge"),
+      "A12 (F1): both the target line and the kept source line are addressable by id")
+
+    -- Later lookups find the right line: the target's id resolves to the
+    -- target's line, the re-keyed source id to the source's line.
+    local Comm = W.Comm
+    local byTargetId = Comm.FindMessage(conversation, "10")
+    check(byTargetId ~= nil and byTargetId.text == "bnet hello",
+      "A12 (F1): a lookup by the shared id finds the target's line, got "
+        .. tostring(byTargetId and byTargetId.text))
+    local byMergedId = Comm.FindMessage(conversation, "10-merge")
+    check(byMergedId ~= nil and byMergedId.text == "hey from my warrior",
+      "A12 (F1): a lookup by the re-keyed id finds the merged source line, got "
+        .. tostring(byMergedId and byMergedId.text))
+    local byWire = Comm.FindMessage(conversation, "w-source-11")
+    check(byWire ~= nil and byWire.text == "yo",
+      "A12 (F1): a lookup by wireId finds the merged outgoing line")
+
+    -- Receipts find the right line: a Seen ack for the merged outgoing line
+    -- stamps that line only, not the target's colliding outgoing line.
+    local marked = Comm.MarkSeen(rt, BN_KEY, "w-source-11", 1000600)
+    check(marked == 1, "A12 (F1): the receipt marked one line, got " .. tostring(marked))
+    local yoLine, targetOutLine
+    for _, message in ipairs(conversation.messages) do
+      if message.text == "yo" then
+        yoLine = message
+      elseif message.text == "on my way" then
+        targetOutLine = message
+      end
+    end
+    check(yoLine ~= nil and yoLine.seenAt == 1000600,
+      "A12 (F1): the receipt stamped the merged source line, got "
+        .. tostring(yoLine and yoLine.seenAt))
+    check(targetOutLine ~= nil and targetOutLine.seenAt == nil,
+      "A12 (F1): the target's colliding line was not stamped, got "
+        .. tostring(targetOutLine and targetOutLine.seenAt))
+  end
+end
+
+-- ── A12b: the no-collision merge still keeps every line (12 in → 12 out) ────
+do
+  local rt = H.NewRuntime(W, { bnetApi = friendGateway(), playerInfoByGUID = playerInfoFor })
+  local wowMessages, bnMessages = {}, {}
+  for i = 1, 7 do
+    wowMessages[#wowMessages + 1] = {
+      id = tostring(10 + i - 1), direction = "in", kind = "user", lineID = 10 + i - 1,
+      text = "wow line " .. i, sentAt = 999100 + i * 10, channel = "WOW",
+      playerName = "Carol Crusher", classTag = "WARRIOR",
+    }
+  end
+  seed(rt, WOW_KEY, {
+    channel = "WOW", displayName = "Carol Crusher", guid = "Player-1-40",
+    className = "Warrior", classTag = "WARRIOR", unreadCount = 0, unreadActivityCount = 0,
+    lastActivityAt = 999170, lastPreview = "wow line 7",
+  }, wowMessages)
+  for i = 1, 5 do
+    bnMessages[#bnMessages + 1] = {
+      id = tostring(20 + i - 1), direction = "in", kind = "user", lineID = 20 + i - 1,
+      text = "bnet line " .. i, sentAt = 999500 + i * 10, channel = "BN",
+      playerName = "Alice#1234", classTag = "WARRIOR",
+    }
+  end
+  seed(rt, BN_KEY, {
+    channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-Whitemane",
+    unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999550, lastPreview = "bnet line 5",
+  }, bnMessages)
+  local merged = migrateLinked(rt)
+  local conversation = Store.Find(rt.store, BN_KEY)
+  check(merged == 1 and conversation ~= nil and #(conversation.messages or {}) == 12,
+    "A12b: the no-collision merge keeps all 12 lines (7 WOW + 5 BN), got "
+      .. tostring(conversation and #(conversation.messages or {})))
+  if conversation ~= nil then
+    check(messageIds(conversation) == "10,11,12,13,14,15,16,20,21,22,23,24",
+      "A12b: no-collision ids stay untouched and chronological, got " .. messageIds(conversation))
+  end
+end
+
+-- ── A13 (F2): merged character history keeps its own class colour ───────────
+-- Ruth's audit t_ef7b0e11, F2: the old WOW lines were compacted with no
+-- line-level classTag, so after merging into the BN thread (classTag HUNTER
+-- from Erin Hunter) Carol Crusher' warrior lines rendered bubbleClassTag =
+-- HUNTER. Every merged character line renders in its own character's class;
+-- the friend's class is untouched.
+do
+  local gateway = friendGateway()
+  local world = freshWorld({ bnetApi = gateway, playerInfoByGUID = playerInfoFor })
+  local Win, rt, MigrateIngest, Store = world.Win, world.rt, world.Ingest, world.Store
+  Win.Bind(rt)
+  Win.Show()
+  addConversation(world, WOW_KEY, {
+    channel = "WOW", displayName = "Carol Crusher", contactDisplayName = "Carol Crusher",
+    guid = "Player-1-40", className = "Warrior", classTag = "WARRIOR",
+    raceName = "Orc", raceTag = "Orc", factionName = "Horde",
+    unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999400,
+    lastPreview = "are you around",
+  }, {
+    { id = "10", direction = "in", kind = "user", lineID = 10, text = "hey from my warrior",
+      sentAt = 999100, channel = "WOW", playerName = "Carol Crusher" },
+    { id = "12", direction = "in", kind = "user", lineID = 12, text = "are you around",
+      sentAt = 999400, channel = "WOW", playerName = "Carol Crusher" },
+    { id = "13", direction = "in", kind = "user", lineID = 13, text = "explicit class line",
+      sentAt = 999450, channel = "WOW", playerName = "Carol Crusher", classTag = "WARRIOR" },
+  })
+  addConversation(world, BN_KEY, {
+    channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-Whitemane",
+    className = "Hunter", classTag = "HUNTER",
+    unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999600, lastPreview = "bnet hello",
+  }, {
+    { id = "20", direction = "in", kind = "user", lineID = 20, text = "bnet hello",
+      sentAt = 999600, channel = "BN", playerName = "Alice#1234" },
+  })
+  local merged = MigrateIngest.MigrateLinkedThreads(rt)
+  check(merged == 1, "A13 (F2): the saved WOW thread merged into the BN thread, got " .. tostring(merged))
+  local conversation = Store.Find(rt.store, BN_KEY)
+  check(conversation ~= nil and conversation.classTag == "HUNTER",
+    "A13 (F2): the friend's class is untouched (HUNTER), got "
+      .. tostring(conversation and conversation.classTag))
+  check(conversation ~= nil and conversation.className == "Hunter",
+    "A13 (F2): the friend's class name is untouched (Hunter), got "
+      .. tostring(conversation and conversation.className))
+  if conversation ~= nil then
+    local rows = Win.TranscriptRows(conversation, Win.CollectClashingBattleTags(rt.store))
+    for _, text in ipairs({ "hey from my warrior", "are you around", "explicit class line" }) do
+      local row = findRow(rows, text)
+      check(row ~= nil and row.bubbleClassTag == "WARRIOR",
+        "A13 (F2): merged warrior line \"" .. text .. "\" renders WARRIOR, got "
+          .. tostring(row and row.bubbleClassTag))
+      check(row ~= nil and row.classTag == "WARRIOR",
+        "A13 (F2): merged warrior line \"" .. text .. "\" carries classTag WARRIOR, got "
+          .. tostring(row and row.classTag))
+    end
+    local friendRow = findRow(rows, "bnet hello")
+    check(friendRow ~= nil and friendRow.bubbleClassTag == "HUNTER",
+      "A13 (F2): the friend's own line still renders HUNTER, got "
+        .. tostring(friendRow and friendRow.bubbleClassTag))
+  end
+end
+
 if failed == 0 then
   print(("whispers_one_contact_spec: ok (%d checks)"):format(checks))
 else
