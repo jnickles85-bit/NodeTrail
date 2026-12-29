@@ -65,7 +65,7 @@ local function sortedKeys(tbl)
 end
 
 local actual = table.concat(sortedKeys(found), " ")
-local expected = "/chestadvice /mightiepack /mp /mpack /otg /sf /shop /statforge /touchstone /ts /up /upgrade /wm"
+local expected = "/chestadvice /mightiepack /mp /mpack /mpw /otg /sf /shop /statforge /touchstone /ts /up /upgrade"
 check(actual == expected,
   "the pack registers exactly the shipped alias set\n    expected: " .. expected
     .. "\n    actual:   " .. actual)
@@ -102,7 +102,7 @@ IsAddOnLoaded = function() return false end
 C_AddOns = nil
 -- The client's installed-addon enumeration (its own globals): the Whispers
 -- standalone-folder guard reads it and answers "absent", so the module starts
--- and /wm registers. (The Touchstone guard does not consult this list, so its
+-- and /mpw registers. (The Touchstone guard does not consult this list, so its
 -- own inert scenario is untouched.)
 GetNumAddOns = function() return 1 end
 GetAddOnName = function(i) return i == 1 and "MightiePack" or nil end
@@ -123,7 +123,7 @@ for _, group in ipairs(pkg.SlashAliases or {}) do
       check(type(pkg.OnTheGrindWindow) == "table",
         "alias group 'onTheGrind' names the On the Grind window")
     elseif group.window == "whispers" then
-      -- P1a ships the Whispers engine only: the module exists and owns /wm,
+      -- P1a ships the Whispers engine only: the module exists and owns /mpw,
       -- its floating window arrives in P1b.
       check(type(pkg.Whispers) == "table" and type(pkg.modules.Whispers) == "table",
         "alias group 'whispers' names the Whispers module")
@@ -173,8 +173,8 @@ local families = {
     aliases = { "/touchstone", "/sf", "/statforge" } },
   { handlers = { "ONTHEGRIND" }, window = true, windowKey = "onTheGrind",
     aliases = { "/otg" } },
-  { handlers = { "WM" }, window = true, windowKey = "whispers", engineOnly = true,
-    aliases = { "/wm" } },
+  { handlers = { "MPW" }, window = true, windowKey = "whispers", engineOnly = true,
+    aliases = { "/mpw" } },
   { handlers = { "TOWNLIST" }, window = true, windowKey = "townlist",
     aliases = { "/shop" } },
 }

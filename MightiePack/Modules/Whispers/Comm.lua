@@ -1687,7 +1687,7 @@ function Comm.Enable(rt)
   return true
 end
 
--- ── Diagnostic (/wm comm) ───────────────────────────────────────────────────
+-- ── Diagnostic (/mpw comm) ──────────────────────────────────────────────────
 function Comm.StatusLines(rt)
   rt = type(rt) == "table" and rt or W.runtime
   if type(rt) ~= "table" then

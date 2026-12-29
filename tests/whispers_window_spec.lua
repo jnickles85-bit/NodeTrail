@@ -695,7 +695,7 @@ do
   local opened = rt.toggle()
   check(opened == true and rt.isWindowVisible() == true, "rt.toggle opens the window")
   check(world.character.activeConversationKey == "wow::WOW::alice",
-    "with no selection, /wm opens the most recent conversation (pin does not decide it)")
+    "with no selection, /mpw opens the most recent conversation (pin does not decide it)")
   _G.RAID_CLASS_COLORS = nil
 end
 
@@ -1919,7 +1919,7 @@ do
   Win.Refresh()
   check(W.iconBadgeText:GetText() == "99+", "the badge caps at 99+")
 
-  -- Click toggles the window (the /wm toggle).
+  -- Click toggles the window (the /mpw toggle).
   _G.IsShiftKeyDown = function() return false end
   icon:GetScript("OnClick")(icon, "LeftButton")
   check(rt.isWindowVisible() == true, "click toggles the window open")
@@ -1984,7 +1984,7 @@ do
       .. tostring(tipLines[2]) .. ")")
   -- Bundle B: the newest-message preview rides between the unread list
   -- and the bindings; the binding line now names CTRL-O too.
-  check(tipLines[4] == "Open/close: /wm or CTRL-O", "the tooltip states the open/close binding")
+  check(tipLines[4] == "Open/close: /mpw or CTRL-O", "the tooltip states the open/close binding")
   check(tipLines[5] == "Shift-click: mark all as read", "the tooltip states the shift-click binding")
   icon:GetScript("OnLeave")(icon)
   check(tipShown == false, "leaving the icon hides the tooltip")
@@ -2124,10 +2124,11 @@ do
   check(world.Win.IsConversationOpen("wow::WOW::nobody") == false,
     "Enable bound the window's isConversationOpen")
   W.Slash("")
-  check(rt.isWindowVisible() == true, "/wm opens the window once Enable bound it (toggle)")
+  check(rt.isWindowVisible() == true, "/mpw opens the window once Enable bound it (toggle)")
   W.Slash("")
-  check(rt.isWindowVisible() == false, "/wm closes it again")
-  check(SlashCmdList.WM ~= nil, "/wm is registered")
+  check(rt.isWindowVisible() == false, "/mpw closes it again")
+  check(SlashCmdList.MPW ~= nil, "/mpw is registered")
+  check(SlashCmdList.WM == nil and SLASH_WM1 == nil, "/wm is no longer registered by the pack")
   _G.MightiePackWhisperDB = nil
   _G.MightiePackWhisperCharDB = nil
   _G.C_AddOns = nil
@@ -3603,8 +3604,8 @@ do
   check(empty:GetText() == Win.EMPTY_TRANSCRIPT_TEXT, "W-04. the empty state is the module's one line")
   check(string.find(empty:GetText(), "Contacts", 1, true) ~= nil
     and string.find(empty:GetText(), "pencil", 1, true) ~= nil
-    and string.find(empty:GetText(), "/wm hide", 1, true) ~= nil,
-    "W-04. the line says what to do (open Contacts, use the pencil) and what /wm hide is")
+    and string.find(empty:GetText(), "/mpw hide", 1, true) ~= nil,
+    "W-04. the line says what to do (open Contacts, use the pencil) and what /mpw hide is")
   check(empty.size == Win.METRICS.LABEL_SIZE, "W-04. the empty state is an 11px label")
   local tm = { T.R("textMeta") }
   check(empty.color ~= nil and math.abs(empty.color[1] - tm[1]) < 0.002,

@@ -14,7 +14,7 @@
 --   3. seed stores + fill settings defaults (fill-only-nil).
 --   4. build the runtime `rt` (§6) — store.conversations IS the saved table.
 --   5. one Store.ExpireAll.
---   6. register the event frame; 7. register /wm; 8. Filters.Sync().
+--   6. register the event frame; 7. register /mpw; 8. Filters.Sync().
 --
 -- A5: the SavedVariables are MightiePackWhisperDB / MightiePackWhisperCharDB.
 -- A8: sound coupling — with hideFromDefaultChat on, playSoundOnWhisper
@@ -126,12 +126,12 @@ function W.EffectivePlaySoundOnWhisper(settings)
   return settings.hideFromDefaultChat == true
 end
 
--- ── Settings write path — the Pack Settings page and /wm (W-03) ─────────────
+-- ── Settings write path — the Pack Settings page and /mpw (W-03) ────────────
 -- Pack doctrine: user-facing settings live on the pack Settings page. The
 -- page writes the ONE settings table the engine reads
 -- (MightiePackWhisperDB.settings) through these setters — never a second
 -- store — and each setter applies the same live effect the slash command
--- does, so a change from the page behaves exactly like one from /wm and
+-- does, so a change from the page behaves exactly like one from /mpw and
 -- nothing waits for a reload.
 --
 -- The storage caps (maxMessagesPerConversation, maxConversations) and the
@@ -182,7 +182,7 @@ function W.ActiveSettings(rt)
 end
 
 -- The page re-reads what it shows when a setting changes underneath it (a
--- /wm command, or its own write). Options.lua supplies the function; a
+-- /mpw command, or its own write). Options.lua supplies the function; a
 -- harness that loads the engine alone has none.
 function W.NotifySettingsChanged()
   if type(pkg.SyncOptionsRows) == "function" then
@@ -974,7 +974,7 @@ function W.PlaySentSound(rt)
 end
 
 -- ── Perf counters (§16) ─────────────────────────────────────────────────────
--- Session-only. ORDER is the stable /wm perf line list; P1 populates only
+-- Session-only. ORDER is the stable /mpw perf line list; P1 populates only
 -- `refreshes` and `snapshotBuilds` (P1b's snapshot builder calls
 -- W.NoteSnapshotBuild).
 local PerfCounters = {}
@@ -1340,14 +1340,17 @@ function W.BuildRuntime(opts)
   return rt
 end
 
--- ── Slash (/wm — §15) ───────────────────────────────────────────────────────
+-- ── Slash (/mpw — §15) ──────────────────────────────────────────────────────
+-- The alias is /mpw: "/wm" is the client's own World Marker secure command
+-- (SLASH_WORLD_MARKER1 → SecureCmdList.WORLD_MARKER, answered in the edit box
+-- before hash_SlashCmdList), so a typed "/wm" never reached the addon.
 W.HELP_LINES = {
-  "/wm — toggle the Whispers window",
-  "/wm hide <on|off> — hide whispers from the default chat frames",
-  "/wm reply — open the most recent incoming whisper",
-  "/wm perf — print session performance counters",
-  "/wm comm — print the MightiePack comm channel status (peers, counters)",
-  "/wm clear — remove the active conversation",
+  "/mpw — toggle the Whispers window",
+  "/mpw hide <on|off> — hide whispers from the default chat frames",
+  "/mpw reply — open the most recent incoming whisper",
+  "/mpw perf — print session performance counters",
+  "/mpw comm — print the MightiePack comm channel status (peers, counters)",
+  "/mpw clear — remove the active conversation",
 }
 
 local function printHelp()
@@ -1370,7 +1373,7 @@ local function mostRecentIncoming(rt)
   return bestKey
 end
 
--- One setter for both surfaces: /wm hide and the Pack Settings checkbox.
+-- One setter for both surfaces: /mpw hide and the Pack Settings checkbox.
 -- Writes the settings table the engine reads, re-syncs the chat filters, and
 -- tells the Settings page to re-read so the checkbox and the slash command
 -- can never disagree.
@@ -1410,7 +1413,7 @@ function W.Slash(msg)
       pkg.Print("hide from default chat: " .. (arg == "on" and "on" or "off"))
     else
       local state = rt.accountState.settings.hideFromDefaultChat == true and "on" or "off"
-      pkg.Print("/wm hide <on|off> — hide whispers from the default chat (currently " .. state .. ")")
+      pkg.Print("/mpw hide <on|off> — hide whispers from the default chat (currently " .. state .. ")")
     end
     return
   end
@@ -1475,14 +1478,27 @@ function W.Slash(msg)
   printHelp()
 end
 
--- The one global write outside the two SavedVariables (spec §4): /wm.
+-- The one global write outside the two SavedVariables (spec §4): /mpw.
+-- "/wm" is NOT registered: the client owns it as its World Marker secure
+-- command (SLASH_WORLD_MARKER1 is "/wm" → SecureCmdList.WORLD_MARKER), answered
+-- in the edit box before hash_SlashCmdList, so an addon SLASH_WM1 never ran and
+-- /wm is not ours to take. The pack's slash-token guard (pkg.ClaimSlashToken in
+-- Core.lua) publishes /mpw and withdraws it — with one chat line — if the
+-- client (a secure command or a chat type) or another addon already answers
+-- for the token.
 function W.RegisterSlash()
-  SLASH_WM1 = "/wm"
+  local function handler(msg)
+    W.Slash(msg)
+  end
+  if type(pkg.ClaimSlashToken) == "function" then
+    return pkg.ClaimSlashToken("MPW", "/mpw", handler,
+      "Open the window with the speech-bubble button or CTRL-O.")
+  end
+  -- Engine loaded alone (the spec harness): no pack guard to consult.
+  SLASH_MPW1 = "/mpw"
   local list = rawget(_G, "SlashCmdList")
   if type(list) == "table" then
-    list.WM = function(msg)
-      W.Slash(msg)
-    end
+    list.MPW = handler
   end
   return true
 end

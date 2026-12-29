@@ -264,7 +264,7 @@ pkg.RegisterModule("OnTheGrind", {
 -- Whispers: every character and Battle.net whisper in one messenger window
 -- (spec: Agent's Vault, Tech/Whispers Module — Design Spec). Logic in
 -- Modules/Whispers/; the engine (Core/Store/Ingest/Send/Transport) and the
--- floating window with its icon, toast preview and /wm commands are all in
+-- floating window with its icon, toast preview and /mpw commands are all in
 -- this tree — the window binds its §6 callbacks in Core.Enable.
 -- On by default; refuses to run while the standalone WhisperMessenger addon
 -- folder is installed (two copies registering whisper filters would

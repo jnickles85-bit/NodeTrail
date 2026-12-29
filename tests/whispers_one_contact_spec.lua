@@ -446,6 +446,7 @@ do
     InCombatLockdown = _G.InCombatLockdown,
     MightiePackWhisperDB = _G.MightiePackWhisperDB,
     MightiePackWhisperCharDB = _G.MightiePackWhisperCharDB,
+    SLASH_MPW1 = _G.SLASH_MPW1,
     SLASH_WM1 = _G.SLASH_WM1,
   }
   local gateway = friendGateway()
