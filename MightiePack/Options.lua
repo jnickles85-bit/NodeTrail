@@ -1120,7 +1120,15 @@ local function buildWhispersSection()
         if type(up) == "table" then
           call(up, "SetSize", 24, T.space.lg)
           call(up, "SetPoint", "LEFT", row, "LEFT", 428, 0)
-          tip(up, "Move up", "Move this quick reply one place earlier in the composer menu.")
+          -- Hover tip through HookScript, never tip() here: this block runs at
+          -- FILE LOAD (SyncOptionsRows), and an eager tip() is a GameTooltip
+          -- SetOwner+Show 20x on load — the #473 loading-screen freeze. T.Button
+          -- owns the OnEnter/OnLeave scripts for its hover paint, so the tip
+          -- rides as a hook instead of replacing them.
+          call(up, "HookScript", "OnEnter", function(self)
+            tip(self, "Move up", "Move this quick reply one place earlier in the composer menu.")
+          end)
+          call(up, "HookScript", "OnLeave", function() hideTip() end)
           call(up, "SetScript", "OnClick", function()
             if type(W) == "table" and type(W.MoveQuickReply) == "function"
               and W.MoveQuickReply(slot, slot - 1) then
@@ -1132,7 +1140,11 @@ local function buildWhispersSection()
         if type(down) == "table" then
           call(down, "SetSize", 24, T.space.lg)
           call(down, "SetPoint", "LEFT", row, "LEFT", 456, 0)
-          tip(down, "Move down", "Move this quick reply one place later in the composer menu.")
+          -- Same HookScript hover tip as the ^ button above.
+          call(down, "HookScript", "OnEnter", function(self)
+            tip(self, "Move down", "Move this quick reply one place later in the composer menu.")
+          end)
+          call(down, "HookScript", "OnLeave", function() hideTip() end)
           call(down, "SetScript", "OnClick", function()
             if type(W) == "table" and type(W.MoveQuickReply) == "function"
               and W.MoveQuickReply(slot, slot + 1) then
@@ -1144,17 +1156,29 @@ local function buildWhispersSection()
     end
     local row = whispersQuickRows[slot]
     if type(row) == "table" then
+      -- STAR anchor on the retention row (not the leftover anchor/anchorY
+      -- from the choice rows, which put slot 1 on top of it): slot 1 sits
+      -- directly under whispersRetentionRow (offset 0) and each later slot
+      -- is one rowPitch lower, so slot N is at -(N - 1) * rowPitch. The
+      -- block spans #whispersRows pitches — the same count computeContentHeight
+      -- adds — so the page is not short at the bottom. `anchor` is the
+      -- fallback only if the retention row could not be built.
       call(row, "ClearAllPoints")
       call(row, "SetHeight", T.space.lg)
-      call(row, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, -anchorY)
-      call(row, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -anchorY)
+      local base = (type(whispersRetentionRow) == "table") and whispersRetentionRow or anchor
+      local y = -((slot - 1) * T.size.rowPitch)
+      call(row, "SetPoint", "TOPLEFT", base, "BOTTOMLEFT", 0, y)
+      call(row, "SetPoint", "TOPRIGHT", base, "BOTTOMRIGHT", 0, y)
       if shown then call(row, "Show") else call(row, "Hide") end
-      anchor, anchorY = row, T.size.rowPitch
     end
     local edit = whispersQuickEdits[slot]
-    local _, hasFocus = call(edit, "HasFocus")
-    if type(edit) == "table" and hasFocus ~= true then
-      call(edit, "SetText", quickSaved[slot] or "")
+    -- A missing EditBox (the T.EditBox-returns-nil case) is a clean no-op:
+    -- ask HasFocus only when the edit really is a frame.
+    if type(edit) == "table" then
+      local _, hasFocus = call(edit, "HasFocus")
+      if hasFocus ~= true then
+        call(edit, "SetText", quickSaved[slot] or "")
+      end
     end
   end
 
