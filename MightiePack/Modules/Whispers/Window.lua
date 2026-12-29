@@ -2879,7 +2879,6 @@ function Win.ContextMenuSelect(entry, key)
   elseif value == "pin" then
     return Win.TogglePinFor(key)
   elseif value == "toggle_read" then
-    local rt = W.rt
     local conversation = type(rt) == "table" and type(rt.store) == "table"
       and Store.Find(rt.store, key) or nil
     if (tonumber(type(conversation) == "table" and conversation.unreadCount) or 0) > 0 then
@@ -3570,10 +3569,10 @@ local function ensureFrame()
   W.tabBar = T.Fill(f, "windowBg", { kind = "Frame", alpha = 0 })
   W.tabs = {}
   if type(W.tabBar) == "table" then
-    local rule = rule(W.tabBar, "cardLine", 1)
-    if type(rule) == "table" then
-      call(rule, "SetPoint", "TOPLEFT", W.tabBar, "TOPLEFT", 0, 0)
-      call(rule, "SetPoint", "TOPRIGHT", W.tabBar, "TOPRIGHT", 0, 0)
+    local tabRule = rule(W.tabBar, "cardLine", 1)
+    if type(tabRule) == "table" then
+      call(tabRule, "SetPoint", "TOPLEFT", W.tabBar, "TOPLEFT", 0, 0)
+      call(tabRule, "SetPoint", "TOPRIGHT", W.tabBar, "TOPRIGHT", 0, 0)
     end
   end
   for index, tab in ipairs(M.TAB_ORDER) do
@@ -4910,7 +4909,12 @@ function Win.PaintTabs()
     if type(entry) == "table" and type(entry.button) == "table" then
       local isActive = tab == active
       if type(entry.label) == "table" then
-        local r, g, b = isActive and T.R("accent") or T.R("textSecondary")
+        local r, g, b
+        if isActive then
+          r, g, b = T.R("accent")
+        else
+          r, g, b = T.R("textSecondary")
+        end
         call(entry.label, "SetTextColor", r, g, b, 1)
       end
       local unread = Win.TabUnread(tab)

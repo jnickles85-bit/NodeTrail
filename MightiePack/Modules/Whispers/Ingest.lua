@@ -161,7 +161,7 @@ function Ingest.BuildPayload(rt, eventName, ...)
     }
   end
   if eventName == "CHAT_MSG_SYSTEM" then
-    local text = ... 
+    local text = ...
     return { text = withoutSecret(text) }
   end
   -- Card 4 group/channel lines: arg1 text, arg2 playerName, arg4 channelName,
