@@ -435,6 +435,19 @@ local M = {
   GLYPH_RAIL_CLOSED = ">",
   GLYPH_RAIL_OPEN = "<",
   GLYPH_CLOSE = "x",
+  -- Card 4 bottom tab band (Q6): 32px under the composer, inside the
+  -- conversation column; the rail keeps its full height beside it.
+  TAB_BAR_HEIGHT = 32,
+  TAB_HEIGHT = 24,
+  TAB_INNER_GAP = 4,
+  TAB_PAD_X = 12,
+  TAB_UNDERLINE = 2,
+  TAB_LABEL_SIZE = 11,
+  TAB_PILL_SIZE = 16,
+  TAB_COUNT = 3,
+  GLYPH_CHANNELS_PICK = "+",
+  TAB_LABELS = { whispers = "Whispers", groups = "Groups", channels = "Channels" },
+  TAB_ORDER = { "whispers", "groups", "channels" },
   TOP_BAR_HEIGHT = 32,
   COMPOSER_HEIGHT = 48,
   COMPOSER_PAD_X = 12,
@@ -745,7 +758,9 @@ function Win.CalculateLayout(state, width, height)
   -- is 48 - 16 = 32, each extra line adds COMPOSER_LINE_HEIGHT to both. The
   -- status band never grows the box — it sits under it.
   local composerEditHeight = M.COMPOSER_EDIT_HEIGHT + composerExtra
-  local threadHeight = contentHeight - composerHeight - M.RAIL_DIVIDER
+  -- Card 4: the column's bottom tab band (32px) sits under the composer;
+  -- the well gives it up, the rail keeps its full height beside it.
+  local threadHeight = contentHeight - composerHeight - M.RAIL_DIVIDER - M.TAB_BAR_HEIGHT
   if threadHeight < 0 then threadHeight = 0 end
   local contactsListHeight = math.max(0, contactsHeight - M.SEARCH_TOTAL_HEIGHT)
   return {
@@ -765,6 +780,7 @@ function Win.CalculateLayout(state, width, height)
     composerLines = composerLines,
     composerEditHeight = composerEditHeight,
     composerStatusHeight = composerStatus,
+    tabBarHeight = M.TAB_BAR_HEIGHT,
     readOnly = readOnly,
     threadHeight = threadHeight,
     -- The transcript's own column: the conversation column minus the scroll
@@ -952,6 +968,186 @@ function Win.ClassHeaderColor(classTag)
   return r, g, b
 end
 Win.CLASS_HEADER_BASE = CLASS_HEADER_BASE
+
+-- Card 4 (§5.2): the transcript speaker name's class colour, judged on
+-- panelDeep (the well), not the header base. Class colour when it clears
+-- 4.5:1, hearthCream below the floor, textPrimary when the class is unknown.
+-- Returns r, g, b.
+function Win.ClassWellColor(classTag)
+  local r, g, b = T.ClassColor(classTag)
+  if r == nil then
+    local tr, tg, tb = T.R("textPrimary")
+    return tr, tg, tb
+  end
+  local br, bg, bb = T.R("panelDeep")
+  if Win.ContrastRatio(r, g, b, br, bg, bb) < 4.5 then
+    local hr, hg, hb = T.R("hearthCream")
+    return hr, hg, hb
+  end
+  return r, g, b
+end
+
+-- Card 4 tab geometry (§3): computed, never literal. 122 at the 420
+-- default, 102 at the 360 floor, 228 at the 739 column cap.
+function Win.TabWidth(columnWidth)
+  local column = tonumber(columnWidth) or M.COLUMN_WIDTH
+  return math.floor((column - 2 * M.TAB_PAD_X - M.SEND_RIGHT_INSET - 2 * M.TAB_INNER_GAP) / M.TAB_COUNT)
+end
+
+function Win.TabLeft(index, columnWidth, columnLeft)
+  local left = tonumber(columnLeft) or 0
+  return left + M.TAB_PAD_X + (index - 1) * (Win.TabWidth(columnWidth) + M.TAB_INNER_GAP)
+end
+
+-- The active bottom tab ("whispers" | "groups" | "channels"), fill-only-nil
+-- on MightiePackWhisperCharDB.activeTab.
+function Win.ActiveTab()
+  local rt = W.rt
+  local char = type(rt) == "table" and rt.characterState or nil
+  local tab = type(char) == "table" and char.activeTab or nil
+  if tab == "groups" or tab == "channels" then
+    return tab
+  end
+  return "whispers"
+end
+
+local function tabFamily(tab)
+  if tab == "groups" then
+    return "group"
+  end
+  if tab == "channels" then
+    return "channel"
+  end
+  return "whisper"
+end
+
+local function isTab(tab)
+  return tab == "whispers" or tab == "groups" or tab == "channels"
+end
+
+-- The most recently active conversation key in one family (or nil).
+function Win.MostRecentKeyForTab(tab)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return nil
+  end
+  local want = tabFamily(tab)
+  local bestKey, bestAt, bestName = nil, nil, nil
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" then
+      local family = "whisper"
+      if Identity ~= nil and type(Identity.FamilyOfKey) == "function" then
+        family = Identity.FamilyOfKey(key)
+      end
+      if family == want then
+        local at = tonumber(conversation.lastActivityAt) or 0
+        local name = tostring(conversation.title or conversation.displayName
+          or conversation.contactDisplayName or conversation.battleTag or key)
+        local better
+        if bestKey == nil then
+          better = true
+        elseif at ~= bestAt then
+          better = at > bestAt
+        elseif name ~= bestName then
+          better = name < bestName
+        else
+          better = key < bestKey
+        end
+        if better then
+          bestKey, bestAt, bestName = key, at, name
+        end
+      end
+    end
+  end)
+  return bestKey
+end
+
+-- Switch the active tab: persist, clear the search, select the tab's most
+-- recent thread (or none), repaint. Never disabled, works in combat.
+function Win.SelectTab(tab)
+  if not isTab(tab) then
+    return false
+  end
+  local rt = W.rt
+  if type(rt) == "table" and type(rt.characterState) == "table" then
+    rt.characterState.activeTab = tab
+  end
+  Win.ClearSearch()
+  local key = Win.MostRecentKeyForTab(tab)
+  if key ~= nil then
+    Win.Select(key, true)
+  else
+    if type(rt) == "table" and type(rt.characterState) == "table" then
+      rt.characterState.activeConversationKey = nil
+    end
+    Win.RequestRefresh("tab")
+  end
+  return true
+end
+
+-- Tab unread: the family's summed unreadCount (channels count mentions
+-- only — the store already applies that rule).
+function Win.TabUnread(tab)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return 0
+  end
+  local want = tabFamily(tab)
+  local total = 0
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" then
+      local family = "whisper"
+      if Identity ~= nil and type(Identity.FamilyOfKey) == "function" then
+        family = Identity.FamilyOfKey(key)
+      end
+      if family == want then
+        local unread = tonumber(conversation.unreadCount) or 0
+        if unread > 0 then
+          total = total + unread
+        end
+      end
+    end
+  end)
+  return total
+end
+
+-- A thread's header title (Actions.ThreadOf when available, else the
+-- record's title + identity). nil for whisper conversations.
+function Win.ThreadTitle(conversation)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  if conversation.family ~= "group" and conversation.family ~= "channel" then
+    return nil
+  end
+  local title = type(conversation.title) == "string" and conversation.title ~= "" and conversation.title or nil
+  if title == nil then
+    title = conversation.family == "channel" and (conversation.channelBaseName or "Channel") or "Group"
+  end
+  if conversation.family == "group" and (conversation.title == "Guild" or conversation.title == "Officer")
+    and type(conversation.guildName) == "string" and conversation.guildName ~= "" then
+    title = title .. " — " .. conversation.guildName
+  end
+  return title
+end
+
+-- A thread row's preview: "<Speaker>: <text>" from the newest incoming line.
+function Win.ThreadPreview(conversation)
+  if type(conversation) ~= "table" then
+    return ""
+  end
+  if type(conversation.lastPreview) == "string" and conversation.lastPreview ~= "" then
+    return conversation.lastPreview
+  end
+  if type(conversation.lastIncomingPreview) == "string" and conversation.lastIncomingPreview ~= "" then
+    local sender = type(conversation.lastIncomingSender) == "string" and conversation.lastIncomingSender or ""
+    if sender ~= "" then
+      return sender .. ": " .. conversation.lastIncomingPreview
+    end
+    return conversation.lastIncomingPreview
+  end
+  return ""
+end
 
 function Win.BadgeText(count)
   local n = tonumber(count) or 0
@@ -1171,6 +1367,8 @@ function Win.TranscriptRows(conversation, clashes)
         delivery = message.delivery,
         blockedReason = message.blockedReason,
         actions = Win.DeliveryActions(message.delivery),
+        -- Card 4: the stored mention flag (paint-time highlight only).
+        mention = message.mention == true,
         groupStart = isSystem or (not sameSender),
         message = message,
       }
@@ -1256,17 +1454,50 @@ local function matchesQuery(name, query)
   return string.find(string.lower(name), string.lower(query), 1, true) ~= nil
 end
 
--- The rail's rows for `query`, already sorted: one entry per conversation with
--- the display fields the rows paint.
+-- The rail's rows for `query`, already sorted: one entry per conversation
+-- with the display fields the rows paint. Card 4: one rail, three lists —
+-- the active tab's family only.
 function Win.BuildEntries(rt, query)
   local entries = {}
   if type(rt) ~= "table" or type(rt.store) ~= "table" then
     return entries
   end
+  local want = tabFamily((type(rt.characterState) == "table" and rt.characterState.activeTab) or Win.ActiveTab())
   local clashes = Win.CollectClashingBattleTags(rt.store)
   local trimmed = type(query) == "string" and string.match(query, "^%s*(.-)%s*$") or ""
   Store.ForEachConversation(rt.store, function(key, conversation)
     if type(conversation) ~= "table" then
+      return
+    end
+    local family = "whisper"
+    if Identity ~= nil and type(Identity.FamilyOfKey) == "function" then
+      family = Identity.FamilyOfKey(key)
+    end
+    if family ~= want then
+      return
+    end
+    if family ~= "whisper" then
+      -- Thread row: title, "<Speaker>: <text>" preview, no class icon.
+      local title = Win.ThreadTitle(conversation) or conversation.channelBaseName or key
+      local preview = Win.ThreadPreview(conversation)
+      if matchesQuery(title, trimmed) or matchesQuery(conversation.channelBaseName, trimmed)
+        or matchesQuery(conversation.guildName, trimmed) or matchesQuery(preview, trimmed) then
+        entries[#entries + 1] = {
+          key = key,
+          conversation = conversation,
+          displayName = title,
+          realName = title,
+          nickname = nil,
+          preview = preview,
+          lastActivityAt = tonumber(conversation.lastActivityAt) or 0,
+          unread = tonumber(conversation.unreadCount) or 0,
+          status = Win.StatusGlyph(conversation),
+          pinned = conversation.pinned == true,
+          sortOrder = tonumber(conversation.sortOrder) or 0,
+          classTag = nil,
+          needsResolution = false,
+        }
+      end
       return
     end
     local displayName, realName, nickname = Win.ContactDisplayName(conversation, clashes)
@@ -1425,6 +1656,18 @@ Win.READ_ONLY_NOTICE = "Another character's history — read-only."
 function Win.ReadOnlyNotice(key)
   local rt = W.rt
   if type(rt) ~= "table" or key == nil then
+    return nil
+  end
+  -- Card 4: threads are read-only by membership (Actions.ThreadReadOnly).
+  if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+    and Identity.FamilyOfKey(key) ~= "whisper" then
+    local Actions = W.Actions
+    if type(Actions) == "table" and type(Actions.ThreadNotice) == "function" then
+      local ok, notice = pcall(Actions.ThreadNotice, rt, key)
+      if ok then
+        return notice
+      end
+    end
     return nil
   end
   local conversation = type(rt.store) == "table" and Store.Find(rt.store, key) or nil
@@ -1621,6 +1864,12 @@ function Win.AutoOpen()
   local chosen, chosenAt, chosenDirection = nil, nil, nil
   Store.ForEachConversation(rt.store, function(key, conversation)
     local newest, count = newestLine(conversation)
+    -- Card 4: group/channel lines never auto-open the window (snapshot only).
+    if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+      and Identity.FamilyOfKey(key) ~= "whisper" then
+      W._seen[key] = { id = type(newest) == "table" and newest.id or nil, count = count }
+      return
+    end
     local id = type(newest) == "table" and newest.id or nil
     local previous = W._seen[key]
     W._seen[key] = { id = id, count = count }
@@ -1696,12 +1945,21 @@ function Win.AutoOpenRail()
   local seen = type(W._unreadSeen) == "table" and W._unreadSeen or {}
   W._unreadSeen = seen
   local activeKey = Win.ActiveKey()
+  local activeFamily = tabFamily(Win.ActiveTab())
   local pending = false
   Store.ForEachConversation(rt.store, function(key, conversation)
+    -- Card 4: the rail auto-open scans only the active tab's family, so a
+    -- channel mention never pops the rail while whispers are on screen.
     if type(conversation) == "table" and key ~= activeKey then
-      local unread = tonumber(conversation.unreadCount) or 0
-      if unread > (tonumber(seen[key]) or 0) then
-        pending = true
+      local family = "whisper"
+      if Identity ~= nil and type(Identity.FamilyOfKey) == "function" then
+        family = Identity.FamilyOfKey(key)
+      end
+      if family == activeFamily then
+        local unread = tonumber(conversation.unreadCount) or 0
+        if unread > (tonumber(seen[key]) or 0) then
+          pending = true
+        end
       end
     end
   end)
@@ -2377,8 +2635,16 @@ local function refreshComposerChrome()
     -- with no thread (ActiveKey() nil — nothing selected, or the thread
     -- vanished) Enter is a no-op, so the box says "No chat selected" instead
     -- of promising a send that cannot happen.
-    local want = Win.ActiveKey() ~= nil and Win.COMPOSER_PLACEHOLDER
-      or Win.COMPOSER_PLACEHOLDER_NO_THREAD
+    local want
+    if Win.ActiveKey() == nil then
+      want = Win.COMPOSER_PLACEHOLDER_NO_THREAD
+    else
+      local key = Win.ActiveKey()
+      local conversation = type(W.rt) == "table" and type(W.rt.store) == "table"
+        and Store.Find(W.rt.store, key) or nil
+      local title = conversation ~= nil and Win.ThreadTitle(conversation) or nil
+      want = title ~= nil and ("Enter to send — " .. title) or Win.COMPOSER_PLACEHOLDER
+    end
     setText(ph, want)
     if filled then
       call(ph, "Hide")
@@ -2563,8 +2829,27 @@ Win.OnEditKeyDown = onEditKeyDown
 function Win.ContextMenuOptions(key)
   local rt = W.rt
   local Actions = W.Actions
-  if type(rt) ~= "table" or type(Actions) ~= "table"
-    or type(Actions.MenuOptions) ~= "function" then
+  if type(rt) ~= "table" or type(Actions) ~= "table" then
+    return {}
+  end
+  -- Card 4: a thread gets its own menu (pin / read / export / stop
+  -- tracking / delete) — no game actions.
+  if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+    and Identity.FamilyOfKey(key) ~= "whisper" then
+    if type(Actions.ThreadOf) ~= "function" or type(Actions.ThreadMenuOptions) ~= "function" then
+      return {}
+    end
+    local thread = Actions.ThreadOf(rt, key)
+    if thread == nil then
+      return {}
+    end
+    local conversation = thread.conversation
+    return Actions.ThreadMenuOptions(rt, thread, {
+      pinned = type(rt.store) == "table" and Store.IsPinned(rt.store, key) or false,
+      unread = (tonumber(conversation.unreadCount) or 0) > 0,
+    })
+  end
+  if type(Actions.MenuOptions) ~= "function" then
     return {}
   end
   local state = { draft = false, pinned = false, unread = false }
@@ -2586,6 +2871,7 @@ function Win.ContextMenuSelect(entry, key)
   if value == nil or type(key) ~= "string" then
     return false
   end
+  local rt = W.rt
   if value == "delete" then
     return Win.ConfirmDeleteKey(key)
   elseif value == "discard" then
@@ -2610,6 +2896,14 @@ function Win.ContextMenuSelect(entry, key)
     return Win.PromptNote(key)
   elseif value == "export" then
     return Win.ExportConversation(key) ~= nil
+  elseif value == "stop_tracking" then
+    local conversation = type(rt) == "table" and type(rt.store) == "table"
+      and Store.Find(rt.store, key) or nil
+    local baseName = conversation and conversation.channelBaseName or nil
+    if baseName ~= nil then
+      return Win.ToggleChannelTrack(baseName, false)
+    end
+    return false
   end
   local Actions = W.Actions
   if type(Actions) == "table" and type(Actions.SelectGame) == "function" then
@@ -3069,6 +3363,47 @@ local function ensureFrame()
     local list = T.ScrollList(contacts, { step = M.ROW_HEIGHT })
     W.railList = list
     W.railRows = {}
+    -- Card 4: the Channels tab's "+" — a rail-row-style plain Button with the
+    -- ASCII glyph, opening the joined-channel checklist. Hidden on the
+    -- Whispers / Groups tabs (Win.Relayout shows/hides it).
+    local channelPick = T.Button(contacts, M.GLYPH_CHANNELS_PICK, { font = "small" })
+    W.channelPick = channelPick
+    if type(channelPick) == "table" then
+      call(channelPick, "Hide")
+      -- The checklist is a second cursor-anchored T.Dropdown (the kit's menu,
+      -- cursor + outside-click close), opened from the "+" at the mouse.
+      W.channelMenu = T.Dropdown(f, {
+        cursor = true,
+        closeOnOutsideClick = true,
+        width = M.MENU_WIDTH,
+        alignLeft = true,
+        getOptions = function()
+          return Win.ChannelChecklistOptions()
+        end,
+        onSelect = function(entry)
+          if type(entry) == "table" and type(entry.value) == "string"
+            and entry.disabled ~= true and entry.value ~= "none" then
+            return Win.ToggleChannelTrack(entry.value, not entry.checked)
+          end
+          return false
+        end,
+      })
+      call(channelPick, "SetScript", "OnClick", function()
+        if type(W.channelMenu) == "table" and type(W.channelMenu.OpenAt) == "function" then
+          W.channelMenu:OpenAt()
+        end
+      end)
+      call(channelPick, "SetScript", "OnEnter", function(self)
+        if type(T.Tooltip) == "function" then
+          T.Tooltip(self, "Channels", "Choose which joined channels to track.")
+        end
+      end)
+      call(channelPick, "SetScript", "OnLeave", function()
+        if type(T.HideTooltip) == "function" then
+          T.HideTooltip()
+        end
+      end)
+    end
     -- Layout B §2.6(1): the rail's empty state — one centred line in
     -- textSecondary 11px while the rail has zero rows to paint (a fresh
     -- character opens the drawer with no conversations; a search can empty
@@ -3228,6 +3563,33 @@ local function ensureFrame()
     call(W.sendStatusLine, "Hide")
   end
 
+  -- Card 4 (Q6): the bottom tab band — the conversation column's bottom
+  -- 32px under the composer (Win.Relayout lays it out). One plain Button
+  -- per tab, the label + a right-aligned unread pill, an accent underline
+  -- under the active tab. No art, no new constructor.
+  W.tabBar = T.Fill(f, "windowBg", { kind = "Frame", alpha = 0 })
+  W.tabs = {}
+  if type(W.tabBar) == "table" then
+    local rule = rule(W.tabBar, "cardLine", 1)
+    if type(rule) == "table" then
+      call(rule, "SetPoint", "TOPLEFT", W.tabBar, "TOPLEFT", 0, 0)
+      call(rule, "SetPoint", "TOPRIGHT", W.tabBar, "TOPRIGHT", 0, 0)
+    end
+  end
+  for index, tab in ipairs(M.TAB_ORDER) do
+    local btn = T.Button(W.tabBar, M.TAB_LABELS[tab], { font = "small" })
+    if type(btn) == "table" then
+      local tabLabel = btn._label
+      local pill = T.Text(btn, "small", "hearthCream", "")
+      W.tabs[tab] = { button = btn, label = tabLabel, pill = pill, index = index }
+      if type(pill) == "table" then
+        sizeText(pill, M.TAB_LABEL_SIZE)
+        call(pill, "SetJustifyH", "RIGHT")
+        call(pill, "SetWordWrap", false)
+      end
+      call(btn, "SetScript", "OnClick", function() Win.SelectTab(tab) end)
+    end
+  end
   -- Resize grip (OnTheGrind's shape; polish #2, Item 2): a GHOST affordance.
   -- The bare square outline read as a bug, so the grip is now only its corner
   -- glyph — three diagonal ticks in the module's own whisper-grip mask —
@@ -3525,6 +3887,54 @@ function Win.Relayout()
       call(searchBg, "Hide")
     end
   end
+  -- Card 4 (Q6): the tab band under the composer, in the column only.
+  if type(W.tabBar) == "table" then
+    local tabLeft = layout.railOpen and (M.HEADER_PAD_X + layout.railWidth + M.RAIL_DIVIDER) or M.HEADER_PAD_X
+    call(W.tabBar, "ClearAllPoints")
+    call(W.tabBar, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", tabLeft, M.HEADER_PAD_X)
+    call(W.tabBar, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -M.HEADER_PAD_X - M.SEND_RIGHT_INSET, M.HEADER_PAD_X)
+    call(W.tabBar, "SetHeight", M.TAB_BAR_HEIGHT)
+    call(W.tabBar, "Show")
+    if type(W.tabs) == "table" then
+      for _, entry in pairs(W.tabs) do
+        if type(entry) == "table" and type(entry.button) == "table" then
+          call(entry.button, "ClearAllPoints")
+          call(entry.button, "SetPoint", "BOTTOMLEFT", W.tabBar, "BOTTOMLEFT",
+            Win.TabLeft(entry.index, layout.columnWidth, 0), M.TAB_INNER_GAP)
+          call(entry.button, "SetSize", Win.TabWidth(layout.columnWidth), M.TAB_HEIGHT)
+          call(entry.button, "Show")
+          if type(entry.pill) == "table" then
+            call(entry.pill, "ClearAllPoints")
+            call(entry.pill, "SetPoint", "RIGHT", entry.button, "RIGHT", -M.TAB_PAD_X, 0)
+            call(entry.pill, "SetWidth", M.TAB_PILL_SIZE * 2)
+          end
+          if entry.underline == nil and type(entry.button.CreateTexture) == "function" then
+            local okU, under = pcall(entry.button.CreateTexture, entry.button, nil, "OVERLAY")
+            if okU and type(under) == "table" then
+              call(under, "SetHeight", M.TAB_UNDERLINE)
+              call(under, "SetPoint", "BOTTOMLEFT", entry.button, "BOTTOMLEFT", 0, 0)
+              call(under, "SetPoint", "BOTTOMRIGHT", entry.button, "BOTTOMRIGHT", 0, 0)
+              local ur, ug, ub = T.R("accent")
+              call(under, "SetColorTexture", ur, ug, ub, 1)
+              entry.underline = under
+            end
+          end
+        end
+      end
+    end
+  end
+  -- The Channels tab's "+" checklist picker at the search row's right end.
+  if type(W.channelPick) == "table" then
+    if Win.ActiveTab() == "channels" and layout.railOpen then
+      call(W.channelPick, "ClearAllPoints")
+      call(W.channelPick, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT",
+        -(M.CONTACT_SEARCH_MARGIN + M.SEARCH_PENCIL_SIZE + M.SEARCH_PENCIL_GAP), -M.TOP_BAR_HEIGHT)
+      call(W.channelPick, "SetSize", M.SEARCH_PENCIL_SIZE, M.SEARCH_PENCIL_SIZE)
+      call(W.channelPick, "Show")
+    else
+      call(W.channelPick, "Hide")
+    end
+  end
   if type(W.searchBox) == "table" then
     if layout.railOpen then
       call(W.searchBox, "Show")
@@ -3801,7 +4211,12 @@ function Win.PaintRail(entries)
   -- zero rows to paint — and never while the drawer is closed (the pane is
   -- hidden then anyway). One entry or more hides it again.
   if type(W.railEmpty) == "table" then
-    if count == 0 and (layout == nil or layout.railOpen ~= false) then
+    -- Card 4: the empty state names the active tab ("No groups yet", ...).
+    local emptyText = Win.ActiveTab() == "groups" and "No groups yet"
+      or Win.ActiveTab() == "channels" and "No tracked channels yet"
+      or Win.EMPTY_RAIL_TEXT
+    setText(W.railEmpty, emptyText)
+    if #entries == 0 and (layout == nil or layout.railOpen ~= false) then
       call(W.railEmpty, "Show")
     else
       call(W.railEmpty, "Hide")
@@ -4044,16 +4459,10 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
       call(row._sender, "SetTextColor", tr, tg, tb, 1)
     else
       call(row._sender, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
-      local r, g, b = nil
-      if descriptor.classTag ~= nil then
-        r, g, b = T.ClassColor(descriptor.classTag)
-      end
-      if r ~= nil then
-        call(row._sender, "SetTextColor", r, g, b, 1)
-      else
-        local tr, tg, tb = T.R("textPrimary")
-        call(row._sender, "SetTextColor", tr, tg, tb, 1)
-      end
+      -- Card 4 (§5.2): class colour only when it clears 4.5:1 on panelDeep,
+      -- hearthCream below the floor, textPrimary when unknown.
+      local r, g, b = Win.ClassWellColor(descriptor.classTag)
+      call(row._sender, "SetTextColor", r, g, b, 1)
     end
     call(row._sender, "Show")
     setText(row._time, descriptor.time or "")
@@ -4076,6 +4485,16 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
   local bubble = row._bubble
   local textFs = row._text
   local text = tostring(descriptor.text or "")
+  -- Card 4 (Q4): a mention paints the matched word in accent — paint-time
+  -- only, the stored text is unchanged. Both Groups and Channels.
+  if not outgoing and descriptor.mention == true and type(W.Mention) == "table"
+    and type(W.Mention.HighlightText) == "function" and type(W.rt) == "table" then
+    local ar, ag, ab = T.R("accent")
+    local function byte(v)
+      return string.format("%02x", math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5))
+    end
+    text = W.Mention.HighlightText(text, W.rt.localPlayerName, byte(ar) .. byte(ag) .. byte(ab))
+  end
   local bubbleHeight = 0
   if type(bubble) == "table" and type(textFs) == "table" then
     local side = outgoing and "out" or "in"
@@ -4326,6 +4745,19 @@ function Win.PaintTranscript()
   -- ("press + New … /wm hide …") shows only while nothing was painted.
   if type(W.emptyState) == "table" then
     if painted == 0 then
+      -- Card 4: a thread's empty well names the thread; a tab with no
+      -- selection points at the tab; the whisper default stands otherwise.
+      if Win.ActiveKey() ~= nil and type(W.rt) == "table" and type(W.rt.store) == "table" then
+        local activeConv = Store.Find(W.rt.store, Win.ActiveKey())
+        local threadTitle = activeConv ~= nil and Win.ThreadTitle(activeConv) or nil
+        if threadTitle ~= nil then
+          setText(W.emptyState, "No messages yet in " .. threadTitle .. ".")
+        elseif Win.ActiveTab() ~= "whispers" then
+          setText(W.emptyState, "No messages yet. Select a thread, or pick a channel from the + checklist.")
+        else
+          setText(W.emptyState, Win.EMPTY_TRANSCRIPT_TEXT)
+        end
+      end
       call(W.emptyState, "Show")
     else
       call(W.emptyState, "Hide")
@@ -4450,6 +4882,8 @@ function Win.Refresh()
   -- the Pin button it used to flip now lives on the rail row strip + the menu.
   W.layout = layout
   Win.PaintHeaderThread()
+  -- Card 4: the tab band's pills and underline repaint with the rail.
+  Win.PaintTabs()
   -- The composer's chrome (Send readiness, the Enter-to-send placeholder)
   -- belongs to whatever the box holds right now.
   refreshComposerChrome()
@@ -4464,6 +4898,42 @@ end
 -- colour clears 4.5:1 on the header base, else the pack's warm cream tier;
 -- "Whispers" in accent gold when no thread is selected); the presence glyph in
 -- its reserved slot; and the "..." menu's visibility (hidden with no thread).
+-- Card 4 (Q6): paint the tab band — active tab in accent with its underline,
+-- others textSecondary; each pill shows its family's unread count (Q2:
+-- channels mention-only, which the store already applies).
+function Win.PaintTabs()
+  local active = Win.ActiveTab()
+  if type(W.tabs) ~= "table" then
+    return
+  end
+  for tab, entry in pairs(W.tabs) do
+    if type(entry) == "table" and type(entry.button) == "table" then
+      local isActive = tab == active
+      if type(entry.label) == "table" then
+        local r, g, b = isActive and T.R("accent") or T.R("textSecondary")
+        call(entry.label, "SetTextColor", r, g, b, 1)
+      end
+      local unread = Win.TabUnread(tab)
+      if type(entry.pill) == "table" then
+        if unread > 0 then
+          local cr, cg, cb = T.R("accent")
+          local hex = string.format("%02x%02x%02x",
+            math.floor((cr or 0) * 255 + 0.5), math.floor((cg or 0) * 255 + 0.5),
+            math.floor((cb or 0) * 255 + 0.5))
+          setText(entry.pill, "|cff" .. hex .. Win.BadgeText(unread) .. "|r")
+          call(entry.pill, "Show")
+        else
+          call(entry.pill, "Hide")
+        end
+      end
+      -- Accent underline under the active tab only.
+      if entry.underline ~= nil then
+        call(entry.underline, isActive and "Show" or "Hide")
+      end
+    end
+  end
+end
+
 function Win.PaintHeaderThread()
   local rt = W.rt
   local layout = W.layout
@@ -4483,6 +4953,13 @@ function Win.PaintHeaderThread()
         or "Show the contacts rail. Tab does it while you are typing.",
     }
     paintHeaderButton(W.railToggle)
+  end
+  if type(W.railCaption) == "table" then
+    -- Card 4: the caption is the active tab's name.
+    setText(W.railCaption, M.TAB_LABELS[Win.ActiveTab()] or M.HEADER_RAIL_CAPTION)
+    if type(W.railCaption) == "table" then
+      sizeText(W.railCaption, M.LABEL_SIZE)
+    end
   end
   local pillText = (not railOpen) and Win.BadgeText(Win.UnreadTotal()) or nil
   if type(W.togglePill) == "table" then
@@ -4521,13 +4998,24 @@ function Win.PaintHeaderThread()
     local clashes = Win.CollectClashingBattleTags(rt.store)
     local rawName
     if type(conversation) == "table" then
-      rawName = conversation.displayName or conversation.contactDisplayName
-        or conversation.battleTag or key
-      classTag = conversation.classTag
-      statusKind = Win.StatusGlyph(conversation)
-      -- Bundle A-2: the nickname overrides the displayed name; the real name
-      -- stays reachable on the second line.
-      name, realName, nickname = Win.ContactDisplayName(conversation, clashes)
+      local threadTitle = Win.ThreadTitle(conversation)
+      if threadTitle ~= nil then
+        -- Card 4 thread: title only (no class icon, no person metadata).
+        name = threadTitle
+        realName = threadTitle
+        nickname = nil
+        classTag = nil
+        statusKind = nil
+        rawName = threadTitle
+      else
+        rawName = conversation.displayName or conversation.contactDisplayName
+          or conversation.battleTag or key
+        classTag = conversation.classTag
+        statusKind = Win.StatusGlyph(conversation)
+        -- Bundle A-2: the nickname overrides the displayed name; the real name
+        -- stays reachable on the second line.
+        name, realName, nickname = Win.ContactDisplayName(conversation, clashes)
+      end
     else
       rawName = draft.metadata.displayName or draft.metadata.battleTag or key
       classTag = draft.metadata.classTag
@@ -4611,8 +5099,9 @@ function Win.PaintHeaderThread()
   -- "(Invite)" for one that has not — the badge's other half. Hidden while no
   -- thread is open. Both are pack tokens (accent / textSecondary).
   local typing = hasThread and commTyping(rt, key) or false
+  local isThread = hasThread and type(conversation) == "table" and Win.ThreadTitle(conversation) ~= nil
   if type(W.headerBadge) == "table" then
-    if hasThread then
+    if hasThread and not isThread then
       if commPeer(rt, key) then
         setText(W.headerBadge, commWord("BADGE_PEER", "(Uses MP)"))
         local ar, ag, ab = T.R("accent")
@@ -4662,38 +5151,40 @@ function Win.PaintHeaderThread()
   -- Unknown stays unknown: a field the cache has no answer for is left out,
   -- and with nothing known the line hides.
   local parts = {}
-  if hasThread and nickname ~= nil and type(realName) == "string" and realName ~= "" then
-    parts[#parts + 1] = realName
-  end
-  local whoLine = hasThread and type(conversation) == "table"
-    and whoCall("CachedLine", rt, conversation) or nil
-  if type(whoLine) == "table" then
-    if type(whoLine.level) == "number" then
-      local levelText = "Level " .. tostring(whoLine.level)
-      local lr, lg, lb = whoCall("LevelColor", whoLine.level)
-      if type(lr) == "number" then
-        parts[#parts + 1] = colorEscape(lr, lg, lb) .. levelText .. "|r"
-      else
-        parts[#parts + 1] = levelText
+  if not isThread then
+    if hasThread and nickname ~= nil and type(realName) == "string" and realName ~= "" then
+      parts[#parts + 1] = realName
+    end
+    local whoLine = hasThread and type(conversation) == "table"
+      and whoCall("CachedLine", rt, conversation) or nil
+    if type(whoLine) == "table" then
+      if type(whoLine.level) == "number" then
+        local levelText = "Level " .. tostring(whoLine.level)
+        local lr, lg, lb = whoCall("LevelColor", whoLine.level)
+        if type(lr) == "number" then
+          parts[#parts + 1] = colorEscape(lr, lg, lb) .. levelText .. "|r"
+        else
+          parts[#parts + 1] = levelText
+        end
+      end
+      if type(whoLine.raceName) == "string" then
+        parts[#parts + 1] = whoLine.raceName
+      end
+      if type(whoLine.className) == "string" then
+        parts[#parts + 1] = whoLine.className
       end
     end
-    if type(whoLine.raceName) == "string" then
-      parts[#parts + 1] = whoLine.raceName
-    end
-    if type(whoLine.className) == "string" then
-      parts[#parts + 1] = whoLine.className
-    end
-  end
-  local presenceText = hasThread and type(conversation) == "table"
-    and whoCall("PresenceText", rt, conversation) or nil
-  if type(presenceText) == "string" and presenceText ~= "" then
-    local whoModule = W.Who
-    local onlineText = type(whoModule) == "table" and whoModule.ONLINE_TEXT or "Online"
-    if presenceText == onlineText then
-      local gr, gg, gb = T.R("statusGreen")
-      parts[#parts + 1] = colorEscape(gr, gg, gb) .. presenceText .. "|r"
-    else
-      parts[#parts + 1] = presenceText
+    local presenceText = hasThread and type(conversation) == "table"
+      and whoCall("PresenceText", rt, conversation) or nil
+    if type(presenceText) == "string" and presenceText ~= "" then
+      local whoModule = W.Who
+      local onlineText = type(whoModule) == "table" and whoModule.ONLINE_TEXT or "Online"
+      if presenceText == onlineText then
+        local gr, gg, gb = T.R("statusGreen")
+        parts[#parts + 1] = colorEscape(gr, gg, gb) .. presenceText .. "|r"
+      else
+        parts[#parts + 1] = presenceText
+      end
     end
   end
   if type(W.headerSub) == "table" then
@@ -4754,6 +5245,68 @@ function Win.ClearSearch()
   return Win.SetSearch("")
 end
 
+-- Card 4 (Q1): opt in / out of a channel. Tick = track; untick = stop
+-- capture and hide the row (the stored record stays under retention).
+-- The tracked set is per character (MightiePackWhisperCharDB.trackedChannels).
+function Win.ToggleChannelTrack(baseName, on)
+  if type(baseName) ~= "string" or baseName == "" then
+    return false
+  end
+  local rt = W.rt
+  local char = type(rt) == "table" and rt.characterState or nil
+  if type(char) ~= "table" then
+    return false
+  end
+  char.trackedChannels = type(char.trackedChannels) == "table" and char.trackedChannels or {}
+  local ok, lowered = pcall(string.lower, baseName)
+  if not ok then
+    return false
+  end
+  if on then
+    char.trackedChannels[lowered] = true
+  else
+    char.trackedChannels[lowered] = nil
+  end
+  Win.RequestRefresh("channels")
+  return true
+end
+
+function Win.IsChannelTracked(baseName)
+  local rt = W.rt
+  if type(rt) == "table" and type(rt.isChannelTracked) == "function" then
+    return rt.isChannelTracked(baseName) == true
+  end
+  local char = type(rt) == "table" and rt.characterState or nil
+  local tracked = type(char) == "table" and char.trackedChannels or nil
+  if type(tracked) ~= "table" or type(baseName) ~= "string" then
+    return false
+  end
+  local ok, lowered = pcall(string.lower, baseName)
+  return ok and tracked[lowered] == true
+end
+
+-- The Channels tab's + checklist: every joined channel with a tick.
+function Win.ChannelChecklistOptions()
+  local rt = W.rt
+  local Actions = W.Actions
+  if type(Actions) ~= "table" or type(Actions.JoinedChannels) ~= "function" then
+    return {}
+  end
+  local joined = Actions.JoinedChannels(rt)
+  if type(joined) ~= "table" or #joined == 0 then
+    return { { value = "none", label = "No channels joined", disabled = true } }
+  end
+  local options = {}
+  for _, name in ipairs(joined) do
+    options[#options + 1] = {
+      value = name,
+      label = name,
+      checked = Win.IsChannelTracked(name),
+    }
+  end
+  return options
+end
+
 -- ── Selection and window visibility ─────────────────────────────────────────
 function Win.Select(key, deferPaint)
   local rt = W.rt
@@ -4775,14 +5328,18 @@ function Win.Select(key, deferPaint)
   -- is the rate-limited, cached, combat-safe gate).
   if Win.ReadOnlyNotice(key) ~= nil then
     Win.ClearComposerFocus()
-  else
+  elseif not (Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+    and Identity.FamilyOfKey(key) ~= "whisper") then
+    -- A thread has no level/race/class/presence: no /who lookup for it.
     whoCall("MaybeLookup", rt, key)
   end
-  -- The comm channel (Comm.lua): opening a thread greets a contact not yet
-  -- known to run MightiePack (the answer is the "(Uses MP)" badge), and
-  -- acknowledges the lines just read with a true Seen receipt.
-  commCall("Hello", rt, key)
-  commCall("OnConversationRead", rt, key)
+  -- Card 4: threads never touch the comm channel (no hello, no Seen ack).
+  local isThread = Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+    and Identity.FamilyOfKey(key) ~= "whisper"
+  if not isThread then
+    commCall("Hello", rt, key)
+    commCall("OnConversationRead", rt, key)
+  end
   -- Opening the conversation the toast is previewing retires the toast.
   if W._toastKey == key then
     Win.HideToast()
@@ -5492,6 +6049,12 @@ function Win.BuildPayload(rt, conversation, text)
     battleTag = conversation.battleTag,
     bnetAccountID = conversation.bnetAccountID,
     gameAccountName = conversation.gameAccountName,
+    -- Card 4 thread identity (Send.HandleThread resolves the channel index
+    -- from channelBaseName at send time).
+    family = conversation.family,
+    channelBaseName = conversation.channelBaseName,
+    guildName = conversation.guildName,
+    groupToken = conversation.groupToken,
     text = text,
   }
 end
@@ -5681,7 +6244,11 @@ function Win.MarkAllRead()
   Store.ForEachConversation(rt.store, function(key, conversation)
     if type(conversation) == "table" and (tonumber(conversation.unreadCount) or 0) > 0 then
       Store.MarkRead(rt.store, key)
-      commCall("OnConversationRead", rt, key)
+      -- Card 4: a thread has no comm peer — skip the read receipt for it.
+      if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+        and Identity.FamilyOfKey(key) == "whisper" then
+        commCall("OnConversationRead", rt, key)
+      end
       cleared = cleared + 1
     end
   end)
@@ -5707,26 +6274,42 @@ function Win.SaveIconGeometry()
   return false
 end
 
--- #10: the tooltip's unread lines — one per unread sender ("Alice — 2
--- unread") in rail order, capped at ICON_TOOLTIP_UNREAD_MAX with a "+N more"
--- line for the rest. Empty when nothing is unread, so the tooltip stays the
--- two bindings alone while the badge is hidden.
+-- #10: the tooltip's unread lines — one per unread sender (\"Alice — 2
+-- unread\") in rail order, capped at ICON_TOOLTIP_UNREAD_MAX with a \"+N more\"
+-- line for the rest. Card 4 (Q2): every family — thread rows read
+-- \"Guild — 3\", \"Trade - City — 2\". Empty when nothing is unread, so the
+-- tooltip stays the two bindings alone while the badge is hidden.
 function Win.UnreadTooltipLines(limit)
   local rt = W.rt
   if type(rt) ~= "table" or type(rt.store) ~= "table" then
     return {}
   end
   local maxLines = tonumber(limit) or M.ICON_TOOLTIP_UNREAD_MAX
+  local rows = {}
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" and (tonumber(conversation.unreadCount) or 0) > 0 then
+      local title = Win.ThreadTitle(conversation)
+        or conversation.displayName or conversation.contactDisplayName or conversation.battleTag or key
+      rows[#rows + 1] = {
+        name = tostring(title),
+        unread = tonumber(conversation.unreadCount) or 0,
+        at = tonumber(conversation.lastActivityAt) or 0,
+      }
+    end
+  end)
+  table.sort(rows, function(a, b)
+    if a.at ~= b.at then
+      return a.at > b.at
+    end
+    return a.name < b.name
+  end)
   local lines, shown, more = {}, 0, 0
-  for _, entry in ipairs(Win.BuildEntries(rt, "")) do
-    local unread = tonumber(entry.unread) or 0
-    if unread > 0 then
-      if shown < maxLines then
-        shown = shown + 1
-        lines[#lines + 1] = string.format("%s — %d unread", tostring(entry.displayName), unread)
-      else
-        more = more + 1
-      end
+  for _, row in ipairs(rows) do
+    if shown < maxLines then
+      shown = shown + 1
+      lines[#lines + 1] = string.format("%s — %d unread", row.name, row.unread)
+    else
+      more = more + 1
     end
   end
   if more > 0 then
@@ -6083,6 +6666,11 @@ function Win.Toast(conversationKey, message, isActive)
   if type(rt.isChatLocked) == "function" and rt.isChatLocked() then
     return false
   end
+  -- Card 4: a thread line reaches the toast only on a mention.
+  if conversationKey ~= nil and Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+    and Identity.FamilyOfKey(conversationKey) ~= "whisper" and message.mention ~= true then
+    return false
+  end
   -- Bundle A-2: a muted thread collects silently — no toast.
   if conversationKey ~= nil and type(rt.store) == "table"
     and Store.IsMuted ~= nil and Store.IsMuted(Store.Find(rt.store, conversationKey)) then
@@ -6101,12 +6689,19 @@ function Win.Toast(conversationKey, message, isActive)
       and (conversation.displayName or conversation.contactDisplayName or conversation.battleTag))
       or "Whisper"
   end
-  local name = Win.DisplayName(rawName, clashes)
+  -- Card 4: a thread toast names the thread, with the speaker as a prefix on
+  -- the preview ("Guild — Alice" / "Guild" header, "Alice: <text>").
+  local threadTitle = type(conversation) == "table" and Win.ThreadTitle(conversation) or nil
+  local name = threadTitle or Win.DisplayName(rawName, clashes)
   local classTag = (type(conversation) == "table" and conversation.classTag) or message.classTag
   W._toastKey = conversationKey
   W._toastRemaining = M.TOAST_SECONDS
   setText(W.toastName, name)
-  setText(W.toastPreview, Win.ToastPreviewText(message.text))
+  local previewText = tostring(message.text or "")
+  if threadTitle ~= nil and type(rawName) == "string" and rawName ~= "" then
+    previewText = rawName .. ": " .. previewText
+  end
+  setText(W.toastPreview, Win.ToastPreviewText(previewText))
   if type(W.toastAvatar) == "table" then
     local r, g, b = T.ClassColor(classTag)
     if r == nil then
@@ -6165,6 +6760,13 @@ function Win.OpenToastConversation()
   end
   Win.Show()
   if key ~= nil and Store.Find(rt.store, key) ~= nil then
+    -- Card 4: a thread toast lands on its own tab first, then selects.
+    if Identity ~= nil and type(Identity.FamilyOfKey) == "function" then
+      local family = Identity.FamilyOfKey(key)
+      if family == "group" or family == "channel" then
+        Win.SelectTab(family == "group" and "groups" or "channels")
+      end
+    end
     Win.Select(key)
   end
   return true

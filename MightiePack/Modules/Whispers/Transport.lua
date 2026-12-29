@@ -137,6 +137,34 @@ function Transport.CanSendCharacterWhisper(api)
   return resolveCharacterSender(api) ~= nil
 end
 
+-- ── Card 4: group / channel sends ───────────────────────────────────────────
+-- SendChatMessage is not protected, so a group/channel line can be sent in
+-- combat. Called directly, never under pcall (the shipped Transport rule).
+-- api.SendChatMessage or the global; channelIndex only for "CHANNEL".
+local function resolveChatSender(api)
+  if type(api) == "table" and type(api.SendChatMessage) == "function" then
+    return api.SendChatMessage
+  end
+  local global = rawget(_G, "SendChatMessage")
+  if type(global) == "function" then
+    return global
+  end
+  return nil
+end
+
+function Transport.CanSendGroupSay(api)
+  return resolveChatSender(api) ~= nil
+end
+
+function Transport.SendGroupSay(api, chatType, text, channelIndex)
+  local sendChatMessage = resolveChatSender(api)
+  if sendChatMessage == nil then
+    error("No group/channel sender available")
+  end
+  sendChatMessage(text, chatType, nil, channelIndex)
+  return true
+end
+
 -- Called directly, never under pcall (spec §0.4). A missing sender is a
 -- programming error and raises, exactly as upstream's gateway does.
 function Transport.SendCharacterWhisper(api, target, text)
