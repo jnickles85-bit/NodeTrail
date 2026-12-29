@@ -959,10 +959,43 @@ local function buildOrderProof(snapshot, opts)
     or (type(d.arbitration) == "table" and d.arbitration.declined and d.arbitration.why)
     or "Evaluated by stat priority order."
 
-  local orderCopy = {}
-  if type(snapshot.spec) == "table" and type(snapshot.spec.order) == "table" then
-    for i, w in ipairs(snapshot.spec.order) do
-      orderCopy[i] = tostring(w)
+  -- THE LADDER SHOWN IS THE LADDER THAT JUDGED THE PAIR (card t_3086d661).
+  -- `snapshot.spec.order` is the legacy class-role order the caller's
+  -- buildSpec fills from Verdict.classRoleOrder — three words (PALADIN melee:
+  -- Strength > Intellect > Stamina), with no rung for Spell Damage, Crit,
+  -- Haste or Weapon Skill. An order-only verdict is walked on the WEIGHTS KIT
+  -- in force (Verdict.profileFor(spec).tiers), so a panel that printed
+  -- spec.order showed a ladder that had not decided anything: a Shockadin
+  -- pair decided by Spell Damage, or a paladin pair decided by Crit, against
+  -- a three-word ladder that names neither. Read the kit's own tiers here and
+  -- fall back to spec.order only when no kit resolves (a synthetic snapshot,
+  -- a class with no weights table).
+  local orderCopy, wordOrder = {}, {}
+  local profile = nil
+  do
+    local V = rawget(_G, "Verdict")
+    if type(V) == "table" and type(V.profileFor) == "function"
+      and type(snapshot.spec) == "table" then
+      local okP, p = pcall(V.profileFor, snapshot.spec)
+      if okP and type(p) == "table" then profile = p end
+    end
+  end
+  if type(profile) == "table" and type(profile.tiers) == "table" then
+    for _, tier in ipairs(profile.tiers) do
+      if type(tier) == "table" then
+        if type(tier.name) == "string" and tier.name ~= "" then
+          orderCopy[#orderCopy + 1] = tier.name
+        end
+        for _, w in ipairs(type(tier.stats) == "table" and tier.stats or {}) do
+          if type(w) == "string" then wordOrder[#wordOrder + 1] = w end
+        end
+      end
+    end
+  end
+  if #orderCopy == 0 and type(snapshot.spec) == "table" and type(snapshot.spec.order) == "table" then
+    for _, w in ipairs(snapshot.spec.order) do
+      orderCopy[#orderCopy + 1] = tostring(w)
+      wordOrder[#wordOrder + 1] = tostring(w)
     end
   end
 
@@ -987,7 +1020,7 @@ local function buildOrderProof(snapshot, opts)
         if delta > 0 then gains[#gains + 1] = row else losses[#losses + 1] = row end
       end
     end
-    for _, w in ipairs(orderCopy) do pushStat(w) end
+    for _, w in ipairs(wordOrder) do pushStat(w) end
     local rest = {}
     for _, tbl in ipairs({ candStats, eqStats }) do
       for w in pairs(tbl) do
@@ -1001,6 +1034,12 @@ local function buildOrderProof(snapshot, opts)
   local rules = {}
   if type(d.decidedByLabel) == "string" and d.decidedByLabel ~= "" then
     rules[#rules + 1] = "Decided by " .. d.decidedByLabel
+  elseif type(d.decidedBy) == "string" and d.decidedBy ~= "" then
+    -- The bare deciding tier name (card t_3086d661): an order verdict's
+    -- decidedBy is the tier that decided the pair ("Spell Damage", "Crit"),
+    -- and the panel must say so — a labelled decider (Champion of the Light)
+    -- still wins above, and decidedByLabel stays nil everywhere else.
+    rules[#rules + 1] = "Decided by " .. d.decidedBy
   end
   if type(d.lopsidedNote) == "string" and d.lopsidedNote ~= "" then
     rules[#rules + 1] = d.lopsidedNote

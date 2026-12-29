@@ -29,7 +29,7 @@
 --      power and spell crit: a +10 Spell Power, a +10 Holy Damage and a
 --      +14 Critical Strike Rating each read UPGRADE with the spell tier named;
 --      and Spell Power against Strength reads better than it does under the
---      Retribution kit (a Trade-off decided by Spell Damage there, NOT_UPGRADE
+--      Retribution kit (an UPGRADE decided by Spell Damage there, NOT_UPGRADE
 --      decided by Strength under ret), which is the gap the card is about.
 --   D. UNTOUCHED — the ret / holy / prot / prot_defensive / prot_offensive
 --      kits keep their tier orders and their Expertise pricing (card
@@ -458,16 +458,22 @@ do
 end
 
 -- THE GAP THE CARD IS ABOUT: Spell Power over Strength.
--- Under the Shockadin kit the spell side is the higher tier, so a Spell Power
--- swap for Strength is at least a Trade-off decided by Spell Damage; under the
--- Retribution kit the same pair is NOT_UPGRADE decided by Strength.
+-- Under the Shockadin kit the spell side is the higher tier AND the kit's
+-- named dominance (Verdict.STAT_DOMINANCE.PALADIN.shockadin, card t_3086d661;
+-- BOUNDED by ratioCap 1.5, card t_15d4929f — Jeremy's call (b)) sets an
+-- opposing Strength difference aside while the trade is not lopsided, so the
+-- pair is an UPGRADE decided by Spell Damage; under the Retribution kit the
+-- same pair is NOT_UPGRADE decided by Strength. (It read TRADE_OFF before the
+-- dominance ruling: the first differing tier was a gain and Strength was a
+-- ranked loss below it, and an order-only walk calls that a Trade-off — the
+-- tooltip word for which is "Not an upgrade".)
 do
   local strVest = { "Str Vest", "Plate", "200 Armor", "+10 Strength" }
   local spVest = { "SP Vest", "Plate", "200 Armor", "+10 Spell Power" }
   local vs, bys = judge(spVest, strVest, "shockadin")
   local vr, byr = judge(spVest, strVest, "ret")
-  check(vs == "TRADE_OFF" and bys == "Spell Damage",
-    "C. Shockadin: +10 Spell Power against +10 Strength is a TRADE_OFF decided by Spell Damage (got "
+  check(vs == "UPGRADE" and bys == "Spell Damage",
+    "C. Shockadin: +10 Spell Power against +10 Strength is an UPGRADE decided by Spell Damage (got "
       .. tostring(vs) .. " / " .. tostring(bys) .. ")")
   check(vr ~= "UPGRADE" and vr ~= "TRADE_OFF" and byr == "Strength",
     "C. Retribution: the same pair is NOT_UPGRADE decided by Strength (got "
