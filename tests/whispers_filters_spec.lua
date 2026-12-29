@@ -207,10 +207,18 @@ rtSlash.accountState.settings.hideFromDefaultChat = false
 W.Ingest.Dispatch(rtSlash, "PLAYER_ENTERING_WORLD")
 check(Filters.AreRegistered() == false, "PLAYER_ENTERING_WORLD unregisters when hiding is off")
 
--- Unknown /wm subcommand prints the five-line help.
+-- Unknown /wm subcommand prints the help — one line per W.HELP_LINES entry
+-- (the comm diagnostic line /wm comm joined the list in the parity FOUNDATION
+-- card, Dec 28 2026).
 local printedBefore = #pkg.printed
 W.Slash("nonsense")
-check(#pkg.printed == printedBefore + 5, "an unknown /wm subcommand prints the five-line help")
+check(#pkg.printed == printedBefore + #W.HELP_LINES and #W.HELP_LINES == 6,
+  "an unknown /wm subcommand prints the help (one line per HELP_LINES entry, 6)")
+local printedComm = false
+for index = printedBefore + 1, #pkg.printed do
+  if pkg.printed[index]:find("/wm comm", 1, true) then printedComm = true end
+end
+check(printedComm, "the help lists the /wm comm diagnostic")
 Filters.Unregister()
 W.runtime = nil
 

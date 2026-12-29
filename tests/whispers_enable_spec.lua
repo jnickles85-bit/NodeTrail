@@ -91,6 +91,10 @@ local WHISPER_ORDER = {
   "Modules/Whispers/Retention.lua",
   "Modules/Whispers/Store.lua",
   "Modules/Whispers/Transport.lua",
+  -- WhisperMessenger parity FOUNDATION (Dec 28 2026): the comm channel loads
+  -- right after the resolver it speaks through and before Pending/Ingest/Send,
+  -- which call it (Send announces a wire id, Ingest pairs/merges on the way in).
+  "Modules/Whispers/Comm.lua",
   "Modules/Whispers/Pending.lua",
   "Modules/Whispers/Ingest.lua",
   "Modules/Whispers/Send.lua",
@@ -165,6 +169,28 @@ _G.CreateFrame = function(kind)
   end
   createdFrames[#createdFrames + 1] = frame
   return frame
+end
+-- WhisperMessenger parity FOUNDATION (Dec 28 2026): Enable builds TWO frames —
+-- the chat ingest frame (CHAT_MSG_WHISPER …, created first) and the comm
+-- channel's own frame (CHAT_MSG_ADDON / BN_CHAT_MSG_ADDON /
+-- ADDON_RESTRICTION_STATE_CHANGED). The ingest frame stays createdFrames[1];
+-- a second Enable must add none of either.
+local function ingestFrameCount()
+  local n = 0
+  for _, frame in ipairs(createdFrames) do
+    if type(frame.events) == "table" and frame.events["CHAT_MSG_WHISPER"] == true then
+      n = n + 1
+    end
+  end
+  return n
+end
+local function commFrame()
+  for _, frame in ipairs(createdFrames) do
+    if type(frame.events) == "table" and frame.events["CHAT_MSG_ADDON"] == true then
+      return frame
+    end
+  end
+  return nil
 end
 local combat = false
 _G.InCombatLockdown = function() return combat end
@@ -354,7 +380,7 @@ check(okEnable and createdFrames[1] ~= nil and createdFrames[1].events["CHAT_MSG
   "F2: the event frame registered the ingest events")
 check(okEnable and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "F2: /wm was registered")
 check(okEnable and badRT ~= nil and badRT.filtersRegistered == true, "F2: Filters.Sync ran at Enable (hide on)")
-check(WBadRec.Enable(defBadRec) == true and #createdFrames == 1,
+check(WBadRec.Enable(defBadRec) == true and ingestFrameCount() == 1 and #createdFrames == 2,
   "F2: a second Enable is idempotent (no half-enabled runtime)")
 
 -- A malformed record met at run time (an append into it) is quarantined the
@@ -483,7 +509,7 @@ check(orderRT ~= nil and orderRT.eventFrame ~= nil and createdFrames[1] ~= nil
   "W-01: the Enable retry registers the event frame and the ingest events")
 check(_G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "W-01: the Enable retry registers /wm")
 check(orderRT ~= nil and orderRT.filtersRegistered == true, "W-01: the Enable retry syncs the filters (hide on)")
-check(WOrder.Enable(defOrder) == true and #createdFrames == 1,
+check(WOrder.Enable(defOrder) == true and ingestFrameCount() == 1 and #createdFrames == 2,
   "W-01: a further Enable after the retry is idempotent")
 _G.ChatFrameUtil = nil
 
@@ -515,7 +541,8 @@ check(rt.store.conversations == _G.MightiePackWhisperDB.conversations,
 check(rt.accountState == _G.MightiePackWhisperDB, "rt.accountState aliases the account store")
 check(rt.characterState == _G.MightiePackWhisperCharDB, "rt.characterState aliases the character store")
 check(WGood.Enable(defGood) == true, "a second Enable is idempotent")
-check(#createdFrames == 1, "the second Enable did not create a second event frame")
+check(#createdFrames == 2 and ingestFrameCount() == 1,
+  "the second Enable did not create a second event frame (ingest + comm only)")
 
 check(rt.store.conversations["wow::WOW::old"] == nil, "the Enable-time ExpireAll dropped the 40-day-old conversation")
 check(rt.store.conversations["wow::WOW::fresh"] ~= nil, "the fresh conversation survived")
@@ -529,7 +556,24 @@ for eventName in pairs(eventFrame.events) do
 end
 check(frameEventCount == #WGood.Ingest.EVENTS and frameEventCount == 11,
   "the event frame registered the 11 ingest events, got " .. frameEventCount)
-check(eventFrame.events["CHAT_MSG_ADDON"] == nil, "A3: no addon-comm event on the frame")
+-- WhisperMessenger parity FOUNDATION (Dec 28 2026): the comm channel has its
+-- OWN frame (so a malformed addon message can never trip the chat ingest
+-- failsafe); the chat frame still carries no addon event (A3's old pin, now
+-- rewritten for the channel that supersedes it).
+check(eventFrame.events["CHAT_MSG_ADDON"] == nil and eventFrame.events["BN_CHAT_MSG_ADDON"] == nil,
+  "the chat ingest frame still registers no addon-comm event")
+local cFrame = commFrame()
+check(cFrame ~= nil and cFrame ~= eventFrame, "the comm frame exists and is its own frame")
+if cFrame ~= nil then
+  check(cFrame.events["CHAT_MSG_ADDON"] == true, "the comm frame registers CHAT_MSG_ADDON")
+  check(cFrame.events["BN_CHAT_MSG_ADDON"] == true, "the comm frame registers BN_CHAT_MSG_ADDON")
+  check(cFrame.events["ADDON_RESTRICTION_STATE_CHANGED"] == true,
+    "the comm frame registers ADDON_RESTRICTION_STATE_CHANGED")
+  check(type(cFrame.scripts.OnEvent) == "function", "the comm frame has an OnEvent script")
+end
+check(rt.commFrame == cFrame, "rt.commFrame is the comm frame")
+check(rt.isRestricted ~= nil and rt.isRestricted() == false,
+  "rt.isRestricted is wired (the W-12 seam) and reads false on an unrestricted client")
 check(type(eventFrame.scripts.OnEvent) == "function", "the frame has an OnEvent script")
 check(_G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "/wm is registered at Enable")
 check(rawget(_G, "MightiePackWhisperDB") == rt.accountState, "the SavedVariable global is the store")
@@ -544,6 +588,8 @@ check(settings.messageMaxAge == 2592000 and settings.conversationMaxAge == 25920
 check(settings.playSoundOnSend == false, "a saved false survives fill-only-nil")
 check(settings.autoOpenIncoming == false and settings.autoOpenOutgoing == false, "auto-open defaults off")
 check(settings.flashTaskbarOnWhisper == true, "flashTaskbarOnWhisper defaults true")
+check(settings.trueSeenReceipts == true and settings.typingIndicators == true,
+  "the comm-channel behaviour toggles default on (the original's own defaults)")
 check(settings.requestSound == "ping" and settings.sentSound == "chime", "sound keys are ping / chime")
 check(rt.store.config.maxMessagesPerConversation == 150, "the store config reads the saved cap")
 check(rt.store.config.maxConversations == 100, "the store config reads the cap default")
