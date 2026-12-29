@@ -248,6 +248,28 @@ function Identity.FromBattleNet(bnetAccountID, accountInfo, playerInfo)
   }
 end
 
+-- A character whisper from a character the CLIENT links to a Battle.net
+-- account (Bundle A-1, one person one contact). The line stays a character
+-- whisper — channel WOW, the character's own name and class travel on it —
+-- but the conversation it resolves to is the person's Battle.net thread:
+-- contactKey is the account key, so history follows the account across
+-- characters (see the shared-key note above BuildConversationKey). Returns
+-- the linked character contact plus the Battle.net contact (nil when the
+-- account carries no resolved BattleTag — caller keeps the character thread).
+function Identity.FromLinkedWhisper(fullName, guid, playerInfo, accountInfo, bnetAccountID)
+  local character = Identity.FromWhisper(fullName, guid, playerInfo)
+  local bn = Identity.FromBattleNet(bnetAccountID, accountInfo, playerInfo)
+  if bn.contactKey == nil then
+    return character, nil
+  end
+  character.linkedBattleNet = true
+  character.contactKey = bn.contactKey
+  character.battleTag = bn.battleTag
+  character.bnetAccountID = bn.bnetAccountID
+  character.gameAccountName = bn.gameAccountName
+  return character, bn
+end
+
 -- ── Conversation keys ───────────────────────────────────────────────────────
 -- Shared, not per-character (spec §0 correction 1): `wow::WOW::<name>` and
 -- `bnet::BN::<battletag>` — history follows the account across characters.
@@ -428,4 +450,45 @@ function Identity.ResolveOrQuarantine(runtime, target, channel)
     return key, false
   end
   return Identity.QuarantineKey(target), true
+end
+
+-- Bundle A-1: a Battle.net thread remembers the character names that have
+-- spoken in it (conversation.characterNames). A side-channel message naming a
+-- character (a chat addon message's sender) resolves to the person's thread
+-- when EXACTLY ONE stored conversation lists that character — zero or many
+-- matches return nil (fail closed, never guess).
+function Identity.ResolveConversationByCharacterName(runtime, name)
+  local canonical = normalizedValue(name)
+  if canonical == "" then
+    return nil
+  end
+  local source = conversationSource(runtime)
+  local base = string.match(canonical, "^([^%-]+)") or canonical
+  local found, count = nil, 0
+  local function scan(map)
+    for key, conversation in pairs(map) do
+      if type(conversation) == "table" and participates(conversation, key)
+        and type(conversation.characterNames) == "table" then
+        local hit = false
+        for alias in pairs(conversation.characterNames) do
+          local normalizedAlias = normalizedValue(alias)
+          if normalizedAlias == canonical
+            or (string.match(normalizedAlias, "^([^%-]+)") or normalizedAlias) == base then
+            hit = true
+            break
+          end
+        end
+        if hit then
+          count = count + 1
+          found = key
+        end
+      end
+    end
+  end
+  scan(source.conversations)
+  scan(source.transient)
+  if count == 1 then
+    return found
+  end
+  return nil
 end
