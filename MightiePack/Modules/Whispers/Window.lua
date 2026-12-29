@@ -3199,6 +3199,15 @@ local function restoreDraft(key)
   call(edit, "SetText", draft or "")
   call(edit, "SetCursorPosition", draft and #draft or 0)
   W._restoringDraft = false
+  -- Jeremy's follow-up: the _restoringDraft guard suppresses the
+  -- onComposerTextChanged typing frame so a restore can never send a
+  -- typing-start (1|T|1), but the peer that was shown "typing…" for this
+  -- thread must still be cleared when the player reopens the window with a
+  -- saved draft — so the restore sends the typing-stop frame explicitly
+  -- (OnComposerText with empty text: a stop only, never a start).
+  if type(rt) == "table" then
+    commCall("OnComposerText", rt, key, "")
+  end
   W._acceptedText = draft or ""
   W._acceptedCursor = draft and #draft or 0
   W._draftLoadedKey = key
