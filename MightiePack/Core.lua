@@ -435,21 +435,57 @@ SLASH_MIGHTIEPACK3 = "/mp"
 ---                                 never runs and cannot be reclaimed.
 ---   hash_ChatTypeInfoList[TOKEN]   chat types ("/say", "/yell", …) imported
 ---                                 from the same client slash table; also not
----                                 ours to take. One entry in it is our own:
----                                 the client's slash-import loop copies our
----                                 SLASH_* token in after the first chat parse,
----                                 keyed by the token and valued with the
----                                 command key itself (SLASH_MPW1 = "/mpw" →
----                                 ["/MPW"] = "MPW", the token uppercased
----                                 without its leading slash). A value equal
----                                 to the command key means "our command", not
----                                 a chat type — ignore it so a later claim
----                                 never reads /mpw as colliding with itself.
+---                                 ours to take. One entry in it can be our
+---                                 own: the client's slash-import loop copies
+---                                 our SLASH_* token in after the first chat
+---                                 parse, keyed by the token and valued with
+---                                 the command key itself (SLASH_MPW1 = "/mpw"
+---                                 → ["/MPW"] = "MPW"). Only a value matching
+---                                 one of the pack's own SLASH_<KEY><N> command
+---                                 keys means "our command", not a chat type —
+---                                 ignore that entry so a later claim never
+---                                 reads /mpw as colliding with itself. Any
+---                                 other value is a real chat type, including
+---                                 a canonical one modelled as
+---                                 ["/SAY"] = "SAY".
 ---
 --- Both lookups are guarded: IsSecureCmd may not exist (and may throw), and the
 --- harness has neither table — then the check simply abstains. Returns the
 --- owner label ("a secure command" / "a chat type") or nil.
-local function clientSlashOwner(token)
+local function packSlashCommandKeys(ourGlobals)
+  local keys = {}
+  local g = rawget(_G, "_G")
+  if type(g) ~= "table" then g = _G end
+  if type(g) ~= "table" then return keys end
+  -- The aliases this pack publishes: pkg.SlashAliases names every one, and the
+  -- modules that write their SLASH_<KEY><N> globals directly (Touchstone,
+  -- On the Grind, TownList) are not in ourGlobals, so the published token is
+  -- what marks their globals as ours.
+  local aliases = {}
+  local list = type(pkg) == "table" and pkg.SlashAliases or nil
+  if type(list) == "table" then
+    for _, entry in ipairs(list) do
+      local names = type(entry) == "table" and entry.aliases or nil
+      if type(names) == "table" then
+        for _, alias in ipairs(names) do
+          if type(alias) == "string" then aliases[alias:lower()] = true end
+        end
+      end
+    end
+  end
+  for name, value in pairs(g) do
+    if type(name) == "string" and type(value) == "string" then
+      local base = name:match("^SLASH_([%w_]+)%d+$")
+      if base ~= nil
+        and ((type(ourGlobals) == "table" and ourGlobals[name]) or aliases[value:lower()]) then
+        keys[base] = true
+      end
+    end
+  end
+  return keys
+end
+
+local function clientSlashOwner(token, ourGlobals)
   local want = tostring(token or ""):lower()
   if want == "" then return nil end
   local secure = rawget(_G, "IsSecureCmd")
@@ -469,12 +505,15 @@ local function clientSlashOwner(token)
     if imported ~= nil then
       -- Self-import (see the header comment): the client's slash-import loop
       -- writes our own token into this table with the command key as its
-      -- value (["/MPW"] = "MPW") — the token uppercased without the leading
-      -- slash. Only a value that differs is a chat type; a value that cannot
-      -- be read/normalised is treated as a chat type.
+      -- value (["/MPW"] = "MPW"). Only a value that names one of the pack's
+      -- own SLASH_<KEY><N> command keys is ours; a value that cannot be
+      -- read/normalised, or names anything else (["/SAY"] = "SAY"), is a real
+      -- chat type.
       local okUp, owner = pcall(string.upper, imported)
-      local own = key:gsub("^/", "")
-      if not okUp or owner ~= own then return "a chat type" end
+      local keys = packSlashCommandKeys(ourGlobals)
+      if not okUp or type(owner) ~= "string" or not keys[owner] then
+        return "a chat type"
+      end
     end
   end
   return nil
@@ -502,7 +541,7 @@ local function slashTokenOwner(token, ourGlobals)
     end
   end
   if found then return found, claimants end
-  local clientOwner = clientSlashOwner(want)
+  local clientOwner = clientSlashOwner(want, ourGlobals)
   if clientOwner then return clientOwner, 0, true end
   return nil, 0
 end

@@ -15,13 +15,15 @@
 --                                   function may be missing or throw)
 --   hash_ChatTypeInfoList[TOKEN]    a chat type (/say, /yell …), rawget-guarded
 --
--- One entry in hash_ChatTypeInfoList is our own: the client's slash-import
+-- One entry in hash_ChatTypeInfoList can be our own: the client's slash-import
 -- loop copies our SLASH_* token in after the first chat parse, valued with the
--- command key itself (SLASH_MPW1 = "/mpw" → ["/MPW"] = "MPW"). That is NOT a
--- chat type — the guard ignores a value equal to the token's own key — so a
--- claim made later in a session does not read /mpw as colliding with itself.
--- Pins (d3) and (d3b) below cover both sides: a foreign value still refuses,
--- our own imported value succeeds.
+-- command key itself (SLASH_MPW1 = "/mpw" → ["/MPW"] = "MPW"). The guard skips
+-- such an entry ONLY when that value names one of the pack's own SLASH_<KEY><N>
+-- command keys, so a later claim does not read /mpw as colliding with itself —
+-- a canonical chat type modelled as ["/SAY"] = "SAY" is still a collision.
+-- Pins (d3), (d3b) and (d5) cover the three sides: a foreign value refuses, our
+-- own imported value succeeds, and a chat type whose value equals its own token
+-- is refused.
 --
 -- A collision withdraws the claim and prints ONE chat line in the existing
 -- "already registered by …, so MightiePack will not take it over." wording.
@@ -85,7 +87,7 @@ end
 
 local function resetClaims()
   SLASH_MIGHTIEPACK1, SLASH_MIGHTIEPACK2, SLASH_MIGHTIEPACK3 = nil, nil, nil
-  SLASH_MPW1, SLASH_WM1 = nil, nil
+  SLASH_MPW1, SLASH_WM1, SLASH_SAY1 = nil, nil, nil
 end
 
 -- ════════════════════════════════════════════════════════════════════
@@ -192,9 +194,12 @@ check(chatHas("/mpw is already registered by the game (a chat type)"),
 hash_ChatTypeInfoList = nil
 
 -- (d3b) SELF-IMPORT: the client's slash-import loop wrote our own token into
--- the table as ["/MPW"] = "MPW". That names our own command, not a chat type:
--- the claim must SUCCEED silently. FAILS at the pre-guard commit 1842ba9.
+-- the table as ["/MPW"] = "MPW", with the pack's own SLASH_MPW1 present
+-- (SLASH_MPW1 = "/mpw" → command key "MPW"). That names our own command,
+-- not a chat type: the claim must SUCCEED silently. FAILS at 1e37b59 once the
+-- value is held to the pack's own SLASH_<KEY><N> keys.
 resetClaims()
+SLASH_MPW1 = "/mpw"
 SlashCmdList = {}
 clearChat()
 hash_ChatTypeInfoList = { ["/MPW"] = "MPW" }
@@ -214,6 +219,27 @@ local d4 = pkgC.ClaimSlashToken("MPW", "/mpw", dHandler)
 check(d4 == true and SLASH_MPW1 == "/mpw", "(d4) a throwing IsSecureCmd does not block the claim")
 check(#chat == 0, "(d4) no warning when the client check cannot answer (got " .. #chat .. ")")
 IsSecureCmd = nil
+
+-- (d5) A REAL chat type modelled as ["/SAY"] = "SAY": the value equals the
+-- token's own key, which the old "token minus its slash" rule read as our own
+-- import and let a /say claim through silently. It is a chat type — one line,
+-- globals nil. FAILS on 1e37b59 (the old rule skips the entry, the claim
+-- succeeds and SLASH_SAY1 is written).
+resetClaims()
+SlashCmdList = {}
+clearChat()
+IsSecureCmd = nil
+hash_ChatTypeInfoList = { ["/SAY"] = "SAY" }
+local d5 = pkgC.ClaimSlashToken("SAY", "/say", dHandler)
+check(d5 == false, "(d5) a chat type modelled ['/SAY']='SAY' refuses the claim")
+check(SLASH_SAY1 == nil and SlashCmdList.SAY == nil,
+  "(d5) the /say claim is withdrawn (global and handler both nil)")
+check(#chat == 1, "(d5) exactly one chat line (got " .. #chat .. ")")
+check(chatHas("/say is already registered by the game (a chat type)"),
+  "(d5) the line names the chat-type registry, got: " .. table.concat(chat, " | "))
+check(chatHas("so MightiePack will not take it over."),
+  "(d5) the existing withdrawal wording is used")
+hash_ChatTypeInfoList = nil
 
 -- ════════════════════════════════════════════════════════════════════
 -- (e) The whole pack at login (wowclient harness): the client's tables
@@ -260,10 +286,10 @@ do
   GetNumAddOns = function() return 1 end
   GetAddOnName = function(i) return i == 1 and "MightiePack" or nil end
   -- The client's own answers (Tessa, t_40fce138): /wm is the World Marker
-  -- secure command, /say a chat type; /mpw is neither.
+  -- secure command and /say a chat type — /say must be proved by the hash
+  -- table alone (IsSecureCmd no longer masks it); /mpw is neither.
   IsSecureCmd = function(tok)
-    local t = tostring(tok):lower()
-    return t == "/wm" or t == "/say"
+    return tostring(tok):lower() == "/wm"
   end
   hash_ChatTypeInfoList = { ["/WM"] = "WORLD_MARKER", ["/SAY"] = "SAY" }
 
@@ -296,6 +322,20 @@ do
       "e: the help names /mpw hide")
     check(not C.ChatHas("/wm — toggle"), "e: the help no longer advertises /wm")
   end
+
+  -- The hash table alone owns /say: a /say claim is refused as a chat type
+  -- (one line, globals nil). With IsSecureCmd not answering for /say, this
+  -- proves the hash blind spot on its own. FAILS on 1e37b59 (the old rule read
+  -- ["/SAY"] = "SAY" as our own import, so the claim succeeded).
+  C.ClearChat()
+  local sayClaimed = pkg.ClaimSlashToken("SAY", "/say", function() end)
+  check(sayClaimed == false, "e: /say is refused as a chat type through the hash table alone")
+  check(SLASH_SAY1 == nil and SlashCmdList.SAY == nil,
+    "e: the /say claim is withdrawn (global and handler both nil)")
+  check(#C.chat == 1, "e: exactly one chat line for the /say collision (got " .. #C.chat .. ")")
+  check(C.ChatHas("/say is already registered by the game (a chat type)"),
+    "e: the /say line names the chat-type owner, got: " .. table.concat(C.chat, " | "))
+  C.ClearChat()
 
   -- A client that claims /mpw: the module's own registration withdraws it and
   -- prints exactly one line.
