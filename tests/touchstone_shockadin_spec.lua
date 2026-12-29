@@ -459,13 +459,14 @@ end
 
 -- THE GAP THE CARD IS ABOUT: Spell Power over Strength.
 -- Under the Shockadin kit the spell side is the higher tier AND the kit's
--- named dominance (Verdict.STAT_DOMINANCE.PALADIN.shockadin, card t_3086d661)
--- sets an opposing Strength/Stamina difference aside, so the pair is an
--- UPGRADE decided by Spell Damage; under the Retribution kit the same pair is
--- NOT_UPGRADE decided by Strength. (It read TRADE_OFF before the dominance
--- ruling: the first differing tier was a gain and Strength was a ranked loss
--- below it, and an order-only walk calls that a Trade-off — the tooltip word
--- for which is "Not an upgrade".)
+-- named dominance (Verdict.STAT_DOMINANCE.PALADIN.shockadin, card t_3086d661;
+-- BOUNDED by ratioCap 1.5, card t_15d4929f — Jeremy's call (b)) sets an
+-- opposing Strength difference aside while the trade is not lopsided, so the
+-- pair is an UPGRADE decided by Spell Damage; under the Retribution kit the
+-- same pair is NOT_UPGRADE decided by Strength. (It read TRADE_OFF before the
+-- dominance ruling: the first differing tier was a gain and Strength was a
+-- ranked loss below it, and an order-only walk calls that a Trade-off — the
+-- tooltip word for which is "Not an upgrade".)
 do
   local strVest = { "Str Vest", "Plate", "200 Armor", "+10 Strength" }
   local spVest = { "SP Vest", "Plate", "200 Armor", "+10 Spell Power" }

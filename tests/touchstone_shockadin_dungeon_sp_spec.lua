@@ -1,5 +1,5 @@
--- touchstone_shockadin_dungeon_sp_spec.lua — card t_3086d661 (Dec 28 2026):
--- SHOCKADIN (DUNGEON) SPELL-POWER TRADES.
+-- touchstone_shockadin_dungeon_sp_spec.lua — cards t_3086d661 (Dec 28 2026)
+-- and t_15d4929f (amendment: Jeremy's call (b), bounded dominance).
 --
 -- THE LIVE FINDING (Jeremy, Fixturechar, 54 Shockadin, Dungeon context):
 -- three real pairings read "Not an upgrade" and the Proof Inspector showed a
@@ -14,27 +14,46 @@
 -- TRADE_OFF ("Not an upgrade" is the tooltip word for that token) and pair 1
 -- was a NOT_UPGRADE on the armour-material rule (mail over worn plate).
 --
--- WHAT THIS SPEC PINS (all RED on base 3ca42c5):
---   A. THE KIT'S DOMINANCE (Verdict.STAT_DOMINANCE.PALADIN.shockadin) — a
---      Shockadin's spell-damage gain (SpellPower / SpellDamage / HolyPower)
---      decides before opposing Strength and Stamina. Pairs 1-3 read UPGRADE,
---      decided by Spell Damage, at level 54 and level 60, Dungeon.
+-- WHAT THE AMENDMENT PINS (Jeremy's call (b) + Neon's five riders):
+--   A. PAIRS 1-3 read UPGRADE, decided by Spell Damage, at 54 and 60.
 --   B. THE NEGATIVE CONTROL — Supple Scorpid Leggings vs Warbear Woolies
---      stays a NON-upgrade and is decided by Spell Damage only because the
---      Agility loss is still priced: strip the worn Agility line and the same
---      pair reads UPGRADE. Dominating Agility flips it, which is why Agility
---      is not in the map.
---   C. THE OTHER PALADIN KITS ARE UNTOUCHED — ret / prot / prot_defensive /
---      prot_offensive / holy return the same tokens on all four pairs as they
---      do on 3ca42c5 (the named map is keyed by weightsKey "shockadin").
+--      reads NOT_UPGRADE exactly, decided by Strength, and the Proof word is
+--      "Not an upgrade"; Agility is priced (strip the worn Agility line and
+--      the pair reads UPGRADE by Spell Damage). Bounded dominance is what
+--      restores the exact token (the amounts-blind row turned it TRADE_OFF).
+--   C. THE OTHER PALADIN KITS ARE UNTOUCHED on all four pairs.
 --   D. THE PROOF SHOWS THE LADDER THAT JUDGED — proof.ladder.order is the
 --      kit's own tier list (… Spell Damage > Strength > Agility > Intellect …),
 --      not the three-word class-role order, and the rules name the deciding
---      tier ("Decided by Spell Damage").
+--      tier ("Decided by Spell Damage" / "Decided by Strength").
 --   E. THE ENCHANT ANSWER — a candidate's own "Enchanted:" line is dropped by
 --      design (AC-C) and leaves the equip-line credit (12) intact; a WORN
 --      "Enchanted: Spell Power +5" payload is outside parseEnchantPayload's
 --      word-first single-word grammar and is disclosed, never priced.
+--   F. THE BOUND, BOTH DIRECTIONS (rider 1). +1 Spell Power against -50
+--      Strength is NOT an Upgrade; a worn +1 Spell Power piece does NOT lock
+--      the slot against a +50 Strength / +50 Stamina piece with no spell power
+--      (the "sticky green" trap) — that pair reads UPGRADE for the Strength
+--      piece, while a modest +12 Strength piece still loses to the worn +10
+--      Spell Power piece.
+--   G. UNIFORM SCHEMA (rider 2). The bound is an optional numeric `ratioCap`
+--      field on the dominance row, default unbounded: the Shockadin row
+--      carries 1.5; the Warriors' rows carry none and keep the amounts-blind
+--      rule (+1 Strength for -50 Agility is still an UPGRADE for Arms/Fury).
+--   H. STAMINA IS NOT STRENGTH (rider 3). The row does not dominate Stamina:
+--      a Stamina loss stays in the walk (+1 Spell Power against -50 Stamina
+--      is NOT an Upgrade; +10 Spell Power / +10 Stamina against +25 Stamina
+--      is not an Upgrade), and the fence counts a Stamina loss on its loss
+--      side.
+--   I. TRIGGER HYGIENE (rider 4). Pure +Healing lines never stamp a damage
+--      Upgrade (the row names HolyPower, not Healing); armor-type mismatches
+--      — cloth/leather caster drops — are pinned in both directions: a
+--      proportionate cloth spell drop over worn plate is an UPGRADE by Spell
+--      Damage (armor type never softens an Upgrade, Featherbead ruling), a
+--      disproportionate one is NOT_UPGRADE decided by Strength, and the
+--      lower-armor soft cost still converts a Trade-off on worn plate.
+--   J. SOURCE STRINGS (rider 5): the Shockadin kit's raid / dungeon / leveling
+--      `source` texts describe the bounded rule.
 --
 -- Run from the repo root:  lua5.1 tests/touchstone_shockadin_dungeon_sp_spec.lua
 
@@ -256,17 +275,20 @@ do
       if snap then
         local tag = pair.label .. " @" .. lvl
         if pair.cand == "scorp" then
-          -- ── B. the negative control ──
-          check(snap.verdict ~= "UPGRADE", tag .. ": the negative control stays a NON-upgrade (got "
+          -- ── B. the negative control: NOT_UPGRADE exactly (Ruth B1) ──
+          check(snap.verdict == "NOT_UPGRADE", tag .. ": the negative control reads NOT_UPGRADE exactly (got "
             .. tostring(snap.verdict) .. ")")
-          check(snap.detail and snap.detail.decidedBy == "Spell Damage",
-            tag .. ": decided by Spell Damage (got " .. tostring(snap.detail and snap.detail.decidedBy) .. ")")
+          check(snap.detail and snap.detail.decidedBy == "Strength",
+            tag .. ": decided by Strength (got " .. tostring(snap.detail and snap.detail.decidedBy) .. ")")
           -- the Agility loss is priced: without it the same pair is an Upgrade
           local noAgi = { label = "4b no worn Agility", cand = "scorp", worn = { [7] = "wooliesNoAgi" } }
           local snapNoAgi = shockPair(noAgi, lvl)
           check(snapNoAgi and snapNoAgi.verdict == "UPGRADE",
             tag .. ": with the worn Agility line removed the same pair reads UPGRADE — Agility is what holds it (got "
               .. tostring(snapNoAgi and snapNoAgi.verdict) .. ")")
+          check(snapNoAgi and snapNoAgi.detail and snapNoAgi.detail.decidedBy == "Spell Damage",
+            tag .. ": without the Agility line the bounded dominance decides by Spell Damage (got "
+              .. tostring(snapNoAgi and snapNoAgi.detail and snapNoAgi.detail.decidedBy) .. ")")
         else
           check(snap.verdict == "UPGRADE", tag .. ": reads UPGRADE (got " .. tostring(snap.verdict) .. ")")
           check(snap.detail and snap.detail.decidedBy == "Spell Damage",
@@ -284,15 +306,15 @@ do
   LEVEL = 54
 end
 
--- ── A2. the named dominance map's shape ────────────────────────────────────
+-- ── A2. the named dominance map's shape (bounded row, rider 2) ─────────────
 do
   local dom = V.STAT_DOMINANCE and V.STAT_DOMINANCE.PALADIN
   local m = type(dom) == "table" and dom.shockadin or nil
   check(type(m) == "table", "Verdict.STAT_DOMINANCE.PALADIN.shockadin exists")
   for _, key in ipairs({ "SpellPower", "SpellDamage", "HolyPower" }) do
     local d = type(m) == "table" and m[key] or nil
-    check(type(d) == "table" and #d == 2 and d[1] == "Strength" and d[2] == "Stamina",
-      "the " .. key .. " entry dominates exactly Strength and Stamina (got "
+    check(type(d) == "table" and #d == 1 and d[1] == "Strength",
+      "the " .. key .. " entry dominates exactly Strength (got "
         .. (type(d) == "table" and table.concat(d, ",") or "nil") .. ")")
   end
   local function dominates(list, word)
@@ -305,6 +327,10 @@ do
     "Agility is NOT dominated — the negative control depends on it")
   check(type(m) == "table" and not dominates(m.SpellDamage, "Intellect"),
     "Intellect is NOT dominated — the Champion-of-the-Light bridge stays priced")
+  check(type(m) == "table" and not dominates(m.SpellDamage, "Stamina"),
+    "Stamina is NOT dominated (rider 3) — a Stamina loss stays in the walk")
+  check(type(m) == "table" and tonumber(m.ratioCap) == 1.5,
+    "the row carries the optional ratioCap field = 1.5 (got " .. tostring(type(m) == "table" and m.ratioCap) .. ")")
   check(type(dom) == "table" and dom.ret == nil and dom.holy == nil and dom.prot == nil
     and dom.prot_defensive == nil and dom.prot_offensive == nil,
     "no other paladin kit carries a named dominance entry")
@@ -312,26 +338,31 @@ do
     and type(V.STAT_DOMINANCE.WARRIOR.arms) == "table"
     and type(V.STAT_DOMINANCE.WARRIOR.fury) == "table",
     "the Warriors' named dominance map is untouched")
+  check(type(V.STAT_DOMINANCE.WARRIOR) == "table"
+    and V.STAT_DOMINANCE.WARRIOR.arms.ratioCap == nil
+    and V.STAT_DOMINANCE.WARRIOR.fury.ratioCap == nil,
+    "the Warriors' rows carry NO ratioCap — unbounded by default, not by special case")
 end
 
--- ── A3. every Spell Damage word dominates (SpellPower / HolyPower too) ──────
+-- ── A3. every Spell Damage word dominates, bounded ─────────────────────────
 do
-  local function judge(up, eq)
-    local spec = { class = "PALADIN", weightsKey = "shockadin", role = "melee",
+  local function judge(up, eq, wk, class)
+    local spec = { class = class or "PALADIN", weightsKey = wk or "shockadin", role = "melee",
       clientRole = "DAMAGER", context = "dungeon", level = 54, profileSource = "chosen" }
     local ok, v, r, d = pcall(V.evaluate, up, eq, spec, nil, "chest", nil)
-    if not ok then return nil, nil, r end
-    return v, type(d) == "table" and d.decidedBy or nil, r
+    if not ok then return nil, nil, r, nil end
+    return v, type(d) == "table" and d.decidedBy or nil, r, d
   end
   local BASE = { "Base Vest", "Chest Plate", "200 Armor", "+10 Stamina" }
   local STRONG = { "Str Vest", "Chest Plate", "200 Armor", "+20 Strength", "+10 Stamina" }
-  local v1, by1 = judge({ "SP Vest", "Chest Plate", "200 Armor", "+10 Spell Power", "+10 Stamina" }, STRONG)
+  local PROP = { "Str Vest", "Chest Plate", "200 Armor", "+10 Strength", "+10 Stamina" }
+  local v1, by1 = judge({ "SP Vest", "Chest Plate", "200 Armor", "+10 Spell Power", "+10 Stamina" }, PROP)
   check(v1 == "UPGRADE" and by1 == "Spell Damage",
-    "A3. '+10 Spell Power' against an item with +20 Strength reads UPGRADE decided by Spell Damage (got "
+    "A3. '+10 Spell Power' against a proportionate +10 Strength reads UPGRADE decided by Spell Damage (got "
       .. tostring(v1) .. " / " .. tostring(by1) .. ")")
-  local v2, by2 = judge({ "Holy Vest", "Chest Plate", "200 Armor", "+10 Holy Damage", "+10 Stamina" }, STRONG)
+  local v2, by2 = judge({ "Holy Vest", "Chest Plate", "200 Armor", "+10 Holy Damage", "+10 Stamina" }, PROP)
   check(v2 == "UPGRADE" and by2 == "Spell Damage",
-    "A3. '+10 Holy Damage' against an item with +20 Strength reads UPGRADE decided by Spell Damage (got "
+    "A3. '+10 Holy Damage' against a proportionate +10 Strength reads UPGRADE decided by Spell Damage (got "
       .. tostring(v2) .. " / " .. tostring(by2) .. ")")
   local v3, by3 = judge({ "Plain Vest", "Chest Plate", "200 Armor", "+5 Stamina" }, STRONG)
   check(v3 ~= "UPGRADE" and by3 == "Strength",
@@ -342,6 +373,12 @@ do
   local v5, by5 = judge({ "Int Vest", "Chest Plate", "200 Armor", "+10 Intellect", "+10 Stamina" }, STRONG)
   check(v5 ~= "UPGRADE", "A3. an Intellect-only candidate does NOT inherit the spell dominance (got "
     .. tostring(v5) .. " / " .. tostring(by5) .. ")")
+  -- the same +10 SP vs +20 Str trade is lopsided (100 pts lost vs 60 gained): refused
+  local v6, by6 = judge({ "SP Vest", "Chest Plate", "200 Armor", "+10 Spell Power" },
+    { "Str Vest", "Chest Plate", "200 Armor", "+20 Strength" })
+  check(v6 == "NOT_UPGRADE" and by6 == "Strength",
+    "A3. '+10 Spell Power' against -20 Strength is over the 1.5 cap and reads NOT_UPGRADE decided by Strength (got "
+      .. tostring(v6) .. " / " .. tostring(by6) .. ")")
 end
 
 -- ── C. the other paladin kits are untouched on the same items ───────────────
@@ -396,8 +433,15 @@ do
         check(got:find("Spell Damage", 1, true) ~= nil,
           pair.label .. ": the displayed ladder carries the Spell Damage rung")
         local rules = (proof.ladder and proof.ladder.rules) or {}
-        check(rules[1] == "Decided by Spell Damage",
-          pair.label .. ": the proof names the deciding tier first (got " .. tostring(rules[1]) .. ")")
+        local wantRule = (i == 4) and "Decided by Strength" or "Decided by Spell Damage"
+        check(rules[1] == wantRule,
+          pair.label .. ": the proof names the deciding tier first (want " .. wantRule
+            .. ", got " .. tostring(rules[1]) .. ")")
+        -- Ruth B1: the Proof panel word is "Not an upgrade" on the control,
+        -- "Upgrade" on pairs 1-3
+        local wantWord = (i == 4) and "Not an upgrade" or "Upgrade"
+        check(proof.verdictWord == wantWord,
+          pair.label .. ": proof.verdictWord is '" .. wantWord .. "' (got " .. tostring(proof.verdictWord) .. ")")
       end
     end
   end
@@ -425,7 +469,7 @@ do
   check(snap ~= nil and snap.candStats and snap.candStats.SpellDamage == 12,
     "candidate 'Enchanted: +5 Spell Power' adds nothing to the equip credit (SpellDamage stays 12, got "
       .. tostring(snap and snap.candStats and snap.candStats.SpellDamage) .. ")")
-  check(snap ~= nil and snap.verdict == "TRADE_OFF",
+  check(snap ~= nil and snap.verdict == "NOT_UPGRADE",
     "candidate enchant: the pair is unchanged by the candidate's own enchant line (got "
       .. tostring(snap and snap.verdict) .. ")")
   -- (2) a WORN "Enchanted: Spell Power +5" payload is outside the captured
@@ -435,10 +479,201 @@ do
   check(snap2 ~= nil and snap2.eqStats and snap2.eqStats.SpellDamage == nil,
     "worn 'Enchanted: Spell Power +5' is not folded into eqStats (got "
       .. tostring(snap2 and snap2.eqStats and snap2.eqStats.SpellDamage) .. ")")
-  check(snap2 ~= nil and snap2.verdict == "TRADE_OFF",
+  check(snap2 ~= nil and snap2.verdict == "NOT_UPGRADE",
     "worn unreadable enchant payload: the pair reads as it does without it (got "
       .. tostring(snap2 and snap2.verdict) .. ")")
   LEVEL = 54
+end
+
+-- ── F. the bound, BOTH directions (rider 1) ─────────────────────────────────
+do
+  local function judge(up, eq, wk, class, lvl)
+    local spec = { class = class or "PALADIN", weightsKey = wk or "shockadin", role = "melee",
+      clientRole = "DAMAGER", context = "dungeon", level = lvl or 54, profileSource = "chosen" }
+    local ok, v, r, d = pcall(V.evaluate, up, eq, spec, nil, "chest", nil)
+    if not ok then return nil, nil, r, nil end
+    return v, type(d) == "table" and d.decidedBy or nil, r, d
+  end
+  local function mk(name, slot, stats)
+    local t = { name, slot, "200 Armor" }
+    for _, s in ipairs(stats) do t[#t + 1] = s end
+    return t
+  end
+  local function hasSetAside(d, word, by)
+    if type(d) ~= "table" or type(d.dominated) ~= "table" then return false end
+    for _, e in ipairs(d.dominated) do
+      if e.word == word and (by == nil or e.by == by) then return true end
+    end
+    return false
+  end
+  for _, lvl in ipairs({ 54, 60 }) do
+    local tag = "@" .. lvl
+    -- (i) a modest spell-power gain against a large opposing Strength loss
+    local v1, by1, _, d1 = judge(mk("SP1", "Chest Plate", { "+1 Spell Power" }),
+      mk("Str50", "Chest Plate", { "+50 Strength" }), nil, nil, lvl)
+    check(v1 ~= "UPGRADE" and v1 == "NOT_UPGRADE",
+      "F(i) " .. tag .. ": +1 Spell Power against -50 Strength is NOT an Upgrade (got " .. tostring(v1) .. ")")
+    check(by1 == "Strength" and hasSetAside(d1, "SpellPower", "Strength"),
+      "F(i) " .. tag .. ": the fence refused and set the Spell Power difference aside, Strength deciding (got "
+        .. tostring(by1) .. ")")
+    -- (ii) the sticky-green trap: a modest worn spell-power piece must not
+    -- lock the slot against a large Strength/Stamina piece with no spell power
+    local v2, by2, _, d2 = judge(mk("Str50", "Chest Plate", { "+50 Strength", "+50 Stamina" }),
+      mk("WornSP1", "Chest Plate", { "+1 Spell Power" }), nil, nil, lvl)
+    check(v2 == "UPGRADE" and by2 == "Strength",
+      "F(ii) " .. tag .. ": worn +1 Spell Power vs a +50 Strength / +50 Stamina piece reads UPGRADE for the Strength piece (got "
+        .. tostring(v2) .. " / " .. tostring(by2) .. ")")
+    check(hasSetAside(d2, "SpellPower", "Strength"),
+      "F(ii) " .. tag .. ": the worn +1 Spell Power difference was set aside (the fence refused its dominance)")
+    local v3, by3 = judge(mk("Str50", "Chest Plate", { "+50 Strength", "+50 Stamina" }),
+      mk("WornSP10", "Chest Plate", { "+10 Spell Power" }), nil, nil, lvl)
+    check(v3 == "UPGRADE" and by3 == "Strength",
+      "F(ii) " .. tag .. ": worn +10 Spell Power vs +50 Strength / +50 Stamina reads UPGRADE by Strength (got "
+        .. tostring(v3) .. " / " .. tostring(by3) .. ")")
+    -- and the other side of the same fence: a MODEST Strength swap still loses
+    -- to the worn spell-power piece (the bound is bidirectional, not one-way)
+    local v4, by4 = judge(mk("Str12", "Chest Plate", { "+12 Strength" }),
+      mk("WornSP10", "Chest Plate", { "+10 Spell Power" }), nil, nil, lvl)
+    check(v4 ~= "UPGRADE" and by4 == "Spell Damage",
+      "F(ii) " .. tag .. ": a modest +12 Strength piece against worn +10 Spell Power stays a non-upgrade, decided by Spell Damage (got "
+        .. tostring(v4) .. " / " .. tostring(by4) .. ")")
+  end
+end
+
+-- ── G. uniform schema: the cap is optional, the Warriors are unbounded ──────
+do
+  local function judge(up, eq, wk, class)
+    local spec = { class = class or "WARRIOR", weightsKey = wk, role = "melee",
+      clientRole = "DAMAGER", context = "dungeon", level = 60, profileSource = "chosen" }
+    local ok, v, r, d = pcall(V.evaluate, up, eq, spec, nil, "chest", nil)
+    if not ok then return nil, nil, r end
+    return v, type(d) == "table" and d.decidedBy or nil, r
+  end
+  local STR1 = { "Str1", "Chest Plate", "200 Armor", "+1 Strength" }
+  local AGI50 = { "Agi50", "Chest Plate", "200 Armor", "+50 Agility" }
+  for _, wk in ipairs({ "arms", "fury" }) do
+    local v, by, reason = judge(STR1, AGI50, wk)
+    check(v == "UPGRADE" and by == "Strength",
+      "G. " .. wk .. ": +1 Strength for -50 Agility is still an UPGRADE — the Warriors keep the amounts-blind default (got "
+        .. tostring(v) .. " / " .. tostring(by) .. " / " .. tostring(reason) .. ")")
+  end
+  -- the bounded row is keyed by weightsKey alone: the same +1 SP vs -50 Str
+  -- pair is refused for Shockadin (F) and not governed by any named row for
+  -- Retribution (no row: it is simply not an upgrade there)
+  local vRet = judge({ "SP1", "Chest Plate", "200 Armor", "+1 Spell Power" },
+    { "Str50", "Chest Plate", "200 Armor", "+50 Strength" }, "ret", "PALADIN")
+  check(vRet ~= "UPGRADE", "G. the same pair for Retribution (no row) is not an upgrade (got " .. tostring(vRet) .. ")")
+end
+
+-- ── H. Stamina is not Strength (rider 3) ────────────────────────────────────
+do
+  local function judge(up, eq)
+    local spec = { class = "PALADIN", weightsKey = "shockadin", role = "melee",
+      clientRole = "DAMAGER", context = "dungeon", level = 54, profileSource = "chosen" }
+    local ok, v, r, d = pcall(V.evaluate, up, eq, spec, nil, "chest", nil)
+    if not ok then return nil, nil, r, nil end
+    return v, type(d) == "table" and d.decidedBy or nil, r, d
+  end
+  local function mk(name, stats)
+    local t = { name, "Chest Plate", "200 Armor" }
+    for _, s in ipairs(stats) do t[#t + 1] = s end
+    return t
+  end
+  local v1, by1, _, d1 = judge(mk("SP1", { "+1 Spell Power" }), mk("Sta50", { "+50 Stamina" }))
+  check(v1 == "NOT_UPGRADE",
+    "H. +1 Spell Power against -50 Stamina is NOT an Upgrade — Stamina is not dominated (got "
+      .. tostring(v1) .. " / " .. tostring(by1) .. ")")
+  local setAsideStamina = false
+  for _, e in ipairs(type(d1) == "table" and type(d1.dominated) == "table" and d1.dominated or {}) do
+    if e.word == "Stamina" then setAsideStamina = true end
+  end
+  check(not setAsideStamina, "H. a Stamina difference is never set aside by the Shockadin row")
+  local v2 = judge(mk("SP10", { "+10 Spell Power", "+10 Stamina" }), mk("Sta25", { "+25 Stamina" }))
+  check(v2 ~= "UPGRADE",
+    "H. +10 Spell Power / +10 Stamina against +25 Stamina is not an Upgrade — the Stamina loss counts (got "
+      .. tostring(v2) .. ")")
+  -- the pair that DOES pass keeps its Stamina loss priced: pairs 1-3 lose
+  -- Stamina and stay UPGRADE only through the kit's own bottom-tier relief
+  local snap = shockPair(PAIRS[3], 54)
+  check(snap ~= nil and snap.verdict == "UPGRADE",
+    "H. Woodseed Hoop (loses 9 Stamina) still reads UPGRADE through the kit's bottom-tier relief")
+  if snap and type(snap.detail) == "table" then
+    local touched = false
+    for _, e in ipairs(type(snap.detail.dominated) == "table" and snap.detail.dominated or {}) do
+      if e.word == "Stamina" then touched = true end
+    end
+    check(not touched, "H. Woodseed Hoop's Stamina loss was NOT set aside by the row")
+  end
+end
+
+-- ── I. trigger hygiene (rider 4): +Healing lines and armor mismatches ───────
+do
+  local function judge(up, eq)
+    local spec = { class = "PALADIN", weightsKey = "shockadin", role = "melee",
+      clientRole = "DAMAGER", context = "dungeon", level = 54, profileSource = "chosen" }
+    local ok, v, r, d = pcall(V.evaluate, up, eq, spec, nil, "chest", nil)
+    if not ok then return nil, nil, r, d end
+    return v, type(d) == "table" and d.decidedBy or nil, r, d
+  end
+  local function mk(name, slot, stats)
+    local t = { name, slot, "200 Armor" }
+    for _, s in ipairs(stats) do t[#t + 1] = s end
+    return t
+  end
+  local STR20 = mk("Str20", "Chest Plate", { "+20 Strength", "+20 Stamina" })
+  local HEAL_LINE = "Equip: Increases healing done by spells and effects by up to 20."
+  -- pure +Healing: a healing-only piece must not stamp a damage Upgrade
+  local v1, by1, _, d1 = judge(mk("Heal20", "Chest Plate", { "+20 Healing" }), STR20)
+  check(v1 ~= "UPGRADE" and by1 == "Strength",
+    "I. '+20 Healing' against +20 Strength / +20 Stamina is NOT a damage Upgrade (got "
+      .. tostring(v1) .. " / " .. tostring(by1) .. ")")
+  local v2, by2, _, d2 = judge(mk("HealLine", "Chest Plate", { HEAL_LINE }), STR20)
+  check(v2 ~= "UPGRADE" and by2 == "Strength",
+    "I. the pure healing sentence against +20 Strength / +20 Stamina is NOT a damage Upgrade (got "
+      .. tostring(v2) .. " / " .. tostring(by2) .. ")")
+  local touched = false
+  for _, d in ipairs({ d1, d2 }) do
+    if type(d) == "table" then
+      for _, e in ipairs(type(d.dominated) == "table" and d.dominated or {}) do
+        if e.word == "SpellDamage" or e.word == "SpellPower" or e.word == "HolyPower" then touched = true end
+      end
+    end
+  end
+  check(not touched, "I. a healing-only piece triggers no Spell Damage set-aside")
+  -- armor-type mismatches: cloth / leather caster drops
+  local v3, by3 = judge(mk("ClothRobe", "Chest Cloth", { "+18 Spell Power", "+10 Intellect" }),
+    mk("WornPlate", "Chest Plate", { "+10 Strength", "+10 Stamina" }))
+  check(v3 == "UPGRADE" and by3 == "Spell Damage",
+    "I. a proportionate cloth spell drop over worn plate reads UPGRADE by Spell Damage — armor type never softens an Upgrade (got "
+      .. tostring(v3) .. " / " .. tostring(by3) .. ")")
+  local v4, by4 = judge(mk("ClothRobe", "Chest Cloth", { "+2 Spell Power", "+4 Intellect" }),
+    mk("WornPlate", "Chest Plate", { "+40 Strength", "+40 Stamina" }))
+  check(v4 == "NOT_UPGRADE" and by4 == "Strength",
+    "I. a disproportionate cloth spell drop over worn plate is NOT_UPGRADE decided by Strength — the fence refuses (got "
+      .. tostring(v4) .. " / " .. tostring(by4) .. ")")
+  local v5, _, r5 = judge(mk("LeatherChest", "Chest Leather", { "+10 Spell Power", "+10 Intellect" }),
+    mk("WornPlateInt", "Chest Plate", { "+10 Intellect", "+20 Stamina" }))
+  check(v5 == "NOT_UPGRADE" and type(r5) == "string" and r5:find("leather: you're wearing plate", 1, true) ~= nil,
+    "I. the lower-armor soft cost still converts a Trade-off on worn plate into NOT_UPGRADE (got "
+      .. tostring(v5) .. " / " .. tostring(r5) .. ")")
+end
+
+-- ── J. the kit source strings describe the bounded rule (rider 5) ───────────
+do
+  local kit = V.WEIGHTS.PALADIN.shockadin
+  local function has(text, needle)
+    return type(text) == "string" and text:find(needle, 1, true) ~= nil
+  end
+  check(has(kit.source, "BOUNDED") and has(kit.source, "ratioCap 1.5")
+    and has(kit.source, "Stamina is NOT dominated"),
+    "J. the raid source describes the bounded rule (BOUNDED, ratioCap 1.5, Stamina is NOT dominated)")
+  local dsource = type(kit.dungeon) == "table" and kit.dungeon.source or nil
+  check(has(dsource, "BOUNDED") and has(dsource, "ratioCap 1.5")
+    and has(dsource, "Stamina is NOT dominated"),
+    "J. the dungeon source describes the bounded rule")
+  local lsource = type(kit.leveling) == "table" and kit.leveling.source or nil
+  check(has(lsource, "ORDER-OVERRIDE") and has(lsource, "UNRANKED"),
+    "J. the leveling source says the row is inert while leveling (Strength and Stamina unranked)")
 end
 
 if failed > 0 then

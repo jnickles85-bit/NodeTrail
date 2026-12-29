@@ -684,38 +684,96 @@ Proof Inspector without altering Touchstone's verdict math or tooltip output:
 
 ---
 
-## 15. A Shockadin's spell-damage gain decides before opposing Strength and Stamina — **pending, needs the owner's word (card t_3086d661)**
+## 15. A Shockadin's spell-damage gain decides before opposing Strength — **BOUNDED (ratioCap 1.5), armed by Jeremy's word (b), Dec 28 2026; permanent (cards t_3086d661 / t_15d4929f)**
+
+**The ruling.** Jeremy's call **(b)**, Dec 28 2026 (cards t_3086d661 /
+t_15d4929f): the Shockadin dominance row ships **bounded**. Five riders came
+with the ruling (the consult was made out to Neon at Jeremy's word):
+bidirectional fence; uniform schema (an optional ratio cap on the dominance
+row, default unbounded); Stamina is not Strength; trigger hygiene (+Healing
+lines, armor-type mismatches); source strings. The row is LIVE and ARMED by
+his word — not pending.
 
 **What differs.** `Verdict.STAT_DOMINANCE.PALADIN.shockadin` (PATCH lane,
-`ChestAdvisor__Verdict.lua.patch`, inside the existing `Verdict.STAT_DOMINANCE`
-table) names the Spell Damage tier (`SpellPower`, `SpellDamage`, `HolyPower`)
-as dominant over `Strength` and `Stamina`, the way the table already names
-Warrior Strength over Agility. A Shockadin pair whose candidate gains spell
-damage therefore has an opposing Strength/Stamina difference set aside before
-the tier walk, and the pair reads **UPGRADE decided by Spell Damage** where the
-pin (and the pack before this card) read a Trade-off — the tooltip word "Not an
-upgrade". The named map is **unfenced** (amounts do not matter), exactly like
-the Warriors' Nov 29 entry; the generalised profile-derived rollout's 10% pool
-fence and the gain fence's summed-loss share both refuse an 11-point Strength
-loss, so the generalised map could not deliver the owner's finding.
+`ChestAdvisor__Verdict.lua.patch`, inside the existing
+`Verdict.STAT_DOMINANCE` table) names the three Spell Damage words
+(`SpellPower`, `SpellDamage`, `HolyPower`) as dominant over **Strength only**,
+and carries the optional numeric field **`ratioCap = 1.5`**. A Shockadin pair
+whose candidate gains spell damage has the opposing Strength difference set
+aside before the tier walk while the fence below holds, and the pair reads
+**UPGRADE decided by Spell Damage** where the shipped pack (3ca42c5) read a
+Trade-off — the tooltip word "Not an upgrade". The generalised
+profile-derived rollout's highest uncapped tier on these lists is Weapon DPS
+(no armour carries it) and its pool fence refuses an 11-point Strength loss,
+so the generalised map could not deliver the finding.
+
+**The fence** (`Verdict.setAsideWithMap`, one loop for both dominance
+sources). The side ahead on a Spell Damage word decides before an opposing
+dominated stat only while that side's **whole ranked trade is not lopsided**:
+its total ranked loss (the dominated difference included) is no more than
+`ratioCap` x its total ranked gain, both in the pack's own **tier-weighted
+whole points** (`Verdict.lopsidedTierRank` — tier positions and the item's own
+numbers, no invented weights), counted over every stat the profile in force
+ranks. `1.5` is the pack's own owner-set lopsided bar
+(`Verdict.LOPSIDED_LOSS_RATIO`): the dominance holds exactly while the normal
+walk would not have called the trade lopsided. Past the cap the fence refuses
+— the Spell Damage difference is set aside and the pair is weighed as it
+stands. The fence evaluates **both directions**: a worn modest spell-power
+piece does not lock the slot against a large Strength piece with no spell
+power, and a modest Strength swap still loses to the worn spell-power piece.
+
+**Numbers on the live pairs** (Dungeon, 12 positions: Spell Damage 6/12,
+Strength 5/12, Agility 4/12, Intellect 3/12, Stamina 1/12):
+
+| pair | gained | lost | ratio | verdict |
+|---|---|---|---|---|
+| 1 Lead Surveyor's Mantle | 15 SP + 14 Int = 132 | 11 Str + 11 Sta = 66 | 0.50 | UPGRADE by Spell Damage |
+| 2 Courier's Clasp | 3 SP + 10 Int = 48 | 6 Str + 10 Sta = 40 | 0.83 | UPGRADE by Spell Damage |
+| 3 Woodseed Hoop | 2 SP + 10 Int = 42 | 5 Str + 9 Sta = 34 | 0.81 | UPGRADE by Spell Damage |
+| 4 Supple Scorpid Leggings | 12 SP + 4 Sta = 76 | 18 Str + 18 Agi = 162 | 2.13 | refused → NOT_UPGRADE by Strength |
+| 4 without the worn Agility line | 76 | 18 Str = 90 | 1.18 | UPGRADE by Spell Damage |
+
+**Schema (rider 2).** The bound is ONE optional numeric field on the row,
+`ratioCap`, default unbounded: `WARRIOR.arms` / `WARRIOR.fury` carry none and
+keep the amounts-blind Nov 29 rule byte for byte (+1 Strength for -50 Agility
+is still an UPGRADE for both, pinned). No second ruleset lives in the table.
+
+**Stamina is not Strength (rider 3).** Stamina is **not** a dominated stat:
+trading survivability for damage at 55 is not the offense-for-offense swap
+Strength is. A Stamina loss counts on the fence's loss side and then stays in
+the walk, judged by the kit's normal rules — the bottom-tier minor-loss relief
+forgives it only while the ranked gains above it cover the points lost (+1
+Spell Power against -50 Stamina is NOT_UPGRADE decided by Stamina; the three
+live pairs keep their Stamina losses forgiven by that relief, not by the row).
+
+**Trigger hygiene (rider 4).** Pure +Healing lines never stamp a damage
+Upgrade: they parse to `Healing` (and, for the combined damage-and-healing
+sentence, `SpellDamage` beside it), and the row names only the Spell Damage
+words — a healing-only piece is judged as it stands (pinned: "+20 Healing" and
+the healing sentence both read NOT_UPGRADE decided by Strength, no set-aside).
+Armor-type mismatches are pinned in both directions: a proportionate cloth
+spell drop over worn plate reads UPGRADE by Spell Damage (the settled
+Featherbead ruling — armor type never softens an Upgrade), a disproportionate
+one is refused and reads NOT_UPGRADE decided by Strength, and the lower-armor
+soft cost still converts a Trade-off on worn plate into NOT_UPGRADE.
 
 **Scope.** Keyed by `weightsKey = "shockadin"` only — Retribution, Holy and the
 three Protection kits return the same tokens on the same pairs. Agility is NOT
-dominated (Supple Scorpid Leggings vs Warbear Woolies must stay a non-upgrade,
-and Agility is what holds it: strip the worn Agility line and the pair reads
-Upgrade), and Intellect is NOT dominated (the Champion-of-the-Light bridge
-stays priced).
+dominated (Supple Scorpid Leggings vs Warbear Woolies is held by Agility, and
+the refusal above keeps it NOT_UPGRADE: strip the worn Agility line and the
+pair reads UPGRADE), and Intellect is NOT dominated (the Champion-of-the-Light
+bridge stays priced).
 
-**Status: pending.** The named form is amounts-blind (+1 Spell Power against
-−50 Strength is an Upgrade), which sits against the owner's Nov 30 pool-fence
-ruling ("+10 Stamina vs -20 Strength shouldn't be an upgrade"); the finding
-(Dec 28 2026) is his report that these three trades read "Not an upgrade", so
-the ruling is his. If he wants the pool-fence proportions instead, delete this
-entry and the table's PALADIN row together.
+**Source strings (rider 5).** The Shockadin kit's raid, dungeon and leveling
+`source` texts state the ORDER-OVERRIDE and its bound; the leveling text notes
+Strength and Stamina are unranked on that list, so the row is inert there.
 
-**Pinned by.** `tests/touchstone_shockadin_dungeon_sp_spec.lua` (the four live
-pairs, the negative control, the other paladin kits, the Proof ladder) and
-`tests/touchstone_shockadin_spec.lua` (the SP-vs-Str pair re-pinned UPGRADE).
+**Pinned by.** `tests/touchstone_shockadin_dungeon_sp_spec.lua` (pairs 1-3,
+the Scorpid control as NOT_UPGRADE exactly with the Proof word "Not an
+upgrade", the bound in both directions, the Stamina treatment, trigger
+hygiene, the schema, the source strings, the other paladin kits, the Proof
+ladder) and `tests/touchstone_shockadin_spec.lua` (the SP-vs-Str pair
+UPGRADE).
 
 ---
 
