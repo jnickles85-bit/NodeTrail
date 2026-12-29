@@ -1492,7 +1492,7 @@ name still carrying the class.
 
 - **Five states for every surface**: empty (the transcript's centred `textMeta`
   line on the well — "No whispers yet — open Contacts and use the pencil by
-  Search to start one.  /wm hide toggles whispers in your default chat."; the
+  Search to start one.  /mpw hide toggles whispers in your default chat."; the
   rail's centred `textSecondary` "No chats yet"; the composer's `textMeta` "No
   chat selected" / "Enter to send"), populated / overflow (scroll, cap, pin),
   hover / selected / focus (painted, never assumed), combat-locked / disabled (no
