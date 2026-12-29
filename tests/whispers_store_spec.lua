@@ -542,6 +542,206 @@ check(okN1Append and n1Appended ~= nil and #n1Appended.messages == 3
   and n1Appended.messages[3].text == "after the bad entry",
   "N1: an append over a bad-sentAt entry keeps the valid lines and stores the new one: " .. tostring(errN1Append))
 
+-- ── S12: the eviction bucket-mismatch loop (the #471 hunt) ───────────────────
+-- A group:: / channel:: thread key saved in state.conversations sits in the
+-- bucket the eviction scan counts, while bucketFor routes Remove to
+-- state.threads (where the key is absent): EvictOldest used to return the key
+-- although Remove deleted nothing, and AfterAppend's `while evicted ~= nil`
+-- spun forever. Every pin below runs inside an instruction budget: on a build
+-- with the loop the count hook aborts the call and the pin FAILS instead of
+-- hanging the suite (the base commit 30c48ca hangs forever without it).
+local function withInstructionBudget(limit, fn)
+  local ticks = 0
+  debug.sethook(function()
+    ticks = ticks + 1
+    if ticks > limit then
+      error("instruction budget exceeded — non-terminating loop", 0)
+    end
+  end, "", 1000)
+  local ok, result = pcall(fn)
+  debug.sethook()
+  return ok, result, ticks
+end
+
+local function bucketCount(bucket)
+  local n = 0
+  for _ in pairs(bucket or {}) do
+    n = n + 1
+  end
+  return n
+end
+
+local function activityRecord(activity, id)
+  return {
+    conversationKey = id,
+    channel = "WOW",
+    displayName = id,
+    unreadCount = 0,
+    unreadActivityCount = 0,
+    lastActivityAt = activity,
+    messages = {
+      { id = id, direction = "in", kind = "user", text = "hi", sentAt = activity, channel = "WOW", lineID = 1 },
+    },
+  }
+end
+
+-- S12a: misplaced group:: key in conversations + over maxConversations.
+-- AppendIncoming / AfterAppend terminates, the stray is removed from the
+-- bucket it actually sat in, and the conversations bucket returns to its cap.
+local loopState = newStore({ maxMessagesPerConversation = 200, maxConversations = 3, maxThreads = 50,
+  messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+for i = 1, 4 do
+  loopState.conversations["wow::WOW::c" .. i] = activityRecord(NOW - 2000 + i, "c" .. i)
+end
+loopState.conversations["group::guild::stray"] = activityRecord(NOW - 100000, "s1")
+local okLoop, loopErr = withInstructionBudget(4000, function()
+  return Store.AppendIncoming(loopState, "wow::WOW::fresh",
+    { id = "f1", sentAt = NOW - 1, kind = "user", direction = "in", text = "hello", channel = "WOW", lineID = 10 }, true)
+end)
+check(okLoop, "S12a: AppendIncoming over a misplaced group:: key in conversations terminates: " .. tostring(loopErr))
+check(loopState.conversations["group::guild::stray"] == nil,
+  "S12a: the misplaced thread key was removed from the bucket it actually sat in (conversations)")
+check(loopState.threads["group::guild::stray"] == nil,
+  "S12a: the eviction invented nothing in the threads bucket")
+check(bucketCount(loopState.conversations) == 3,
+  "S12a: the conversations bucket came back to its cap of 3 (got " .. bucketCount(loopState.conversations) .. ")")
+check(loopState.conversations["wow::WOW::fresh"] ~= nil,
+  "S12a: the appended (protected) conversation survived")
+check(loopState.conversations["wow::WOW::c1"] == nil and loopState.conversations["wow::WOW::c2"] == nil,
+  "S12a: the two oldest real conversations were evicted to make room")
+check(loopState.conversations["wow::WOW::c3"] ~= nil and loopState.conversations["wow::WOW::c4"] ~= nil,
+  "S12a: the newer real conversations survived")
+
+-- S12b: Remove deletes from the bucket the key actually sits in, in the mirror
+-- shapes too: a whisper key in threads (bucketFor routes it to conversations)
+-- and an ephemeral unresolved::bn: key in conversations (routes to transient).
+local removeState = newStore({ maxMessagesPerConversation = 200, maxConversations = 10, maxThreads = 50,
+  messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+removeState.threads["wow::WOW::inthreads"] = activityRecord(NOW - 100, "m1")
+removeState.conversations["unresolved::bn:77"] = activityRecord(NOW - 100, "m2")
+local removedFromThreads = Store.StoreRetention.Remove(removeState, "wow::WOW::inthreads", "capacity")
+check(removeState.threads["wow::WOW::inthreads"] == nil and type(removedFromThreads) == "table",
+  "S12b: Remove deletes a whisper key from threads (the bucket it actually sits in)")
+local removedFromConversations = Store.StoreRetention.Remove(removeState, "unresolved::bn:77", "capacity")
+check(removeState.conversations["unresolved::bn:77"] == nil and removedFromConversations ~= nil,
+  "S12b: Remove deletes an ephemeral unresolved::bn: key from conversations")
+check(removeState.transient["unresolved::bn:77"] == nil,
+  "S12b: ... and does not route it into the transient bucket to delete nothing")
+check(#removeState.removed == 2 and removeState.removed[1].reason == "capacity"
+  and removeState.removed[2].reason == "capacity",
+  "S12b: onConversationRemoved fired for each record actually removed")
+
+-- S12c: AfterAppend caps the eviction loop at 200 passes. With a pathological
+-- EvictOldest that never stops reporting a key (nothing removed), the loop
+-- must stop and return instead of freezing the client; on 30c48ca it spins,
+-- so the budget hook aborts it and the pin FAILS.
+local capState = newStore({ maxMessagesPerConversation = 200, maxConversations = 1, maxThreads = 50,
+  messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+local capConversation = activityRecord(NOW - 10, "cap0")
+capConversation.messages = {}
+capState.conversations["wow::WOW::cap"] = capConversation
+local realEvictOldest = Store.StoreRetention.EvictOldest
+local evictCalls = 0
+Store.StoreRetention.EvictOldest = function()
+  evictCalls = evictCalls + 1
+  return "wow::WOW::never-removed"
+end
+local okCap, capErr = withInstructionBudget(4000, function()
+  return Store.StoreRetention.AfterAppend(capState, "wow::WOW::cap", capConversation,
+    { id = "cap1", sentAt = NOW, kind = "user", direction = "in", text = "line" })
+end)
+Store.StoreRetention.EvictOldest = realEvictOldest
+check(okCap, "S12c: AfterAppend returns instead of spinning when EvictOldest never stops: " .. tostring(capErr))
+check(Store.StoreRetention.MAX_EVICT_PASSES == 200,
+  "S12c: the eviction loop cap is 200 passes (got " .. tostring(Store.StoreRetention.MAX_EVICT_PASSES) .. ")")
+check(okCap and evictCalls == 200,
+  "S12c: the loop stopped at the 200-pass cap (EvictOldest called " .. evictCalls .. " time(s))")
+
+-- ── S13: the Enable repair for misplaced bucket keys ─────────────────────────
+-- W.RepairMisplacedThreads moves a thread key out of conversations into
+-- threads and a non-thread key out of threads into conversations; a colliding
+-- destination keeps the newer/larger record and quarantines the other under
+-- _corrupt.misplacedThreads; ephemeral keys never stay in a saved bucket; the
+-- pass is idempotent and prints one line only when it changed something.
+check(type(W.RepairMisplacedThreads) == "function", "S13: W.RepairMisplacedThreads exists")
+if type(W.RepairMisplacedThreads) == "function" then
+  local account = {
+    schemaVersion = 1,
+    conversations = {
+      ["wow::WOW::bob"] = activityRecord(NOW - 100, "bob1"),
+      ["group::guild::stray"] = activityRecord(NOW - 500, "stray1"),
+      ["channel::Trade"] = activityRecord(NOW - 400, "chan1"),
+      ["unresolved::bn:77"] = activityRecord(NOW - 300, "eph1"),
+    },
+    threads = {
+      ["wow::WOW::mirror"] = activityRecord(NOW - 200, "mir1"),
+      ["group::party::leader"] = activityRecord(NOW - 250, "good1"),
+    },
+    settings = {},
+  }
+  local printedBefore = #pkg.printed
+  local moved, collided, dropped = W.RepairMisplacedThreads(account)
+  check(moved == 3, "S13: three misplaced keys moved (two thread keys up, one whisper key down), got " .. tostring(moved))
+  check(collided == 0 and dropped == 1, "S13: no collision and one ephemeral key dropped (got "
+    .. tostring(collided) .. "/" .. tostring(dropped) .. ")")
+  check(account.conversations["group::guild::stray"] == nil and account.threads["group::guild::stray"] ~= nil
+    and account.threads["group::guild::stray"].messages[1].id == "stray1",
+    "S13: the misplaced group:: thread key moved from conversations into threads (record kept)")
+  check(account.conversations["channel::Trade"] == nil and account.threads["channel::Trade"] ~= nil,
+    "S13: the misplaced channel:: thread key moved from conversations into threads")
+  check(account.threads["wow::WOW::mirror"] == nil and account.conversations["wow::WOW::mirror"] ~= nil
+    and account.conversations["wow::WOW::mirror"].messages[1].id == "mir1",
+    "S13: the mirror case (a whisper key in threads) moved into conversations")
+  check(account.conversations["wow::WOW::bob"] ~= nil and account.threads["group::party::leader"] ~= nil,
+    "S13: correctly placed records were left alone")
+  check(account.conversations["unresolved::bn:77"] == nil and account.threads["unresolved::bn:77"] == nil,
+    "S13: an ephemeral unresolved::bn: key is never left in a saved bucket")
+  check(type(account._corrupt) == "table" and type(account._corrupt.misplacedThreads) == "table"
+    and account._corrupt.misplacedThreads["unresolved::bn:77"] ~= nil,
+    "S13: the dropped ephemeral record was kept under _corrupt.misplacedThreads")
+  check(account.settings.maxThreads == 50,
+    "S13: settings.maxThreads normalised to 50, got " .. tostring(account.settings.maxThreads))
+  check(#pkg.printed == printedBefore + 1, "S13: one pkg.Print line reported the repair")
+  local againMoved, againCollided, againDropped = W.RepairMisplacedThreads(account)
+  check(againMoved == 0 and againCollided == 0 and againDropped == 0,
+    "S13: the repair is idempotent (a second pass moves nothing)")
+  check(#pkg.printed == printedBefore + 1, "S13: the idempotent second pass prints nothing")
+  -- Collision: the newer/larger record stays in the destination, the other is
+  -- kept under _corrupt.misplacedThreads (never dropped).
+  local collide = {
+    conversations = {
+      ["group::guild::dup"] = activityRecord(NOW - 100, "newer"),
+    },
+    threads = {
+      ["group::guild::dup"] = {
+        messages = {
+          { id = "old1", sentAt = NOW - 900 },
+          { id = "old2", sentAt = NOW - 800 },
+        },
+        lastActivityAt = NOW - 900,
+      },
+    },
+    settings = { maxThreads = "12" },
+  }
+  local cMoved, cCollided = W.RepairMisplacedThreads(collide)
+  check(cMoved == 0 and cCollided == 1, "S13: a collision counts as collided, not moved (got "
+    .. tostring(cMoved) .. "/" .. tostring(cCollided) .. ")")
+  check(collide.conversations["group::guild::dup"] == nil
+    and collide.threads["group::guild::dup"].messages[1].id == "newer",
+    "S13: the newer colliding record stays in the destination bucket")
+  check(type(collide._corrupt) == "table" and type(collide._corrupt.misplacedThreads) == "table"
+    and collide._corrupt.misplacedThreads["group::guild::dup"] ~= nil
+    and collide._corrupt.misplacedThreads["group::guild::dup"].messages[1].id == "old1",
+    "S13: the older colliding record is kept under _corrupt.misplacedThreads (never dropped)")
+  check(collide.settings.maxThreads == 12,
+    "S13: a saved numeric maxThreads string normalises to its number (got " .. tostring(collide.settings.maxThreads) .. ")")
+  -- A clean store: nothing to do, nothing printed.
+  local printedClean = #pkg.printed
+  local clean = { conversations = { ["wow::WOW::ok"] = activityRecord(NOW, "ok") }, threads = {}, settings = {} }
+  local cleanMoved = W.RepairMisplacedThreads(clean)
+  check(cleanMoved == 0 and #pkg.printed == printedClean, "S13: a clean store is untouched and silent")
+end
+
 if failed == 0 then
   print(("whispers_store_spec: ok (%d checks)"):format(checks))
 else
