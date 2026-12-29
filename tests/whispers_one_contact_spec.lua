@@ -1311,7 +1311,8 @@ do
     { id = "20", direction = "in", kind = "user", lineID = 20, text = "bnet hello",
       sentAt = 999600, channel = "BN", playerName = "Hellswarden#1234" },
   })
-  local merged = MigrateIngest.MigrateLinkedThreads(rt)
+  local merged = type(MigrateIngest.MigrateLinkedThreads) == "function"
+    and MigrateIngest.MigrateLinkedThreads(rt) or -1
   check(merged == 1, "A13 (F2): the saved WOW thread merged into the BN thread, got " .. tostring(merged))
   local conversation = Store.Find(rt.store, BN_KEY)
   check(conversation ~= nil and conversation.classTag == "HUNTER",
