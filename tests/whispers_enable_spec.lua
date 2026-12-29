@@ -108,6 +108,9 @@ local WHISPER_ORDER = {
   "Modules/Whispers/Core.lua",
   -- WhisperMessenger parity Card 1: the context menu's game actions + model.
   "Modules/Whispers/Actions.lua",
+  -- Bundle B: the emoji palette's data + insert maths, beside the window
+  -- that draws it.
+  "Modules/Whispers/Emoji.lua",
   -- P1b ships the window immediately after the core that binds it.
   "Modules/Whispers/Window.lua",
 }
