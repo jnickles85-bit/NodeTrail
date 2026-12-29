@@ -223,6 +223,7 @@ end
 -- ── A fresh copy of the pack's Whispers module (Theme + engine + window) ────
 local ENGINE_FILES = {
   "Identity.lua", "Mention.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
+  "Moderation.lua",
   "Store.lua", "Transport.lua", "Comm.lua", "Who.lua", "Pending.lua", "Ingest.lua", "Send.lua",
   "Filters.lua", "Core.lua", "Actions.lua",
 }
@@ -912,25 +913,32 @@ do
   for i, r in ipairs(rows) do labels[i] = r:GetText() end
   -- Bundle A-2 lands the conversation rows the later cards left out: Mute,
   -- the Notify when online checkbox, Set nickname…, Edit note…, Export.
+  -- Moderation adds the block rows after Ignore (for 1 day / 1 week /
+  -- Forever) in the same first section.
   check(table.concat(labels, "|")
-    == "Invite to Party|Invite to Guild|Target|Add Friend|Ignore|Mark as unread|Unpin|Mute|[ ] Notify when online|Set nickname…|Edit note…|Export conversation|Delete",
+    == "Invite to Party|Invite to Guild|Target|Add Friend|Ignore|Block for 1 day|Block for 1 week|Block forever|Mark as unread|Unpin|Mute|[ ] Notify when online|Set nickname…|Edit note…|Export conversation|Delete",
     "the full menu order by state — got " .. table.concat(labels, "|"))
-  check(rows[6]:GetText() == "Mark as unread",
+  check(rows[9]:GetText() == "Mark as unread",
     "the open (selected) thread is read, so the row offers Mark as unread")
   alice.unreadCount = 4
   menu:Close()
   row:GetScript("OnMouseDown")(row, "RightButton")
   rows = menu.rows
-  check(rows[6]:GetText() == "Mark read", "an unread thread offers Mark read")
-  check(rows[7]:GetText() == "Unpin", "a pinned thread offers Unpin")
-  check(rows[6]._entry.section == true, "the conversation section opens with a rule")
-  check(rows[13] and rows[13]._entry ~= nil and rows[13]._entry.value == "delete"
-    and rows[13]._entry.danger == true,
+  check(rows[9]:GetText() == "Mark read", "an unread thread offers Mark read")
+  check(rows[10]:GetText() == "Unpin", "a pinned thread offers Unpin")
+  check(rows[9]._entry.section == true, "the conversation section opens with a rule")
+  check(rows[16] and rows[16]._entry ~= nil and rows[16]._entry.value == "delete"
+    and rows[16]._entry.danger == true,
     "the Delete row is the danger row (a rule above it)")
   -- Every game row is DISABLED in the mock: no client predicates answer.
   for i = 1, 5 do
     check(rows[i]:IsEnabled() == false,
       "fail closed: row " .. i .. " (" .. tostring(labels[i]) .. ") is disabled with no client answer")
+  end
+  -- The block rows need no client API (they write the module's own list).
+  for i = 6, 8 do
+    check(rows[i]:IsEnabled() == true,
+      "the block rows are available with no client API (row " .. i .. ")")
   end
   menu:Close()
   check(menu:IsOpen() == false, "closing the context menu ends its open state")
@@ -3569,8 +3577,8 @@ do
     and math.abs(delBtn.backdropColor[4] - 0.14) < 0.002,
     "W-02. the danger stays on the hover wash (dangerWash = dangerMuted @0.14)")
   delBtn:GetScript("OnLeave")(delBtn)
-  check(mrows[7]:GetText() == "Unpin" and mrows[7]._label.color ~= nil
-    and math.abs(mrows[7]._label.color[1] - token("text")[1]) < 0.002,
+  check(mrows[10]:GetText() == "Unpin" and mrows[10]._label.color ~= nil
+    and math.abs(mrows[10]._label.color[1] - token("text")[1]) < 0.002,
     "W-02. the pinned row offers Unpin in the plain text tier (gold stays on washes)")
   -- A disabled row (the mock has no client predicates) paints the kit's
   -- textMuted @ T.alpha.disabled face — never a dead click that still reads lit.
@@ -4865,7 +4873,9 @@ do
   row:GetScript("OnMouseDown")(row, "RightButton")
   check(W5.contextMenu:IsOpen() == true, "W34. right-clicking the row opens the context menu")
   local rowMenu = W5.contextMenu.rows
-  local pinRow5, readRow5 = rowMenu[7], rowMenu[6]
+  -- Moderation adds three block rows after Ignore, so Mark read is row 9 and
+  -- Pin to top is row 10.
+  local pinRow5, readRow5 = rowMenu[10], rowMenu[9]
   check(pinRow5 ~= nil and pinRow5:GetText() == "Pin to top" and readRow5:GetText() == "Mark read",
     "W34. an unpinned, unread thread offers Pin to top + Mark read")
   pinRow5:GetScript("OnClick")(pinRow5)
@@ -4873,14 +4883,14 @@ do
   check(W5.contextMenu:IsOpen() == false, "W34. choosing a row closes the menu")
   row:GetScript("OnMouseDown")(row, "RightButton")
   rowMenu = W5.contextMenu.rows
-  check(rowMenu[7]:GetText() == "Unpin", "W34. the pinned thread's row now reads Unpin")
-  rowMenu[6]:GetScript("OnClick")(rowMenu[6])
+  check(rowMenu[10]:GetText() == "Unpin", "W34. the pinned thread's row now reads Unpin")
+  rowMenu[9]:GetScript("OnClick")(rowMenu[9])
   check(e1.unreadCount == 0, "W34. the menu's Mark read marks that row's thread read")
   -- Mark as unread flips the label and the state back.
   row:GetScript("OnMouseDown")(row, "RightButton")
   rowMenu = W5.contextMenu.rows
-  check(rowMenu[6]:GetText() == "Mark as unread", "W34. a read thread offers Mark as unread")
-  rowMenu[6]:GetScript("OnClick")(rowMenu[6])
+  check(rowMenu[9]:GetText() == "Mark as unread", "W34. a read thread offers Mark as unread")
+  rowMenu[9]:GetScript("OnClick")(rowMenu[9])
   check(e1.unreadCount == 1, "W34. Mark as unread sets the unread count")
   -- A held "+ New" draft: the menu offers only "Discard draft" (danger).
   local draftKey = Win5.StartConversationWith("Newguy")
@@ -5185,29 +5195,35 @@ do
   check(Win.OpenContextMenu("wow::WOW::zed", "rail", 300, 500) == true,
     "W35. the context menu opens at a point (cursor-anchored)")
   local mrows = W.contextMenu.rows
-  -- Bundle A-2 adds five conversation rows, so the danger row is the last one
-  -- (row 13); the section rule still opens at row 6.
-  check(type(mrows[13]) == "table" and mrows[13]._entry.value == "delete",
+  -- Bundle A-2 adds five conversation rows and Moderation adds three block
+  -- rows, so the danger row is the last one (row 16); the section rule still
+  -- opens the conversation section at row 9.
+  check(type(mrows[16]) == "table" and mrows[16]._entry.value == "delete",
     "precondition: the Delete row is built")
   local _, _, _, _, r5y = mrows[5]:GetPoint(1)
   local _, _, _, _, r6y = mrows[6]:GetPoint(1)
   local _, _, _, _, r7y = mrows[7]:GetPoint(1)
-  local _, _, _, _, r12y = mrows[12]:GetPoint(1)
-  local _, _, _, _, r13y = mrows[13]:GetPoint(1)
+  local _, _, _, _, r9y = mrows[9]:GetPoint(1)
+  local _, _, _, _, r15y = mrows[15]:GetPoint(1)
+  local _, _, _, _, r16y = mrows[16]:GetPoint(1)
   check(r5y == -(T.space.xs + 4 * T.space.lg),
     "precondition: the game-action rows sit at the plain stack pitch (xs + (i-1)*lg)")
-  check(r6y == -(T.space.xs + 5 * T.space.lg + T.space.xs + T.space.hair + T.space.xs),
+  local _, _, _, _, r8y = mrows[8]:GetPoint(1)
+  check(r6y == r5y - T.space.lg and r7y == r6y - T.space.lg and r8y == r7y - T.space.lg,
+    "W35. the block rows sit in the game-action section at the 24px pitch")
+  check(r9y == -(T.space.xs + 8 * T.space.lg + T.space.xs + T.space.hair + T.space.xs),
     "W35. the conversation section's rule pushes its first row down by 4 + 1 + 4 = 9px — got "
-      .. tostring(r6y))
-  check(r7y == r6y - T.space.lg, "W35. the rows inside one section keep the 24px pitch")
-  for index = 8, 12 do
+      .. tostring(r9y))
+  check(r9y == r8y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
+    "W35. the conversation section rule sits one 24px row under Block forever")
+  for index = 10, 15 do
     local prevY = select(5, mrows[index - 1]:GetPoint(1))
     local _, _, _, _, rowY = mrows[index]:GetPoint(1)
     check(rowY == prevY - T.space.lg,
       "W35. the conversation rows " .. index .. " keep the 24px pitch")
   end
-  check(r13y == r12y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
-    "W35. the Delete row's own danger rule pushes it down by 9px — got " .. tostring(r13y))
+  check(r16y == r15y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
+    "W35. the Delete row's own danger rule pushes it down by 9px — got " .. tostring(r16y))
   check(W.contextMenu.menu:GetWidth() == M.MENU_WIDTH,
     "W35. the context menu is MENU_WIDTH (160) wide")
   -- The menu closes through Escape (consuming the press), a click elsewhere,
@@ -5390,7 +5406,7 @@ do
   -- conversation rows still work. Nothing throws.
   local rows, order = menuRowsFor("wow::WOW::alice")
   check(table.concat(order, ",")
-    == "invite_party,invite_guild,target,add_friend,ignore,toggle_read,pin,mute,notify_online,set_nickname,edit_note,export,delete",
+    == "invite_party,invite_guild,target,add_friend,ignore,block_day,block_week,block_forever,toggle_read,pin,mute,notify_online,set_nickname,edit_note,export,delete",
     "W37. the menu model is sectioned in order — got " .. table.concat(order, ","))
   for _, v in ipairs({ "invite_party", "invite_guild", "target", "add_friend", "ignore" }) do
     check(enabled(rows, v) == false, "W37. fail closed: " .. v .. " is disabled with no client predicates")

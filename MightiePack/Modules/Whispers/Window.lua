@@ -448,11 +448,22 @@ local M = {
   TAB_PILL_SIZE = 16,
   TAB_COUNT = 3,
   GLYPH_CHANNELS_PICK = "+",
-  TAB_LABELS = { whispers = "Whispers", groups = "Groups", channels = "Channels" },
+  -- Moderation: the Requests tab sits in the tab bar only while the
+  -- requestsTab setting is on (default OFF — optional as the original). The
+  -- base order is the pinned three; ALL_TABS is every button the frame
+  -- builds (the fourth hides until enabled).
+  TAB_LABELS = { whispers = "Whispers", groups = "Groups", channels = "Channels", requests = "Requests" },
   -- §2.1 rail caption per tab: the Whispers tab's rail is the contacts list,
   -- so its caption is "Contacts", never the tab's own label "Whispers".
-  RAIL_CAPTIONS = { whispers = "Contacts", groups = "Groups", channels = "Channels" },
+  RAIL_CAPTIONS = { whispers = "Contacts", groups = "Groups", channels = "Channels", requests = "Requests" },
   TAB_ORDER = { "whispers", "groups", "channels" },
+  ALL_TABS = { "whispers", "groups", "channels", "requests" },
+  REQUESTS_TAB = "requests",
+  -- The request footer buttons (Accept / Delete, shown while a held stranger
+  -- request is open in place of the composer). 64px wide each, 8px gap.
+  REQUEST_ACCEPT_WIDTH = 64,
+  REQUEST_DELETE_WIDTH = 64,
+  REQUEST_BUTTON_GAP = 8,
   TOP_BAR_HEIGHT = 32,
   COMPOSER_HEIGHT = 48,
   COMPOSER_PAD_X = 12,
@@ -770,6 +781,7 @@ function Win.CalculateLayout(state, width, height)
   -- carries one STATUS_LINE_HEIGHT band more and the well gives it up.
   local composerStatus = state.sendStatus == true and M.STATUS_LINE_HEIGHT or 0
   local readOnly = state.readOnly == true
+  local request = state.request == true
   local composerHeight = M.COMPOSER_HEIGHT + composerExtra + composerStatus
   if composerHeight > contentHeight - M.RAIL_DIVIDER then
     composerHeight = math.max(M.COMPOSER_HEIGHT, contentHeight - M.RAIL_DIVIDER)
@@ -802,6 +814,7 @@ function Win.CalculateLayout(state, width, height)
     composerStatusHeight = composerStatus,
     tabBarHeight = M.TAB_BAR_HEIGHT,
     readOnly = readOnly,
+    request = request,
     threadHeight = threadHeight,
     -- The transcript's own column: the conversation column minus the scroll
     -- cue's gutter, so a right-hand bubble never sits under the cue.
@@ -951,6 +964,9 @@ function Win.EmptyRailText()
   if tab == "groups" then
     return "No group chat yet — guild, party and raid chat will show up here."
   end
+  if tab == M.REQUESTS_TAB then
+    return "No message requests — whispers from people not in your contacts wait here."
+  end
   if tab == "channels" then
     local joined = nil
     if type(W.Actions) == "table" and type(W.Actions.JoinedChannels) == "function"
@@ -1043,22 +1059,58 @@ end
 
 -- Card 4 tab geometry (§3): computed, never literal. 122 at the 420
 -- default, 102 at the 360 floor, 228 at the 739 column cap.
-function Win.TabWidth(columnWidth)
+function Win.TabWidth(columnWidth, tabCount)
   local column = tonumber(columnWidth) or M.COLUMN_WIDTH
-  return math.floor((column - 2 * M.TAB_PAD_X - M.SEND_RIGHT_INSET - 2 * M.TAB_INNER_GAP) / M.TAB_COUNT)
+  local count = tonumber(tabCount) or Win.TabCount()
+  if count < 1 then
+    count = 1
+  end
+  return math.floor((column - 2 * M.TAB_PAD_X - M.SEND_RIGHT_INSET - (count - 1) * M.TAB_INNER_GAP) / count)
 end
 
-function Win.TabLeft(index, columnWidth, columnLeft)
+function Win.TabLeft(index, columnWidth, columnLeft, tabCount)
   local left = tonumber(columnLeft) or 0
-  return left + M.TAB_PAD_X + (index - 1) * (Win.TabWidth(columnWidth) + M.TAB_INNER_GAP)
+  return left + M.TAB_PAD_X + (index - 1) * (Win.TabWidth(columnWidth, tabCount) + M.TAB_INNER_GAP)
 end
 
--- The active bottom tab ("whispers" | "groups" | "channels"), fill-only-nil
--- on MightiePackWhisperCharDB.activeTab.
+-- The bottom tab bar's list for the live settings: the pinned three tabs, and
+-- the Requests tab last ONLY while the requestsTab setting is on.
+function Win.TabOrder()
+  local order = {}
+  for _, tab in ipairs(M.TAB_ORDER) do
+    order[#order + 1] = tab
+  end
+  if Win.SettingOn("requestsTab", false) then
+    order[#order + 1] = M.REQUESTS_TAB
+  end
+  return order
+end
+
+function Win.TabCount()
+  return #Win.TabOrder()
+end
+
+-- Is this tab part of the bar right now?
+function Win.TabEnabled(tab)
+  if tab == M.REQUESTS_TAB then
+    return Win.SettingOn("requestsTab", false)
+  end
+  return tab == "whispers" or tab == "groups" or tab == "channels"
+end
+
+-- The active bottom tab ("whispers" | "groups" | "channels" | "requests"),
+-- fill-only-nil on MightiePackWhisperCharDB.activeTab. A saved "requests"
+-- while the toggle is off falls back to whispers (the tab is not in the bar).
 function Win.ActiveTab()
   local rt = W.rt
   local char = type(rt) == "table" and rt.characterState or nil
   local tab = type(char) == "table" and char.activeTab or nil
+  if tab == M.REQUESTS_TAB then
+    if Win.TabEnabled(M.REQUESTS_TAB) then
+      return M.REQUESTS_TAB
+    end
+    return "whispers"
+  end
   if tab == "groups" or tab == "channels" then
     return tab
   end
@@ -1076,7 +1128,7 @@ local function tabFamily(tab)
 end
 
 local function isTab(tab)
-  return tab == "whispers" or tab == "groups" or tab == "channels"
+  return tab == "whispers" or tab == "groups" or tab == "channels" or tab == M.REQUESTS_TAB
 end
 
 -- The tab a conversation belongs to: the inverse of tabFamily. A key's family
@@ -1156,13 +1208,26 @@ local function rememberActiveKey(char, tab, key)
   return true
 end
 
--- The most recently active conversation key in one family (or nil).
--- An untracked channel has no row on the Channels tab, so it is never that
--- tab's selection either.
+-- The most recently active conversation key in one family (or nil). On the
+-- Requests tab: the most recently active held request. An untracked
+-- channel has no row on the Channels tab, so it is never that tab's
+-- selection either.
 function Win.MostRecentKeyForTab(tab)
   local rt = W.rt
   if type(rt) ~= "table" or type(rt.store) ~= "table" then
     return nil
+  end
+  if tab == M.REQUESTS_TAB then
+    local bestKey, bestAt = nil, nil
+    for key, record in pairs(W.Moderation ~= nil and W.Moderation.Requests(rt) or {}) do
+      if type(record) == "table" then
+        local at = tonumber(record.lastActivityAt) or 0
+        if bestKey == nil or at > (bestAt or 0) or (at == bestAt and key < bestKey) then
+          bestKey, bestAt = key, at
+        end
+      end
+    end
+    return bestKey
   end
   local want = tabFamily(tab)
   local bestKey, bestAt, bestName = nil, nil, nil
@@ -1208,6 +1273,9 @@ function Win.SelectTab(tab)
   if not isTab(tab) then
     return false
   end
+  if not Win.TabEnabled(tab) then
+    return false
+  end
   local rt = W.rt
   local char = type(rt) == "table" and type(rt.characterState) == "table"
     and rt.characterState or nil
@@ -1241,10 +1309,17 @@ function Win.SelectTab(tab)
 end
 
 -- Tab unread: the family's summed unreadCount (channels count mentions
--- only — the store already applies that rule).
+-- only — the store already applies that rule). The Requests tab's count is
+-- how many stranger requests are held (a held request is never unread).
 function Win.TabUnread(tab)
   local rt = W.rt
   if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return 0
+  end
+  if tab == M.REQUESTS_TAB then
+    if type(W.Moderation) == "table" and type(W.Moderation.RequestCount) == "function" then
+      return W.Moderation.RequestCount(rt)
+    end
     return 0
   end
   local want = tabFamily(tab)
@@ -1685,9 +1760,46 @@ function Win.BuildEntries(rt, query)
   if type(rt) ~= "table" or type(rt.store) ~= "table" then
     return entries
   end
-  local want = tabFamily((type(rt.characterState) == "table" and rt.characterState.activeTab) or Win.ActiveTab())
+  local activeTab = Win.ActiveTab()
   local clashes = Win.CollectClashingBattleTags(rt.store)
   local trimmed = type(query) == "string" and string.match(query, "^%s*(.-)%s*$") or ""
+  -- Moderation: the Requests tab lists the held stranger requests (one row
+  -- per sender) — never part of the Whispers list until accepted.
+  if activeTab == M.REQUESTS_TAB then
+    if type(W.Moderation) ~= "table" or type(W.Moderation.Requests) ~= "function" then
+      return entries
+    end
+    for key, record in pairs(W.Moderation.Requests(rt)) do
+      if type(record) == "table" then
+        local displayName, realName, nickname = Win.ContactDisplayName(record, clashes)
+        if type(displayName) ~= "string" or displayName == "" then
+          displayName = tostring(key)
+        end
+        local preview = Win.ThreadPreview(record)
+        if matchesQuery(displayName, trimmed) or matchesQuery(nickname, trimmed)
+          or matchesQuery(record.battleTag, trimmed) or matchesQuery(preview, trimmed) then
+          entries[#entries + 1] = {
+            key = key,
+            conversation = record,
+            displayName = displayName,
+            realName = realName,
+            nickname = nickname,
+            preview = preview,
+            lastActivityAt = tonumber(record.lastActivityAt) or 0,
+            unread = 0,
+            status = nil,
+            pinned = false,
+            sortOrder = 0,
+            classTag = record.classTag,
+            needsResolution = false,
+            request = true,
+          }
+        end
+      end
+    end
+    return Win.SortEntries(entries)
+  end
+  local want = tabFamily(activeTab)
   Store.ForEachConversation(rt.store, function(key, conversation)
     if type(conversation) ~= "table" then
       return
@@ -1863,11 +1975,59 @@ function Win.ActiveKey()
     end
     return key
   end
+  -- Moderation: a held stranger request is selectable on the Requests tab
+  -- (viewed read-only until accepted or deleted).
+  if Win.RequestRecord(rt, key) ~= nil then
+    return key
+  end
   -- A "+ New" target held for its first line (W-03): selected, not yet saved.
   if draftTarget(rt, key) ~= nil then
     return key
   end
   return nil
+end
+
+-- ── Moderation: held stranger requests (the Requests tab) ───────────────────
+-- A request is a pseudo-conversation in rt.store.requests: same message /
+-- metadata shape, never a store conversation (no thread, no unread) until
+-- Win.AcceptRequest moves it. These readers are the window's view of it.
+Win.REQUEST_NOTICE = "Message request — accept it to reply, or delete it."
+Win.BLOCKED_NOTICE = "Blocked — unblock this player to chat."
+
+function Win.RequestRecord(rt, key)
+  rt = type(rt) == "table" and rt or W.rt
+  if type(rt) ~= "table" or type(key) ~= "string" then
+    return nil
+  end
+  local Moderation = W.Moderation
+  if type(Moderation) ~= "table" or type(Moderation.FindRequest) ~= "function" then
+    return nil
+  end
+  return Moderation.FindRequest(rt, key)
+end
+
+function Win.ActiveRequestRecord()
+  local key = Win.ActiveKey()
+  if key == nil then
+    return nil
+  end
+  return Win.RequestRecord(W.rt, key)
+end
+
+-- The display name of a held request (nil when `key` names none).
+function Win.RequestName(key)
+  local rt = W.rt
+  local record = Win.RequestRecord(rt, key)
+  if record == nil then
+    return nil
+  end
+  local clashes = type(rt) == "table" and type(rt.store) == "table"
+    and Win.CollectClashingBattleTags(rt.store) or {}
+  local displayName = Win.ContactDisplayName(record, clashes)
+  if type(displayName) ~= "string" or displayName == "" then
+    displayName = tostring(key)
+  end
+  return displayName
 end
 
 -- W-01: the availability refusal Send.Handle recorded for a conversation (nil
@@ -1911,6 +2071,11 @@ function Win.ReadOnlyNotice(key)
   if type(rt) ~= "table" or key == nil then
     return nil
   end
+  -- Moderation: a held stranger request is not a thread yet — the composer is
+  -- not usable until it is accepted (the footer carries Accept / Delete).
+  if Win.RequestRecord(rt, key) ~= nil then
+    return Win.REQUEST_NOTICE
+  end
   -- Card 4: threads are read-only by membership (Actions.ThreadReadOnly).
   if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
     and Identity.FamilyOfKey(key) ~= "whisper" then
@@ -1924,6 +2089,16 @@ function Win.ReadOnlyNotice(key)
     return nil
   end
   local conversation = type(rt.store) == "table" and Store.Find(rt.store, key) or nil
+  -- Moderation: a blocked player's thread is marked blocked / read-only until
+  -- unblocked (the block list itself is the stored state — no record field to
+  -- go stale).
+  local Moderation = W.Moderation
+  if type(Moderation) == "table" and type(Moderation.IsConversationBlocked) == "function" then
+    local okBlock, blocked = pcall(Moderation.IsConversationBlocked, rt, key, conversation)
+    if okBlock and blocked then
+      return Win.BLOCKED_NOTICE
+    end
+  end
   if type(Identity) ~= "table" or type(Identity.IsForeignCharacterConversation) ~= "function" then
     return nil
   end
@@ -3223,7 +3398,18 @@ Win.OnEditKeyDown = onEditKeyDown
 function Win.ContextMenuOptions(key)
   local rt = W.rt
   local Actions = W.Actions
-  if type(rt) ~= "table" or type(Actions) ~= "table" then
+  if type(rt) ~= "table" then
+    return {}
+  end
+  -- Moderation: a held stranger request has its own two-row menu (Accept,
+  -- then the danger Delete — the same confirm popup style as Delete).
+  if Win.RequestRecord(rt, key) ~= nil then
+    return {
+      { value = "accept_request", label = "Accept request" },
+      { value = "delete_request", label = "Delete request", danger = true, section = true },
+    }
+  end
+  if type(Actions) ~= "table" then
     return {}
   end
   -- Card 4: a thread gets its own menu (pin / read / export / stop
@@ -3268,6 +3454,10 @@ function Win.ContextMenuSelect(entry, key)
   local rt = W.rt
   if value == "delete" then
     return Win.ConfirmDeleteKey(key)
+  elseif value == "accept_request" then
+    return Win.AcceptRequest(key)
+  elseif value == "delete_request" then
+    return Win.ConfirmDeleteRequest(key)
   elseif value == "discard" then
     return Win.DeleteKey(key)
   elseif value == "pin" then
@@ -4221,6 +4411,24 @@ local function ensureFrame()
   W.sendBtn = headerButton(footer, "Send", M.SEND_BUTTON_WIDTH, BUTTON_FACES.send,
     function() Win.SendComposer() end, M.COMPOSER_EDIT_HEIGHT)
 
+  -- Moderation: the message-request footer pair — Accept (the quiet primary)
+  -- and Delete (the danger face, confirm popup). Shown in place of the
+  -- composer while a held stranger request is the active selection (the
+  -- composer is hidden by the read-only rule); hidden otherwise. Same 32px
+  -- height as the box, 64 wide each, 8px apart, right-aligned where Send sits.
+  W.requestAcceptBtn = headerButton(footer, "Accept", M.REQUEST_ACCEPT_WIDTH, BUTTON_FACES.send,
+    function() Win.AcceptRequest(Win.ActiveKey()) end, M.COMPOSER_EDIT_HEIGHT,
+    { title = "Accept request", body = "Accept this message request: the sender becomes a contact and the held whispers move into one thread." })
+  if type(W.requestAcceptBtn) == "table" then
+    call(W.requestAcceptBtn, "Hide")
+  end
+  W.requestDeleteBtn = headerButton(footer, "Delete", M.REQUEST_DELETE_WIDTH, BUTTON_FACES.danger,
+    function() Win.ConfirmDeleteRequest(Win.ActiveKey()) end, M.COMPOSER_EDIT_HEIGHT,
+    { title = "Delete request", body = "Delete this message request and its held whispers." })
+  if type(W.requestDeleteBtn) == "table" then
+    call(W.requestDeleteBtn, "Hide")
+  end
+
   -- Bundle B: the emoji button, 32 wide between the box and Send. Its
   -- OnMouseDown snapshots the caret BEFORE the click can steal focus,
   -- so an insert lands where the player was typing, not at the end.
@@ -4281,7 +4489,7 @@ local function ensureFrame()
       call(tabRule, "SetPoint", "TOPRIGHT", W.tabBar, "TOPRIGHT", 0, 0)
     end
   end
-  for index, tab in ipairs(M.TAB_ORDER) do
+  for index, tab in ipairs(M.ALL_TABS) do
     local btn = T.Button(W.tabBar, M.TAB_LABELS[tab], { font = "small" })
     if type(btn) == "table" then
       local tabLabel = btn._label
@@ -4293,6 +4501,11 @@ local function ensureFrame()
         call(pill, "SetWordWrap", false)
       end
       call(btn, "SetScript", "OnClick", function() Win.SelectTab(tab) end)
+      -- Moderation: the Requests tab button is built with the rest and shows
+      -- only while requestsTab is on (Win.TabOrder, applied in Win.Relayout).
+      if not Win.TabEnabled(tab) then
+        call(btn, "Hide")
+      end
     end
   end
   -- Resize grip (OnTheGrind's shape; polish #2, Item 2): a GHOST affordance.
@@ -4476,6 +4689,9 @@ function Win.Relayout()
     -- (another character's history) shows its marker in the same band.
     sendStatus = Win.SendStatus(Win.ActiveKey()) ~= nil,
     readOnly = Win.ActiveReadOnlyNotice() ~= nil,
+    -- Moderation: the active selection is a held stranger request — the
+    -- footer shows the Accept / Delete pair in place of the composer.
+    request = Win.ActiveRequestRecord() ~= nil,
   }
   layoutState.sendStatus = layoutState.sendStatus or layoutState.readOnly
   local layout = Win.CalculateLayout(layoutState, width, height)
@@ -4606,27 +4822,41 @@ function Win.Relayout()
     call(W.tabBar, "SetHeight", M.TAB_BAR_HEIGHT)
     call(W.tabBar, "Show")
     if type(W.tabs) == "table" then
-      for _, entry in pairs(W.tabs) do
+      -- Moderation: the visible order is Win.TabOrder() — the Requests tab
+      -- joins the bar only while requestsTab is on, and the tab width is
+      -- shared across however many tabs are visible.
+      local tabOrder = Win.TabOrder()
+      local tabCount = #tabOrder
+      local tabPos = {}
+      for position, name in ipairs(tabOrder) do
+        tabPos[name] = position
+      end
+      for tab, entry in pairs(W.tabs) do
         if type(entry) == "table" and type(entry.button) == "table" then
-          call(entry.button, "ClearAllPoints")
-          call(entry.button, "SetPoint", "BOTTOMLEFT", W.tabBar, "BOTTOMLEFT",
-            Win.TabLeft(entry.index, layout.columnWidth, 0), M.TAB_INNER_GAP)
-          call(entry.button, "SetSize", Win.TabWidth(layout.columnWidth), M.TAB_HEIGHT)
-          call(entry.button, "Show")
-          if type(entry.pill) == "table" then
-            call(entry.pill, "ClearAllPoints")
-            call(entry.pill, "SetPoint", "RIGHT", entry.button, "RIGHT", -M.TAB_PAD_X, 0)
-            call(entry.pill, "SetWidth", M.TAB_PILL_SIZE * 2)
-          end
-          if entry.underline == nil and type(entry.button.CreateTexture) == "function" then
-            local okU, under = pcall(entry.button.CreateTexture, entry.button, nil, "OVERLAY")
-            if okU and type(under) == "table" then
-              call(under, "SetHeight", M.TAB_UNDERLINE)
-              call(under, "SetPoint", "BOTTOMLEFT", entry.button, "BOTTOMLEFT", 0, 0)
-              call(under, "SetPoint", "BOTTOMRIGHT", entry.button, "BOTTOMRIGHT", 0, 0)
-              local ur, ug, ub = T.R("accent")
-              call(under, "SetColorTexture", ur, ug, ub, 1)
-              entry.underline = under
+          local position = tabPos[tab]
+          if position == nil then
+            call(entry.button, "Hide")
+          else
+            call(entry.button, "ClearAllPoints")
+            call(entry.button, "SetPoint", "BOTTOMLEFT", W.tabBar, "BOTTOMLEFT",
+              Win.TabLeft(position, layout.columnWidth, 0, tabCount), M.TAB_INNER_GAP)
+            call(entry.button, "SetSize", Win.TabWidth(layout.columnWidth, tabCount), M.TAB_HEIGHT)
+            call(entry.button, "Show")
+            if type(entry.pill) == "table" then
+              call(entry.pill, "ClearAllPoints")
+              call(entry.pill, "SetPoint", "RIGHT", entry.button, "RIGHT", -M.TAB_PAD_X, 0)
+              call(entry.pill, "SetWidth", M.TAB_PILL_SIZE * 2)
+            end
+            if entry.underline == nil and type(entry.button.CreateTexture) == "function" then
+              local okU, under = pcall(entry.button.CreateTexture, entry.button, nil, "OVERLAY")
+              if okU and type(under) == "table" then
+                call(under, "SetHeight", M.TAB_UNDERLINE)
+                call(under, "SetPoint", "BOTTOMLEFT", entry.button, "BOTTOMLEFT", 0, 0)
+                call(under, "SetPoint", "BOTTOMRIGHT", entry.button, "BOTTOMRIGHT", 0, 0)
+                local ur, ug, ub = T.R("accent")
+                call(under, "SetColorTexture", ur, ug, ub, 1)
+                entry.underline = under
+              end
             end
           end
         end
@@ -4790,10 +5020,27 @@ function Win.Relayout()
     if composerUsable then call(W.emojiBtn, "Show") else call(W.emojiBtn, "Hide") end
   end
   if type(W.quickBtn) == "table" then
-    -- Composer extras (N3): no saved quick replies, no Quick button —
-    -- it no-ops at zero. Relayout repaints on every Refresh, so the
-    -- button appears/disappears with the saved list.
+    -- Composer extras (N3): no saved quick replies, no Quick button — it
+    -- no-ops at zero. Relayout repaints on every Refresh, so the button
+    -- appears/disappears with the saved list.
     if composerUsable and #Win.QuickReplyOptions() > 0 then call(W.quickBtn, "Show") else call(W.quickBtn, "Hide") end
+  end
+  -- Moderation: while a held stranger request is open the composer is gone
+  -- (readOnly) and the Accept / Delete pair takes its place on the footer's
+  -- right edge — Delete where Send sat, Accept one gap to its left.
+  local requestMode = layout.request == true
+  if type(W.requestAcceptBtn) == "table" then
+    call(W.requestAcceptBtn, "ClearAllPoints")
+    call(W.requestAcceptBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
+      -(M.SEND_RIGHT_INSET + M.REQUEST_DELETE_WIDTH + M.REQUEST_BUTTON_GAP), -M.COMPOSER_PAD_Y)
+    call(W.requestAcceptBtn, "SetSize", M.REQUEST_ACCEPT_WIDTH, layout.composerEditHeight)
+    if requestMode then call(W.requestAcceptBtn, "Show") else call(W.requestAcceptBtn, "Hide") end
+  end
+  if type(W.requestDeleteBtn) == "table" then
+    call(W.requestDeleteBtn, "ClearAllPoints")
+    call(W.requestDeleteBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", -M.SEND_RIGHT_INSET, -M.COMPOSER_PAD_Y)
+    call(W.requestDeleteBtn, "SetSize", M.REQUEST_DELETE_WIDTH, layout.composerEditHeight)
+    if requestMode then call(W.requestDeleteBtn, "Show") else call(W.requestDeleteBtn, "Hide") end
   end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
@@ -5452,6 +5699,11 @@ function Win.PaintTranscript()
   local hasStore = type(rt) == "table" and type(rt.store) == "table"
   local key = hasStore and Win.ActiveKey() or nil
   local conversation = (key ~= nil and hasStore) and Store.Find(rt.store, key) or nil
+  if conversation == nil and key ~= nil and hasStore then
+    -- Moderation: a held stranger request paints through the same transcript
+    -- path (its record carries the same message shape).
+    conversation = Win.RequestRecord(rt, key)
+  end
   local clashes = hasStore and Win.CollectClashingBattleTags(rt.store) or {}
   local descriptors = Win.TranscriptRows(conversation, clashes)
   local offset = (type(list.GetOffset) == "function" and tonumber(list:GetOffset())) or 0
@@ -5689,7 +5941,7 @@ function Win.PaintTabs()
         end
         call(entry.label, "SetTextColor", r, g, b, 1)
       end
-      local unread = Win.TabUnread(tab)
+      local unread = Win.TabEnabled(tab) and Win.TabUnread(tab) or 0
       if type(entry.pill) == "table" then
         -- §2.1: the count pill shows on an inactive tab only — the active
         -- tab's rows (and the toggle pill, rail closed) carry the counts.
@@ -5769,7 +6021,12 @@ function Win.PaintHeaderThread()
     if conversation == nil then
       draft = draftTarget(rt, key)
     end
+    if conversation == nil and draft == nil then
+      -- Moderation: a held stranger request is the open thread's name.
+      conversation = Win.RequestRecord(rt, key)
+    end
   end
+  local isRequest = key ~= nil and Win.RequestRecord(rt, key) ~= nil
   local hasThread = key ~= nil and (type(conversation) == "table" or draft ~= nil)
   local name, classTag, statusKind = "Whispers", nil, nil
   local realName, nickname = nil, nil
@@ -5877,10 +6134,10 @@ function Win.PaintHeaderThread()
   -- client answered the hello handshake and is still inside the presence TTL,
   -- "(Invite)" for one that has not — the badge's other half. Hidden while no
   -- thread is open. Both are pack tokens (accent / textSecondary).
-  local typing = hasThread and commTyping(rt, key) or false
+  local typing = hasThread and not isRequest and commTyping(rt, key) or false
   local isThread = hasThread and type(conversation) == "table" and Win.ThreadTitle(conversation) ~= nil
   if type(W.headerBadge) == "table" then
-    if hasThread and not isThread then
+    if hasThread and not isThread and not isRequest then
       if commPeer(rt, key) then
         setText(W.headerBadge, commWord("BADGE_PEER", "(Uses MP)"))
         local ar, ag, ab = T.R("accent")
@@ -6200,14 +6457,15 @@ function Win.Select(key, deferPaint)
   if type(rt) ~= "table" or type(rt.store) ~= "table" or key == nil then
     return false
   end
-  if Store.Find(rt.store, key) == nil then
+  local requestRecord = Win.RequestRecord(rt, key)
+  if Store.Find(rt.store, key) == nil and requestRecord == nil then
     return false
   end
   -- Composer extras: the box still holds the OUTGOING thread's unsent
   -- text — save it under the old key before the switch, then restore the
   -- incoming thread's draft once the active key moves.
   local previousKey = Win.ActiveKey()
-  if previousKey ~= nil and previousKey ~= key then
+  if previousKey ~= nil and previousKey ~= key and Store.Find(rt.store, previousKey) ~= nil then
     saveActiveDraft()
   end
   local char = type(rt.characterState) == "table" and rt.characterState or nil
@@ -6224,7 +6482,9 @@ function Win.Select(key, deferPaint)
   end
   -- Opening a real conversation always ends a held "+ New" target (W-03).
   W._draft = nil
-  Store.MarkRead(rt.store, key)
+  if requestRecord == nil then
+    Store.MarkRead(rt.store, key)
+  end
   if previousKey ~= key then
     restoreDraft(key)
   else
@@ -6239,15 +6499,16 @@ function Win.Select(key, deferPaint)
   -- is the rate-limited, cached, combat-safe gate).
   if Win.ReadOnlyNotice(key) ~= nil then
     Win.ClearComposerFocus()
-  elseif not (Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+  elseif requestRecord == nil and not (Identity ~= nil and type(Identity.FamilyOfKey) == "function"
     and Identity.FamilyOfKey(key) ~= "whisper") then
     -- A thread has no level/race/class/presence: no /who lookup for it.
     whoCall("MaybeLookup", rt, key)
   end
   -- Card 4: threads never touch the comm channel (no hello, no Seen ack).
+  -- Moderation: nor does a held stranger request (not a contact yet).
   local isThread = Identity ~= nil and type(Identity.FamilyOfKey) == "function"
     and Identity.FamilyOfKey(key) ~= "whisper"
-  if not isThread then
+  if requestRecord == nil and not isThread then
     commCall("Hello", rt, key)
     commCall("OnConversationRead", rt, key)
   end
@@ -6871,6 +7132,89 @@ function Win.ConfirmDeleteKey(key)
     return true
   end
   return Win.DeleteKey(key)
+end
+
+-- ── Moderation: the Requests tab's Accept / Delete ──────────────────────────
+-- Accept: the sender becomes a normal contact, the held whispers move into
+-- one thread in order, and the window lands on it on the Whispers tab.
+function Win.AcceptRequest(key)
+  local rt = W.rt
+  local Moderation = W.Moderation
+  if type(key) ~= "string" or type(Moderation) ~= "table"
+    or type(Moderation.AcceptRequest) ~= "function" then
+    return false
+  end
+  local conversation = Moderation.AcceptRequest(rt, key)
+  if conversation == nil then
+    return false
+  end
+  Win.RequestRefresh("moderation")
+  return true
+end
+
+-- Direct delete (no confirm): the held request and its lines go.
+function Win.DeleteRequest(key)
+  local rt = W.rt
+  local Moderation = W.Moderation
+  if type(key) ~= "string" or type(Moderation) ~= "table"
+    or type(Moderation.DeleteRequest) ~= "function" then
+    return false
+  end
+  local deleted = Moderation.DeleteRequest(rt, key)
+  if deleted then
+    Win.RequestRefresh("moderation")
+  end
+  return deleted
+end
+
+local DELETE_REQUEST_DIALOG = "MIGHTIEPACK_WHISPERS_DELETE_REQUEST"
+
+-- The request delete confirm — the same StaticPopup style as the shipped
+-- contact Delete (W-05), naming the sender. Registered once.
+local function ensureDeleteRequestDialog()
+  local registry = rawget(_G, "StaticPopupDialogs")
+  if type(registry) ~= "table" then
+    return nil
+  end
+  if type(registry[DELETE_REQUEST_DIALOG]) ~= "table" then
+    registry[DELETE_REQUEST_DIALOG] = {
+      text = "Delete the message request from %s?\nIts held whispers are deleted with it.",
+      button1 = rawget(_G, "DELETE") or "Delete",
+      button2 = rawget(_G, "CANCEL") or "Cancel",
+      OnAccept = function(_, data)
+        if type(data) == "table" and data.key ~= nil then
+          Win.DeleteRequest(data.key)
+        end
+      end,
+      timeout = 0,
+      whileDead = true,
+      hideOnEscape = true,
+      preferredIndex = 3,
+    }
+  end
+  return registry[DELETE_REQUEST_DIALOG]
+end
+
+-- Confirm, then delete: the popup when the client has one, else (a headless
+-- host) the delete runs directly so the action still works.
+function Win.ConfirmDeleteRequest(key)
+  local name = Win.RequestName(key)
+  if name == nil then
+    return false
+  end
+  local show = rawget(_G, "StaticPopup_Show")
+  if type(show) ~= "function" then
+    return Win.DeleteRequest(key)
+  end
+  local dialog = ensureDeleteRequestDialog()
+  if dialog == nil then
+    return Win.DeleteRequest(key)
+  end
+  local ok = pcall(show, DELETE_REQUEST_DIALOG, name, nil, { key = key })
+  if not ok then
+    return Win.DeleteRequest(key)
+  end
+  return true
 end
 
 -- ── New-whisper target entry (A10) ──────────────────────────────────────────
@@ -8175,6 +8519,12 @@ function Win.Bind(rt)
   -- P2: a channel ticked before this build saved its opt-in but no thread —
   -- give it its empty thread now so the Channels rail lists it on first open.
   Win.RepairTrackedChannelThreads(rt)
+  -- Moderation: the held "+ New" target counts as a contact, so a whisper
+  -- from its name is never held as a stranger request.
+  rt.isDraftTarget = function(key)
+    local draft = W._draft
+    return type(draft) == "table" and draft.key == key
+  end
   ensureFrame()
   ensureIcon()
   Win.WatermarkActivity()

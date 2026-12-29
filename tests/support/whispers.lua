@@ -14,6 +14,7 @@ H.FILES = {
   "TextLimits.lua",
   "MessageSplit.lua",
   "Retention.lua",
+  "Moderation.lua",
   "Store.lua",
   "Transport.lua",
   "Comm.lua",

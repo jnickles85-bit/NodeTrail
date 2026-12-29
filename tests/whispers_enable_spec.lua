@@ -92,6 +92,10 @@ local WHISPER_ORDER = {
   "Modules/Whispers/TextLimits.lua",
   "Modules/Whispers/MessageSplit.lua",
   "Modules/Whispers/Retention.lua",
+  -- Moderation (Dec 29 2026): blocks, keyword rules and requests load after
+  -- Retention (whose caps they apply) and before Store / Ingest / Core /
+  -- Window, which read it.
+  "Modules/Whispers/Moderation.lua",
   "Modules/Whispers/Store.lua",
   "Modules/Whispers/Transport.lua",
   -- WhisperMessenger parity FOUNDATION (Dec 28 2026): the comm channel loads
