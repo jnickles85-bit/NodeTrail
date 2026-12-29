@@ -405,8 +405,11 @@ eq(groups[1].displayName, "Guild — Sunset Knights", "C9. group row title")
 eq(groups[1].preview, "Alice: hello", "C9. group row preview names the speaker")
 eq(groups[1].classTag, nil, "C9. group rows carry no class icon")
 world.character.activeTab = "channels"
+eq(#Win.BuildEntries(world.rt, ""), 0,
+  "C9. untracked channel rows are hidden (Q1 untick hides the row)")
+Win.ToggleChannelTrack("Trade - City", true)
 local chans = Win.BuildEntries(world.rt, "")
-eq(#chans, 1, "C9. channels tab lists only channels")
+eq(#chans, 1, "C9. channels tab lists only channels (tracked)")
 eq(chans[1].displayName, "Trade - City", "C9. channel row title")
 
 -- TabUnread / UnreadTotal count all three tabs (Q2).
@@ -446,7 +449,74 @@ check(world.character.trackedChannels["trade - city"] == true, "C9. tracked set 
 eq(Win.ToggleChannelTrack("Trade - City", false), true, "C9. untracking opts out")
 check(world.character.trackedChannels["trade - city"] == nil, "C9. untrack clears the entry")
 
-print(("whispers_groups_channels_spec: %d checks, %d failed"):format(checks, failed))
+-- ── Fix round (PR #471 audit t_209dbb04): B2 caption, B3 Seen gate ────────
+-- B2: the rail caption is the tab's rail name (§2.1) — "Contacts" on the
+-- Whispers tab, never the tab label "Whispers".
+local railCaptions = M.RAIL_CAPTIONS or {}
+eq(railCaptions.whispers, "Contacts", "B2. Whispers rail caption is Contacts (§2.1)")
+eq(railCaptions.groups, "Groups", "B2. Groups rail caption is Groups")
+eq(railCaptions.channels, "Channels", "B2. Channels rail caption is Channels")
+eq(M.TAB_LABELS.whispers, "Whispers", "B2. the tab button still reads Whispers (caption != label)")
+
+-- B3: group/channel threads paint no Seen line — neither the local
+-- inference nor a read marker applies to a thread (§2.3).
+local function threadSeen(key, meta)
+  Store.EnsureConversation(world.rt.store, key, meta)
+  local conv = Store.Find(world.rt.store, key)
+  conv.messages = {
+    { id = "o1", direction = "out", kind = "user", text = "mine", sentAt = 1000 },
+    { id = "i1", direction = "in", kind = "user", text = "reply", sentAt = 2000, playerName = "Alice" },
+  }
+  conv.lastIncomingAt = 2000
+  return conv
+end
+local guildConv = threadSeen("group::guild::sunset knights",
+  { family = "group", channel = "GUILD", title = "Guild", guildName = "Sunset Knights" })
+eq(Win.ReadMarkerIndex(guildConv), nil, "B3. a group thread takes no read marker")
+for _, row in ipairs(Win.TranscriptRows(guildConv, {})) do
+  eq(row.seenAt, nil, "B3. group thread row " .. tostring(row.id) .. " carries no seenAt")
+end
+local chanConv = threadSeen("channel::trade - city",
+  { family = "channel", channel = "CHANNEL", title = "Trade - City", channelBaseName = "Trade - City" })
+eq(Win.ReadMarkerIndex(chanConv), nil, "B3. a channel thread takes no read marker")
+for _, row in ipairs(Win.TranscriptRows(chanConv, {})) do
+  eq(row.seenAt, nil, "B3. channel thread row " .. tostring(row.id) .. " carries no seenAt")
+end
+-- Whisper control: the same shape still marks the answered line.
+local whisperConv = Store.Find(world.rt.store, "wow::WOW::alice")
+whisperConv.messages = {
+  { id = "w1", direction = "out", kind = "user", text = "hi", sentAt = 1000 },
+  { id = "w2", direction = "in", kind = "user", text = "yo", sentAt = 2000, playerName = "Alice" },
+}
+whisperConv.lastIncomingAt = 2000
+eq(Win.ReadMarkerIndex(whisperConv), 1, "B3. a whisper thread still takes the read marker")
+eq(Win.TranscriptRows(whisperConv, {})[1].seenAt, 2000, "B3. whisper row still carries seenAt")
+
+-- N5: untracking hides the row again; the stored record stays.
+Win.ToggleChannelTrack("Trade - City", false)
+eq(#Win.BuildEntries(world.rt, ""), 0, "N5. untracking hides the channel row")
+check(Store.Find(world.rt.store, "channel::trade - city") ~= nil, "N5. untracking keeps the stored record")
+
+-- N5/N8: §2.1 empty-rail copy per tab.
+world.character.activeTab = "groups"
+eq(Win.EmptyRailText(), "No group chat yet — guild, party and raid chat will show up here.",
+  "N5. groups empty-rail copy (§2.1)")
+world.character.activeTab = "channels"
+eq(Win.EmptyRailText(), "You have not joined any channels.",
+  "N5. channels empty-rail copy, none joined (§2.1)")
+world.character.activeTab = "whispers"
+eq(Win.EmptyRailText(), "No chats yet", "N5. whispers empty-rail copy stands")
+
+-- N7: the composer placeholder names the chat type only, never the
+-- joined guild title.
+eq(Win.ComposerPlaceholderFor({ family = "group", title = "Guild", guildName = "Sunset Knights" }),
+  "Enter to send — Guild", "N7. guild placeholder is the chat type only")
+eq(Win.ComposerPlaceholderFor({ family = "group", title = "Officer", guildName = "Sunset Knights" }),
+  "Enter to send — Officer", "N7. officer placeholder is the chat type only")
+eq(Win.ComposerPlaceholderFor({ family = "whisper", displayName = "Alice" }), "Enter to send",
+  "N7. whisper placeholder stands")
+
+print(("-- whispers_groups_channels_spec: %d checks, %d failed"):format(checks, failed))
 io.stdout:flush()
 if failed > 0 then
   os.exit(1)

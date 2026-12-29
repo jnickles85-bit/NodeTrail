@@ -447,6 +447,9 @@ local M = {
   TAB_COUNT = 3,
   GLYPH_CHANNELS_PICK = "+",
   TAB_LABELS = { whispers = "Whispers", groups = "Groups", channels = "Channels" },
+  -- §2.1 rail caption per tab: the Whispers tab's rail is the contacts list,
+  -- so its caption is "Contacts", never the tab's own label "Whispers".
+  RAIL_CAPTIONS = { whispers = "Contacts", groups = "Groups", channels = "Channels" },
   TAB_ORDER = { "whispers", "groups", "channels" },
   TOP_BAR_HEIGHT = 32,
   COMPOSER_HEIGHT = 48,
@@ -920,6 +923,31 @@ Win.EMPTY_TRANSCRIPT_TEXT =
 -- that matches nothing. §2.6: "Every state below is painted, not assumed."
 Win.EMPTY_RAIL_TEXT = "No chats yet"
 
+-- §2.1 empty-rail copy, per tab. Channels distinguish "joined nothing"
+-- from "joined but tracking nothing" (the + checklist is the fix for the
+-- second); when the joined list cannot be read, the tracked line stands.
+function Win.EmptyRailText()
+  local tab = Win.ActiveTab()
+  if tab == "groups" then
+    return "No group chat yet — guild, party and raid chat will show up here."
+  end
+  if tab == "channels" then
+    local joined = nil
+    if type(W.Actions) == "table" and type(W.Actions.JoinedChannels) == "function"
+      and type(W.rt) == "table" then
+      local ok, names = pcall(W.Actions.JoinedChannels, W.rt)
+      if ok and type(names) == "table" then
+        joined = names
+      end
+    end
+    if joined ~= nil and #joined == 0 then
+      return "You have not joined any channels."
+    end
+    return "No channels tracked — use + to pick one."
+  end
+  return Win.EMPTY_RAIL_TEXT
+end
+
 -- Layout B §2.6(1)/(5): the composer's two placeholder lines. With a thread
 -- open the empty box invites Enter ("Enter to send"); with no active thread
 -- (a fresh character, or the thread vanished from under the selection) Enter
@@ -1243,8 +1271,25 @@ end
 -- that was itself sent after the reply (the store orders same-second lines by
 -- lineID, and ChronologicalInsert keeps messages in that order). Nothing new
 -- is persisted — the mark is derived from lines P1a already stores.
+-- Seen receipts are 1-to-1 whispers only (§2.3: a group/channel thread has
+-- no Seen line). A conversation whose key is known and is not a whisper key
+-- never takes a read marker; an unknown key (no Identity, or a record built
+-- without a conversationKey) keeps the pre-Card-4 behaviour.
+local function isWhisperConversation(conversation)
+  if type(conversation) ~= "table" or type(conversation.conversationKey) ~= "string" then
+    return true
+  end
+  if Identity == nil or type(Identity.FamilyOfKey) ~= "function" then
+    return true
+  end
+  return Identity.FamilyOfKey(conversation.conversationKey) == "whisper"
+end
+
 function Win.ReadMarkerIndex(conversation)
   if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return nil
+  end
+  if not isWhisperConversation(conversation) then
     return nil
   end
   local answeredAt = tonumber(conversation.lastIncomingAt)
@@ -1341,7 +1386,12 @@ function Win.TranscriptRows(conversation, clashes)
       local inferredSeen = (index == markerIndex) and tonumber(conversation.lastIncomingAt) or nil
       local receiptSeenAt = receiptsOn and tonumber(message.seenAt) or nil
       local seenAt
-      if trueReceipts then
+      if not isWhisperConversation(conversation) then
+        -- Group / channel threads paint no Seen line at all (§2.3): neither
+        -- a true receipt nor the local inference applies to a thread.
+        seenAt = nil
+        receiptSeenAt = nil
+      elseif trueReceipts then
         seenAt = receiptSeenAt
       else
         seenAt = receiptSeenAt or inferredSeen
@@ -1477,6 +1527,12 @@ function Win.BuildEntries(rt, query)
       return
     end
     if family ~= "whisper" then
+      -- Q1 opt-in: an untracked channel keeps its stored record but drops
+      -- out of the rail (untick = stop capture AND hide the row, §2.1).
+      if family == "channel" and not Win.IsChannelTracked(
+        conversation.channelBaseName or string.sub(key, #Identity.CHANNEL_PREFIX + 1)) then
+        return
+      end
       -- Thread row: title, "<Speaker>: <text>" preview, no class icon.
       local title = Win.ThreadTitle(conversation) or conversation.channelBaseName or key
       local preview = Win.ThreadPreview(conversation)
@@ -2626,6 +2682,23 @@ local function updateComposerGrowth(edit)
   Win.PaintTranscript()
 end
 
+-- The composer's placeholder for a selected conversation. Threads name
+-- the chat type only ("Enter to send — Guild"), never the joined title
+-- ("Guild — Sunset Knights") — §2.3's placeholder shape.
+function Win.ComposerPlaceholderFor(conversation)
+  if type(conversation) ~= "table" then
+    return Win.COMPOSER_PLACEHOLDER
+  end
+  if conversation.family == "group" or conversation.family == "channel" then
+    local title = type(conversation.title) == "string" and conversation.title ~= ""
+      and conversation.title or nil
+    if title ~= nil then
+      return "Enter to send — " .. title
+    end
+  end
+  return Win.COMPOSER_PLACEHOLDER
+end
+
 local function refreshComposerChrome()
   local filled = composerHasText()
   local ph = W.composerPlaceholder
@@ -2642,8 +2715,7 @@ local function refreshComposerChrome()
       local key = Win.ActiveKey()
       local conversation = type(W.rt) == "table" and type(W.rt.store) == "table"
         and Store.Find(W.rt.store, key) or nil
-      local title = conversation ~= nil and Win.ThreadTitle(conversation) or nil
-      want = title ~= nil and ("Enter to send — " .. title) or Win.COMPOSER_PLACEHOLDER
+      want = Win.ComposerPlaceholderFor(conversation)
     end
     setText(ph, want)
     if filled then
@@ -3889,9 +3961,14 @@ function Win.Relayout()
   -- Card 4 (Q6): the tab band under the composer, in the column only.
   if type(W.tabBar) == "table" then
     local tabLeft = layout.railOpen and (M.HEADER_PAD_X + layout.railWidth + M.RAIL_DIVIDER) or M.HEADER_PAD_X
+    -- Card 4 (Q6): the tab band is the column's bottom 32px, UNDER the
+    -- composer and flush to the window's bottom edge; the composer footer
+    -- sits directly on top of it (see below) and the well ends at the
+    -- footer's top hairline. Spans the column's left edge to the window's
+    -- right edge; TabWidth keeps the third tab short of the grip.
     call(W.tabBar, "ClearAllPoints")
-    call(W.tabBar, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", tabLeft, M.HEADER_PAD_X)
-    call(W.tabBar, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", -M.HEADER_PAD_X - M.SEND_RIGHT_INSET, M.HEADER_PAD_X)
+    call(W.tabBar, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", tabLeft, 0)
+    call(W.tabBar, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     call(W.tabBar, "SetHeight", M.TAB_BAR_HEIGHT)
     call(W.tabBar, "Show")
     if type(W.tabs) == "table" then
@@ -3922,12 +3999,13 @@ function Win.Relayout()
       end
     end
   end
-  -- The Channels tab's "+" checklist picker at the search row's right end.
+  -- The Channels tab's "+" checklist picker in the search row's action slot
+  -- — the pencil's slot (TOPRIGHT -8, -12, 24px), not beside the search box.
   if type(W.channelPick) == "table" then
     if Win.ActiveTab() == "channels" and layout.railOpen then
       call(W.channelPick, "ClearAllPoints")
       call(W.channelPick, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT",
-        -(M.CONTACT_SEARCH_MARGIN + M.SEARCH_PENCIL_SIZE + M.SEARCH_PENCIL_GAP), -M.TOP_BAR_HEIGHT)
+        -M.CONTACT_SEARCH_MARGIN, -(M.CONTACT_SEARCH_MARGIN + T.space.xs))
       call(W.channelPick, "SetSize", M.SEARCH_PENCIL_SIZE, M.SEARCH_PENCIL_SIZE)
       call(W.channelPick, "Show")
     else
@@ -3947,7 +4025,9 @@ function Win.Relayout()
     call(W.searchPencil, "ClearAllPoints")
     call(W.searchPencil, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT",
       pencilOffsetX, pencilOffsetY)
-    if layout.railOpen then
+    -- §2.1 action slot: the pencil is the Whispers tab's; Groups and
+    -- Channels hide it (Channels shows "+" in the same slot instead).
+    if layout.railOpen and Win.ActiveTab() == "whispers" then
       call(W.searchPencil, "Show")
     else
       call(W.searchPencil, "Hide")
@@ -4020,8 +4100,9 @@ function Win.Relayout()
   local footer = W.composerFooter
   if type(footer) == "table" then
     call(footer, "ClearAllPoints")
-    call(footer, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", layout.railPart, 0)
-    call(footer, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    -- Directly above the tab band (Q6): no gap, no overlap.
+    call(footer, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", layout.railPart, M.TAB_BAR_HEIGHT)
+    call(footer, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, M.TAB_BAR_HEIGHT)
     call(footer, "SetHeight", layout.composerHeight)
   end
   local composerBg = W.composerBg
@@ -4210,11 +4291,7 @@ function Win.PaintRail(entries)
   -- zero rows to paint — and never while the drawer is closed (the pane is
   -- hidden then anyway). One entry or more hides it again.
   if type(W.railEmpty) == "table" then
-    -- Card 4: the empty state names the active tab ("No groups yet", ...).
-    local emptyText = Win.ActiveTab() == "groups" and "No groups yet"
-      or Win.ActiveTab() == "channels" and "No tracked channels yet"
-      or Win.EMPTY_RAIL_TEXT
-    setText(W.railEmpty, emptyText)
+    setText(W.railEmpty, Win.EmptyRailText())
     if #entries == 0 and (layout == nil or layout.railOpen ~= false) then
       call(W.railEmpty, "Show")
     else
@@ -4745,17 +4822,17 @@ function Win.PaintTranscript()
   if type(W.emptyState) == "table" then
     if painted == 0 then
       -- Card 4: a thread's empty well names the thread; a tab with no
-      -- selection points at the tab; the whisper default stands otherwise.
-      if Win.ActiveKey() ~= nil and type(W.rt) == "table" and type(W.rt.store) == "table" then
-        local activeConv = Store.Find(W.rt.store, Win.ActiveKey())
-        local threadTitle = activeConv ~= nil and Win.ThreadTitle(activeConv) or nil
-        if threadTitle ~= nil then
-          setText(W.emptyState, "No messages yet in " .. threadTitle .. ".")
-        elseif Win.ActiveTab() ~= "whispers" then
-          setText(W.emptyState, "No messages yet. Select a thread, or pick a channel from the + checklist.")
-        else
-          setText(W.emptyState, Win.EMPTY_TRANSCRIPT_TEXT)
-        end
+      -- selection (ActiveKey() == nil included — never stale text from the
+      -- previous tab) points at the tab; the whisper default stands otherwise.
+      local activeConv = Win.ActiveKey() ~= nil and type(W.rt) == "table"
+        and type(W.rt.store) == "table" and Store.Find(W.rt.store, Win.ActiveKey()) or nil
+      local threadTitle = activeConv ~= nil and Win.ThreadTitle(activeConv) or nil
+      if threadTitle ~= nil then
+        setText(W.emptyState, "No messages yet in " .. threadTitle .. ".")
+      elseif Win.ActiveTab() ~= "whispers" then
+        setText(W.emptyState, "No messages yet. Select a thread, or pick a channel from the + checklist.")
+      else
+        setText(W.emptyState, Win.EMPTY_TRANSCRIPT_TEXT)
       end
       call(W.emptyState, "Show")
     else
@@ -4919,7 +4996,9 @@ function Win.PaintTabs()
       end
       local unread = Win.TabUnread(tab)
       if type(entry.pill) == "table" then
-        if unread > 0 then
+        -- §2.1: the count pill shows on an inactive tab only — the active
+        -- tab's rows (and the toggle pill, rail closed) carry the counts.
+        if unread > 0 and not isActive then
           local cr, cg, cb = T.R("accent")
           local hex = string.format("%02x%02x%02x",
             math.floor((cr or 0) * 255 + 0.5), math.floor((cg or 0) * 255 + 0.5),
@@ -4959,8 +5038,9 @@ function Win.PaintHeaderThread()
     paintHeaderButton(W.railToggle)
   end
   if type(W.railCaption) == "table" then
-    -- Card 4: the caption is the active tab's name.
-    setText(W.railCaption, M.TAB_LABELS[Win.ActiveTab()] or M.HEADER_RAIL_CAPTION)
+    -- §2.1: the caption is the tab's rail name — "Contacts" on Whispers,
+    -- never the tab label "Whispers".
+    setText(W.railCaption, M.RAIL_CAPTIONS[Win.ActiveTab()] or M.HEADER_RAIL_CAPTION)
     if type(W.railCaption) == "table" then
       sizeText(W.railCaption, M.LABEL_SIZE)
     end
@@ -6693,17 +6773,18 @@ function Win.Toast(conversationKey, message, isActive)
       and (conversation.displayName or conversation.contactDisplayName or conversation.battleTag))
       or "Whisper"
   end
-  -- Card 4: a thread toast names the thread, with the speaker as a prefix on
-  -- the preview ("Guild — Alice" / "Guild" header, "Alice: <text>").
+  -- Card 4 (§2.8): the sender line is the speaker's name; the thread's
+  -- title is the context word on the preview line, so a mention is never
+  -- ambiguous about where it came from.
   local threadTitle = type(conversation) == "table" and Win.ThreadTitle(conversation) or nil
-  local name = threadTitle or Win.DisplayName(rawName, clashes)
+  local name = Win.DisplayName(rawName, clashes)
   local classTag = (type(conversation) == "table" and conversation.classTag) or message.classTag
   W._toastKey = conversationKey
   W._toastRemaining = M.TOAST_SECONDS
   setText(W.toastName, name)
   local previewText = tostring(message.text or "")
   if threadTitle ~= nil and type(rawName) == "string" and rawName ~= "" then
-    previewText = rawName .. ": " .. previewText
+    previewText = threadTitle .. ": " .. previewText
   end
   setText(W.toastPreview, Win.ToastPreviewText(previewText))
   if type(W.toastAvatar) == "table" then
