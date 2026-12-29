@@ -1098,7 +1098,7 @@ local function buildWhispersSection()
   end
   for slot = 1, 10 do
     if type(whispersQuickRows[slot]) ~= "table" then
-      local row = (type(T.NewFrame) == "function") and T.NewFrame("Frame", nil, page) or nil
+      local row = (type(T.NewFrame) == "function") and T.NewFrame("Frame", nil, content) or nil
       if type(row) == "table" then
         whispersQuickRows[slot] = row
         whispersRows[#whispersRows + 1] = row
