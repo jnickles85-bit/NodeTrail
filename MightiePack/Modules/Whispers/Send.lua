@@ -402,6 +402,69 @@ function Send.SendLong(rt, payload, parts)
   return true
 end
 
+-- ── Card 4: group / channel sends ───────────────────────────────────────────
+-- Threads send on the client's own channels, directly, never split, never
+-- queued, never via the comm channel. Refusals land in the shipped status
+-- band with the short reason.
+local THREAD_SEND_TYPES = { GUILD = true, OFFICER = true, PARTY = true, RAID = true, CHANNEL = true }
+
+local function channelIndexFor(rt, payload, conversation)
+  local baseName = payload.channelBaseName or (conversation and conversation.channelBaseName)
+  local getChannelName = (rt and rt.getChannelName) or rawget(_G, "GetChannelName")
+  if type(baseName) ~= "string" or baseName == "" or type(getChannelName) ~= "function" then
+    return nil
+  end
+  local ok, id = pcall(getChannelName, baseName)
+  if ok and type(id) == "number" and id > 0 then
+    return id
+  end
+  return nil
+end
+
+local function refuse(rt, conversationKey, reason)
+  rt.sendStatusByConversation = type(rt.sendStatusByConversation) == "table" and rt.sendStatusByConversation or {}
+  rt.sendStatusByConversation[conversationKey] = Transport.FromStatus("Send unavailable", reason)
+  refresh(rt)
+  return false
+end
+
+local function threadReadOnly(rt, conversationKey, conversation)
+  local Actions = W.Actions
+  if type(Actions) == "table" and type(Actions.ThreadReadOnly) == "function" then
+    local ok, readOnly = pcall(Actions.ThreadReadOnly, rt, conversationKey)
+    if ok and readOnly then
+      return true
+    end
+  end
+  return false
+end
+
+function Send.HandleThread(rt, payload, conversationKey)
+  -- Read-only outranks every other refusal (the A-2 rule).
+  if threadReadOnly(rt, conversationKey, payload) then
+    return refuse(rt, conversationKey, "Read-only")
+  end
+  if #payload.text > TextLimits.MESSAGE_MAX_BYTES then
+    return refuse(rt, conversationKey, "Message too long")
+  end
+  if not Transport.CanSendGroupSay(rt.chatApi) then
+    return refuse(rt, conversationKey, "No sender API")
+  end
+  local channelIndex
+  if payload.channel == "CHANNEL" then
+    channelIndex = channelIndexFor(rt, payload, Store.Find(rt.store, conversationKey))
+    if channelIndex == nil then
+      return refuse(rt, conversationKey, "Not in this channel")
+    end
+  end
+  Transport.SendGroupSay(rt.chatApi, payload.channel, payload.text, channelIndex)
+  rt.sendStatusByConversation = type(rt.sendStatusByConversation) == "table" and rt.sendStatusByConversation or {}
+  rt.sendStatusByConversation[conversationKey] = nil
+  playSentSound(rt)
+  refresh(rt)
+  return true
+end
+
 -- ── Send.Handle ─────────────────────────────────────────────────────────────
 function Send.Handle(rt, payload)
   if type(rt) ~= "table" or type(payload) ~= "table" then
@@ -424,6 +487,13 @@ function Send.Handle(rt, payload)
     end
     conversationKey = Identity.BuildConversationKey(rt.localProfileId, contact.contactKey)
     payload.conversationKey = conversationKey
+  end
+
+  -- Card 4: group / channel thread sends take the thread branch before the
+  -- whisper availability checks (no split, no pending, no comm).
+  if THREAD_SEND_TYPES[channel] == true and Identity ~= nil
+    and type(Identity.IsThreadKey) == "function" and Identity.IsThreadKey(conversationKey) then
+    return Send.HandleThread(rt, payload, conversationKey)
   end
 
   -- 0. Bundle A-2: another character's history is read-only — never send into

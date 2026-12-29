@@ -32,6 +32,13 @@ local QUARANTINE_PREFIX = "quarantine::"
 Identity.QUARANTINE_PREFIX = QUARANTINE_PREFIX
 Identity.EPHEMERAL_BN_PREFIX = "unresolved::bn:"
 
+-- Card 4 thread key prefixes (spec §2.6): group and channel threads are
+-- account-level families keyed by the family word itself.
+local GROUP_PREFIX = "group::"
+local CHANNEL_PREFIX = "channel::"
+Identity.GROUP_PREFIX = GROUP_PREFIX
+Identity.CHANNEL_PREFIX = CHANNEL_PREFIX
+
 -- ── Faction inference (Model/Identity/Factions.lua) ─────────────────────────
 local ALLIANCE_RACES = {
   Human = true, Dwarf = true, NightElf = true, Gnome = true, Draenei = true,
@@ -298,7 +305,8 @@ end
 -- original's field). That key/owner is the only thing that makes a thread
 -- "another character's history": a shared `wow::` / `bnet::` / quarantine /
 -- unresolved key is never foreign.
-local SHARED_KEY_FAMILIES = { wow = true, bnet = true, quarantine = true, unresolved = true }
+local SHARED_KEY_FAMILIES = { wow = true, bnet = true, quarantine = true, unresolved = true,
+  group = true, channel = true }
 
 -- The profile id that owns this conversation, or nil when the key is one of
 -- the shared account-wide families (or unreadable).
@@ -541,6 +549,114 @@ function Identity.ResolveConversationByCharacterName(runtime, name)
   scan(source.transient)
   if count == 1 then
     return found
+  end
+  return nil
+end
+
+-- ── Card 4: group / channel thread keys ─────────────────────────────────────
+-- The family of a conversation key, from its prefix — the one classifier.
+-- `whisper` covers every person key (wow::, bnet::, quarantine::,
+-- unresolved:: and the <profileId>:: fallback); `group` and `channel` are
+-- the thread families. The prefix is authoritative.
+function Identity.FamilyOfKey(key)
+  if type(key) ~= "string" then
+    return "whisper"
+  end
+  if string.sub(key, 1, #GROUP_PREFIX) == GROUP_PREFIX then
+    return "group"
+  end
+  if string.sub(key, 1, #CHANNEL_PREFIX) == CHANNEL_PREFIX then
+    return "channel"
+  end
+  return "whisper"
+end
+
+function Identity.IsThreadKey(key)
+  local family = Identity.FamilyOfKey(key)
+  return family == "group" or family == "channel"
+end
+
+-- group::<family>::<token> — family is guild / officer / party / raid.
+-- The token is a guild name (lowercased), a leader GUID, or the
+-- session-scoped fallback (SessionGroupKey).
+function Identity.GroupKey(family, token)
+  if type(family) ~= "string" or family == "" then
+    return nil
+  end
+  local tokenText = type(token) == "string" and token or tostring(token)
+  if tokenText == "" then
+    return nil
+  end
+  -- The key is case-folded once here so every caller (ingest, Window, specs)
+  -- builds the same thread for the same group.
+  return GROUP_PREFIX .. string.lower(family) .. "::" .. string.lower(tokenText)
+end
+
+-- The leaderless fallback key, session-scoped (Amendment A1.2): the stamp is
+-- minted once per login by Core.BuildRuntime and never reused, so two
+-- logins with no leader never share a fallback thread.
+function Identity.SessionGroupKey(family, sessionStamp)
+  if type(family) ~= "string" or family == "" then
+    return nil
+  end
+  if type(sessionStamp) ~= "string" or sessionStamp == "" then
+    return nil
+  end
+  return GROUP_PREFIX .. string.lower(family) .. "::session::" .. sessionStamp
+end
+
+-- channel::<baseName> — baseName lowercased; the zone channels already
+-- carry the zone in their name, so two zones never pool.
+function Identity.ChannelKey(baseName)
+  if type(baseName) ~= "string" then
+    return nil
+  end
+  local trimmed = string.match(baseName, "^%s*(.-)%s*$")
+  if trimmed == nil or trimmed == "" then
+    return nil
+  end
+  return CHANNEL_PREFIX .. string.lower(trimmed)
+end
+
+-- The live party/raid leader's GUID (Q5: one thread per group), or nil when
+-- no leader can be read. opts injects the client reads for headless specs;
+-- otherwise rawget(_G, ...) with pcall, failing closed. The player's own
+-- GUID is the leader's when the player leads.
+function Identity.GroupLeaderToken(family, opts)
+  opts = type(opts) == "table" and opts or {}
+  if family ~= "party" and family ~= "raid" then
+    return nil
+  end
+  local unitIsGroupLeader = opts.unitIsGroupLeader or rawget(_G, "UnitIsGroupLeader")
+  local unitGUID = opts.unitGUID or rawget(_G, "UnitGUID")
+  local unitExists = opts.unitExists or rawget(_G, "UnitExists")
+  if type(unitIsGroupLeader) ~= "function" or type(unitGUID) ~= "function" then
+    return nil
+  end
+  local units
+  if family == "party" then
+    units = { "player", "party1", "party2", "party3", "party4" }
+  else
+    units = { "player" }
+    for index = 1, 40 do
+      units[#units + 1] = "raid" .. tostring(index)
+    end
+  end
+  for _, unit in ipairs(units) do
+    local existsOk = true
+    if unit ~= "player" and type(unitExists) == "function" then
+      local ok, exists = pcall(unitExists, unit)
+      existsOk = ok and exists == true
+    end
+    if existsOk then
+      local okLeader, isLeader = pcall(unitIsGroupLeader, unit)
+      if okLeader and isLeader == true then
+        local okGuid, guid = pcall(unitGUID, unit)
+        if okGuid and type(guid) == "string" and guid ~= "" then
+          return guid
+        end
+      end
+    end
   end
   return nil
 end

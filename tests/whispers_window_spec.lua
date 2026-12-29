@@ -222,7 +222,7 @@ end
 
 -- ── A fresh copy of the pack's Whispers module (Theme + engine + window) ────
 local ENGINE_FILES = {
-  "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
+  "Identity.lua", "Mention.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
   "Store.lua", "Transport.lua", "Comm.lua", "Who.lua", "Pending.lua", "Ingest.lua", "Send.lua",
   "Filters.lua", "Core.lua", "Actions.lua",
 }
@@ -391,8 +391,8 @@ do
     "a fresh layout has the rail open at 220")
   check(open.columnWidth == 420 and open.contentWidth == 420, "the conversation column is 641 - 221 = 420")
   check(open.contactsHeight == 560 - M.TOP_BAR_HEIGHT, "contactsHeight = height - topBarHeight")
-  check(open.threadHeight == open.contentHeight - open.composerHeight - 1,
-    "threadHeight = contentHeight - composerHeight - 1")
+  check(open.threadHeight == open.contentHeight - open.composerHeight - 1 - M.TAB_BAR_HEIGHT,
+    "threadHeight = contentHeight - composerHeight - 1 - tab band (Card 4)")
   check(open.contactsListHeight == open.contactsHeight - M.SEARCH_TOTAL_HEIGHT,
     "contactsListHeight = contactsHeight - search strip")
   check(open.threadWidth == 408, "threadWidth = the 420 column - the 12px scroll cue gutter = 408")
@@ -472,8 +472,8 @@ do
   check(world.W.contactsPane:GetWidth() == 220 and world.W.contactsPane:GetHeight() == 528,
     "Layout B: contacts pane is 220 x 528")
   check(world.W.transcriptPane:GetWidth() == 420
-    and world.W.transcriptPane:GetHeight() == 528 - world.Win.METRICS.COMPOSER_HEIGHT - 1,
-    "Layout B: the well is 420 x (contacts height - composer footer - the hairline)")
+    and world.W.transcriptPane:GetHeight() == 528 - world.Win.METRICS.COMPOSER_HEIGHT - 1 - world.Win.METRICS.TAB_BAR_HEIGHT,
+    "Layout B: the well is 420 x (contacts height - composer footer - hairline - tab band)")
   check(world.W.composerBg:GetHeight() == world.Win.METRICS.COMPOSER_EDIT_HEIGHT
     and world.W.composerBg:GetWidth() == 420 - world.Win.METRICS.COMPOSER_PAD_X
       - world.Win.METRICS.SEND_RIGHT_INSET - world.Win.METRICS.SEND_BUTTON_GAP
@@ -1343,7 +1343,25 @@ do
     and W.railList.frame:IsShown() == true, "an open rail shows the pane, search and list")
   check(W.railToggle._label:GetText() == "<", "the toggle reads \"<\" with the rail open")
   check(W.railCaption:IsShown() == true and W.railCaption:GetText() == "Contacts",
-    "the \"Contacts\" caption shows while the rail is open")
+    "the rail caption names the active tab (\"Contacts\" on Whispers, §2.1) while the rail is open")
+
+  -- B1 (Q6): the tab band is the window's bottom 32px, UNDER the composer:
+  -- band bottom flush with the window's bottom edge, composer footer
+  -- directly on top of the band (no gap, no overlap), well height shrunk
+  -- by the band so the well ends at the footer's top hairline.
+  local tbP, _, _, tbX, tbY = W.tabBar:GetPoint(1)
+  local tbP2, _, _, tbX2, tbY2 = W.tabBar:GetPoint(2)
+  local ftP, _, _, ftX, ftY = W.composerFooter:GetPoint(1)
+  local ftP2, _, _, ftX2, ftY2 = W.composerFooter:GetPoint(2)
+  check(tbP == "BOTTOMLEFT" and tbY == 0 and tbP2 == "BOTTOMRIGHT" and tbY2 == 0 and tbX2 == 0,
+    "B1: the tab band sits on the window's bottom edge (y 0, to the right edge) — got "
+      .. tostring(tbP) .. " y=" .. tostring(tbY) .. " / " .. tostring(tbP2) .. " y=" .. tostring(tbY2))
+  check(ftP == "BOTTOMLEFT" and ftY == M.TAB_BAR_HEIGHT and ftP2 == "BOTTOMRIGHT" and ftY2 == M.TAB_BAR_HEIGHT,
+    "B1: the composer footer sits directly above the tab band (bottom y = TAB_BAR_HEIGHT)")
+  check(ftY == tbY + M.TAB_BAR_HEIGHT
+    and W.layout.height - M.TOP_BAR_HEIGHT - W.transcriptPane:GetHeight()
+      == ftY + W.composerFooter:GetHeight() + M.RAIL_DIVIDER,
+    "B1: composer bottom meets the band top and the well ends one hairline above the composer")
 
   -- Closing while a search filter is up clears it, so the drawer reopens
   -- unfiltered (§2.2).
@@ -2898,8 +2916,8 @@ do
   check(L(nil).composerHeight == M.COMPOSER_HEIGHT and L(0).composerHeight == M.COMPOSER_HEIGHT,
     "W22. no composer line count (or zero) is one line")
   for _, l in ipairs({ one, two, three }) do
-    check(l.threadHeight == l.contentHeight - l.composerHeight - 1,
-      "W22. threadHeight = contentHeight - composerHeight - 1 at every line count")
+    check(l.threadHeight == l.contentHeight - l.composerHeight - 1 - M.TAB_BAR_HEIGHT,
+      "W22. threadHeight = contentHeight - composerHeight - 1 - tab band at every line count")
     check(l.threadWidth == one.threadWidth and l.contentWidth == one.contentWidth
       and l.contactsWidth == one.contactsWidth,
       "W22. the column and the rail do not change with the composer")
@@ -2911,7 +2929,7 @@ do
   local floorThree = L(3, 640, M.WINDOW_MIN_HEIGHT)
   check(floorThree.composerHeight == M.COMPOSER_HEIGHT + 2 * LINE,
     "W22. at the 640×320 floor the grown composer still gets its three lines")
-  check(floorThree.threadHeight == floorThree.contentHeight - floorThree.composerHeight - 1
+  check(floorThree.threadHeight == floorThree.contentHeight - floorThree.composerHeight - 1 - M.TAB_BAR_HEIGHT
     and floorThree.threadHeight > 0,
     "W22. at the floor the well stays positive (got " .. tostring(floorThree.threadHeight) .. ")")
   local negative = 0
@@ -2933,8 +2951,8 @@ do
   check(base.box == M.COMPOSER_EDIT_HEIGHT and base.footer == M.COMPOSER_HEIGHT
     and base.send == M.COMPOSER_EDIT_HEIGHT,
     "W22. an empty composer is one line: 48 footer, 32 box, 32 Send")
-  check(base.thread == 528 - M.COMPOSER_HEIGHT - 1 and base.thread == W.layout.threadHeight,
-    "W22. the well is 479 tall at one line")
+  check(base.thread == 528 - M.COMPOSER_HEIGHT - 1 - M.TAB_BAR_HEIGHT and base.thread == W.layout.threadHeight,
+    "W22. the well is 447 tall at one line (tab band included)")
   check(base.sendTop == base.boxTop, "W22. Send's top is the box's top")
 
   -- Wrapped text grows the box: 70 glyphs is two lines in a 501px box, 160 is three.
@@ -3167,7 +3185,7 @@ do
   local baseFooter = W.composerFooter:GetHeight()
   local baseThread = W.transcriptPane:GetHeight()
   local baseBox = W.composerBg:GetHeight()
-  check(baseFooter == M.COMPOSER_HEIGHT and baseThread == 479, "precondition: footer 48, well 479")
+  check(baseFooter == M.COMPOSER_HEIGHT and baseThread == 447, "precondition: footer 48, well 447 (tab band)")
 
   -- No sender API in this world: pressing Send is refused.
   W.composer:SetText("hello Alice")
@@ -4536,7 +4554,7 @@ do
     and W2.closeBtn.backdropColor ~= nil and near(W2.closeBtn.backdropColor[4], 1),
     "W34. the close x is a real pack button at rest (cardBg fill + cardLine edge), not a bare glyph")
   check(W2.railCaption:IsShown() == true and W2.railCaption:GetText() == "Contacts",
-    "W34. the rail caption \"Contacts\" shows while the rail is open")
+    "W34. the rail caption names the active tab (\"Contacts\" on Whispers, §2.1) while the rail is open")
   local lp, lrel, lrelPoint, lx = W2.title:GetPoint(1)
   check(lp == "LEFT" and lx == Win2.ThreadLeft(true),
     "W34. with no thread selected the title starts at the column's left edge (233, rail open)")
@@ -5993,6 +6011,38 @@ do
   _G.C_AddOns, _G.ChatFrameUtil = nil, nil
   _G.UnitName, _G.UnitClass, _G.UnitGUID, _G.BNGetInfo = nil, nil, nil, nil
   _G.GetRealmName, _G.InCombatLockdown = nil, nil
+end
+
+-- ── Fix round (PR #471 audit): N4 action slot + B2 caption drift ────────────
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  local M = Win.METRICS
+  local T = world.pkg.Theme
+  Win.Bind(rt)
+  Win.Show()
+  -- Whispers: pencil in the search row's slot, no "+".
+  check(W.searchPencil:IsShown() == true and W.channelPick:IsShown() == false,
+    "N4: Whispers tab shows the pencil and no +")
+  check(W.railCaption:GetText() == "Contacts", "B2: caption is Contacts on Whispers")
+  -- Groups: no pencil, no "+".
+  Win.SelectTab("groups")
+  Win.Relayout()
+  check(W.searchPencil:IsShown() == false and W.channelPick:IsShown() == false,
+    "N4: Groups tab hides the pencil and shows no +")
+  Win.PaintHeaderThread()
+  check(W.railCaption:GetText() == "Groups", "B2: caption is Groups on Groups")
+  -- Channels: "+" in the pencil's slot (-8, -12), pencil hidden.
+  Win.SelectTab("channels")
+  Win.Relayout()
+  local cp, crel, _, cx, cy = W.channelPick:GetPoint(1)
+  check(W.searchPencil:IsShown() == false and W.channelPick:IsShown() == true
+    and cp == "TOPRIGHT" and crel == W.contactsPane
+    and cx == -M.CONTACT_SEARCH_MARGIN and cy == -(M.CONTACT_SEARCH_MARGIN + T.space.xs),
+    "N4: Channels tab shows + in the pencil's slot (-8, -12) and hides the pencil — got "
+      .. tostring(cp) .. " " .. tostring(cx) .. "," .. tostring(cy))
+  Win.PaintHeaderThread()
+  check(W.railCaption:GetText() == "Channels", "B2: caption is Channels on Channels")
 end
 
 if failed == 0 then
