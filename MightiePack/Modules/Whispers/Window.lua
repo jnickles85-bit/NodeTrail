@@ -2222,52 +2222,68 @@ end
 -- (composer, search, new-target entry). SetPropagateKeyboardInput is combat-
 -- protected (it raises ADDON_ACTION_BLOCKED even inside pcall), so no call to
 -- it happens while pkg.InCombat() is true — the same guard as setPropagate.
--- Every non-handled key re-arms propagation (the Theme.lua Dropdown lesson: a
--- flag turned off and never turned back swallows every keystroke for the
--- session).
-local function setEditPropagate(edit, flag)
+--
+-- Card t_a024985e (Jeremy's live report, Dec 28 2026): a Whispers EditBox
+-- that holds focus must CONSUME its keys. The Tab hook used to call
+-- SetPropagateKeyboardInput(true) on every non-TAB key ("re-arm propagation");
+-- propagation ON hands the same key-down out to the game's binding layer, so
+-- a digit typed into the composer both entered text AND fired the action bar
+-- ("1900" / "2 stacks" cast spells mid-combat) — and the combat early-return
+-- left that true in place for the whole fight.
+--
+-- So nothing here ever asks for propagation: the flag is only ever set FALSE
+-- (at creation, on focus gained, on focus lost and on every key, TAB
+-- included). The client's default for a keyboard-enabled frame is consume —
+-- Theme.lua's Dropdown had to turn propagation ON so its menu would stop
+-- eating keys — and an unfocused EditBox is not the keyboard target, so a
+-- false flag on a box nobody is typing in swallows nothing.
+--
+-- Leaving it false on focus loss is deliberate, not a missing restore: the
+-- setter is combat-protected, so a flag restored to TRUE when a box lost
+-- focus would still be true when the player re-focused the composer in
+-- combat (the guard forbids turning it back off there) — the same live bug,
+-- one click later. A flag that never becomes true cannot be left stale.
+local function combatBlocksPropagation()
+  if type(pkg.InCombat) == "function" then
+    if pkg.InCombat() then
+      return true
+    end
+    return false
+  end
+  local lockdown = rawget(_G, "InCombatLockdown")
+  if type(lockdown) == "function" then
+    local ok, value = pcall(lockdown)
+    if not ok or value then
+      return true
+    end
+  end
+  return false
+end
+
+-- The one way any Whispers EditBox touches the propagation flag: OFF.
+local function consumeEditKeyboard(edit)
   if type(edit) ~= "table" then
     return
   end
-  if type(pkg.InCombat) == "function" then
-    if pkg.InCombat() then
-      return
-    end
-  else
-    local lockdown = rawget(_G, "InCombatLockdown")
-    if type(lockdown) == "function" then
-      local ok, value = pcall(lockdown)
-      if not ok or value then
-        return
-      end
-    end
+  if combatBlocksPropagation() then
+    return
   end
   if type(edit.SetPropagateKeyboardInput) ~= "function" then
     return
   end
-  pcall(edit.SetPropagateKeyboardInput, edit, flag)
+  pcall(edit.SetPropagateKeyboardInput, edit, false)
 end
 
 local function onEditKeyDown(self, key)
-  if type(pkg.InCombat) == "function" then
-    if pkg.InCombat() then
-      return
-    end
-  else
-    local lockdown = rawget(_G, "InCombatLockdown")
-    if type(lockdown) == "function" then
-      local ok, value = pcall(lockdown)
-      if not ok or value then
-        return
-      end
-    end
-  end
-  if key ~= "TAB" then
-    setEditPropagate(self, true)
+  if combatBlocksPropagation() then
     return
   end
-  setEditPropagate(self, false)
-  Win.ToggleRail("tab")
+  -- Every key the box receives is consumed, TAB included, so a digit types
+  -- into the message and never reaches the action bar.
+  consumeEditKeyboard(self)
+  if key == "TAB" then
+    Win.ToggleRail("tab")
+  end
 end
 Win.OnEditKeyDown = onEditKeyDown
 
@@ -2646,12 +2662,16 @@ local function ensureFrame()
         call(search, "SetAllPoints", searchBg)
       end
       call(search, "SetScript", "OnEditFocusGained", function()
+        -- Card t_a024985e: focused = keys consumed (never propagated).
+        consumeEditKeyboard(search)
         if type(searchBg) == "table" then
           local er, eg, eb = T.R("whisperRose")
           call(searchBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
         end
       end)
       call(search, "SetScript", "OnEditFocusLost", function()
+        -- Re-assert the consumed flag: it is never put back to propagating.
+        consumeEditKeyboard(search)
         if type(searchBg) == "table" then
           local er, eg, eb = T.R("cardLine")
           call(searchBg, "SetBackdropBorderColor", er, eg, eb, 1)
@@ -2665,7 +2685,9 @@ local function ensureFrame()
         local ok, value = call(self, "GetText")
         Win.SetSearch((ok and type(value) == "string") and value or "")
       end)
-      -- Tab toggles the rail ONLY while a Whispers EditBox holds focus (§2.2).
+      -- Tab toggles the rail ONLY while a Whispers EditBox holds focus (§2.2),
+      -- and every key it receives is consumed (card t_a024985e: no propagation).
+      consumeEditKeyboard(search)
       call(search, "SetScript", "OnKeyDown", onEditKeyDown)
     end
     -- The pencil: 24x24 GhostButton at the search row's right end, the module's
@@ -2818,18 +2840,25 @@ local function ensureFrame()
     call(composer, "SetMaxBytes", TextLimits.LONG_INPUT_MAX_BYTES)
     call(composer, "SetScript", "OnTextChanged", onComposerTextChanged)
     call(composer, "SetScript", "OnEnterPressed", onComposerEnter)
-    -- Tab toggles the rail while the composer holds text focus (§2.2).
+    -- Tab toggles the rail while the composer holds text focus (§2.2), and
+    -- every key the box receives is consumed (card t_a024985e: a composer that
+    -- propagated its keys cast spells — digits typed AND fired the action bar).
+    consumeEditKeyboard(composer)
     call(composer, "SetScript", "OnKeyDown", onEditKeyDown)
     if type(composerBg) == "table" then
       call(composer, "SetAllPoints", composerBg)
     end
     call(composer, "SetScript", "OnEditFocusGained", function()
+      -- Focused = keys consumed (never propagated).
+      consumeEditKeyboard(composer)
       if type(composerBg) == "table" then
         local er, eg, eb = T.R("whisperRose")
         call(composerBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
       end
     end)
     call(composer, "SetScript", "OnEditFocusLost", function()
+      -- Re-assert the consumed flag: it is never put back to propagating.
+      consumeEditKeyboard(composer)
       if type(composerBg) == "table" then
         local er, eg, eb = T.R("cardLine")
         call(composerBg, "SetBackdropBorderColor", er, eg, eb, 1)
@@ -2961,8 +2990,16 @@ local function ensureFrame()
           Win.ToggleNewTarget(false)
         end
       end)
-      -- Tab toggles the rail while the target entry holds text focus (§2.2).
+      -- Tab toggles the rail while the target entry holds text focus (§2.2),
+      -- and every key it receives is consumed (card t_a024985e: no propagation).
+      consumeEditKeyboard(entry)
       call(entry, "SetScript", "OnKeyDown", onEditKeyDown)
+      call(entry, "SetScript", "OnEditFocusGained", function()
+        consumeEditKeyboard(entry)
+      end)
+      call(entry, "SetScript", "OnEditFocusLost", function()
+        consumeEditKeyboard(entry)
+      end)
     end
     call(targetBg, "Hide")
   end
