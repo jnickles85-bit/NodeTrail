@@ -366,6 +366,89 @@ function Transport.ResolveAccountInfo(bnetApi, bnetAccountID, guid, expectedBatt
   return accountInfo
 end
 
+-- ── Character GUID -> Battle.net account (Bundle A-1) ───────────────────────
+-- A secret-safe equality: a secret value throws on ==, which reads as "not
+-- equal" (fail closed) instead of raising into ingest.
+local function valuesEqual(left, right)
+  if left == nil or right == nil then
+    return false
+  end
+  local ok, equal = pcall(function()
+    return left == right
+  end)
+  return ok and equal == true
+end
+Transport.ValuesEqual = valuesEqual
+
+-- The BattleTag the CLIENT itself puts on an account-info table, or nil. A
+-- missing, non-string, empty or secret tag is no tag at all (A2: a persisted
+-- Battle.net key needs a resolved BattleTag).
+function Transport.ResolvedBattleTag(accountInfo)
+  if type(accountInfo) ~= "table" then
+    return nil
+  end
+  local okRead, tag = pcall(function()
+    return accountInfo.battleTag
+  end)
+  if not okRead then
+    return nil
+  end
+  local issecretvalue = rawget(_G, "issecretvalue")
+  if type(issecretvalue) == "function" then
+    local okSecret, secret = pcall(issecretvalue, tag)
+    if not okSecret or secret then
+      return nil
+    end
+  end
+  if type(tag) ~= "string" then
+    return nil
+  end
+  local okLen, len = pcall(string.len, tag)
+  if not okLen or type(len) ~= "number" or len == 0 then
+    return nil
+  end
+  return tag
+end
+
+-- Character GUID -> the Battle.net account the client says owns it. This is
+-- the ONLY link that may merge a character thread into a Battle.net friend's
+-- thread (one person, one contact): a missing API, a nil answer, or an answer
+-- with no resolved BattleTag all mean "no link" — fail closed, never guess.
+-- Reads: C_BattleNet.GetAccountInfoByGUID(guid) first (the read
+-- ResolveAccountInfo's stage 5 uses), then a friend-list scan for a friend
+-- whose gameAccountInfo.playerGuid is this GUID.
+function Transport.ResolveAccountInfoByGUID(bnetApi, guid)
+  if type(bnetApi) ~= "table" then
+    return nil
+  end
+  local cleanGuid = Transport.SanitizeAccountID(guid)
+  if cleanGuid == nil then
+    return nil
+  end
+  if type(bnetApi.GetAccountInfoByGUID) == "function" then
+    local ok, info = pcall(bnetApi.GetAccountInfoByGUID, cleanGuid)
+    if ok and type(info) == "table" and Transport.ResolvedBattleTag(info) ~= nil then
+      return info
+    end
+  end
+  local count = numFriends(bnetApi)
+  if count ~= nil then
+    for index = 1, count do
+      local ok, info = pcall(bnetApi.GetFriendAccountInfo, index)
+      if ok and type(info) == "table" and Transport.ResolvedBattleTag(info) ~= nil then
+        local okMatch, matched = pcall(function()
+          local gameInfo = info.gameAccountInfo
+          return type(gameInfo) == "table" and valuesEqual(gameInfo.playerGuid, cleanGuid)
+        end)
+        if okMatch and matched then
+          return info
+        end
+      end
+    end
+  end
+  return nil
+end
+
 -- GetPlayerInfoByGUID -> { className, classTag, raceName, raceTag }, pcall'd.
 function Transport.ResolvePlayerInfo(playerInfoByGUID, guid)
   if type(playerInfoByGUID) ~= "function" or guid == nil then
