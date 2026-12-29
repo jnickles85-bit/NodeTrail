@@ -50,6 +50,11 @@ W.SETTINGS_DEFAULTS = {
   flashTaskbarOnWhisper = true,
   requestSound = "ping",
   sentSound = "chime",
+  -- MightiePack comm channel (Comm.lua, Dec 28 2026): the two behaviour
+  -- toggles the original carries. On by default (the original's own defaults);
+  -- OFF means nothing is sent on the channel for that feature.
+  trueSeenReceipts = true,       -- send + show true Seen receipts for pack peers
+  typingIndicators = true,       -- send + show "typing…" for pack peers
 }
 
 -- Fill order for the keys that are actually written at Enable. playSoundOnWhisper
@@ -67,6 +72,8 @@ W.SETTINGS_FILL_KEYS = {
   "flashTaskbarOnWhisper",
   "requestSound",
   "sentSound",
+  "trueSeenReceipts",
+  "typingIndicators",
 }
 
 function W.FillSettingsDefaults(settings)
@@ -110,6 +117,10 @@ W.USER_SETTINGS = {
   "playSoundOnWhisper",
   "playSoundOnSend",
   "flashTaskbarOnWhisper",
+  -- The comm-channel behaviour toggles (Comm.lua): both are real settings the
+  -- Pack Settings page writes through SetUserSetting, and Comm reads them live.
+  "trueSeenReceipts",
+  "typingIndicators",
 }
 
 W.DAY_SECONDS = 86400
@@ -807,7 +818,20 @@ function W.BuildRuntime(opts)
   rt.isChatLocked = function()
     return chatLocked()
   end
+  -- The W-12 seam (Filters.lua:137-146) — it used to be a hardcoded false.
+  -- It now asks the comm channel's real restricted-state read (Comm.lua):
+  -- the ADDON_RESTRICTION_STATE_CHANGED cache, the client's own
+  -- C_RestrictedActions / InChatMessagingLockdown predicates, and a
+  -- restriction-shaped send refusal. FAIL-OPEN: an absent Comm, a throw or an
+  -- unknown answer all read as "not restricted".
   rt.isRestricted = function()
+    local Comm = W.Comm
+    if type(Comm) == "table" and type(Comm.IsRestricted) == "function" then
+      local ok, restricted = pcall(Comm.IsRestricted, rt)
+      if ok then
+        return restricted == true
+      end
+    end
     return false
   end
   rt.isHidingWhispers = function()
@@ -898,6 +922,7 @@ W.HELP_LINES = {
   "/wm hide <on|off> — hide whispers from the default chat frames",
   "/wm reply — open the most recent incoming whisper",
   "/wm perf — print session performance counters",
+  "/wm comm — print the MightiePack comm channel status (peers, counters)",
   "/wm clear — remove the active conversation",
 }
 
@@ -989,6 +1014,17 @@ function W.Slash(msg)
     for _, line in ipairs(PerfCounters.Lines(function()
       return rt.store and rt.store.conversations
     end)) do
+      pkg.Print(line)
+    end
+    return
+  end
+  if command == "comm" then
+    local Comm = W.Comm
+    if type(Comm) ~= "table" or type(Comm.StatusLines) ~= "function" then
+      pkg.Print("Whispers comm: not available.")
+      return
+    end
+    for _, line in ipairs(Comm.StatusLines(rt)) do
       pkg.Print(line)
     end
     return
@@ -1088,6 +1124,13 @@ function W.Enable(def)
 
   -- 6. Event frame; 7. slash; 8. filters
   Ingest.CreateEventFrame(rt)
+  -- 6b. The comm channel (Comm.lua): register the MPWH prefix and the addon
+  -- message / restriction event frame. It runs after the ingest frame so the
+  -- comm frame can reuse Ingest.RegisterEvent's unknown-event tolerance.
+  local Comm = W.Comm
+  if type(Comm) == "table" and type(Comm.Enable) == "function" then
+    pcall(Comm.Enable, rt)
+  end
   W.RegisterSlash()
   Filters.Sync(rt)
 

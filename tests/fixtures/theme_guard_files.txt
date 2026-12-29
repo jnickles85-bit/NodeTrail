@@ -75,6 +75,7 @@ Modules/TownList/TownList_Engine.lua
 Modules/TownList/TownList_Parse.lua
 Modules/TownList/TownList_Window.lua
 Modules/Whispers/Actions.lua
+Modules/Whispers/Comm.lua
 Modules/Whispers/Core.lua
 Modules/Whispers/Filters.lua
 Modules/Whispers/Identity.lua

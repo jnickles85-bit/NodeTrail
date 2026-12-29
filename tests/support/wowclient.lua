@@ -93,6 +93,38 @@ local function strataRank(name)
 end
 C.StrataRank = strataRank
 
+-- ── Addon message channel (Modules/Whispers/Comm.lua) ───────────────────────
+-- The client surface the MightiePack comm channel speaks to:
+--   C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+--   C_ChatInfo.SendAddonMessage(prefix, text, channel, target)
+--   C_ChatInfo.InChatMessagingLockdown()          (restricted-state read)
+-- and an optional C_BattleNet.SendGameData for the Battle.net branch.
+-- C.addon holds the recorded state: `registered` (prefix -> true), `sent` (one
+-- entry per AddonMessage call: prefix, text, channel, target), `lockdown`
+-- (what InChatMessagingLockdown answers) and `refuse` (when set, the next
+-- SendAddonMessage RAISES that error text — the client refusing a send).
+C.addon = { registered = {}, sent = {}, lockdown = false, refuse = nil, refuseTimes = 0 }
+
+function C.ResetAddon()
+  C.addon.registered = {}
+  C.addon.sent = {}
+  C.addon.lockdown = false
+  C.addon.refuse = nil
+  C.addon.refuseTimes = 0
+end
+
+-- The addon messages sent so far on one prefix (optionally filtered by target).
+function C.AddonSent(prefix, target)
+  local out = {}
+  for _, entry in ipairs(C.addon.sent) do
+    if (prefix == nil or entry.prefix == prefix)
+      and (target == nil or entry.target == target) then
+        out[#out + 1] = entry
+    end
+  end
+  return out
+end
+
 -- ── Chat ────────────────────────────────────────────────────────────────────
 C.chat = {}
 local function say(msg) C.chat[#C.chat + 1] = tostring(msg) end
@@ -1046,6 +1078,41 @@ function C.Install(opts)
   end
   C_Map = { GetBestMapForUnit = function() return 1429 end }
   C_Timer = { After = function() end, NewTimer = function() return { Cancel = function() end } end }
+  -- The addon message channel (Comm.lua). Only the addon-message surface is
+  -- mocked — SendChatMessage stays absent on purpose, so a spec that expects
+  -- "No sender API" still gets it.
+  C.ResetAddon()
+  C_ChatInfo = {
+    RegisterAddonMessagePrefix = function(prefix)
+      C.addon.registered[prefix] = true
+      return true
+    end,
+    SendAddonMessage = function(prefix, text, channel, target)
+      if C.addon.refuse ~= nil then
+        local message = C.addon.refuse
+        C.addon.refuseTimes = (C.addon.refuseTimes or 0) + 1
+        if C.addon.refuseOnce == true then
+          C.addon.refuse = nil
+        end
+        error(message)
+      end
+      C.addon.sent[#C.addon.sent + 1] = {
+        prefix = prefix, text = text, channel = channel, target = target,
+      }
+      return true
+    end,
+    InChatMessagingLockdown = function()
+      return C.addon.lockdown == true
+    end,
+  }
+  C_BattleNet = {
+    SendGameData = function(gameAccountID, prefix, text)
+      C.addon.sent[#C.addon.sent + 1] = {
+        prefix = prefix, text = text, channel = "WHISPER", gameAccountID = gameAccountID,
+      }
+      return true
+    end,
+  }
   ReloadUI = function() end
   OKAY, CANCEL = "OKAY", "CANCEL"
   IsShiftKeyDown = function() return false end
