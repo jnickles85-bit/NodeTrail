@@ -6489,19 +6489,34 @@ function Win.ToggleEmojiPalette()
     return false
   end
   -- One click catcher: any click that is not a cell closes the palette.
+  -- Built the way T.Dropdown builds its outside-click catcher
+  -- (Theme.lua): a full-screen button at FULLSCREEN_DIALOG, one frame
+  -- level below the palette, so it sits above the Whispers window
+  -- (MEDIUM) and the rest of the UI — a LOW catcher would only ever
+  -- see clicks over the world. OnMouseDown (not OnClick) closes it.
   local parent = rawget(_G, "UIParent")
   if type(parent) == "table" and type(W.emojiCatcher) ~= "table" then
     local catcher = T.Fill(parent, "panelDeep", { kind = "Button", alpha = 0 })
     if type(catcher) == "table" then
       call(catcher, "SetAllPoints", parent)
-      call(catcher, "SetFrameStrata", "LOW")
-      call(catcher, "SetScript", "OnClick", function()
+      call(catcher, "SetFrameStrata", "FULLSCREEN_DIALOG")
+      call(catcher, "SetScript", "OnMouseDown", function()
+        Win.CloseEmojiPalette()
+      end)
+      call(catcher, "SetScript", "OnMouseWheel", function()
         Win.CloseEmojiPalette()
       end)
       W.emojiCatcher = catcher
     end
   end
   if type(W.emojiCatcher) == "table" then
+    -- Keep the catcher one level under the palette on every open.
+    if type(palette.GetFrameLevel) == "function" then
+      local okLvl, paletteLvl = pcall(palette.GetFrameLevel, palette)
+      if okLvl and type(paletteLvl) == "number" then
+        call(W.emojiCatcher, "SetFrameLevel", math.max(0, paletteLvl - 1))
+      end
+    end
     call(W.emojiCatcher, "Show")
   end
   call(palette, "Show")
@@ -7186,11 +7201,17 @@ function Win.AttachCombatWatcher()
   return frame
 end
 
--- Bundle B: the CTRL-O keybind, registered through the client's
--- binding API (SetBinding / SaveBindings) so it appears in Key
--- Bindings under MightiePack — never a hidden key check. The handler
--- is a global the client calls by binding id. Already-bound (the
--- player rebound it, or a previous login) leaves their choice alone.
+-- Bundle B: the CTRL-O keybind, declared in MightiePack/Bindings.xml
+-- (category="MightiePack", default="CTRL-O") so it appears in Key
+-- Bindings under MightiePack — bindings are enumerated at startup, so a
+-- declaration is what lists it, not this Lua. The handler body in
+-- Bindings.xml calls Win.Toggle; this function installs the same global
+-- handler and, only when the client has no binding for the id yet,
+-- binds CTRL-O and saves it. The already-bound guard reads the real
+-- lookup-by-command API, GetBindingKey(command); SaveBindings takes
+-- the numeric binding set from GetCurrentBindingSet(), never a string.
+-- Every call is guarded/fail-open: a missing or erroring API leaves
+-- the declared default in place.
 Win.BINDING_ID = "MIGHTIEPACK_WHISPERS_TOGGLE"
 
 function Win.RegisterBinding()
@@ -7204,9 +7225,9 @@ function Win.RegisterBinding()
       return false
     end
   end
-  local getBinding = rawget(_G, "GetBinding")
-  if type(getBinding) == "function" then
-    local ok, bound = pcall(getBinding, Win.BINDING_ID)
+  local getBindingKey = rawget(_G, "GetBindingKey")
+  if type(getBindingKey) == "function" then
+    local ok, bound = pcall(getBindingKey, Win.BINDING_ID)
     if ok and type(bound) == "string" and bound ~= "" then
       W._bindingRegistered = true
       return true
@@ -7220,8 +7241,12 @@ function Win.RegisterBinding()
     return false
   end
   local save = rawget(_G, "SaveBindings")
-  if type(save) == "function" then
-    pcall(save, "Character")
+  local currentSet = rawget(_G, "GetCurrentBindingSet")
+  if type(save) == "function" and type(currentSet) == "function" then
+    local ok, bindingSet = pcall(currentSet)
+    if ok and type(bindingSet) == "number" then
+      pcall(save, bindingSet)
+    end
   end
   W._bindingRegistered = true
   return true

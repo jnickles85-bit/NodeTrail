@@ -4,8 +4,10 @@
 --   B1  emoji data + insert maths (Emoji.lua): 32 WoW-safe entries, byte
 --       cost, InsertAt at the caret, UTF-8 continuation back-up, cap fit;
 --   B2  the palette: button opens one grid popup, Escape consumes and
---       closes it (window stays), a pick inserts at the caret (not the
---       end) and refocuses the composer, over-cap insert refused;
+--       closes it (window stays), a click on the outside-click catcher
+--       (FULLSCREEN_DIALOG, one level under the palette, above the
+--       window) closes it, a pick inserts at the caret (not the end)
+--       and refocuses the composer, over-cap insert refused;
 --   B3  Esc (escClosesWindow): default ON closes the window at once even
 --       with the composer focused; OFF restores clear-focus-then-close;
 --   B4  retention caps as settings: SetCap clamps (messages 10..1000,
@@ -17,9 +19,13 @@
 --       focuses), deselectAfterSend (a real send clears focus), and
 --       showPlayerLevels (header second line keeps race/class, drops
 --       only the level word);
---   B6  CTRL-O keybind: RegisterBinding installs the global handler and
---       calls SetBinding("CTRL-O", id) + SaveBindings, and does not
---       rebind when the client already has one;
+--   B6  CTRL-O keybind: Bindings.xml declares MIGHTIEPACK_WHISPERS_TOGGLE
+--       (category="MightiePack", default="CTRL-O") with a handler calling
+--       the window toggle; RegisterBinding installs the global handler
+--       and calls SetBinding("CTRL-O", id) + SaveBindings with the
+--       numeric set from GetCurrentBindingSet() (guarded by
+--       GetBindingKey), and does not rebind when the client already
+--       has one;
 --   B7  notification sounds: SetNotificationSound validates against
 --       W.SOUND_IDS; PlaySoundKey plays on the "Master" channel (never
 --       an SFX-category channel), and AlertIncoming honours the pick;
@@ -113,9 +119,13 @@ _G.ChatFrameUtil = {
 
 local bindings = {}
 _G.SetBinding = function(key, id) bindings[id] = key end
-_G.GetBinding = function(id) return bindings[id] end
+-- The real client lookup-by-command API (GetBinding takes an index).
+_G.GetBindingKey = function(id) return bindings[id] end
 local saveBindingsCalls = 0
-_G.SaveBindings = function() saveBindingsCalls = saveBindingsCalls + 1 end
+local saveBindingsArgs = {}
+_G.SaveBindings = function(set) saveBindingsCalls = saveBindingsCalls + 1; saveBindingsArgs[#saveBindingsArgs + 1] = set end
+-- Numeric binding set (1 account / 2 character), never a string.
+_G.GetCurrentBindingSet = function() return 2 end
 
 local ENGINE_FILES = {
   "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Emoji.lua",
@@ -227,7 +237,36 @@ do
   check(Win.ToggleEmojiPalette() == true and Win.EmojiPaletteIsOpen(),
     "B2: the emoji button opens the palette")
   check(type(W.emojiPalette) == "table", "B2: the palette frame exists")
+  -- Outside-click catcher (T.Dropdown pattern): FULLSCREEN_DIALOG, one
+  -- level under the palette, above the window — so a click on the
+  -- window outside the palette still reaches it. The catcher is
+  -- full-screen, so driving its OnMouseDown models that window click.
+  check(type(W.emojiCatcher) == "table", "B2: the outside-click catcher exists")
+  if type(W.emojiCatcher) == "table" then
+    local strataRank = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4,
+      DIALOG = 5, FULLSCREEN_DIALOG = 6, TOOLTIP = 7 }
+    check(W.emojiCatcher:GetFrameStrata() == "FULLSCREEN_DIALOG",
+      "B2: the catcher sits at FULLSCREEN_DIALOG (not LOW, below the window)")
+    check(strataRank[W.emojiCatcher:GetFrameStrata()] > strataRank[f:GetFrameStrata()],
+      "B2: the catcher strata is above the Whispers window's strata")
+    check(W.emojiPalette:GetFrameStrata() == "DIALOG",
+      "B2: the palette stays at DIALOG, above the window")
+    check(W.emojiCatcher:GetFrameLevel() == math.max(0, W.emojiPalette:GetFrameLevel() - 1),
+      "B2: the catcher is exactly one frame level under the palette")
+    check(W.emojiCatcher:IsShown() == true, "B2: the catcher is shown while the palette is open")
+    local onMouseDown = W.emojiCatcher:GetScript("OnMouseDown")
+    check(type(onMouseDown) == "function",
+      "B2: the catcher closes on OnMouseDown (T.Dropdown pattern)")
+    if type(onMouseDown) == "function" then
+      onMouseDown(W.emojiCatcher)
+    end
+    check(Win.EmojiPaletteIsOpen() == false,
+      "B2: a catcher press (click on the window outside the palette) closes the palette")
+    check(rt.isWindowVisible() == true, "B2: the outside click leaves the window open")
+    check(W.emojiCatcher:IsShown() == false, "B2: closing the palette hides the catcher")
+  end
   -- Escape on the frame closes the palette and consumes the press.
+  Win.ToggleEmojiPalette()
   f:GetScript("OnKeyDown")(f, "ESCAPE")
   check(Win.EmojiPaletteIsOpen() == false, "B2: Escape closes the palette")
   check(rt.isWindowVisible() == true, "B2: the palette's Escape leaves the window open")
@@ -395,8 +434,43 @@ end
 
 -- ── B6: CTRL-O keybind ─────────────────────────────────────────────────────
 do
+  local function readAll(path)
+    local fh = io.open(path, "r")
+    if not fh then return nil end
+    local data = fh:read("*a")
+    fh:close()
+    return data
+  end
+  -- Bindings.xml is what lists the binding in the game's Key Bindings
+  -- (enumerated at startup); the Lua only binds/saves when unbound.
+  local bindingsXml = readAll(root .. "/MightiePack/Bindings.xml")
+  check(type(bindingsXml) == "string" and bindingsXml ~= "",
+    "B6: MightiePack/Bindings.xml exists")
+  if type(bindingsXml) == "string" then
+    local tag = bindingsXml:match("<Binding[^>]*MIGHTIEPACK_WHISPERS_TOGGLE[^>]*>")
+    check(tag ~= nil, "B6: Bindings.xml declares MIGHTIEPACK_WHISPERS_TOGGLE")
+    check(tag ~= nil and tag:find('category="MightiePack"', 1, true) ~= nil,
+      'B6: the Whispers binding carries category="MightiePack"')
+    check(tag ~= nil and tag:find('default="CTRL-O"', 1, true) ~= nil,
+      'B6: the Whispers binding defaults to CTRL-O')
+    check(bindingsXml:find("MightiePack.Whispers.Window.Toggle()", 1, true) ~= nil,
+      "B6: the Bindings.xml handler calls the window toggle")
+  end
+  -- The guard/save use the real client API shapes, never the old
+  -- GetBinding(id) / SaveBindings("Character") forms.
+  local windowSrc = readAll(root .. "/MightiePack/Modules/Whispers/Window.lua")
+  check(type(windowSrc) == "string" and windowSrc:find("GetBindingKey", 1, true) ~= nil,
+    "B6: Window.lua guards with GetBindingKey(command)")
+  check(type(windowSrc) == "string" and windowSrc:find("GetCurrentBindingSet", 1, true) ~= nil,
+    "B6: Window.lua saves with GetCurrentBindingSet()")
+  check(type(windowSrc) == "string" and windowSrc:find('rawget(_G, "GetBinding")', 1, true) == nil,
+    "B6: Window.lua no longer uses the index-based GetBinding")
+  check(type(windowSrc) == "string" and windowSrc:find('pcall(save, "Character")', 1, true) == nil,
+    'B6: Window.lua never passes the string "Character" to SaveBindings')
+
   bindings = {}
   saveBindingsCalls = 0
+  saveBindingsArgs = {}
   local world = freshWorld()
   local Win, rt = world.Win, world.rt
   check(Win.RegisterBinding() == true, "B6: RegisterBinding succeeds")
@@ -404,7 +478,9 @@ do
     "B6: CTRL-O is bound to the Whispers toggle id")
   check(type(_G["MIGHTIEPACK_WHISPERS_TOGGLE"]) == "function",
     "B6: the global handler for the binding id exists")
-  check(saveBindingsCalls == 1, "B6: the binding is saved for the character")
+  check(saveBindingsCalls == 1, "B6: the binding is saved")
+  check(saveBindingsArgs[1] == 2,
+    "B6: SaveBindings receives the numeric set from GetCurrentBindingSet(), not a string")
   -- Already bound: a re-register leaves the player's key alone.
   bindings["MIGHTIEPACK_WHISPERS_TOGGLE"] = "CTRL-K"
   check(Win.RegisterBinding() == true, "B6: re-register still reports success")

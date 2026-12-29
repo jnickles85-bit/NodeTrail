@@ -4,4 +4,10 @@
       MightiePack.ProofInspector.InspectHovered()
     end
   </Binding>
+  <Binding name="MIGHTIEPACK_WHISPERS_TOGGLE" category="MightiePack" default="CTRL-O">
+    if MightiePack and MightiePack.Whispers and MightiePack.Whispers.Window
+        and MightiePack.Whispers.Window.Toggle then
+      MightiePack.Whispers.Window.Toggle()
+    end
+  </Binding>
 </Bindings>
