@@ -16,6 +16,7 @@ H.FILES = {
   "Store.lua",
   "Transport.lua",
   "Comm.lua",
+  "Who.lua",
   "Pending.lua",
   "Ingest.lua",
   "Send.lua",

@@ -624,10 +624,14 @@ function Ingest.HandleIncoming(rt, eventName, payload)
     -- line and merge a long whisper's parts; then, when the thread is on
     -- screen, acknowledge it with a true Seen receipt.
     commCall("NoteIncoming", rt, conversationKey, message)
-    if type(rt.alertIncoming) == "function" then
+    -- Bundle A-2: a muted thread collects silently — the line is stored (the
+    -- store also skips its unread count), but no alert (sound, taskbar flash,
+    -- toast) fires and nothing is acknowledged as read for it.
+    local muted = Store.IsMuted ~= nil and Store.IsMuted(Store.Find(rt.store, conversationKey))
+    if not muted and type(rt.alertIncoming) == "function" then
       rt.alertIncoming(conversationKey, message, isActive)
     end
-    if isActive then
+    if isActive and not muted then
       commCall("OnConversationRead", rt, conversationKey)
     end
   end
