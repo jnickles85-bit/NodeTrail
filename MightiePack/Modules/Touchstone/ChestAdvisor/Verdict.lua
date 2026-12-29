@@ -8195,7 +8195,7 @@ Verdict.WEIGHTS.PALADIN.shockadin = {
 	-- the Retribution lists: Verdict.orderReason annotates a deciding
 	-- Intellect; detail.decidedBy keeps the bare word.
 	intellectCotl = true,
-	source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps (updated 2026-11-23, dossier read 2026-12-22). Shockadin order (card t_42499400, Dec 27 2026): no approved source publishes a Shockadin page or a ranked Shockadin stat list, so this kit is the Retribution raid list of W3, Wowhead Retribution Paladin Stat Priority in WoW Forever by Surveillant, with the two movements the Retribution corpus supports for the 23/0/28 Shockadin build (W9): Spell Damage lifted above Strength (W15, Ret BiS, updated 2026-12-21: 'Shockadins will also tend to favor the spell power options'; 'Shockadin prefers Spell Power a bit more' — W21, Ret leveling guide, updated 2026-12-13, Shockadin: 'Aim for spell power on gear', and Seal of Righteousness has 'No benefit from attack power') and Spell Penetration dropped (W2, Protection stat page: 'there is no Holy resistance in the game, so Spell Penetration does nothing for the Paladin'). Hit keeps W3's melee 8% cap (seals trigger only on a landed melee swing, W3; Precision 3% plus Divine Precision 2/3 so the two do not overcap, W2); Crit is the single crit stat for melee and spells (W3); Intellect is ranked for Champion of the Light, 60% of Intellect to Spell Power at 3/3 (W3, W17; strong from level 39, M3). Pack-measured ret channel (Physical.lua, owner-measured Dec 19 2026): Seal of Righteousness 0.0765-0.12 SP per swing, Judgement of Righteousness k 0.42, Holy Strike Holy part k 0.19. DIRECTIONAL: the spell-power lift and the Spell Penetration drop are this pack's reading of the Shockadin lines, not a published ordering. Mightie's priorities doc (docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes) prints the Shockadin line 'Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%.' — that line is this kit's LEVELING list (see leveling.source), by the pack rule that the priority sheet is the source for leveling lists (Mightie, 2026-11-30); the RAID list stays the fetched Wowhead Retribution raid list, the source every endgame list in this table comes from, and whether the doc's Shockadin line should also govern the raid list is the owner's call (flagged on PR #451, card t_078078f5). Order-only; no invented numeric weights.",
+	source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps (updated 2026-11-23, dossier read 2026-12-22). Shockadin order (card t_42499400, Dec 27 2026): no approved source publishes a Shockadin page or a ranked Shockadin stat list, so this kit is the Retribution raid list of W3, Wowhead Retribution Paladin Stat Priority in WoW Forever by Surveillant, with the two movements the Retribution corpus supports for the 23/0/28 Shockadin build (W9): Spell Damage lifted above Strength (W15, Ret BiS, updated 2026-12-21: 'Shockadins will also tend to favor the spell power options'; 'Shockadin prefers Spell Power a bit more' — W21, Ret leveling guide, updated 2026-12-13, Shockadin: 'Aim for spell power on gear', and Seal of Righteousness has 'No benefit from attack power') and Spell Penetration dropped (W2, Protection stat page: 'there is no Holy resistance in the game, so Spell Penetration does nothing for the Paladin'). Hit keeps W3's melee 8% cap (seals trigger only on a landed melee swing, W3; Precision 3% plus Divine Precision 2/3 so the two do not overcap, W2); Crit is the single crit stat for melee and spells (W3); Intellect is ranked for Champion of the Light, 60% of Intellect to Spell Power at 3/3 (W3, W17; strong from level 39, M3). Pack-measured ret channel (Physical.lua, owner-measured Dec 19 2026): Seal of Righteousness 0.0765-0.12 SP per swing, Judgement of Righteousness k 0.42, Holy Strike Holy part k 0.19. DIRECTIONAL: the spell-power lift and the Spell Penetration drop are this pack's reading of the Shockadin lines, not a published ordering. Mightie's priorities doc (docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes) prints the Shockadin line 'Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%.' — that line is this kit's LEVELING list (see leveling.source), by the pack rule that the priority sheet is the source for leveling lists (Mightie, 2026-11-30); the RAID list stays the fetched Wowhead Retribution raid list, the source every endgame list in this table comes from, and whether the doc's Shockadin line should also govern the raid list is the owner's call (flagged on PR #451, card t_078078f5). Order-only; no invented numeric weights. ORDER-OVERRIDE (Jeremy's word, Dec 28 2026, call (b), cards t_3086d661 / t_15d4929f): a Shockadin's Spell Damage gain (SpellPower, SpellDamage, HolyPower) decides before opposing Strength — BOUNDED: only while the spell side's total ranked loss is no more than 1.5x its total ranked gain in the pack's tier-weighted points (Verdict.STAT_DOMINANCE.PALADIN.shockadin, ratioCap 1.5, the pack's own lopsided bar); past the cap the pair is weighed as this order stands. Stamina is NOT dominated and stays priced by the order's own rules.",
 	leveling = {
 		name = "Shockadin",
 		kind = "order",
@@ -8232,7 +8232,7 @@ Verdict.WEIGHTS.PALADIN.shockadin = {
 			{ name = "Crit", stats = { "Crit" } }, -- the single crit stat: prices spell crit beside melee crit (W3)
 			{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" }, -- leveling: the doc's Expertise cap
 		},
-		source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips (updated 2026-12-13, dossier read 2026-12-22). Shockadin leveling order (card t_42499400; HOLD fix card t_078078f5, Dec 27 2026): the Shockadin line of Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes) — 'Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%.' — as written: Weapon DPS, Hit, Spell Power (this pack's Spell Damage tier: SpellPower, SpellDamage, HolyPower), Crit, Expertise. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30): Hit at the doc's same-level 5% weapon cap — the 8% the line prints is the raid-boss cap, and the pack's leveling convention is the same-level 5% melee figure, as on the Retribution leveling list — and Expertise at the 6.5% the line prints. Crit is the single crit stat for melee and spells (W3: 'Critical Strike Chance is now a single stat that affects your melee attacks and your spells at the same time'), so the Crit tier prices spell crit beside melee crit. The line ranks nothing past Expertise: Strength, Intellect, Agility, Attack Power, Stamina, Haste and Weapon Skill are unranked on it and no tier is invented for them (Intellect's Champion of the Light note is the raid and dungeon lists' alone). W21 (Ret leveling guide, updated 2026-12-13) stays the list's page record and prints the Shockadin gear direction — 'Aim for spell power on gear'; 'Use Seal of Righteousness as your primary seal, always. Aim for faster weapons, ideally with high spell power, a spell power-based proc, and/or high weapon DPS. This can sometimes include 1-handed weapons.' — which agrees with the doc line's Spell Power placement. Order-only; no invented numeric weights.",
+		source = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips (updated 2026-12-13, dossier read 2026-12-22). Shockadin leveling order (card t_42499400; HOLD fix card t_078078f5, Dec 27 2026): the Shockadin line of Mightie's WoW Forever level 60 PvE stat priority doc, compiled 2026-11-29 (docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes) — 'Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%.' — as written: Weapon DPS, Hit, Spell Power (this pack's Spell Damage tier: SpellPower, SpellDamage, HolyPower), Crit, Expertise. Leveling context below 60 only (Mightie, 2026-11-29). Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30): Hit at the doc's same-level 5% weapon cap — the 8% the line prints is the raid-boss cap, and the pack's leveling convention is the same-level 5% melee figure, as on the Retribution leveling list — and Expertise at the 6.5% the line prints. Crit is the single crit stat for melee and spells (W3: 'Critical Strike Chance is now a single stat that affects your melee attacks and your spells at the same time'), so the Crit tier prices spell crit beside melee crit. The line ranks nothing past Expertise: Strength, Intellect, Agility, Attack Power, Stamina, Haste and Weapon Skill are unranked on it and no tier is invented for them (Intellect's Champion of the Light note is the raid and dungeon lists' alone). W21 (Ret leveling guide, updated 2026-12-13) stays the list's page record and prints the Shockadin gear direction — 'Aim for spell power on gear'; 'Use Seal of Righteousness as your primary seal, always. Aim for faster weapons, ideally with high spell power, a spell power-based proc, and/or high weapon DPS. This can sometimes include 1-handed weapons.' — which agrees with the doc line's Spell Power placement. Order-only; no invented numeric weights. ORDER-OVERRIDE: the Shockadin dominance row (Verdict.STAT_DOMINANCE.PALADIN.shockadin, ratioCap 1.5, spelled out in the Raid source) names Strength and Stamina, both UNRANKED on this leveling list, so it is inert while leveling.",
 	},
 	dungeon = {
 		name = "Shockadin",
@@ -8254,7 +8254,7 @@ Verdict.WEIGHTS.PALADIN.shockadin = {
 			{ name = "Stamina", stats = { "Stamina" } },
 		},
 		intellectCotl = true,
-		source = "Shockadin dungeon order (card t_42499400, Dec 27 2026): the pack's own Shockadin Raid order with the level-62 dungeon caps applied — melee Hit 6% total, Expertise at its 6.5% soft cap. W15 (Ret BiS, updated 2026-12-21): 'Spell damage options perform better in AoE or multi-target cleave scenarios' and 'Shockadins will also tend to favor the spell power options'. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+		source = "Shockadin dungeon order (card t_42499400, Dec 27 2026): the pack's own Shockadin Raid order with the level-62 dungeon caps applied — melee Hit 6% total, Expertise at its 6.5% soft cap. W15 (Ret BiS, updated 2026-12-21): 'Spell damage options perform better in AoE or multi-target cleave scenarios' and 'Shockadins will also tend to favor the spell power options'. Order-only; no invented numeric weights. ORDER-OVERRIDE (Jeremy's word, Dec 28 2026, call (b), cards t_3086d661 / t_15d4929f): a Shockadin's Spell Damage gain (SpellPower, SpellDamage, HolyPower) decides before opposing Strength — BOUNDED: only while the spell side's total ranked loss is no more than 1.5x its total ranked gain in the pack's tier-weighted points (Verdict.STAT_DOMINANCE.PALADIN.shockadin, ratioCap 1.5, the pack's own lopsided bar); past the cap the pair is weighed as this order stands. Stamina is NOT dominated and stays priced by the order's own rules. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
 	},
 }
 
@@ -9277,7 +9277,12 @@ Verdict.LOPSIDED_POINT_WORDS = {
 -- normal rules (minor losses, lopsided, Trade-off). Items with equal Strength
 -- compare Agility as usual. Keyed by class and spec key, so it covers every
 -- list the spec uses (Leveling, Dungeon, Raid). Only Arms and Fury Warriors,
--- as Mightie said; other specs need his word first.
+-- as Mightie said; other specs need his word first — a spec enters this table
+-- only on the owner's word, and its row records the ruling that armed it.
+-- ARMED by Jeremy's word, Dec 28 2026 (call (b), cards t_3086d661 /
+-- t_15d4929f): the Paladin SHOCKADIN row below. A row without a `ratioCap`
+-- field keeps the amounts-blind rule above, byte for byte (the Warriors'
+-- two rows); a row with one is BOUNDED (see the Shockadin row's comment).
 -- Mightie's rule, in his words (Nov 29 2:14 PM): "For a dps warrior gaining
 -- 10 str and losing agility is always an upgrade". As built and kept on
 -- purpose: amounts do not matter (+1 Strength for -50 Agility is an Upgrade),
@@ -9294,6 +9299,80 @@ Verdict.STAT_DOMINANCE = {
 	WARRIOR = {
 		arms = { Strength = { "Agility" } },
 		fury = { Strength = { "Agility" } },
+	},
+	-- SHOCKADIN — ARMED BY JEREMY'S WORD (Dec 28 2026, call (b), cards
+	-- t_3086d661 / t_15d4929f): his live finding was three Shockadin (Dungeon)
+	-- spell-power trades reading "Not an upgrade". A Shockadin's spell-damage
+	-- gain decides before opposing Strength — BOUNDED, not amounts-blind. The
+	-- kit itself ranks Spell Damage above Strength (W15 / W21); the row is
+	-- what makes a proportionate trade an Upgrade instead of a Trade-off.
+	--
+	--   ratioCap = 1.5   the fence — ONE optional numeric field on the row.
+	--                    Absent (the Warriors' rows) = unbounded, the old
+	--                    amounts-blind rule byte for byte. Present = the
+	--                    bound below, evaluated in BOTH directions.
+	--
+	-- The fence (Verdict.setAsideWithMap): the side ahead on a Spell Damage
+	-- word (SpellPower / SpellDamage / HolyPower) decides before a dominated
+	-- stat ONLY while that side's WHOLE ranked trade is not lopsided — its
+	-- total ranked loss (the dominated difference included) no more than
+	-- ratioCap x its total ranked gain, both in the pack's own tier-weighted
+	-- points (Verdict.lopsidedTierRank: tier positions and the item's own
+	-- numbers, no invented weights). ratioCap 1.5 is the pack's own lopsided
+	-- bar (Verdict.LOPSIDED_LOSS_RATIO): the dominance holds exactly while
+	-- the normal walk would NOT have called the trade lopsided. Past the
+	-- cap the fence refuses: the pair is weighed as it stands and the Spell
+	-- Damage difference is set aside, so the dominated stat's gain decides.
+	-- Measured on the live pairs (Dungeon, 12 positions: Spell Damage 6/12,
+	-- Strength 5/12, Agility 4/12, Intellect 3/12, Stamina 1/12):
+	--   * Lead Surveyor's Mantle: +15 Spell Damage, +14 Intellect (132 pts
+	--     gained) for -11 Strength, -11 Stamina (66 pts lost) — 0.50, inside
+	--     the cap, Spell Damage decides, UPGRADE.
+	--   * Courier's Clasp (48 gained vs 40 lost, 0.83) and Woodseed Hoop
+	--     (42 vs 34, 0.81) — inside the cap, UPGRADE by Spell Damage.
+	--   * +1 Spell Power against -50 Strength: 250 lost vs 6 gained — the
+	--     fence refuses; the pair reads NOT an upgrade (decided by Strength).
+	--   * the "sticky green" trap: a worn +1 Spell Power piece does NOT lock
+	--     the slot against a +50 Strength / +50 Stamina piece with no spell
+	--     power — 300 lost vs 6 gained, refused, and the Strength gain
+	--     decides: UPGRADE for the Strength piece.
+	--   * Supple Scorpid Leggings vs Warbear Woolies: +12 Spell Damage,
+	--     +4 Stamina (76 pts gained) for -18 Strength, -18 Agility (162 pts
+	--     lost, 2.13) — refused; Strength stays and the walk's lopsided rule
+	--     answers NOT_UPGRADE. Strip the worn Agility line and the loss is
+	--     90 pts (1.18) — inside the cap, UPGRADE: Agility is what holds it.
+	--
+	-- ONLY Strength is dominated, on purpose — STAMINA IS NOT:
+	--   * Stamina is a survivability stat: trading it for damage at 55 is not
+	--     the offense-for-offense swap Strength is, so a Stamina loss is
+	--     never set aside by this row — it counts in the fence's loss side
+	--     and then stays in the walk, judged by the kit's normal rules (the
+	--     bottom-tier minor-loss relief forgives it only while the ranked
+	--     gains above it cover the points lost; +1 Spell Power against -50
+	--     Stamina reads NOT_UPGRADE).
+	--   * Agility is NOT dominated: the negative control above is held by
+	--     Agility (strip the worn Agility line and the same pair reads
+	--     UPGRADE), so dominating it would flip the control.
+	--   * Intellect is NOT dominated: the Champion-of-the-Light bridge
+	--     (0.9 x Strength at 3/5, 1.08 at 5/5 per the Dec 24 sim research)
+	--     keeps it priced, close enough to Spell Damage that a spell-power
+	--     gain must not overrule any Intellect loss whatever its size.
+	--   * Spirit is unranked on the Shockadin raid and dungeon lists, so it
+	--     never decides either way; on the leveling list Strength and
+	--     Stamina are unranked, so the row is inert there.
+	-- All three words of the Spell Damage tier (SpellPower, SpellDamage,
+	-- HolyPower) are keys, so a "+N Spell Power" line, a "damage and healing
+	-- ... by up to N" sentence and a "+N Holy Damage" line each dominate
+	-- Strength. Keyed by weightsKey "shockadin" alone, so Retribution, Holy
+	-- and the three Protection kits are untouched (their weightsKeys are
+	-- ret / holy / prot / prot_*).
+	PALADIN = {
+		shockadin = {
+			ratioCap = 1.5,
+			SpellPower  = { "Strength" },
+			SpellDamage = { "Strength" },
+			HolyPower   = { "Strength" },
+		},
 	},
 }
 
@@ -9317,8 +9396,21 @@ end
 -- returns a blocked entry to KEEP the difference in the walk (the entry
 -- rides out as the fourth return), or nil to set it aside as usual.
 -- Only the profile-derived set-aside passes one (the pool fence); the
--- named map's call passes none and is unchanged.
-local function setAsideWithMap(cand, eq, m, fenceFn)
+-- named map's call passes none.
+--
+-- THE RATIO CAP (card t_15d4929f — Jeremy's call (b), Dec 28 2026). A
+-- named dominance row may carry ONE optional numeric field, `ratioCap`:
+-- absent (the Warriors' rows) = unbounded, the amounts-blind rule above,
+-- byte for byte; present = the fence below, evaluated in BOTH directions.
+-- The fence: the side ahead on a dominant word decides before a dominated
+-- stat only while the dominated difference, in the pack's own tier-weighted
+-- whole points (Verdict.lopsidedTierRank: tier positions and the item's own
+-- numbers — no invented weights), is no more than ratioCap x that side's
+-- total ranked gain points (every stat the profile in force ranks, on the
+-- same scale). Past the cap the fence refuses: the dominated stat decides
+-- instead, and the dominant word's difference is set aside. With no tier
+-- scale to measure on (an unresolvable profile) the cap stays unarmed.
+local function setAsideWithMap(cand, eq, m, fenceFn, profile, level)
 	if type(m) ~= "table" then return cand, eq, nil end
 	local c2, e2, setAside, blocked = cand, eq, nil, nil
 	local function copy(t)
@@ -9326,25 +9418,90 @@ local function setAsideWithMap(cand, eq, m, fenceFn)
 		for k, x in pairs(t) do out[k] = x end
 		return out
 	end
+	local function blank(word)
+		if c2 == cand then c2 = copy(cand) end
+		if e2 == eq then e2 = copy(eq) end
+		c2[word], e2[word] = nil, nil
+	end
+	local capP, capQ = nil, nil
+	do
+		local cap = tonumber(m.ratioCap)
+		if cap ~= nil and cap > 0 then
+			capP, capQ = Verdict.lopsidedRatioParts(cap)
+		end
+	end
+	local firstTier = nil
+	if capP ~= nil and type(profile) == "table" and type(profile.tiers) == "table" then
+		firstTier = {}
+		local outAt60 = type(level) == "number" and level >= 60
+		for i, tier in ipairs(profile.tiers) do
+			if type(tier) == "table" and tier.special == nil
+				and not (outAt60 and tier.levelingOnly == true) then
+				for _, w in ipairs(type(tier.stats) == "table" and tier.stats or {}) do
+					if firstTier[w] == nil then firstTier[w] = i end
+				end
+			end
+		end
+	end
+	if firstTier == nil then capP, capQ = nil, nil end
+	local function rankedPoints(side, other)
+		local gain, loss = 0, 0
+		for w, idx in pairs(firstTier or {}) do
+			local d = (tonumber(side[w]) or 0) - (tonumber(other[w]) or 0)
+			if d ~= 0 then
+				local pts = math.abs(d) * (Verdict.lopsidedTierRank(idx, profile, level))
+				if d > 0 then gain = gain + pts else loss = loss + pts end
+			end
+		end
+		return gain, loss
+	end
 	for word, dominated in pairs(m) do
-		local cw, ew = tonumber(cand[word]) or 0, tonumber(eq[word]) or 0
-		if cw ~= ew then
-			for _, w in ipairs(type(dominated) == "table" and dominated or {}) do
-				local cd, ed = tonumber(c2[w]) or 0, tonumber(e2[w]) or 0
-				-- Only a difference the other way: an item ahead on both
-				-- keeps both gains.
-				if cd ~= ed and (cd > ed) ~= (cw > ew) then
-					local entry = type(fenceFn) == "function"
-						and fenceFn(w, cd, ed, word, cw, ew) or nil
-					if entry ~= nil then
-						blocked = blocked or {}
-						blocked[#blocked + 1] = entry
-					else
-						if c2 == cand then c2 = copy(cand) end
-						if e2 == eq then e2 = copy(eq) end
-						c2[w], e2[w] = nil, nil
+		if word ~= "ratioCap" and type(dominated) == "table" then
+			local cw, ew = tonumber(cand[word]) or 0, tonumber(eq[word]) or 0
+			if cw ~= ew then
+				-- The dominated words differing the other way, and their
+				-- magnitudes: an item ahead on both keeps both gains.
+				local diffs = {}
+				for _, w in ipairs(dominated) do
+					local cd, ed = tonumber(c2[w]) or 0, tonumber(e2[w]) or 0
+					if cd ~= ed and (cd > ed) ~= (cw > ew) then
+						diffs[#diffs + 1] = w
+					end
+				end
+				if #diffs > 0 then
+					local inCap = true
+					if capP ~= nil then
+						-- The dominant side's WHOLE ranked trade: every ranked
+						-- loss it takes (the dominated difference included)
+						-- against every ranked gain it makes. The dominance
+						-- holds exactly while that trade is not lopsided by
+						-- the row's own ratioCap.
+						local A = (cw > ew) and cand or eq
+						local B = (cw > ew) and eq or cand
+						local gain, loss = rankedPoints(A, B)
+						inCap = gain > 0 and capQ * loss <= capP * gain
+					end
+					if not inCap then
+						-- THE FENCE REFUSED: the pair is weighed as it stands;
+						-- the dominant word's own difference stands aside so
+						-- the dominated stat's gain can decide.
+						blank(word)
 						setAside = setAside or {}
-						setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
+						setAside[#setAside + 1] = { word = word, by = diffs[1], gained = cw < ew }
+					else
+						for _, w in ipairs(diffs) do
+							local cd, ed = tonumber(c2[w]) or 0, tonumber(e2[w]) or 0
+							local entry = type(fenceFn) == "function"
+								and fenceFn(w, cd, ed, word, cw, ew) or nil
+							if entry ~= nil then
+								blocked = blocked or {}
+								blocked[#blocked + 1] = entry
+							else
+								blank(w)
+								setAside = setAside or {}
+								setAside[#setAside + 1] = { word = w, by = word, gained = cw > ew }
+							end
+						end
 					end
 				end
 			end
@@ -9354,9 +9511,21 @@ local function setAsideWithMap(cand, eq, m, fenceFn)
 end
 
 --- `cand`, `eq` with each NAMED dominated difference set aside (the
---- Warrior pair above), and the list it set aside.
+--- Warrior pair above), and the list it set aside. A row carrying a
+--- `ratioCap` is measured against the profile in force (the tier weights
+--- the fence needs) at the spec's own level.
 function Verdict.setAsideDominated(cand, eq, spec)
-	return setAsideWithMap(cand, eq, Verdict.dominanceFor(spec))
+	local m = Verdict.dominanceFor(spec)
+	if type(m) ~= "table" then return cand, eq, nil end
+	local profile, level = nil, nil
+	if tonumber(m.ratioCap) ~= nil then
+		local ok, p = pcall(Verdict.profileFor, spec)
+		if ok and type(p) == "table" then profile = p end
+		if type(Verdict.playerLevel) == "function" then
+			level = Verdict.playerLevel(spec)
+		end
+	end
+	return setAsideWithMap(cand, eq, m, nil, profile, level)
 end
 
 -- STAT DOMINANCE, GENERALISED (the top-stat rollout; Mightie, Nov 30,
