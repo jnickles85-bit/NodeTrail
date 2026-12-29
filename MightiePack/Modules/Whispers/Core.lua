@@ -361,6 +361,32 @@ function W.SetRetentionDays(days)
   return seconds
 end
 
+-- ── The module's one clock read ─────────────────────────────────────────────
+-- defaultNow() is the client-safe clock: time() on the WoW client (which has
+-- no `os` table at all), os.time() only as the headless-spec fallback behind
+-- the time() check. runtimeNow(rt) prefers the runtime's own injected clock
+-- (rt.now — Store's clock, and the test seam) and falls back to defaultNow.
+-- Defined here, above the first caller: a bare os.time() in the session stamp
+-- (BuildRuntime) threw "attempt to index a nil value" on the client and took
+-- W.Enable down with it, so the whole module never enabled.
+local function defaultNow()
+  if type(_G.time) == "function" then
+    return _G.time()
+  end
+  return os.time()
+end
+
+local function runtimeNow(rt)
+  local now
+  if type(rt) == "table" and type(rt.now) == "function" then
+    now = rt.now()
+  end
+  if now == nil then
+    now = defaultNow()
+  end
+  return now
+end
+
 -- ── Storage caps as settings (Bundle B, parity Card 6) ────────────────────
 -- maxMessagesPerConversation (default 200) and maxConversations (default
 -- 100) used to be tuning constants; the page now sets them. Each write is
@@ -393,7 +419,7 @@ function W.ApplyCaps(rt)
     config[key] = value
   end
   if type(Store) == "table" and type(Store.ApplyRetention) == "function" then
-    local now = type(rt.now) == "function" and rt.now() or os.time()
+    local now = runtimeNow(rt)
     local protectedKey = type(rt.characterState) == "table"
       and rt.characterState.activeConversationKey or nil
     pcall(Store.ApplyRetention, rt.store, now, protectedKey)
@@ -928,13 +954,6 @@ local function returnFalse()
   return false
 end
 
-local function defaultNow()
-  if type(_G.time) == "function" then
-    return _G.time()
-  end
-  return os.time()
-end
-
 local function localPlayerName()
   local unitName = rawget(_G, "UnitName")
   if type(unitName) == "function" then
@@ -1088,7 +1107,8 @@ function W.BuildRuntime(opts)
   -- Card 4: the session stamp for leaderless party/raid fallback keys
   -- (Amendment A1.2). Minted once per login, never a literal, never reused;
   -- tests inject opts.sessionStamp.
-  rt.sessionStamp = opts.sessionStamp or (tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999)))
+  rt.sessionStamp = opts.sessionStamp
+    or (tostring(runtimeNow(rt)) .. "-" .. tostring(math.random(100000, 999999)))
   rt.lastGroupToken = {}
   -- Is a channel base name opted in (Q1: nothing is tracked by default)?
   rt.isChannelTracked = function(baseName)
