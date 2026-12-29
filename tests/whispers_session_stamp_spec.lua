@@ -88,6 +88,7 @@ _G.UnitGUID = function() return "Player-1-1" end
 _G.BNGetInfo = function() return 14 end
 _G.time = function() return 1798570000 end
 _G.SlashCmdList = {}
+_G.SLASH_MPW1 = nil
 _G.SLASH_WM1 = nil
 _G.ChatFrameUtil = {
   AddMessageEventFilter = function() end,
@@ -137,8 +138,8 @@ check(rt ~= nil and type(rt.sessionStamp) == "string" and rt.sessionStamp:match(
 check(rt ~= nil and type(rt.sessionStamp) == "string" and rt.sessionStamp:sub(1, 10) == "1798570000",
   "S1: the stamp's seconds come from _G.time() (the runtime clock), got "
     .. tostring(rt and rt.sessionStamp))
-check(rt ~= nil and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm",
-  "S1: Enable ran to the end (/wm registered)")
+check(rt ~= nil and _G.SlashCmdList.MPW ~= nil and _G.SLASH_MPW1 == "/mpw",
+  "S1: Enable ran to the end (/mpw registered)")
 
 -- ── S2: opts.sessionStamp is still the test seam ────────────────────────────
 do
