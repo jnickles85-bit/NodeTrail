@@ -1158,13 +1158,15 @@ local function buildWhispersSection()
     if type(row) == "table" then
       -- STAR anchor on the retention row (not the leftover anchor/anchorY
       -- from the choice rows, which put slot 1 on top of it): slot 1 sits
-      -- under whispersRetentionRow at y = -rowPitch and each later slot is
-      -- one rowPitch lower. `anchor` is the fallback only if the retention
-      -- row could not be built.
+      -- directly under whispersRetentionRow (offset 0) and each later slot
+      -- is one rowPitch lower, so slot N is at -(N - 1) * rowPitch. The
+      -- block spans #whispersRows pitches — the same count computeContentHeight
+      -- adds — so the page is not short at the bottom. `anchor` is the
+      -- fallback only if the retention row could not be built.
       call(row, "ClearAllPoints")
       call(row, "SetHeight", T.space.lg)
       local base = (type(whispersRetentionRow) == "table") and whispersRetentionRow or anchor
-      local y = -(slot * T.size.rowPitch)
+      local y = -((slot - 1) * T.size.rowPitch)
       call(row, "SetPoint", "TOPLEFT", base, "BOTTOMLEFT", 0, y)
       call(row, "SetPoint", "TOPRIGHT", base, "BOTTOMRIGHT", 0, y)
       if shown then call(row, "Show") else call(row, "Hide") end

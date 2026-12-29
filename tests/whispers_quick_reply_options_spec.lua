@@ -19,13 +19,22 @@
 --   Q3  Slot-1 anchor: quick row 1 anchors to whispersRetentionRow
 --       (BOTTOMLEFT/BOTTOMRIGHT), not the leftover anchor from the choice
 --       rows (at a908011 it is the last choice row). Choice: a STAR anchor on
---       whispersRetentionRow, y = -(slot * rowPitch) per slot.
+--       whispersRetentionRow — slot 1 at offset 0 (directly under the
+--       retention row), slot N at -(N - 1) * rowPitch, never -N * rowPitch —
+--       so the block spans #whispersRows pitches, matching
+--       computeContentHeight.
 --   Q4  Nil EditBox: with T.EditBox returning nil the per-pass block runs
 --       without error, and the HasFocus call sits only inside the
 --       type(edit) == "table" guard (never on nil).
 --   Q5  The existing quick-reply surface stays green: ten rows, "Quick reply
 --       N" labels, the named up/down buttons and EditBoxes, and the commit
 --       path through W.SetQuickReplies.
+--   Q6  Source guard: no tip( call in Options.lua outside an OnEnter/onEnter
+--       function body, a HookScript("OnEnter") callback, the local function
+--       tip definition, or a named helper wired as an OnEnter handler (the
+--       exact token matcher is stated in the Q6 block). FAILS on a908011
+--       (the two eager tip(up, ...) / tip(down, ...) calls at ~1123/~1135)
+--       and PASSES at the fixed head.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_quick_reply_options_spec.lua
 
@@ -240,7 +249,7 @@ do
   local row1 = type(up1) == "table" and up1:GetParent() or nil
   check(type(row1) == "table", "Q3: precondition — quick row 1 exists")
   if type(row1) == "table" then
-    local point, rel, relPoint = row1:GetPoint(1)
+    local point, rel, relPoint, _, y1 = row1:GetPoint(1)
     local point2, rel2, relPoint2 = row1:GetPoint(2)
     check(point == "TOPLEFT" and rel == retentionRow and relPoint == "BOTTOMLEFT",
       "Q3: quick row 1's TOPLEFT anchors to whispersRetentionRow BOTTOMLEFT "
@@ -252,21 +261,43 @@ do
       "Q3: quick row 1's TOPRIGHT anchors to whispersRetentionRow BOTTOMRIGHT")
     check(rel == retentionRow,
       "Q3: quick row 1 does not chain off the last choice row")
+    -- Slot 1 sits DIRECTLY under the retention row: offset 0, not -rowPitch
+    -- (which left an empty 32 px row above the block and made the page short).
+    check(y1 == 0,
+      "Q3: quick row 1's anchor offset is 0 — directly under the retention row "
+        .. "(got y=" .. tostring(y1) .. ")")
   end
-  -- Choice stated: a STAR anchor on whispersRetentionRow, y = -(slot * rowPitch).
+  -- Choice stated: a STAR anchor on whispersRetentionRow, slot N at
+  -- -(N - 1) * rowPitch (slot 1 -> 0, slot 10 -> -(9 * rowPitch)).
   local pitch = pkg.Theme and pkg.Theme.size and pkg.Theme.size.rowPitch
+  check(type(pitch) == "number" and pitch > 0,
+    "Q3: precondition — Theme.size.rowPitch is a positive number")
   for slot = 1, 10 do
     local up = rawget(_G, "MightiePackWhispersQuickUp" .. slot)
     local row = type(up) == "table" and up:GetParent() or nil
     if type(row) == "table" then
       local _, rel, relPoint, _, y = row:GetPoint(1)
-      check(rel == retentionRow and relPoint == "BOTTOMLEFT"
-        and y == -(slot * pitch),
-        ("Q3: quick row %d is a star anchor on whispersRetentionRow at y=-(%d*rowPitch) "
-          .. "(got y=%s)"):format(slot, slot, tostring(y)))
+      local wantY = -((slot - 1) * pitch)
+      check(rel == retentionRow and relPoint == "BOTTOMLEFT" and y == wantY,
+        ("Q3: quick row %d is a star anchor on whispersRetentionRow at y=-(%d-1)*rowPitch "
+          .. "(got y=%s, want %s)"):format(slot, slot, tostring(y), tostring(wantY)))
     else
       check(false, "Q3: quick row " .. slot .. " exists")
     end
+  end
+  -- Slot 10 (N = 10) must be -(N - 1) * rowPitch, never -N * rowPitch.
+  do
+    local upLast = rawget(_G, "MightiePackWhispersQuickUp10")
+    local rowLast = type(upLast) == "table" and upLast:GetParent() or nil
+    local yLast
+    if type(rowLast) == "table" then
+      local _, _, _, _, yy = rowLast:GetPoint(1)
+      yLast = yy
+    end
+    local wantLast = -(10 - 1) * pitch
+    check(type(rowLast) == "table" and yLast == wantLast,
+      ("Q3: slot 10's anchor offset is -(N - 1) * rowPitch = %s (got %s)")
+        :format(tostring(wantLast), tostring(yLast)))
   end
 end
 
@@ -345,6 +376,228 @@ do
   check(hasFocusAt ~= nil and guardAt ~= nil and guardAt < hasFocusAt,
     "Q4: HasFocus is read only after the type(edit) == \"table\" guard "
       .. "(guard@" .. tostring(guardAt) .. ", HasFocus@" .. tostring(hasFocusAt) .. ")")
+end
+
+-- ── Q6: source guard — no tip( outside an OnEnter handler ──────────────────
+-- Reads MightiePack/Options.lua from disk (source text, never runtime) and
+-- tokenizes it, then walks the token stream with a block stack. The exact
+-- matcher, so the rule is auditable:
+--
+--   TOKENIZER: `--` to end of line is dropped; `'...'` / `"..."` become
+--   string tokens (so a word inside a tooltip title is never read as code);
+--   identifiers, numbers and single punctuation chars are tokens; whitespace
+--   is skipped. Every token carries its 1-based line number.
+--
+--   BLOCK STACK: `function` / `then` / `do` push, `end` pops; `elseif` pops
+--   its own `then` (so an if/elseif chain is one block); `repeat`/`until`
+--   likewise. A keyword used after `.` or `:` is a field name, not a keyword.
+--
+--   EVERY `tip (` CALL: a word token `tip` followed by `(` and NOT preceded
+--   by the word `function` (that is the `local function tip` definition).
+--   `T.Tooltip(` / `T.HideTooltip(` can never match: those are word tokens
+--   `Tooltip` / `HideTooltip`, not `tip`.
+--
+--   ENCLOSING CONTEXT: the innermost open `function` block. The call is
+--   ALLOWED only when that function is one of:
+--     (a) the `local function tip` definition itself;
+--     (b) an anonymous `onEnter = function ... end` callback;
+--     (c) an anonymous function passed to a HookScript call whose argument
+--         list names both `HookScript` and the string `"OnEnter"`;
+--     (d) a named `local function <name>` whose name is wired as an OnEnter
+--         handler elsewhere in the file (`onEnter = <name>` or
+--         `"OnEnter", <name>`) — the gearForTip / autoTip /
+--         whispersRetentionTip / offSpecTip / proofTip pattern.
+--   Anything else is a FAIL and prints the line and enclosing function.
+--
+-- On a908011 this finds 2 hits: the eager tip(up, ...) / tip(down, ...)
+-- inside buildWhispersSection (~1123 / ~1135). At the fixed head it finds 0.
+-- (Q1 above is the runtime twin: an eager tip that slips past this static
+-- scan still trips the T.Tooltip call counter at file load.)
+do
+  local KEYWORDS = {
+    ["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true,
+    ["elseif"] = true, ["end"] = true, ["false"] = true, ["for"] = true,
+    ["function"] = true, ["if"] = true, ["in"] = true, ["local"] = true,
+    ["nil"] = true, ["not"] = true, ["or"] = true, ["repeat"] = true,
+    ["return"] = true, ["then"] = true, ["true"] = true, ["until"] = true,
+    ["while"] = true,
+  }
+
+  local function tokenizeLua(text)
+    local toks = {}
+    local i, n, line = 1, #text, 1
+    while i <= n do
+      local c = text:sub(i, i)
+      if c == "\n" then
+        line = line + 1
+        i = i + 1
+      elseif c == " " or c == "\t" or c == "\r" then
+        i = i + 1
+      elseif c == "-" and text:sub(i, i + 1) == "--" then
+        local nl = text:find("\n", i, true)
+        i = nl or (n + 1)
+      elseif c == '"' or c == "'" then
+        local q = c
+        local j = i + 1
+        local buf = {}
+        local sline = line
+        while j <= n do
+          local d = text:sub(j, j)
+          if d == "\\" then
+            buf[#buf + 1] = text:sub(j + 1, j + 1)
+            j = j + 2
+          elseif d == q then
+            j = j + 1
+            break
+          else
+            if d == "\n" then line = line + 1 end
+            buf[#buf + 1] = d
+            j = j + 1
+          end
+        end
+        toks[#toks + 1] = { kind = "string", text = table.concat(buf), line = sline }
+        i = j
+      elseif c:match("[%a_]") then
+        local s = text:match("^[%a_][%w_]*", i)
+        toks[#toks + 1] = { kind = "word", text = s, line = line }
+        i = i + #s
+      elseif c:match("%d") then
+        local s = text:match("^%d+%.?%d*", i)
+        toks[#toks + 1] = { kind = "number", text = s, line = line }
+        i = i + #s
+      else
+        toks[#toks + 1] = { kind = "sym", text = c, line = line }
+        i = i + 1
+      end
+    end
+    return toks
+  end
+
+  -- The enclosing function of the `function` token at toks[fi]: returns the
+  -- allow-reason (nil if not an OnEnter handler) and a display name.
+  local function classifyFunction(toks, fi, wired)
+    local prev = toks[fi - 1]
+    local nextTok = toks[fi + 1]
+    if nextTok and nextTok.kind == "word" and nextTok.text ~= "function"
+      and toks[fi + 2] and toks[fi + 2].kind == "sym" and toks[fi + 2].text == "(" then
+      local name = nextTok.text
+      if name == "tip" then return "tip-definition", name end
+      if wired[name] then return "onEnter-handler:" .. name, name end
+      return nil, name
+    end
+    if prev and prev.kind == "sym" and prev.text == "="
+      and toks[fi - 2] and toks[fi - 2].kind == "word" and toks[fi - 2].text == "onEnter" then
+      return "onEnter-callback", "<onEnter callback>"
+    end
+    -- Anonymous function passed to HookScript(..., "OnEnter", function ...):
+    -- walk back to its call's opening `(` at paren depth 0 and read the
+    -- argument list for HookScript + the string "OnEnter".
+    local depth = 0
+    local j = fi - 1
+    local sawOnEnter, sawHookScript = false, false
+    while j >= 1 do
+      local tk = toks[j]
+      if tk.kind == "sym" and tk.text == ")" then
+        depth = depth + 1
+      elseif tk.kind == "sym" and tk.text == "(" then
+        if depth == 0 then
+          local before = toks[j - 1]
+          if before and before.kind == "word" and before.text == "HookScript" then
+            sawHookScript = true
+          end
+          break
+        end
+        depth = depth - 1
+      elseif depth == 0 then
+        if tk.kind == "string" and tk.text == "OnEnter" then sawOnEnter = true end
+        if (tk.kind == "string" or tk.kind == "word") and tk.text == "HookScript" then
+          sawHookScript = true
+        end
+      end
+      j = j - 1
+    end
+    if sawOnEnter and sawHookScript then return "HookScript-OnEnter", "<hook callback>" end
+    return nil, "<anonymous>"
+  end
+
+  local text = readFile(root .. "/MightiePack/Options.lua") or ""
+  check(text ~= "", "Q6: precondition — Options.lua is readable from disk")
+  local toks = tokenizeLua(text)
+  check(#toks > 0, "Q6: precondition — Options.lua tokenizes to a non-empty stream")
+
+  -- Names wired as OnEnter handlers: `onEnter = <name>` or `"OnEnter", <name>`.
+  local wired = {}
+  for k = 1, #toks - 2 do
+    local a, b = toks[k], toks[k + 2]
+    if a.kind == "word" and a.text == "onEnter"
+      and toks[k + 1].kind == "sym" and toks[k + 1].text == "="
+      and b.kind == "word" and not KEYWORDS[b.text] then
+      wired[b.text] = true
+    elseif a.kind == "string" and a.text == "OnEnter"
+      and toks[k + 1].kind == "sym" and toks[k + 1].text == ","
+      and b.kind == "word" and not KEYWORDS[b.text] then
+      wired[b.text] = true
+    end
+  end
+
+  local stack = {}
+  local function enclosingFunction()
+    for k = #stack, 1, -1 do
+      if stack[k].kind == "function" then return stack[k] end
+    end
+    return nil
+  end
+
+  local hits, total = {}, 0
+  for k = 1, #toks do
+    local tk = toks[k]
+    local prev = toks[k - 1]
+    if tk.kind == "word" then
+      local field = prev and prev.kind == "sym" and (prev.text == "." or prev.text == ":")
+      if not field then
+        if tk.text == "function" then
+          local reason, name = classifyFunction(toks, k, wired)
+          stack[#stack + 1] = { kind = "function", reason = reason, name = name }
+        elseif tk.text == "then" then
+          stack[#stack + 1] = { kind = "then" }
+        elseif tk.text == "elseif" then
+          if #stack > 0 and stack[#stack].kind == "then" then stack[#stack] = nil end
+        elseif tk.text == "do" then
+          stack[#stack + 1] = { kind = "do" }
+        elseif tk.text == "end" then
+          if #stack > 0 then stack[#stack] = nil end
+        elseif tk.text == "repeat" then
+          stack[#stack + 1] = { kind = "repeat" }
+        elseif tk.text == "until" then
+          if #stack > 0 then stack[#stack] = nil end
+        elseif tk.text == "tip" then
+          local nxt = toks[k + 1]
+          local isDef = prev and prev.kind == "word" and prev.text == "function"
+          if not isDef and nxt and nxt.kind == "sym" and nxt.text == "(" then
+            total = total + 1
+            local fn = enclosingFunction()
+            if not (fn and fn.reason ~= nil) then
+              hits[#hits + 1] = { line = tk.line, where = fn and (fn.name or "<anonymous>") or "<file scope>" }
+            end
+          end
+        end
+      end
+    end
+  end
+
+  local detail = ""
+  if #hits > 0 then
+    local parts = {}
+    for _, h in ipairs(hits) do
+      parts[#parts + 1] = ("line %d in %s"):format(h.line, tostring(h.where))
+    end
+    detail = " — " .. table.concat(parts, "; ")
+  end
+  check(#hits == 0,
+    ("Q6: no tip( call outside an OnEnter handler in Options.lua (%d forbidden of %d tip( calls%s)")
+      :format(#hits, total, detail))
+  check(total >= 15,
+    ("Q6: precondition — the scan saw the tip( surface (calls=%d, expected >= 15)"):format(total))
 end
 
 if failed == 0 then
