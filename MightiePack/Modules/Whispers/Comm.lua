@@ -36,7 +36,7 @@
 --                              fingerprints to <fp> carries this wire id. The
 --                              receiver stamps it on its stored line so its See
 --                              receipt (1|S) and reactions can name the message.
---   1|M|<wireId>|<n>|<joins>|<fp1>,<fp2>,… 
+--   1|M|<wireId>|<n>|<joins>|<fp1>,<fp2>,…  (one fingerprint per part)
 --                              long-whisper manifest: the next <n> whispers from
 --                              the sender are parts 1..n of ONE message sharing
 --                              <wireId>; <joins> has one char per part 2..n
