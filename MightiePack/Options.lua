@@ -568,6 +568,8 @@ local whispersHeading, whispersRule
 local whispersRows = {}
 local whispersWidgets = {}
 local whispersRetentionRow, whispersRetentionTxt, whispersRetentionDD
+-- Composer extras: ten quick-reply slots (Settings editor).
+local whispersQuickRows, whispersQuickEdits = {}, {}
 
 local WHISPERS_FLAG_ROWS = {
   {
@@ -1065,6 +1067,95 @@ local function buildWhispersSection()
       if shown then call(btn, "Show") else call(btn, "Hide") end
     end
     if shown then call(whispersRetentionRow, "Show") else call(whispersRetentionRow, "Hide") end
+  end
+
+  -- Composer extras: quick replies — up to ten saved lines by the
+  -- composer. One slot per row; Enter or leaving the box commits all
+  -- ten edits through W.SetQuickReplies (trimmed, blanks dropped, clamped
+  -- to ten, so an empty slot is ignored and the list stays compact), the
+  -- ^ / v buttons reorder. Editing never sends anything.
+  local W = whispersEngine()
+  local function commitQuickReplies()
+    local all = {}
+    for slot = 1, 10 do
+      local edit = whispersQuickEdits[slot]
+      local ok, value = false, nil
+      if type(edit) == "table" then
+        ok, value = call(edit, "GetText")
+      end
+      all[slot] = (ok and type(value) == "string") and value or ""
+    end
+    if type(W) == "table" and type(W.SetQuickReplies) == "function" then
+      W.SetQuickReplies(all)
+    end
+  end
+  if type(whispersQuickRows) ~= "table" then
+    whispersQuickRows, whispersQuickEdits = {}, {}
+  end
+  local quickSaved = {}
+  if type(W) == "table" and type(W.QuickReplies) == "function" then
+    quickSaved = W.QuickReplies()
+  end
+  for slot = 1, 10 do
+    if type(whispersQuickRows[slot]) ~= "table" then
+      local row = (type(T.NewFrame) == "function") and T.NewFrame("Frame", nil, page) or nil
+      if type(row) == "table" then
+        whispersQuickRows[slot] = row
+        whispersRows[#whispersRows + 1] = row
+        local lbl = label(row, "body", "textMuted", "Quick reply " .. slot)
+        if type(lbl) == "table" then
+          call(lbl, "SetPoint", "LEFT", row, "LEFT", 0, 0)
+        end
+        local edit = (type(T.EditBox) == "function") and T.EditBox(row, { name = "MightiePackWhispersQuick" .. slot }) or nil
+        if type(edit) == "table" then
+          whispersQuickEdits[slot] = edit
+          call(edit, "SetMultiLine", false)
+          call(edit, "SetHeight", T.space.lg)
+          call(edit, "SetWidth", 300)
+          call(edit, "SetPoint", "LEFT", row, "LEFT", 120, 0)
+          call(edit, "SetScript", "OnEnterPressed", function() commitQuickReplies() end)
+          call(edit, "SetScript", "OnEditFocusLost", function() commitQuickReplies() end)
+        end
+        local up = (type(T.Button) == "function") and T.Button(row, "^", { font = "small", name = "MightiePackWhispersQuickUp" .. slot }) or nil
+        if type(up) == "table" then
+          call(up, "SetSize", 24, T.space.lg)
+          call(up, "SetPoint", "LEFT", row, "LEFT", 428, 0)
+          tip(up, "Move up", "Move this quick reply one place earlier in the composer menu.")
+          call(up, "SetScript", "OnClick", function()
+            if type(W) == "table" and type(W.MoveQuickReply) == "function"
+              and W.MoveQuickReply(slot, slot - 1) then
+              pkg.SyncOptionsRows()
+            end
+          end)
+        end
+        local down = (type(T.Button) == "function") and T.Button(row, "v", { font = "small", name = "MightiePackWhispersQuickDown" .. slot }) or nil
+        if type(down) == "table" then
+          call(down, "SetSize", 24, T.space.lg)
+          call(down, "SetPoint", "LEFT", row, "LEFT", 456, 0)
+          tip(down, "Move down", "Move this quick reply one place later in the composer menu.")
+          call(down, "SetScript", "OnClick", function()
+            if type(W) == "table" and type(W.MoveQuickReply) == "function"
+              and W.MoveQuickReply(slot, slot + 1) then
+              pkg.SyncOptionsRows()
+            end
+          end)
+        end
+      end
+    end
+    local row = whispersQuickRows[slot]
+    if type(row) == "table" then
+      call(row, "ClearAllPoints")
+      call(row, "SetHeight", T.space.lg)
+      call(row, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, -anchorY)
+      call(row, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -anchorY)
+      if shown then call(row, "Show") else call(row, "Hide") end
+      anchor, anchorY = row, T.size.rowPitch
+    end
+    local edit = whispersQuickEdits[slot]
+    local _, hasFocus = call(edit, "HasFocus")
+    if type(edit) == "table" and hasFocus ~= true then
+      call(edit, "SetText", quickSaved[slot] or "")
+    end
   end
 
   if type(whispersHeading) == "table" then

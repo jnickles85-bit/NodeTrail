@@ -9,7 +9,8 @@
 --   * true Seen receipts for pack peers (the plain-text local-inference Seen
 --     stays exactly as it was for everyone else);
 --   * typing-indicator transport ("typing…");
---   * reactions transport + storage (the reaction UI is its own card);
+--   * reactions transport + storage (UI: the composer-extras card's
+--     per-message menu, Window.lua);
 --   * one-message reassembly of a long whisper on the pack receiver;
 --   * the restricted-state step-aside behind the W-12 seam (rt.isRestricted).
 --
@@ -1058,6 +1059,13 @@ function Comm.MarkSeen(rt, key, wireId, now)
 end
 
 -- ── Reactions: transport + storage (the reaction UI is its own card) ────────
+-- Composer extras wired the UI to this transport. The wire gate is the
+-- comm channel's existing toggle honesty rule: `trueSeenReceipts` off means
+-- nothing is sent on the channel for the feature — SendReaction refuses
+-- before any payload, and the UI disables the Reactions row the same way
+-- (Win.MessageMenuOptions). A peer with the toggle off never sees a
+-- reaction from this client and this client never guesses one from them:
+-- there is no receipt traffic for reactions at all.
 function Comm.FindMessage(conversation, messageId)
   if type(conversation) ~= "table" or type(conversation.messages) ~= "table" or messageId == nil then
     return nil
@@ -1122,6 +1130,11 @@ function Comm.SendReaction(rt, key, messageId, emojiKey, operation)
   local sender = rt.localPlayerName
   local payload = Comm.EncodeReaction(operation, messageId, emojiKey, sender)
   if payload == nil then
+    return false
+  end
+  -- Toggle honesty: trueSeenReceipts off sends nothing on the channel,
+  -- reactions included (the UI disables the row the same way).
+  if not receiptsAllowed(rt) then
     return false
   end
   if not Comm.IsPeerKey(rt, key) or Comm.IsRestricted(rt) then
