@@ -1454,6 +1454,9 @@ function Win.TranscriptRows(conversation, clashes)
       rows[#rows + 1] = {
         index = index,
         id = message.id,
+        -- Composer extras (B1): the shared wire id rides beside the local
+        -- id so a reaction can name the line on the peer's client too.
+        wireId = message.wireId,
         kind = isSystem and "system" or "bubble",
         direction = direction,
         text = tostring(message.text or ""),
@@ -2835,6 +2838,12 @@ end
 -- a /reload; Select flushes the outgoing thread's box and restores the
 -- incoming thread's draft. The _restoringDraft guard keeps the restore's
 -- own SetText from re-saving (or clearing) the draft it is restoring.
+-- W._draftLoadedKey / W._draftLoadedText track which conversation the box
+-- was last loaded for and what it held when loaded: a save writes only
+-- when the box actually holds a CHANGED draft for that conversation, so
+-- a no-op path (re-open after /reload, clicking the active contact, a
+-- Refresh before any edit) can never write the empty box over a stored
+-- draft that was never loaded into it.
 local function saveActiveDraft()
   if W._restoringDraft == true or W._limitBusy == true then
     return
@@ -2850,7 +2859,19 @@ local function saveActiveDraft()
   if Store.Find(rt.store, key) == nil then
     return
   end
-  Store.SetDraft(rt.store, key, composerTextOf(W.composer))
+  if W._draftLoadedKey ~= key then
+    -- The box was never loaded for this conversation (fresh world after
+    -- a /reload, a Select on the already-active key before any restore):
+    -- whatever it holds is not this conversation's draft, so writing
+    -- it would clobber the stored one. Restore first, then type.
+    return
+  end
+  local text = composerTextOf(W.composer)
+  if text == W._draftLoadedText then
+    return
+  end
+  Store.SetDraft(rt.store, key, text)
+  W._draftLoadedText = text
 end
 
 -- Restore `key`'s saved draft into the composer (empty when none), caret
@@ -2871,8 +2892,27 @@ local function restoreDraft(key)
   W._restoringDraft = false
   W._acceptedText = draft or ""
   W._acceptedCursor = draft and #draft or 0
+  W._draftLoadedKey = key
+  W._draftLoadedText = draft or ""
   refreshComposerChrome()
   updateComposerGrowth(edit)
+end
+
+-- Restore the active conversation's draft only when the box was not
+-- loaded for it — the /reload / re-open path, where the active key
+-- persisted but no Select ever ran. A box already loaded for the
+-- active key keeps whatever the player has typed (typing saves as it
+-- goes, so there is nothing newer in the store to clobber it with).
+local function restoreDraftIfNeeded()
+  local key = Win.ActiveKey()
+  if key == nil or key == W._draftLoadedKey then
+    return
+  end
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or Store.Find(rt.store, key) == nil then
+    return
+  end
+  restoreDraft(key)
 end
 
 local function onComposerTextChanged(edit)
@@ -3341,12 +3381,14 @@ function Win.CopyMessageText(key, messageId)
 end
 
 -- Apply a reaction pick. With trueSeenReceipts on it rides the comm
--- channel (1|R|…) to a pack peer; a non-peer or a restricted channel
--- sends nothing, and the pick is stored LOCALLY only — the bubble shows
--- it to this client, but the peer (who does not run the pack) never
--- sees it and there is no receipt traffic for reactions. With the
--- toggle off the row is disabled and this refuses outright.
-function Win.ApplyReaction(key, messageId, emojiKey)
+-- channel (1|R|…) to a pack peer, named by the message's shared wireId
+-- (B1: the local message id is per-client and the peer cannot resolve
+-- it); a non-peer or a restricted channel sends nothing, and the pick
+-- is stored LOCALLY only — the bubble shows it to this client, but the
+-- peer (who does not run the pack) never sees it and there is no
+-- receipt traffic for reactions. With the toggle off the row is
+-- disabled and this refuses outright.
+function Win.ApplyReaction(key, messageId, emojiKey, wireId)
   local rt = W.rt
   if type(rt) ~= "table" or type(key) ~= "string" or type(emojiKey) ~= "string" then
     return false
@@ -3354,11 +3396,28 @@ function Win.ApplyReaction(key, messageId, emojiKey)
   if commCall("ReceiptsAllowed", rt) == false then
     return false
   end
-  if commCall("SendReaction", rt, key, messageId, emojiKey, "set") == true then
+  -- Resolve the shared id once here (the palette path passes it from
+  -- the painted descriptor); a caller holding only the local id gets
+  -- the wire id from the stored message, if one ever paired with it.
+  if wireId == nil and type(rt.store) == "table" then
+    local conversation = Store.Find(rt.store, key)
+    if type(conversation) == "table" and type(conversation.messages) == "table" then
+      for _, message in ipairs(conversation.messages) do
+        if type(message) == "table" and message.id == messageId and type(message.wireId) == "string" then
+          wireId = message.wireId
+          break
+        end
+      end
+    end
+  end
+  if commCall("SendReaction", rt, key, wireId or messageId, emojiKey, "set") == true then
     Win.RequestRefresh("window")
     return true
   end
-  local applied = commCall("ApplyReaction", rt, key, messageId, "set", emojiKey, rt.localPlayerName)
+  -- Local-only fallback: name by wireId when we have one (Comm matches
+  -- wire-first), else by the local id — which Comm accepts only for a
+  -- stored message with no wireId at all.
+  local applied = commCall("ApplyReaction", rt, key, wireId or messageId, "set", emojiKey, rt.localPlayerName)
   if applied == true then
     Win.RequestRefresh("window")
     return true
@@ -3398,7 +3457,7 @@ function Win.MessageMenuOptions(key, messageId)
   }
 end
 
-function Win.MessageMenuSelect(entry, key, messageId)
+function Win.MessageMenuSelect(entry, key, messageId, wireId)
   local value = type(entry) == "table" and entry.value or nil
   if value == nil or type(key) ~= "string" or messageId == nil then
     return false
@@ -3408,12 +3467,12 @@ function Win.MessageMenuSelect(entry, key, messageId)
   elseif value == "copy" then
     return Win.CopyMessageText(key, messageId) ~= nil
   elseif value == "reactions" then
-    return Win.OpenReactionPalette(key, messageId)
+    return Win.OpenReactionPalette(key, messageId, wireId)
   end
   return false
 end
 
-function Win.OpenMessageMenu(key, messageId, x, y)
+function Win.OpenMessageMenu(key, messageId, x, y, wireId)
   if type(key) ~= "string" or messageId == nil then
     return false
   end
@@ -3430,6 +3489,7 @@ function Win.OpenMessageMenu(key, messageId, x, y)
   end
   W._messageMenuKey = key
   W._messageMenuId = messageId
+  W._messageMenuWireId = wireId
   if type(x) ~= "number" or type(y) ~= "number" then
     x, y = T.CursorPosition()
   end
@@ -3443,6 +3503,7 @@ function Win.CloseMessageMenu()
   end
   W._messageMenuKey = nil
   W._messageMenuId = nil
+  W._messageMenuWireId = nil
 end
 
 local function ensureFrame()
@@ -3714,7 +3775,7 @@ local function ensureFrame()
       width = M.MENU_WIDTH,
       alignLeft = true,
       getOptions = function() return Win.MessageMenuOptions(W._messageMenuKey, W._messageMenuId) end,
-      onSelect = function(entry) return Win.MessageMenuSelect(entry, W._messageMenuKey, W._messageMenuId) end,
+      onSelect = function(entry) return Win.MessageMenuSelect(entry, W._messageMenuKey, W._messageMenuId, W._messageMenuWireId) end,
     })
     local headerRule = rule(header, "cardLine", 1)
     W.headerRule = headerRule
@@ -4591,7 +4652,10 @@ function Win.Relayout()
     if composerUsable then call(W.emojiBtn, "Show") else call(W.emojiBtn, "Hide") end
   end
   if type(W.quickBtn) == "table" then
-    if composerUsable then call(W.quickBtn, "Show") else call(W.quickBtn, "Hide") end
+    -- Composer extras (N3): no saved quick replies, no Quick button —
+    -- it no-ops at zero. Relayout repaints on every Refresh, so the
+    -- button appears/disappears with the saved list.
+    if composerUsable and #Win.QuickReplyOptions() > 0 then call(W.quickBtn, "Show") else call(W.quickBtn, "Hide") end
   end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
@@ -4917,7 +4981,7 @@ local function buildTranscriptRow(parent)
     call(bubble, "EnableMouse", true)
     call(bubble, "SetScript", "OnMouseDown", function(_, button)
       if button == "RightButton" then
-        Win.OpenMessageMenu(row._conversationKey, row._messageId)
+        Win.OpenMessageMenu(row._conversationKey, row._messageId, nil, nil, row._wireId)
       end
     end)
     local fs = T.Text(bubble, "body", "textPrimary", "")
@@ -5273,6 +5337,7 @@ function Win.PaintTranscript()
     end
     if type(row) == "table" then
       row._messageId = descriptor.id
+      row._wireId = descriptor.wireId
       row._conversationKey = key
       row._kind = descriptor.kind
       -- Card B burst grouping: 4px between bubbles of one burst, 12px where
@@ -5298,6 +5363,7 @@ function Win.PaintTranscript()
     local row = pool[index]
     if type(row) == "table" then
       row._messageId = nil
+      row._wireId = nil
       row._conversationKey = nil
       row._kind = nil
       call(row, "Hide")
@@ -5435,6 +5501,10 @@ function Win.Refresh()
   if W._toastKey ~= nil and Win.IsConversationOpen(W._toastKey) then
     Win.HideToast()
   end
+  -- Composer extras (B2): painting the active thread loads its draft
+  -- when the box was never loaded for it (re-open / thread reopen),
+  -- and never clobbers text already loaded for the active key.
+  restoreDraftIfNeeded()
   local layout = Win.Relayout()
   local rt = W.rt
   local entries = Win.BuildEntries(rt, W._search)
@@ -5904,6 +5974,11 @@ function Win.Select(key, deferPaint)
   Store.MarkRead(rt.store, key)
   if previousKey ~= key then
     restoreDraft(key)
+  else
+    -- Clicking the already-active contact must not wipe the stored
+    -- draft: restore only if the box was never loaded for it (the
+    -- post-/reload case); a loaded box keeps the player's text.
+    restoreDraftIfNeeded()
   end
   -- Bundle A-2: another character's history is read-only — the composer is not
   -- usable for that thread, so focus leaves it; a shared / own thread asks the
@@ -5941,6 +6016,9 @@ function Win.Show()
     return false
   end
   call(f, "Show")
+  -- Composer extras (B2): the active key survives a /reload, but no
+  -- Select runs on re-open — restore its draft before first paint.
+  restoreDraftIfNeeded()
   Win.Relayout()
   Win.Refresh()
   -- Opening the window never auto-opens the rail (§2.3): the snapshot makes the
@@ -6030,6 +6108,10 @@ function Win.Toggle()
     if Store.Find(rt.store, key) ~= nil then
       Store.MarkRead(rt.store, key)
     end
+    -- B2: Toggle opens on the persisted active key without a Select;
+    -- Show/Refresh restore, and this keeps the draft loaded even if
+    -- Show's paint was deferred.
+    restoreDraftIfNeeded()
     Win.Refresh()
   end
   return true
@@ -6757,6 +6839,7 @@ function Win.SendComposer()
     -- Composer extras: a sent line is not a draft. (The busy guard above
     -- kept the text handler from saving the empty box as one.)
     Store.ClearDraft(rt.store, key)
+    W._draftLoadedText = ""
     W._quoteRestore = nil
     -- Bundle B: deselectAfterSend leaves the keyboard with the game
     -- instead of the (now empty) composer.
@@ -7050,7 +7133,7 @@ end
 -- Composer extras: the same palette, keyed to one message. A cell pick
 -- becomes a reaction (Win.ApplyReaction), not a composer insert; Escape,
 -- outside-click and one-at-a-time behave exactly as the insert palette.
-function Win.OpenReactionPalette(key, messageId)
+function Win.OpenReactionPalette(key, messageId, wireId)
   if type(key) ~= "string" or messageId == nil then
     return false
   end
@@ -7060,7 +7143,7 @@ function Win.OpenReactionPalette(key, messageId)
   if Win.EmojiPaletteIsOpen() then
     Win.CloseEmojiPalette()
   end
-  W._reactionTarget = { key = key, messageId = messageId }
+  W._reactionTarget = { key = key, messageId = messageId, wireId = wireId }
   return Win.ToggleEmojiPalette() == true
 end
 
@@ -7071,7 +7154,7 @@ function Win.ApplyReactionFromPalette(emojiKey)
   if type(target) ~= "table" or type(emojiKey) ~= "string" then
     return false
   end
-  return Win.ApplyReaction(target.key, target.messageId, emojiKey)
+  return Win.ApplyReaction(target.key, target.messageId, emojiKey, target.wireId)
 end
 
 -- ── Retired by Layout B ──────────────────────────────────────────────────────

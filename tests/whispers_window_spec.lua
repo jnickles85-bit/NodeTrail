@@ -2480,10 +2480,14 @@ do
   local T = world.pkg.Theme
   local source = readFile(root .. "/MightiePack/Modules/Whispers/Window.lua") or ""
   local seen, counted = {}, 0
-  -- Menu entries carry `value = ...` beside their `label = "..."`; only
-  -- face tables (bg / edge / label, no value) are colour tokens.
+  -- A menu entry is a line carrying BOTH `value =` and `label =` (its
+  -- label is display text, not a face token); every other line — a face
+  -- table or a `value` local — stays under the guard.
+  local function isMenuEntry(line)
+    return line:find("value%s*=", 1) ~= nil and line:find("label%s*=", 1) ~= nil
+  end
   for line in source:gmatch("[^\r\n]+") do
-    if not line:find("value%s*=", 1) then
+    if not isMenuEntry(line) then
       for tok in line:gmatch('bg%s*=%s*"([%w_]+)"') do seen[tok] = true end
       for tok in line:gmatch('edge%s*=%s*"([%w_]+)"') do seen[tok] = true end
       for tok in line:gmatch('label%s*=%s*"([%w_]+)"') do seen[tok] = true end
@@ -3519,10 +3523,10 @@ do
   check(judged >= 18, "W-02. the face scan judged every state (got " .. tostring(judged) .. ")")
   local source = readFile(root .. "/MightiePack/Modules/Whispers/Window.lua") or ""
   local labels = 0
+  -- Only a menu-entry line (both `value =` and `label =`) is display
+  -- text; every other `label =` names a face token and stays judged.
   for line in source:gmatch("[^\r\n]+") do
-    -- Menu entries carry `value = ...` beside their label text; only face
-    -- tables' `label =` names are colour tokens.
-    if not line:find("value%s*=", 1) then
+    if not (line:find("value%s*=", 1) ~= nil and line:find("label%s*=", 1) ~= nil) then
       for tok in line:gmatch('label%s*=%s*"([%w_]+)"') do
         labels = labels + 1
         check(isTextToken(tok),
