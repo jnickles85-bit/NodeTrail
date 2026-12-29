@@ -269,24 +269,28 @@ do
   local world = freshWorld({ settings = { trueSeenReceipts = false }, chatApi = chatApi })
   local rt, Comm = world.rt, world.W.Comm
   local conv = addConversation(world, "wow::WOW::alice", {})
-  local message = addMessage(world, "wow::WOW::alice", { id = "m1", text = "hi" })
-  message.wireId = "m1"
+  local message = addMessage(world, "wow::WOW::alice", { id = "77", text = "hi" })
+  -- Distinct local id vs shared wireId (B1): the wire must name w1.
+  message.wireId = "w1"
   rt.commPresence = { ["wow::WOW::alice"] = { expiresAt = 1700000600, capabilities = 15 } }
-  check(Comm.SendReaction(rt, "wow::WOW::alice", "m1", "heart", "set") == false,
+  check(Comm.SendReaction(rt, "wow::WOW::alice", "77", "heart", "set") == false,
     "X4: trueSeenReceipts off refuses SendReaction")
   check(#sent == 0, "X4: toggle off sends nothing on the wire")
   check(conv.messages[1].reactions == nil, "X4: toggle off stores nothing either")
+  check(Comm.ApplyReaction(rt, "wow::WOW::alice", "w1", "set", "heart", "Alice") == false
+    and conv.messages[1].reactions == nil,
+    "X4: trueSeenReceipts off refuses an incoming reaction frame too")
   local world2 = freshWorld({ chatApi = chatApi })
   local rt2, Comm2 = world2.rt, world2.W.Comm
   sent = {}
   local conv2 = addConversation(world2, "wow::WOW::alice", {})
-  local message2 = addMessage(world2, "wow::WOW::alice", { id = "m1", text = "hi" })
-  message2.wireId = "m1"
+  local message2 = addMessage(world2, "wow::WOW::alice", { id = "77", text = "hi" })
+  message2.wireId = "w1"
   rt2.commPresence = { ["wow::WOW::alice"] = { expiresAt = 1700000600, capabilities = 15 } }
-  check(Comm2.SendReaction(rt2, "wow::WOW::alice", "m1", "heart", "set") == true,
+  check(Comm2.SendReaction(rt2, "wow::WOW::alice", "77", "heart", "set") == true,
     "X4: toggle on sends the reaction")
-  check(#sent == 1 and sent[1][1] == "MPWH" and sent[1][2] == "1|R|S|m1|heart|Tester",
-    "X4: the wire payload is the 1|R| reaction frame")
+  check(#sent == 1 and sent[1][1] == "MPWH" and sent[1][2] == "1|R|S|w1|heart|Tester",
+    "X4: the wire payload names the wireId, not the local id (got " .. tostring(sent[1] and sent[1][2]) .. ")")
   check(conv2.messages[1].reactions ~= nil and conv2.messages[1].reactions["Tester"] == "heart",
     "X4: the local store records the reaction")
 end
@@ -415,6 +419,96 @@ do
       and source:find("W.MoveQuickReply", 1, true) ~= nil,
       "X6: Settings commits and reorders through the Core quick-reply setters")
   end
+end
+
+-- ── X7: B1 two-client reactions + B2 draft reload (fix round t_fa367401) ───
+do
+  -- B1: sender id 77 / wireId w1, receiver copy id 12 / wireId w1. The
+  -- Window path (local id only) must put w1 on the wire, and the receiver
+  -- must land it by wireId — never by a coincidental local id.
+  local sent = {}
+  local chatApi = {
+    SendChatMessage = function() end,
+    SendAddonMessage = function(...) sent[#sent + 1] = { ... } return true end,
+    RegisterAddonMessagePrefix = function() return true end,
+  }
+  local alice = freshWorld({ chatApi = chatApi })
+  alice.Win.Bind(alice.rt)
+  alice.Win.Show()
+  addConversation(alice, "wow::WOW::alice", {})
+  local aMsg = addMessage(alice, "wow::WOW::alice", { id = "77", text = "hello there" })
+  aMsg.wireId = "w1"
+  alice.rt.commPresence = { ["wow::WOW::alice"] = { expiresAt = 1700000600, capabilities = 15 } }
+  check(alice.Win.ApplyReaction("wow::WOW::alice", "77", "heart") == true,
+    "X7/B1: Window reaction from the local id succeeds")
+  check(#sent == 1 and sent[1][2] == "1|R|S|w1|heart|Tester",
+    "X7/B1: the wire frame names the wireId w1, not local id 77 (got " .. tostring(sent[1] and sent[1][2]) .. ")")
+  check(aMsg.reactions ~= nil and aMsg.reactions["Tester"] == "heart",
+    "X7/B1: the sender's own copy records the reaction")
+  local bob = freshWorld({ chatApi = chatApi })
+  addConversation(bob, "wow::WOW::alice", {})
+  local bMsg = addMessage(bob, "wow::WOW::alice", { id = "12", text = "hello there" })
+  bMsg.wireId = "w1"
+  check(bob.W.Comm.ApplyReaction(bob.rt, "wow::WOW::alice", "w1", "set", "heart", "Tester") == true
+    and bMsg.reactions ~= nil and bMsg.reactions["Tester"] == "heart",
+    "X7/B1: the receiver lands a wireId-keyed reaction on its id-12 copy")
+  check(bob.W.Comm.ApplyReaction(bob.rt, "wow::WOW::alice", "77", "set", "joy", "Tester") == false
+    and (bMsg.reactions == nil or bMsg.reactions["Tester"] == "heart"),
+    "X7/B1: a frame keyed by the sender's local id 77 is dropped on the receiver")
+  check(bob.W.Comm.ApplyReaction(bob.rt, "wow::WOW::alice", "12", "set", "joy", "Tester") == false
+    and bMsg.reactions["Tester"] == "heart",
+    "X7/B1: a frame keyed by the receiver's own local id fails closed when a wireId exists")
+  check(bob.W.Comm.ApplyReaction(bob.rt, "wow::WOW::alice", "w-other", "set", "joy", "Tester") == false,
+    "X7/B1: a different wireId is dropped")
+
+  -- B2: session 1 types a draft; session 2 is a fresh world over the SAME
+  -- saved account + character tables (the /reload shape). The persisted
+  -- active key must restore on Toggle, survive clicking the active
+  -- contact, survive a switch away and back, and clear on send.
+  local sent2 = {}
+  local chatApi2 = {
+    SendChatMessage = function(...) sent2[#sent2 + 1] = { ... } end,
+  }
+  local first = freshWorld({ chatApi = chatApi2 })
+  first.Win.Bind(first.rt)
+  first.Win.Show()
+  addConversation(first, "wow::WOW::alice", {})
+  addConversation(first, "wow::WOW::bob", {})
+  first.Win.Select("wow::WOW::alice")
+  first.W.composer:SetText("half-typed thought")
+  check(first.Store.GetDraft(first.rt.store.conversations["wow::WOW::alice"]) == "half-typed thought",
+    "X7/B2: session 1 stores the draft")
+  check(first.character.activeConversationKey == "wow::WOW::alice",
+    "X7/B2: the active key persists for the reload")
+  local second = freshWorld({ accountState = first.account, characterState = first.character, chatApi = chatApi2 })
+  second.Win.Bind(second.rt)
+  check(second.Win.ActiveKey() == "wow::WOW::alice", "X7/B2: the active key survives into the fresh world")
+  second.Win.Toggle()
+  check(second.W.composer:GetText() == "half-typed thought",
+    "X7/B2: Toggle/open restores the stored draft after a reload (got " .. tostring(second.W.composer:GetText()) .. ")")
+  second.Win.Select("wow::WOW::alice")
+  check(second.W.composer:GetText() == "half-typed thought",
+    "X7/B2: clicking the already-active contact keeps the draft")
+  second.Win.Select("wow::WOW::bob")
+  check(second.W.composer:GetText() == "",
+    "X7/B2: switching away starts Bob's box empty")
+  check(second.Store.GetDraft(second.rt.store.conversations["wow::WOW::alice"]) == "half-typed thought",
+    "X7/B2: switching away does not clobber Alice's stored draft")
+  second.Win.Select("wow::WOW::alice")
+  check(second.W.composer:GetText() == "half-typed thought",
+    "X7/B2: switching back restores Alice's draft again")
+  sent2 = {}
+  check(second.Win.SendComposer() == true and #sent2 >= 1, "X7/B2: the restored draft sends")
+  check(second.Store.GetDraft(second.rt.store.conversations["wow::WOW::alice"]) == nil,
+    "X7/B2: sending the restored draft clears it")
+
+  -- N3: with zero saved quick replies the Quick button hides.
+  local bare = freshWorld({ chatApi = chatApi2 })
+  bare.Win.Bind(bare.rt)
+  bare.Win.Show()
+  addConversation(bare, "wow::WOW::alice", {})
+  bare.Win.Select("wow::WOW::alice")
+  check(bare.W.quickBtn:IsShown() == false, "X7/N3: the Quick button hides at zero saved replies")
 end
 
 if failed > 0 then

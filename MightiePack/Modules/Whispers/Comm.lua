@@ -1062,10 +1062,13 @@ end
 -- Composer extras wired the UI to this transport. The wire gate is the
 -- comm channel's existing toggle honesty rule: `trueSeenReceipts` off means
 -- nothing is sent on the channel for the feature — SendReaction refuses
--- before any payload, and the UI disables the Reactions row the same way
--- (Win.MessageMenuOptions). A peer with the toggle off never sees a
--- reaction from this client and this client never guesses one from them:
--- there is no receipt traffic for reactions at all.
+-- before any payload, ApplyReaction refuses incoming frames, and the UI
+-- disables the Reactions row the same way (Win.MessageMenuOptions). The
+-- wire field is the message's shared `wireId` (the per-client `id` is a
+-- line id the peer cannot resolve): SendReaction resolves the stored
+-- message and encodes its wireId, and ApplyReaction matches on wireId
+-- only — falling back to the local id only for a stored message that has
+-- no wireId at all (a local-only apply), fail closed otherwise.
 function Comm.FindMessage(conversation, messageId)
   if type(conversation) ~= "table" or type(conversation.messages) ~= "table" or messageId == nil then
     return nil
@@ -1080,16 +1083,48 @@ function Comm.FindMessage(conversation, messageId)
   return nil
 end
 
+-- The stored message a reaction frame names. Wire id first, always: the
+-- frame carries the shared id, so a local-id hit on a message that DOES
+-- carry a (different) wireId is a different line on this client, never a
+-- match. The id fallback exists only for a stored message with no wireId
+-- at all — the local-only apply path for a line no peer identity ever
+-- paired with.
+local function findReactionTarget(conversation, messageId)
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" or messageId == nil then
+    return nil
+  end
+  local messages = conversation.messages
+  for index = #messages, 1, -1 do
+    local message = messages[index]
+    if type(message) == "table" and type(message.wireId) == "string" and message.wireId == messageId then
+      return message
+    end
+  end
+  for index = #messages, 1, -1 do
+    local message = messages[index]
+    if type(message) == "table" and message.id == messageId and message.wireId == nil then
+      return message
+    end
+  end
+  return nil
+end
+
 -- Stored on the message itself (message.reactions[sender] = emojiKey), so the
 -- reaction travels with the conversation record.
 function Comm.ApplyReaction(rt, key, messageId, operation, emojiKey, sender)
   if type(rt) ~= "table" or key == nil or type(rt.store) ~= "table" then
     return false
   end
+  -- Toggle honesty, both halves: with trueSeenReceipts off an incoming
+  -- reaction frame is refused here, exactly as MarkSeen refuses a Seen
+  -- ack — nothing receipt-related is stored or painted.
+  if not receiptsAllowed(rt) then
+    return false
+  end
   if not isMessageId(messageId) or not isSenderToken(sender) then
     return false
   end
-  local message = Comm.FindMessage(Store.Find(rt.store, key), messageId)
+  local message = findReactionTarget(Store.Find(rt.store, key), messageId)
   if message == nil then
     return false
   end
@@ -1127,8 +1162,17 @@ function Comm.SendReaction(rt, key, messageId, emojiKey, operation)
   if operation ~= "remove" then
     operation = "set"
   end
+  -- The caller hands over whatever it holds (the Window path passes the
+  -- local message id); the wire carries only the stored message's shared
+  -- wireId. No stored message, or a message no wire id ever paired with,
+  -- has no shared id to name — send nothing (the Window falls back to a
+  -- local-only apply) instead of encoding a per-client line id.
+  local message = Comm.FindMessage(Store.Find(rt.store, key), messageId)
+  if type(message) ~= "table" or not isWireId(message.wireId) then
+    return false
+  end
   local sender = rt.localPlayerName
-  local payload = Comm.EncodeReaction(operation, messageId, emojiKey, sender)
+  local payload = Comm.EncodeReaction(operation, message.wireId, emojiKey, sender)
   if payload == nil then
     return false
   end
@@ -1143,7 +1187,7 @@ function Comm.SendReaction(rt, key, messageId, emojiKey, operation)
   if not Comm.Send(rt, key, payload) then
     return false
   end
-  Comm.ApplyReaction(rt, key, messageId, operation, emojiKey, sender)
+  Comm.ApplyReaction(rt, key, message.wireId, operation, emojiKey, sender)
   return true
 end
 
