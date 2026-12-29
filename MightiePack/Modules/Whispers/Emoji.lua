@@ -24,25 +24,42 @@ local Emoji = {}
 W.Emoji = Emoji
 
 -- Hearts, hands, faces and symbols, in palette order (8 columns x 4 rows).
--- `label` is the screen-reader / tooltip word for the glyph.
+-- `label` is the screen-reader / tooltip word for the glyph; `key` is the
+-- wire-safe reaction token (Comm.lua's isEmojiKey: ^[%w_%-]+$, <= 24) that
+-- rides the 1|R| payload — the glyph itself never goes on the wire.
 Emoji.LIST = {
-  { text = "♥", label = "Heart" }, { text = "❤", label = "Heart (filled)" },
-  { text = "♡", label = "Heart (outline)" }, { text = "★", label = "Star" },
-  { text = "☆", label = "Star (outline)" }, { text = "♦", label = "Diamond" },
-  { text = "♣", label = "Club" }, { text = "♠", label = "Spade" },
-  { text = "✋", label = "Raised hand" }, { text = "✌", label = "Peace sign" },
-  { text = "✊", label = "Fist" }, { text = "☝", label = "Point up" },
-  { text = "☺", label = "Smiley" }, { text = "☻", label = "Smiley (filled)" },
-  { text = ":-)", label = "Smile" }, { text = ":-(", label = "Frown" },
-  { text = ";-)", label = "Wink" }, { text = ":D", label = "Grin" },
-  { text = "<3", label = "Love" }, { text = "^_^", label = "Happy" },
-  { text = ":o", label = "Surprised" }, { text = ":P", label = "Tongue" },
-  { text = ";)", label = "Wink (short)" }, { text = "✿", label = "Flower" },
-  { text = "❀", label = "Blossom" }, { text = "☀", label = "Sun" },
-  { text = "☾", label = "Moon" }, { text = "☽", label = "Crescent" },
-  { text = "☁", label = "Cloud" }, { text = "❄", label = "Snowflake" },
-  { text = "⚡", label = "Lightning" }, { text = "♫", label = "Music" },
+  { text = "♥", label = "Heart", key = "heart" }, { text = "❤", label = "Heart (filled)", key = "heart_filled" },
+  { text = "♡", label = "Heart (outline)", key = "heart_outline" }, { text = "★", label = "Star", key = "star" },
+  { text = "☆", label = "Star (outline)", key = "star_outline" }, { text = "♦", label = "Diamond", key = "diamond" },
+  { text = "♣", label = "Club", key = "club" }, { text = "♠", label = "Spade", key = "spade" },
+  { text = "✋", label = "Raised hand", key = "hand" }, { text = "✌", label = "Peace sign", key = "peace" },
+  { text = "✊", label = "Fist", key = "fist" }, { text = "☝", label = "Point up", key = "point_up" },
+  { text = "☺", label = "Smiley", key = "smiley" }, { text = "☻", label = "Smiley (filled)", key = "smiley_filled" },
+  { text = ":-)", label = "Smile", key = "smile" }, { text = ":-(", label = "Frown", key = "frown" },
+  { text = ";-)", label = "Wink", key = "wink" }, { text = ":D", label = "Grin", key = "grin" },
+  { text = "<3", label = "Love", key = "love" }, { text = "^_^", label = "Happy", key = "happy" },
+  { text = ":o", label = "Surprised", key = "surprised" }, { text = ":P", label = "Tongue", key = "tongue" },
+  { text = ";)", label = "Wink (short)", key = "wink_short" }, { text = "✿", label = "Flower", key = "flower" },
+  { text = "❀", label = "Blossom", key = "blossom" }, { text = "☀", label = "Sun", key = "sun" },
+  { text = "☾", label = "Moon", key = "moon" }, { text = "☽", label = "Crescent", key = "crescent" },
+  { text = "☁", label = "Cloud", key = "cloud" }, { text = "❄", label = "Snowflake", key = "snowflake" },
+  { text = "⚡", label = "Lightning", key = "lightning" }, { text = "♫", label = "Music", key = "music" },
 }
+
+-- The palette entry for a reaction wire key, or nil when no entry carries
+-- it. A stored reaction whose key this client does not know renders as
+-- nothing — never a guessed glyph.
+function Emoji.ByKey(key)
+  if type(key) ~= "string" then
+    return nil
+  end
+  for _, entry in ipairs(Emoji.LIST) do
+    if entry.key == key then
+      return entry
+    end
+  end
+  return nil
+end
 
 Emoji.COLUMNS = 8
 

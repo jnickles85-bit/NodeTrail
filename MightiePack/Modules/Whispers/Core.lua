@@ -217,6 +217,75 @@ function W.SetUserSetting(key, on)
   return settings[key]
 end
 
+-- ── Quick replies (composer extras) ─────────────────────────────────────────
+-- Up to ten saved lines, account-wide, in the ONE settings table
+-- (MightiePackWhisperDB.settings.quickReplies — a plain array of strings,
+-- in display order). No fill default: nil means no quick replies, and an
+-- old save reads the same. Sanitize is the one writer shape: every entry
+-- is trimmed, blanks and non-strings drop, and the list clamps to ten, so
+-- a hand-edited save can never grow the composer menu past the cap.
+W.QUICK_REPLY_MAX = 10
+
+function W.SanitizeQuickReplies(list)
+  local out = {}
+  if type(list) ~= "table" then
+    return out
+  end
+  for _, entry in ipairs(list) do
+    if type(entry) == "string" then
+      local trimmed = string.match(entry, "^%s*(.-)%s*$") or ""
+      if trimmed ~= "" then
+        out[#out + 1] = trimmed
+        if #out >= W.QUICK_REPLY_MAX then
+          break
+        end
+      end
+    end
+  end
+  return out
+end
+
+function W.QuickReplies(rt)
+  local settings = W.ActiveSettings(rt)
+  if type(settings) ~= "table" then
+    return {}
+  end
+  return W.SanitizeQuickReplies(settings.quickReplies)
+end
+
+-- Replace the saved list with the sanitized form; returns the stored list.
+function W.SetQuickReplies(list, rt)
+  local settings = W.ActiveSettings(rt)
+  if type(settings) ~= "table" then
+    return nil
+  end
+  settings.quickReplies = W.SanitizeQuickReplies(list)
+  W.NotifySettingsChanged()
+  return settings.quickReplies
+end
+
+-- Move the entry at `from` to `to` (1-based, clamped into the saved list);
+-- false when either index names no entry. Order is the display order.
+function W.MoveQuickReply(from, to, rt)
+  local settings = W.ActiveSettings(rt)
+  if type(settings) ~= "table" then
+    return false
+  end
+  local list = W.SanitizeQuickReplies(settings.quickReplies)
+  from, to = tonumber(from), tonumber(to)
+  if from == nil or to == nil or from < 1 or to < 1 or from > #list or to > #list then
+    return false
+  end
+  if from ~= to then
+    local entry = list[from]
+    table.remove(list, from)
+    table.insert(list, to, entry)
+    settings.quickReplies = list
+    W.NotifySettingsChanged()
+  end
+  return true
+end
+
 -- Retention: the engine stores messageMaxAge and conversationMaxAge in
 -- seconds; the page offers ONE days control that writes BOTH (the two age
 -- fields answer the same question for a player — how long a whisper is

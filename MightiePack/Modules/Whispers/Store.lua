@@ -1044,6 +1044,64 @@ function Store.SetContactPrefs(state, key, changes)
   return conversation
 end
 
+-- ── Drafts (composer extras) ──────────────────────────────────────────────
+-- Unsent composer text lives ON the conversation record (`draft`, a plain
+-- string) so it survives a thread switch and a /reload with the record.
+-- Nil-safe for old saves: a record that never carried a draft reads as nil,
+-- a non-string value reads as nil, and setting a draft never creates a
+-- conversation (a held "+ New" target has no record to hold one). An empty
+-- or blank draft is stored as nil, so clearing the box clears the draft.
+-- Retention covers drafts for free: eviction / expiry / Remove drop the
+-- whole record, draft included; pinned conversations keep theirs like
+-- everything else. The byte cap is the composer's own (799): a draft is
+-- never longer than the box that wrote it.
+Store.DRAFT_MAX_BYTES = 799
+
+function Store.GetDraft(conversation)
+  if type(conversation) ~= "table" or type(conversation.draft) ~= "string" then
+    return nil
+  end
+  return conversation.draft
+end
+
+function Store.SetDraft(state, key, text)
+  if type(state) ~= "table" or key == nil then
+    return nil
+  end
+  local conversation = Store.Find(state, key)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  if type(text) ~= "string" then
+    conversation.draft = nil
+    return conversation
+  end
+  -- Blank (whitespace-only) clears; anything else is stored verbatim —
+  -- leading/trailing spaces are the composer's text, not padding to drop.
+  local value = text
+  if string.match(value, "^%s*$") ~= nil then
+    conversation.draft = nil
+    return conversation
+  end
+  if TextLimits ~= nil and type(TextLimits.CapBytes) == "function" then
+    value = TextLimits.CapBytes(value, Store.DRAFT_MAX_BYTES)
+  end
+  conversation.draft = value
+  return conversation
+end
+
+function Store.ClearDraft(state, key)
+  if type(state) ~= "table" or key == nil then
+    return nil
+  end
+  local conversation = Store.Find(state, key)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  conversation.draft = nil
+  return conversation
+end
+
 -- Walks back from the newest line: counts incoming user lines until an
 -- outgoing user line with no delivery (a real, delivered reply).
 function Store.CountUnansweredIncoming(conversation)
@@ -1280,6 +1338,11 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
   end
   if source.pinned then
     target.pinned = true
+  end
+  -- Composer extras: an unsent draft follows the conversation into the
+  -- merged thread (the target's own draft, if it has one, wins).
+  if target.draft == nil and type(source.draft) == "string" and source.draft ~= "" then
+    target.draft = source.draft
   end
   if target.activeStatus == nil then
     target.activeStatus = source.activeStatus
