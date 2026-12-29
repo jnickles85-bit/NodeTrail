@@ -395,9 +395,12 @@ pkg.SlashAliases = {
   -- registered by the module's Enable, listed here so the inventory stays
   -- exhaustive (tests/slash_retirement_spec.lua).
   { aliases = { "/otg" }, window = "onTheGrind", owner = "onthegrind" },
-  -- Whispers' own window (P1a ships the engine, /wm and the hide toggle; the
-  -- floating window is P1b). Registered by the module's Enable like /otg.
-  { aliases = { "/wm" }, window = "whispers", owner = "whispers" },
+  -- Whispers' own window; /mpw toggles it and `/mpw hide|reply|perf|comm|clear`
+  -- are its subcommands. Registered by the module's Enable like /otg.
+  -- (/wm is NOT ours: it is the client's World Marker secure command —
+  -- SLASH_WORLD_MARKER1 → SecureCmdList.WORLD_MARKER, answered in the edit box
+  -- before hash_SlashCmdList, so a typed "/wm" never reached the addon.)
+  { aliases = { "/mpw" }, window = "whispers", owner = "whispers" },
   -- TownList's own floating window, opened with /shop (and /mp shop through
   -- the pack's dispatcher). Registered by the module's Enable like /otg.
   { aliases = { "/shop" }, window = "townlist", owner = "townlist" },
@@ -417,11 +420,73 @@ SLASH_MIGHTIEPACK3 = "/mp"
 --- last addon to publish a token wins it silently. "/mp" is exactly the
 --- sort of short alias another addon also picks, and a player who types it
 --- then gets that other window with nothing anywhere saying who took it.
+---
+--- A token the client itself already answers for is just as lost.
+---
+--- Two of the client's own registries decide before the addon SLASH_* folding
+--- ever runs, so an alias on one of them is as dead as an alias on a foreign
+--- global:
+---
+---   IsSecureCmd(token)             the edit box returns from the secure
+---                                 registry before hash_SlashCmdList. "/wm" is
+---                                 the client's World Marker command
+---                                 (SLASH_WORLD_MARKER1 → SecureCmdList.
+---                                 WORLD_MARKER), so an addon SLASH_WM1 on it
+---                                 never runs and cannot be reclaimed.
+---   hash_ChatTypeInfoList[TOKEN]   chat types ("/say", "/yell", …) imported
+---                                 from the same client slash table; also not
+---                                 ours to take. One entry in it is our own:
+---                                 the client's slash-import loop copies our
+---                                 SLASH_* token in after the first chat parse,
+---                                 keyed by the token and valued with the
+---                                 command key itself (SLASH_MPW1 = "/mpw" →
+---                                 ["/MPW"] = "MPW", the token uppercased
+---                                 without its leading slash). A value equal
+---                                 to the command key means "our command", not
+---                                 a chat type — ignore it so a later claim
+---                                 never reads /mpw as colliding with itself.
+---
+--- Both lookups are guarded: IsSecureCmd may not exist (and may throw), and the
+--- harness has neither table — then the check simply abstains. Returns the
+--- owner label ("a secure command" / "a chat type") or nil.
+local function clientSlashOwner(token)
+  local want = tostring(token or ""):lower()
+  if want == "" then return nil end
+  local secure = rawget(_G, "IsSecureCmd")
+  if type(secure) == "function" then
+    local ok, claimed = pcall(secure, want)
+    if ok and claimed then return "a secure command" end
+  end
+  local types = rawget(_G, "hash_ChatTypeInfoList")
+  if type(types) == "table" then
+    local key = want:upper()
+    local upper = rawget(_G, "strupper")
+    if type(upper) == "function" then
+      local ok, up = pcall(upper, want)
+      if ok and type(up) == "string" and up ~= "" then key = up end
+    end
+    local imported = types[key]
+    if imported ~= nil then
+      -- Self-import (see the header comment): the client's slash-import loop
+      -- writes our own token into this table with the command key as its
+      -- value (["/MPW"] = "MPW") — the token uppercased without the leading
+      -- slash. Only a value that differs is a chat type; a value that cannot
+      -- be read/normalised is treated as a chat type.
+      local okUp, owner = pcall(string.upper, imported)
+      local own = key:gsub("^/", "")
+      if not okUp or owner ~= own then return "a chat type" end
+    end
+  end
+  return nil
+end
+
 --- Before keeping a claim, look for a foreign SLASH_* global publishing the
---- same token (the client lowercases, so the comparison does) and withdraw
---- ours if one exists — with one chat line naming the addon, not a silent
---- no-op. The long aliases go through the same test: a rule that only
---- guards the short one would be a bug waiting for the next alias.
+--- same token (the client lowercases, so the comparison does) — or for the
+--- client's own tables answering for it — and withdraw ours if one answers,
+--- with one chat line naming the owner, not a silent no-op. The long aliases
+--- go through the same test: a rule that only guards the short one would be a
+--- bug waiting for the next alias. Returns the owner (global name, or the
+--- client owner label), the claimant count, and true when the client owns it.
 local function slashTokenOwner(token, ourGlobals)
   local want = tostring(token or ""):lower()
   local g = rawget(_G, "_G")
@@ -436,7 +501,10 @@ local function slashTokenOwner(token, ourGlobals)
       claimants = claimants + 1
     end
   end
-  return found, claimants
+  if found then return found, claimants end
+  local clientOwner = clientSlashOwner(want)
+  if clientOwner then return clientOwner, 0, true end
+  return nil, 0
 end
 
 local slashClaims = {
@@ -491,10 +559,11 @@ end
 -- guard, and it told the player to type the command it had just given up.
 local keptSlashTokens = {}
 for _, claim in ipairs(slashClaims) do
-  local owner, claimants = slashTokenOwner(claim.token, ourSlashGlobals)
+  local owner, claimants, clientOwned = slashTokenOwner(claim.token, ourSlashGlobals)
   if owner then
     claim.owner = owner
     claim.claimants = claimants
+    claim.clientOwned = clientOwned
     _G[claim.global] = nil
   else
     keptSlashTokens[#keptSlashTokens + 1] = claim.token
@@ -506,8 +575,16 @@ for _, claim in ipairs(slashClaims) do
     -- learn which handler it bound. Naming one of them would assert an owner
     -- the pack cannot know, and pairs() order can make that name differ
     -- between installs — so more than one claimant reads as "another addon".
-    local culprit = ((claim.claimants or 1) == 1)
-      and addonForSlashGlobal(claim.owner) or nil
+    -- A client-owned token has no addon to name: it names the client's own
+    -- registry instead (a secure command / a chat type).
+    local culprit
+    if claim.clientOwned then
+      culprit = "the game (" .. claim.owner .. ")"
+    else
+      local addon = ((claim.claimants or 1) == 1)
+        and addonForSlashGlobal(claim.owner) or nil
+      culprit = addon and ("the addon " .. addon) or nil
+    end
     -- No promise of a route this pack cannot keep: it ships no keybind and no
     -- minimap button of its own (the only button belongs to Touchstone, which
     -- ships off and can be inert or hidden), so when every alias is gone the
@@ -517,8 +594,54 @@ for _, claim in ipairs(slashClaims) do
       or "No alias of its own is left."
     pkg.Print(("%s is already registered by %s, so MightiePack will not take it "
       .. "over. %s"):format(claim.token,
-      culprit and ("the addon " .. culprit) or "another addon", advice))
+      culprit or "another addon", advice))
   end
+end
+
+--- Publish a module-owned slash alias through the same ownership guard the
+--- pack's own aliases go through (audit T-R17). One function writes the
+--- SLASH_<KEY>1 global and the SlashCmdList handler, and withdraws both — with
+--- one chat line — when the token is already taken: by another addon's
+--- SLASH_* global, by a secure command (IsSecureCmd) or by a client chat type
+--- (hash_ChatTypeInfoList). A withdrawn alias says so instead of failing
+--- silently: a player who types it and gets the game's handler (or none) has
+--- to be told why. Returns true when the alias is ours.
+function pkg.ClaimSlashToken(key, token, handler, advice)
+  key = tostring(key or "")
+  if key == "" or type(token) ~= "string" or type(handler) ~= "function" then
+    return false
+  end
+  local global = "SLASH_" .. key .. "1"
+  local owner, claimants, clientOwned = slashTokenOwner(token, ourSlashGlobals)
+  if owner then
+    local list = rawget(_G, "SlashCmdList")
+    if type(list) == "table" then list[key] = nil end
+    _G[global] = nil
+    local culprit
+    if clientOwned then
+      culprit = "the game (" .. owner .. ")"
+    else
+      local addon = ((claimants or 1) == 1) and addonForSlashGlobal(owner) or nil
+      culprit = addon and ("the addon " .. addon) or nil
+    end
+    pkg.Print(("%s is already registered by %s, so MightiePack will not take it "
+      .. "over. %s"):format(token, culprit or "another addon",
+      type(advice) == "string" and advice or "No alias of its own is left."))
+    return false
+  end
+  _G[global] = token
+  -- Ours now: the load-time scan above already ran, but a second claim (or a
+  -- re-register) must never read our own global as a foreign claimant.
+  ourSlashGlobals[global] = true
+  local list = rawget(_G, "SlashCmdList")
+  if type(list) ~= "table" then
+    list = {}
+    _G.SlashCmdList = list
+  end
+  list[key] = function(msg)
+    handler(msg)
+  end
+  return true
 end
 
 --- The command the usage text points at. `/mpack` while it is still ours,

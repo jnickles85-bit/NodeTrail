@@ -16,7 +16,7 @@
 --   N4  corrupt stores are preserved under `_corrupt`, printed once, reset;
 --   N5  store.conversations IS MightiePackWhisperDB.conversations (alias, not
 --       a copy); ExpireAll runs at Enable; the event frame registers the 11
---       ingest events; /wm registers; Filters.Sync runs;
+--       ingest events; /mpw registers; Filters.Sync runs;
 --   N6  fill-only-nil: a saved false / a saved setting survives Enable;
 --       a fresh store gets the §5 defaults (hide off, 200 / 100 / 30 days);
 --   N7  A8 — sound coupling (effective playSoundOnWhisper);
@@ -24,7 +24,7 @@
 --       the combat lockdown;
 --   N9  rt shape (§6) + onConversationRemoved clears the per-chat session
 --       state and the active key;
---   N10 /wm: bare toggles, perf prints the counters, reply with no whispers
+--   N10 /mpw: bare toggles, perf prints the counters, reply with no whispers
 --       says so, clear removes the active conversation;
 --   N11 Transport.ProbeApis reports the 71619 probe-2 surfaces.
 --
@@ -213,6 +213,7 @@ _G.time = function() return 1700000000 end
 local function resetClient()
   createdFrames = {}
   _G.SlashCmdList = {}
+  _G.SLASH_MPW1 = nil
   _G.SLASH_WM1 = nil
   _G.MightiePackWhisperDB = nil
   _G.MightiePackWhisperCharDB = nil
@@ -235,7 +236,8 @@ check(WPresent.Enable(defPresent) == false, "Enable returns false when the stand
 check(defPresent.inert == true, "def.inert is set when the standalone folder is present")
 check(createdFrames[1] == nil, "no event frame is created when inert")
 check(_G.MightiePackWhisperDB == nil, "no account store is created when inert")
-check(_G.SLASH_WM1 == nil, "no /wm slash is registered when inert")
+check(_G.SLASH_MPW1 == nil and _G.SLASH_WM1 == nil,
+  "no /mpw (or dead /wm) slash is registered when inert")
 check(WPresent.runtime == nil, "no runtime is built when inert")
 check(WPresent.detection ~= nil and WPresent.detection.present == true, "the detection record says present")
 check(WPresent.detection.path:find("GetAddOnName", 1, true) ~= nil,
@@ -338,7 +340,7 @@ check(type(_G.MightiePackWhisperDB._corrupt) == "table"
 -- A conversation record that is not a table, or a table with no messages
 -- table, must not raise inside Enable's ExpireAll: it is kept under
 -- _corrupt.conversationRecords, dropped from the history, reported once — and
--- the module still enables fully (event frame, /wm, filters).
+-- the module still enables fully (event frame, /mpw, filters).
 resetClient()
 installAddons({ "MightiePack" })
 _G.ChatFrameUtil = {
@@ -387,7 +389,7 @@ check(okEnable and badRT ~= nil and badRT.eventFrame ~= nil and createdFrames[1]
 check(okEnable and createdFrames[1] ~= nil and createdFrames[1].events["CHAT_MSG_WHISPER"] == true
   and createdFrames[1].events["CHAT_MSG_SYSTEM"] == true,
   "F2: the event frame registered the ingest events")
-check(okEnable and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "F2: /wm was registered")
+check(okEnable and _G.SlashCmdList.MPW ~= nil and _G.SLASH_MPW1 == "/mpw", "F2: /mpw was registered")
 check(okEnable and badRT ~= nil and badRT.filtersRegistered == true, "F2: Filters.Sync ran at Enable (hide on)")
 check(WBadRec.Enable(defBadRec) == true and ingestFrameCount() == 1 and #createdFrames == 3,
   "F2: a second Enable is idempotent (no half-enabled runtime — ingest + comm + who)")
@@ -467,8 +469,8 @@ check(printedEntry, "W-01: the malformed message entries were reported once")
 check(okEntryEnable and entryRT.eventFrame ~= nil and createdFrames[1] ~= nil
   and createdFrames[1].events["CHAT_MSG_WHISPER"] == true,
   "W-01: the event frame was created and the ingest events registered")
-check(okEntryEnable and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm",
-  "W-01: /wm was registered")
+check(okEntryEnable and _G.SlashCmdList.MPW ~= nil and _G.SLASH_MPW1 == "/mpw",
+  "W-01: /mpw was registered")
 check(okEntryEnable and entryRT.filtersRegistered == true, "W-01: Filters.Sync ran at Enable (hide on)")
 -- An append into that conversation after Enable does not raise either.
 local okEntryAppend, entryAppendErr = pcall(WEntry.Store.AppendIncoming, (entryRT and entryRT.store) or {}, ENTRY_KEY, {
@@ -478,7 +480,7 @@ check(okEntryAppend, "W-01: an append into the repaired conversation does not ra
 
 -- Enable ordering: the expire pass throws => Enable fails honestly (no
 -- runtime published), and a later Enable actually retries and registers
--- everything (event frame, /wm, filters).
+-- everything (event frame, /mpw, filters).
 resetClient()
 installAddons({ "MightiePack" })
 _G.MightiePackWhisperDB = {
@@ -506,7 +508,8 @@ check(not okFirst or firstErr == false,
 check(WOrder.runtime == nil,
   "W-01: W.runtime is NOT published when the Enable expire pass throws")
 check(createdFrames[1] == nil, "W-01: no event frame is created by a failed Enable")
-check(_G.SlashCmdList.WM == nil, "W-01: /wm is not registered by a failed Enable")
+check(_G.SlashCmdList.MPW == nil and _G.SLASH_MPW1 == nil,
+  "W-01: /mpw is not registered by a failed Enable")
 -- The retry (data fixed / expire pass healthy) really enables: it must not be
 -- short-circuited by a stale runtime.
 local okRetry, retryResult = pcall(WOrder.Enable, defOrder)
@@ -516,7 +519,7 @@ check(orderRT ~= nil, "W-01: the Enable retry publishes the runtime")
 check(orderRT ~= nil and orderRT.eventFrame ~= nil and createdFrames[1] ~= nil
   and createdFrames[1].events["CHAT_MSG_WHISPER"] == true,
   "W-01: the Enable retry registers the event frame and the ingest events")
-check(_G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "W-01: the Enable retry registers /wm")
+check(_G.SlashCmdList.MPW ~= nil and _G.SLASH_MPW1 == "/mpw", "W-01: the Enable retry registers /mpw")
 check(orderRT ~= nil and orderRT.filtersRegistered == true, "W-01: the Enable retry syncs the filters (hide on)")
 check(WOrder.Enable(defOrder) == true and ingestFrameCount() == 1 and #createdFrames == 3,
   "W-01: a further Enable after the retry is idempotent (ingest + comm + who)")
@@ -606,7 +609,9 @@ check(eventFrame.events["WHO_LIST_UPDATE"] == nil,
 check(rt.isRestricted ~= nil and rt.isRestricted() == false,
   "rt.isRestricted is wired (the W-12 seam) and reads false on an unrestricted client")
 check(type(eventFrame.scripts.OnEvent) == "function", "the frame has an OnEvent script")
-check(_G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "/wm is registered at Enable")
+check(_G.SlashCmdList.MPW ~= nil and _G.SLASH_MPW1 == "/mpw", "/mpw is registered at Enable")
+check(_G.SlashCmdList.WM == nil and _G.SLASH_WM1 == nil,
+  "/wm is no longer registered by the pack (the client owns it as World Marker)")
 check(rawget(_G, "MightiePackWhisperDB") == rt.accountState, "the SavedVariable global is the store")
 
 -- N6: fill-only-nil
@@ -703,18 +708,24 @@ check(rt.sendStatusByConversation["wow::WOW::fresh"] == nil, "removal cleared se
 check(rt.lastAlertAtByConversation["wow::WOW::fresh"] == nil, "removal cleared lastAlertAtByConversation")
 check(rt.characterState.activeConversationKey == nil, "removal cleared the active conversation key when it was the removed one")
 
--- ── N10: /wm ────────────────────────────────────────────────────────────────
+-- ── N10: /mpw ───────────────────────────────────────────────────────────────
 WGood.runtime = rt
 local toggled = 0
 rt.toggle = function() toggled = toggled + 1 end
 WGood.Slash("")
-check(toggled == 1, "bare /wm calls rt.toggle")
+check(toggled == 1, "bare /mpw calls rt.toggle")
+-- The registered handler is the same door: SlashCmdList.MPW("") toggles, and a
+-- subcommand reaches W.Slash through it.
+_G.SlashCmdList.MPW("")
+check(toggled == 2, "the registered /mpw handler toggles the window (bare)")
+_G.SlashCmdList.MPW("reply")
+check(toggled == 2, "the registered /mpw handler forwards a subcommand to W.Slash")
 
 pkgGood.printed = {}
 WGood.Slash("reply")
 check(pkgGood.printed[#pkgGood.printed] ~= nil
   and pkgGood.printed[#pkgGood.printed]:find("no whispers yet", 1, true) ~= nil,
-  "/wm reply with no incoming whispers says so")
+  "/mpw reply with no incoming whispers says so")
 
 -- the most recent incoming whisper wins
 rt.store.conversations["wow::WOW::alice"] = WGood.Store.NewRecord.New("wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
@@ -844,8 +855,8 @@ check(n1Printed, "N1: the malformed message entries were reported once")
 check(okN1Enable and n1RT ~= nil and n1RT.eventFrame ~= nil and createdFrames[1] ~= nil
   and createdFrames[1].events["CHAT_MSG_WHISPER"] == true,
   "N1: the event frame was created and the ingest events registered")
-check(okN1Enable and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm",
-  "N1: /wm was registered")
+check(okN1Enable and _G.SlashCmdList.MPW ~= nil and _G.SLASH_MPW1 == "/mpw",
+  "N1: /mpw was registered")
 check(okN1Enable and n1RT ~= nil and n1RT.filtersRegistered == true,
   "N1: Filters.Sync ran at Enable (hide on)")
 _G.ChatFrameUtil = nil

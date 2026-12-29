@@ -13,7 +13,7 @@
 --       and is idempotent;
 --   F5  the filter-table write goes through securecall when the client has
 --       it, and prefers ChatFrameUtil over the legacy ChatFrame_* globals;
---   F6  Sync runs at Enable, on /wm hide, and on PLAYER_ENTERING_WORLD;
+--   F6  Sync runs at Enable, on /mpw hide, and on PLAYER_ENTERING_WORLD;
 --       rt.isHidingWhispers reads the registration state.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_filters_spec.lua
@@ -167,7 +167,7 @@ check(Filters.Sync(legacyOnly) == false, "without an API Sync registers nothing"
 check(Filters.AreRegistered() == false, "filters stay off without the API")
 _G.securecall = nil
 
--- ── F6: Sync on /wm hide and on PLAYER_ENTERING_WORLD ───────────────────────
+-- ── F6: Sync on /mpw hide and on PLAYER_ENTERING_WORLD ──────────────────────
 _G.ChatFrameUtil = {
   AddMessageEventFilter = function(eventName, filter)
     addCalls[#addCalls + 1] = { eventName = eventName, filter = filter, via = "ChatFrameUtil" }
@@ -181,22 +181,22 @@ _G.SlashCmdList = {}
 local rtSlash = H.NewRuntime(W)
 W.runtime = rtSlash
 W.RegisterSlash()
-check(SLASH_WM1 == "/wm", "the /wm alias global is registered")
-check(type(_G.SlashCmdList.WM) == "function", "SlashCmdList holds the WM handler")
+check(SLASH_MPW1 == "/mpw", "the /mpw alias global is registered")
+check(type(_G.SlashCmdList.MPW) == "function", "SlashCmdList holds the MPW handler")
 
 W.Slash("hide on")
-check(rtSlash.accountState.settings.hideFromDefaultChat == true, "/wm hide on turns hiding on")
-check(Filters.AreRegistered() == true, "/wm hide on ran Filters.Sync (filters registered)")
-check(pkg.printed[#pkg.printed] == "hide from default chat: on", "/wm hide on prints the state")
+check(rtSlash.accountState.settings.hideFromDefaultChat == true, "/mpw hide on turns hiding on")
+check(Filters.AreRegistered() == true, "/mpw hide on ran Filters.Sync (filters registered)")
+check(pkg.printed[#pkg.printed] == "hide from default chat: on", "/mpw hide on prints the state")
 
 W.Slash("hide off")
-check(rtSlash.accountState.settings.hideFromDefaultChat == false, "/wm hide off turns hiding off")
-check(Filters.AreRegistered() == false, "/wm hide off unregistered the filters")
-check(pkg.printed[#pkg.printed] == "hide from default chat: off", "/wm hide off prints the state")
+check(rtSlash.accountState.settings.hideFromDefaultChat == false, "/mpw hide off turns hiding off")
+check(Filters.AreRegistered() == false, "/mpw hide off unregistered the filters")
+check(pkg.printed[#pkg.printed] == "hide from default chat: off", "/mpw hide off prints the state")
 
 W.Slash("hide") -- no argument: prints the current state, changes nothing
-check(rtSlash.accountState.settings.hideFromDefaultChat == false, "bare /wm hide changes nothing")
-check(pkg.printed[#pkg.printed]:find("hide <on|off>", 1, true) ~= nil, "bare /wm hide prints the usage")
+check(rtSlash.accountState.settings.hideFromDefaultChat == false, "bare /mpw hide changes nothing")
+check(pkg.printed[#pkg.printed]:find("hide <on|off>", 1, true) ~= nil, "bare /mpw hide prints the usage")
 
 -- PLAYER_ENTERING_WORLD re-syncs the filters (setting changed behind Sync's back).
 rtSlash.accountState.settings.hideFromDefaultChat = true
@@ -207,18 +207,18 @@ rtSlash.accountState.settings.hideFromDefaultChat = false
 W.Ingest.Dispatch(rtSlash, "PLAYER_ENTERING_WORLD")
 check(Filters.AreRegistered() == false, "PLAYER_ENTERING_WORLD unregisters when hiding is off")
 
--- Unknown /wm subcommand prints the help — one line per W.HELP_LINES entry
--- (the comm diagnostic line /wm comm joined the list in the parity FOUNDATION
+-- Unknown /mpw subcommand prints the help — one line per W.HELP_LINES entry
+-- (the comm diagnostic line /mpw comm joined the list in the parity FOUNDATION
 -- card, Dec 28 2026).
 local printedBefore = #pkg.printed
 W.Slash("nonsense")
 check(#pkg.printed == printedBefore + #W.HELP_LINES and #W.HELP_LINES == 6,
-  "an unknown /wm subcommand prints the help (one line per HELP_LINES entry, 6)")
+  "an unknown /mpw subcommand prints the help (one line per HELP_LINES entry, 6)")
 local printedComm = false
 for index = printedBefore + 1, #pkg.printed do
-  if pkg.printed[index]:find("/wm comm", 1, true) then printedComm = true end
+  if pkg.printed[index]:find("/mpw comm", 1, true) then printedComm = true end
 end
-check(printedComm, "the help lists the /wm comm diagnostic")
+check(printedComm, "the help lists the /mpw comm diagnostic")
 Filters.Unregister()
 W.runtime = nil
 
