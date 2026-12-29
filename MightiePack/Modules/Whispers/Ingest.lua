@@ -200,6 +200,31 @@ local function quarantineContact(payload, displayName, reason)
   }
 end
 
+-- ── One person, one contact (Bundle A-1) ────────────────────────────────────
+-- Canonical thread: the Battle.net account key `bnet::BN::<lowercased tag>`
+-- (Identity.BuildConversationKey) — history follows the account across the
+-- friend's characters. A character whisper from a character the client links
+-- to that account, and any Battle.net whisper from the account, land there.
+-- The metadata a merged Battle.net thread is seeded with (the account's own
+-- identity; the character thread's class/race data carries when the account
+-- has none).
+local function battleNetThreadMetadata(accountInfo, bnetAccountID, battleTag, playerInfo)
+  local bn = Identity.FromBattleNet(bnetAccountID, accountInfo, playerInfo)
+  return {
+    channel = "BN",
+    displayName = bn.displayName,
+    battleTag = bn.battleTag or battleTag,
+    bnetAccountID = bn.bnetAccountID or bnetAccountID,
+    gameAccountName = bn.gameAccountName,
+    guid = bn.guid,
+    className = bn.className,
+    classTag = bn.classTag,
+    raceName = bn.raceName,
+    raceTag = bn.raceTag,
+    factionName = bn.factionName,
+  }
+end
+
 -- Returns contact, conversationKey, info. info.needsResolution marks a
 -- quarantine / unresolved thread; info.reason says why. Never nil: A1 says a
 -- whisper we cannot file cleanly still has a thread that displays.
@@ -233,6 +258,15 @@ function Ingest.BuildConversationContact(rt, payload)
       Ingest.MigrateConversation(rt, unresolvedKey, conversationKey)
       rt.unresolvedKeyByBnetID[bnetAccountID] = nil
     end
+    -- A-1: the account's thread is the person's thread — any character-keyed
+    -- thread the client links to this account's character GUID moves in.
+    local accountInfo = payload.accountInfo
+    local gameAccountInfo = type(accountInfo) == "table" and accountInfo.gameAccountInfo or nil
+    local linkedGuid = (type(gameAccountInfo) == "table" and gameAccountInfo.playerGuid) or nil
+    if linkedGuid ~= nil or payload.guid ~= nil then
+      local metadata = battleNetThreadMetadata(accountInfo, bnetAccountID, contact.battleTag, playerInfo)
+      Ingest.MergeLinkedCharacterThreads(rt, conversationKey, metadata, { linkedGuid, payload.guid })
+    end
     return contact, conversationKey, {}
   end
 
@@ -247,6 +281,29 @@ function Ingest.BuildConversationContact(rt, payload)
     return quarantineContact(payload, playerName, "unkeyable-name")
   end
   local canonicalKey = Identity.BuildConversationKey(rt.localProfileId, contact.contactKey)
+
+  -- A-1: one person, one contact. When the client links this character to a
+  -- Battle.net friend, the person's thread is the Battle.net account key; the
+  -- character's own thread (and any thread keyed to the same character) moves
+  -- in, and the line lands there. Unknown link => the character stays its own
+  -- contact (fail closed).
+  local accountInfo, linkedBnetID, linkedBattleTag = Ingest.ResolveLinkedBattleNetAccount(rt, payload.guid)
+  if accountInfo ~= nil then
+    local linkedContact, bnContact = Identity.FromLinkedWhisper(playerName, payload.guid, playerInfo,
+      accountInfo, linkedBnetID)
+    if bnContact ~= nil then
+      local bnKey = Identity.BuildConversationKey(rt.localProfileId, bnContact.contactKey)
+      local metadata = battleNetThreadMetadata(accountInfo, linkedBnetID, linkedBattleTag, playerInfo)
+      rt.bnetIDByBattleTag = type(rt.bnetIDByBattleTag) == "table" and rt.bnetIDByBattleTag or {}
+      Transport.RememberBnetID(rt.bnetIDByBattleTag, bnContact.battleTag, bnContact.bnetAccountID)
+      Ingest.MigrateConversation(rt, canonicalKey, bnKey, metadata)
+      Ingest.MigrateQuarantineAliases(rt, contact.displayName or playerName, bnKey)
+      local accountGuid = (type(accountInfo.gameAccountInfo) == "table" and accountInfo.gameAccountInfo.playerGuid) or nil
+      Ingest.MergeLinkedCharacterThreads(rt, bnKey, metadata, { payload.guid, accountGuid })
+      return linkedContact, bnKey, {}
+    end
+  end
+
   local quarantineKey = Identity.QuarantineKey(contact.displayName or playerName)
   if Store.Find(rt.store, canonicalKey) ~= nil then
     Ingest.MigrateQuarantineAliases(rt, contact.displayName or playerName, canonicalKey)
@@ -275,17 +332,133 @@ end
 -- read BEFORE the migration: Store.MigrateConversation retires the old record
 -- through onConversationRemoved, which clears activeConversationKey when it
 -- names fromKey — so a check after the call would be reading nil.
-function Ingest.MigrateConversation(rt, fromKey, toKey)
+-- `targetMetadata` (optional, Bundle A-1) is the canonical record's own
+-- identity — the Battle.net account fields when a character thread merges
+-- into the person's Battle.net thread.
+function Ingest.MigrateConversation(rt, fromKey, toKey, targetMetadata)
   if fromKey == nil or toKey == nil or fromKey == toKey then
     return nil
   end
   local charState = rt.characterState
   local wasActive = type(charState) == "table" and charState.activeConversationKey == fromKey
-  local target = Store.MigrateConversation(rt.store, fromKey, toKey)
+  local target = Store.MigrateConversation(rt.store, fromKey, toKey, targetMetadata)
   if target ~= nil and wasActive then
     charState.activeConversationKey = toKey
   end
   return target
+end
+
+-- ── One person, one contact (Bundle A-1) helpers ────────────────────────────
+-- The client-asserted character GUID -> Battle.net account link. Returns
+-- (accountInfo, bnetAccountID, battleTag) only when the CLIENT names a
+-- resolved BattleTag for the GUID and the account is not the player's own
+-- character/account; nil otherwise. Fail closed: an unknown link (missing
+-- API, nil answer, no BattleTag, a secret value) leaves the two threads apart
+-- — never guess, never merge across different people.
+function Ingest.ResolveLinkedBattleNetAccount(rt, guid)
+  if type(rt) ~= "table" or guid == nil then
+    return nil
+  end
+  local bnetApi = rt.bnetApi or rawget(_G, "C_BattleNet") or {}
+  if type(bnetApi) ~= "table" then
+    return nil
+  end
+  if rt.localPlayerGuid ~= nil and Transport.ValuesEqual(rt.localPlayerGuid, guid) then
+    return nil
+  end
+  local accountInfo = Transport.ResolveAccountInfoByGUID(bnetApi, guid)
+  if type(accountInfo) ~= "table" then
+    return nil
+  end
+  local battleTag = Transport.ResolvedBattleTag(accountInfo)
+  if battleTag == nil then
+    return nil
+  end
+  local bnetAccountID = Transport.SanitizeAccountID(accountInfo.bnetAccountID)
+  if bnetAccountID ~= nil and rt.localBnetAccountID ~= nil
+    and Transport.ValuesEqual(bnetAccountID, rt.localBnetAccountID) then
+    return nil
+  end
+  return accountInfo, bnetAccountID, battleTag
+end
+
+-- Every stored character-keyed thread whose last-known GUID is one of
+-- `linkedGuids` (the account's game character GUID, and/or the GUID that just
+-- whispered) moves onto the account's thread. Only the GUIDS the client
+-- asserted are read — a stored WOW thread with another GUID is untouched.
+function Ingest.MergeLinkedCharacterThreads(rt, toKey, metadata, linkedGuids)
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or toKey == nil
+    or type(linkedGuids) ~= "table" then
+    return 0
+  end
+  local keys = {}
+  for key, conversation in pairs(rt.store.conversations or {}) do
+    if type(conversation) == "table" and conversation.channel == "WOW"
+      and not Identity.IsQuarantineKey(key) and conversation.needsResolution ~= true then
+      for _, guid in ipairs(linkedGuids) do
+        if guid ~= nil and Transport.ValuesEqual(conversation.guid, guid) then
+          keys[#keys + 1] = key
+          break
+        end
+      end
+    end
+  end
+  table.sort(keys)
+  local merged = 0
+  for _, key in ipairs(keys) do
+    if key ~= toKey and Store.Find(rt.store, key) ~= nil then
+      Ingest.MigrateConversation(rt, key, toKey, metadata)
+      merged = merged + 1
+    end
+  end
+  return merged
+end
+
+-- Bundle A-1 migration on load: saved split threads merge the same way a
+-- live whisper does. Each saved character-keyed thread asks the client
+-- whether its last-known GUID belongs to a Battle.net friend; when the client
+-- says yes, the thread moves onto that account's key — creating it if the
+-- friend has no Battle.net thread yet. Idempotent: a merged thread no longer
+-- has a character key to migrate, so a second pass changes nothing.
+function Ingest.MigrateLinkedThreads(rt)
+  local store = type(rt) == "table" and rt.store or nil
+  if type(store) ~= "table" or type(store.conversations) ~= "table" then
+    return 0
+  end
+  local pending = {}
+  for key, conversation in pairs(store.conversations) do
+    if type(conversation) == "table" and conversation.channel == "WOW"
+      and not Identity.IsQuarantineKey(key) and conversation.needsResolution ~= true
+      and conversation.guid ~= nil then
+      local accountInfo, bnetAccountID, battleTag = Ingest.ResolveLinkedBattleNetAccount(rt, conversation.guid)
+      if accountInfo ~= nil then
+        local playerInfo = Transport.ResolvePlayerInfo(rt.playerInfoByGUID, conversation.guid)
+        local bn = Identity.FromBattleNet(bnetAccountID, accountInfo, playerInfo)
+        if bn.contactKey ~= nil then
+          local bnKey = Identity.BuildConversationKey(rt.localProfileId, bn.contactKey)
+          if bnKey ~= key then
+            pending[#pending + 1] = {
+              key = key,
+              toKey = bnKey,
+              metadata = battleNetThreadMetadata(accountInfo, bnetAccountID, battleTag, playerInfo),
+            }
+          end
+        end
+      end
+    end
+  end
+  table.sort(pending, function(left, right)
+    return left.key < right.key
+  end)
+  local merged = 0
+  for _, item in ipairs(pending) do
+    if Store.Find(store, item.key) ~= nil then
+      if Ingest.MigrateConversation(rt, item.key, item.toKey, item.metadata) ~= nil then
+        merged = merged + 1
+      end
+    end
+  end
+  return merged
 end
 
 -- A1 migration: a quarantine thread may be keyed by the ambiguous short name
@@ -361,6 +534,13 @@ function Ingest.BuildMessage(rt, payload, contact, direction, kind, sentAt)
   setIfPresent(message, "raceTag", (contact and contact.raceTag) or payload.raceTag)
   setIfPresent(message, "factionName", (contact and contact.factionName) or payload.factionName)
   setIfPresent(message, "isCensored", payload.isCensored or checkCensored(rt, payload.lineID))
+  -- Bundle A-1: a character whisper from a client-linked Battle.net friend's
+  -- character: the conversation it lands on is the person's Battle.net thread.
+  -- The marker lets the store adopt the account identity if no record exists
+  -- yet; Compact drops it off the saved line.
+  if contact ~= nil and contact.linkedBattleNet == true then
+    message.linkedBattleNet = true
+  end
   return message
 end
 
@@ -823,6 +1003,10 @@ function Ingest.HandlePayload(rt, eventName, payload)
     if type(rt.onEnteringWorld) == "function" then
       rt.onEnteringWorld(rt)
     end
+    -- Bundle A-1: the Battle.net friends list can arrive after ADDON_LOADED;
+    -- re-run the (idempotent, fail-closed) linked-thread merge once the world
+    -- is up so a saved split still merges on this load.
+    Ingest.MigrateLinkedThreads(rt)
     return nil, nil
   end
   if eventName == "PLAYER_LOGOUT" then

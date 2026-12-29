@@ -242,6 +242,53 @@ local function isCharacterLineInBnetChat(conversation, message)
   return conversation ~= nil and conversation.channel == "BN" and message.channel == "WOW"
 end
 
+-- Bundle A-1: the character details a character line brings into the person's
+-- Battle.net thread — class, race, faction — plus the character's name so a
+-- side-channel message from that character resolves to the one thread. The
+-- Battle.net identity (displayName, channel, battleTag, bnetAccountID,
+-- gameAccountName) is never overwritten by a character line.
+local function applyCharacterDetails(conversation, message)
+  conversation.className = message.className or conversation.className
+  conversation.classTag = message.classTag or conversation.classTag
+  conversation.raceName = message.raceName or conversation.raceName
+  conversation.raceTag = message.raceTag or conversation.raceTag
+  conversation.factionName = message.factionName or conversation.factionName
+  if conversation.guid == nil and message.guid ~= nil then
+    conversation.guid = message.guid
+  end
+  if type(message.playerName) == "string" and message.playerName ~= "" and Identity ~= nil
+    and type(Identity.NormalizeName) == "function" then
+    local ok, canonical = pcall(Identity.NormalizeName, message.playerName)
+    if ok and type(canonical) == "string" and canonical ~= "" then
+      conversation.characterNames = type(conversation.characterNames) == "table" and conversation.characterNames or {}
+      conversation.characterNames[canonical] = true
+    end
+  end
+end
+
+-- Bundle A-1: a linked character line (channel WOW carrying the friend's
+-- BattleTag, marked by the ingest as a client-linked character whisper)
+-- landing in a record that is not yet the person's Battle.net thread gives
+-- that record the account's identity — the thread is the person's, the line
+-- keeps the character's own name and class.
+local function adoptLinkedBattleNetIdentity(conversation, message)
+  if message.channel ~= "WOW" or message.linkedBattleNet ~= true then
+    return false
+  end
+  if type(message.battleTag) ~= "string" or message.battleTag == "" then
+    return false
+  end
+  if conversation.battleTag ~= nil or conversation.channel == "BN" then
+    return false
+  end
+  conversation.channel = "BN"
+  conversation.displayName = message.battleTag
+  conversation.battleTag = message.battleTag
+  conversation.bnetAccountID = message.bnetAccountID or conversation.bnetAccountID
+  conversation.gameAccountName = message.gameAccountName or conversation.gameAccountName
+  return true
+end
+
 -- Drops what the conversation already holds and nothing reads off the line
 -- (spec §8.2). Never compacts a line with `delivery` — a resend needs its
 -- fields.
@@ -251,6 +298,9 @@ function MessageMetadata.Compact(message, conversation)
   message.raceName = nil
   message.raceTag = nil
   message.factionName = nil
+  -- Bundle A-1: the ingest's "this line came from a client-linked character"
+  -- marker is never saved — the conversation's channel is the record of it.
+  message.linkedBattleNet = nil
   if message.isCensored ~= true then
     message.isCensored = nil
   end
@@ -319,6 +369,11 @@ end
 
 function MessageMetadata.ApplyContact(state, key, conversation, message)
   if isCharacterLineInBnetChat(conversation, message) then
+    applyCharacterDetails(conversation, message)
+    return
+  end
+  if adoptLinkedBattleNetIdentity(conversation, message) then
+    applyCharacterDetails(conversation, message)
     return
   end
   local oldGuid = conversation.guid
@@ -921,8 +976,20 @@ Store.ExpireAll = StoreRetention.ExpireAll
 -- Moves every line and the visible metadata of `fromKey` onto `toKey`
 -- (chronological merge, ids deduped), then retires the old record. Used when
 -- an A1 quarantine thread or an A2 unresolved Battle.net conversation finds
--- its real key; nothing is orphaned.
-function Store.MigrateConversation(state, fromKey, toKey)
+-- its real key, and (Bundle A-1) when a character-keyed thread merges into
+-- the person's Battle.net thread; nothing is orphaned.
+--
+-- `targetMetadata` (optional) is the canonical record's own identity — for A-1
+-- the Battle.net account fields: it wins over the merged thread's metadata
+-- when `toKey` is created, and fills the canonical record's gaps when it
+-- already exists. State the target already carries wins; the merged thread
+-- fills what it lacks (unread is summed, pinned is either's pin).
+local MERGED_STATE_FIELDS = {
+  "sortOrder", "note", "nickname", "muted", "notifyOnline",
+  "className", "classTag", "raceName", "raceTag", "factionName",
+}
+
+function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
   if type(state) ~= "table" or fromKey == nil or toKey == nil or fromKey == toKey then
     return nil
   end
@@ -935,9 +1002,49 @@ function Store.MigrateConversation(state, fromKey, toKey)
   for _, field in ipairs(CONVERSATION_METADATA_FIELDS) do
     metadata[field] = source[field]
   end
+  if type(targetMetadata) == "table" then
+    for _, field in ipairs(CONVERSATION_METADATA_FIELDS) do
+      if targetMetadata[field] ~= nil then
+        metadata[field] = targetMetadata[field]
+      end
+    end
+  end
   local target = bucketFor(state, toKey)[toKey]
   if target == nil or not Store.IsUsableConversation(target) then
     target = Store.EnsureConversation(state, toKey, metadata)
+  elseif type(targetMetadata) == "table" then
+    -- the canonical thread keeps its own identity; the merged thread (and its
+    -- account) only fills what the record is missing
+    for _, field in ipairs(CONVERSATION_METADATA_FIELDS) do
+      if target[field] == nil and metadata[field] ~= nil then
+        target[field] = metadata[field]
+      end
+    end
+  end
+  if target.guid == nil and source.guid ~= nil then
+    target.guid = source.guid
+  end
+  for _, field in ipairs(MERGED_STATE_FIELDS) do
+    if target[field] == nil and source[field] ~= nil then
+      target[field] = source[field]
+    end
+  end
+  if type(source.characterNames) == "table" then
+    target.characterNames = type(target.characterNames) == "table" and target.characterNames or {}
+    for name in pairs(source.characterNames) do
+      target.characterNames[name] = true
+    end
+  end
+  -- Bundle A-1: a character thread merging into the person's Battle.net
+  -- thread leaves its character's name on the account thread, so a side
+  -- channel message from that character still resolves to the one thread.
+  if source.channel == "WOW" and target.channel == "BN" and Identity ~= nil
+    and type(Identity.NormalizeName) == "function" then
+    local okName, canonical = pcall(Identity.NormalizeName, source.displayName or source.contactDisplayName)
+    if okName and type(canonical) == "string" and canonical ~= "" then
+      target.characterNames = type(target.characterNames) == "table" and target.characterNames or {}
+      target.characterNames[canonical] = true
+    end
   end
 
   -- A non-table entry in the source is quarantined aside before the merge (W-01).

@@ -1111,6 +1111,15 @@ function W.Enable(def)
   -- to mean a complete Enable).
   local rt = W.BuildRuntime({ accountState = account, characterState = character })
 
+  -- 4a. Bundle A-1 (one person, one contact): saved split threads merge onto
+  -- the Battle.net account key on load the same way a live whisper merges
+  -- them — a Battle.net friend's character thread next to the account's
+  -- thread becomes one thread. Fail closed: only the link the client asserts
+  -- moves anything.
+  if type(Ingest.MigrateLinkedThreads) == "function" then
+    Ingest.MigrateLinkedThreads(rt)
+  end
+
   -- 5. One full expire pass at load. A throw here leaves W.runtime nil, so the
   -- module is not half-initialized and a later Enable really retries.
   Store.ExpireAll(rt.store, rt.now())

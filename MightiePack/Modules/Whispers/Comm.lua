@@ -1430,6 +1430,16 @@ local function resolveConversationKey(rt, senderName)
   if Store.Find(rt.store, canonical) ~= nil then
     return canonical
   end
+  -- Bundle A-1: a character whisper from a Battle.net friend's character now
+  -- lives in the person's Battle.net thread; the thread remembers the
+  -- character names that spoke in it (conversation.characterNames), so the
+  -- side channel resolves by name to the one thread before any name guess.
+  if type(Identity.ResolveConversationByCharacterName) == "function" then
+    local okLinked, linked = pcall(Identity.ResolveConversationByCharacterName, rt, senderName)
+    if okLinked and linked ~= nil then
+      return linked
+    end
+  end
   if type(Identity.ResolveWhisperConversation) == "function" then
     local ok, resolved = pcall(Identity.ResolveWhisperConversation, rt, senderName, "WOW")
     if ok and resolved ~= nil then
