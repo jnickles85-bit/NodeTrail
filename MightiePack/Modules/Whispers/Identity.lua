@@ -633,7 +633,7 @@ function Identity.GroupLeaderToken(family, opts)
   if type(unitIsGroupLeader) ~= "function" or type(unitGUID) ~= "function" then
     return nil
   end
-  local units = {}
+  local units
   if family == "party" then
     units = { "player", "party1", "party2", "party3", "party4" }
   else
