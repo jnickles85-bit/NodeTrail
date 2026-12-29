@@ -292,6 +292,7 @@ MightiePack/Modules/Whispers/Media/whisper-grip.tga
 MightiePack/Modules/Whispers/Media/whisper-pencil.tga
 MightiePack/Modules/Whispers/Mention.lua
 MightiePack/Modules/Whispers/MessageSplit.lua
+MightiePack/Modules/Whispers/Emoji.lua
 MightiePack/Modules/Whispers/Pending.lua
 MightiePack/Modules/Whispers/Retention.lua
 MightiePack/Modules/Whispers/Send.lua
