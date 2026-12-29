@@ -223,7 +223,7 @@ end
 -- ── A fresh copy of the pack's Whispers module (Theme + engine + window) ────
 local ENGINE_FILES = {
   "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
-  "Store.lua", "Transport.lua", "Pending.lua", "Ingest.lua", "Send.lua",
+  "Store.lua", "Transport.lua", "Comm.lua", "Pending.lua", "Ingest.lua", "Send.lua",
   "Filters.lua", "Core.lua", "Actions.lua",
 }
 
