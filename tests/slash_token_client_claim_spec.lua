@@ -15,6 +15,14 @@
 --                                   function may be missing or throw)
 --   hash_ChatTypeInfoList[TOKEN]    a chat type (/say, /yell …), rawget-guarded
 --
+-- One entry in hash_ChatTypeInfoList is our own: the client's slash-import
+-- loop copies our SLASH_* token in after the first chat parse, valued with the
+-- command key itself (SLASH_MPW1 = "/mpw" → ["/MPW"] = "MPW"). That is NOT a
+-- chat type — the guard ignores a value equal to the token's own key — so a
+-- claim made later in a session does not read /mpw as colliding with itself.
+-- Pins (d3) and (d3b) below cover both sides: a foreign value still refuses,
+-- our own imported value succeeds.
+--
 -- A collision withdraws the claim and prints ONE chat line in the existing
 -- "already registered by …, so MightiePack will not take it over." wording.
 -- Whispers' /mpw is published through pkg.ClaimSlashToken, so it is inside the
@@ -103,11 +111,12 @@ check(chatHas("Use /mightiepack or /mpack."),
 IsSecureCmd = nil
 
 -- ════════════════════════════════════════════════════════════════════
--- (b) The client answers for "/MP" as a chat type.
+-- (b) The client answers for "/MP" as a chat type (FOREIGN value: "MP" is
+--     what the client writes for our own /mp, which is ignored).
 -- ════════════════════════════════════════════════════════════════════
 resetClaims()
 IsSecureCmd = nil
-hash_ChatTypeInfoList = { ["/MP"] = "MP" }
+hash_ChatTypeInfoList = { ["/MP"] = "BATTLEGROUND" }
 clearChat()
 loadCore()
 check(SLASH_MIGHTIEPACK3 == nil,
@@ -168,11 +177,11 @@ check(chatHas("so MightiePack will not take it over."),
 check(chatHas("Use the speech-bubble button."), "(d2) the caller's advice is printed")
 IsSecureCmd = nil
 
--- (d3) the client calls /MPW a chat type
+-- (d3) the client calls /MPW a chat type (FOREIGN value — a real collision)
 resetClaims()
 SlashCmdList = {}
 clearChat()
-hash_ChatTypeInfoList = { ["/MPW"] = "MPW" }
+hash_ChatTypeInfoList = { ["/MPW"] = "BATTLEGROUND" }
 local d3 = pkgC.ClaimSlashToken("MPW", "/mpw", dHandler)
 check(d3 == false, "(d3) a chat-type claim refuses the token")
 check(SLASH_MPW1 == nil and SlashCmdList.MPW == nil,
@@ -180,6 +189,20 @@ check(SLASH_MPW1 == nil and SlashCmdList.MPW == nil,
 check(#chat == 1, "(d3) exactly one chat line (got " .. #chat .. ")")
 check(chatHas("/mpw is already registered by the game (a chat type)"),
   "(d3) the line names the chat-type registry, got: " .. table.concat(chat, " | "))
+hash_ChatTypeInfoList = nil
+
+-- (d3b) SELF-IMPORT: the client's slash-import loop wrote our own token into
+-- the table as ["/MPW"] = "MPW". That names our own command, not a chat type:
+-- the claim must SUCCEED silently. FAILS at the pre-guard commit 1842ba9.
+resetClaims()
+SlashCmdList = {}
+clearChat()
+hash_ChatTypeInfoList = { ["/MPW"] = "MPW" }
+local d3b = pkgC.ClaimSlashToken("MPW", "/mpw", dHandler)
+check(d3b == true, "(d3b) our own import-looped entry does not block the claim")
+check(SLASH_MPW1 == "/mpw", "(d3b) SLASH_MPW1 is /mpw (got " .. tostring(SLASH_MPW1) .. ")")
+check(type(SlashCmdList.MPW) == "function", "(d3b) SlashCmdList.MPW holds the handler")
+check(#chat == 0, "(d3b) the self-import claim is silent (got " .. #chat .. " line(s))")
 hash_ChatTypeInfoList = nil
 
 -- (d4) IsSecureCmd that throws is guarded: the claim still stands, no line.

@@ -435,7 +435,16 @@ SLASH_MIGHTIEPACK3 = "/mp"
 ---                                 never runs and cannot be reclaimed.
 ---   hash_ChatTypeInfoList[TOKEN]   chat types ("/say", "/yell", …) imported
 ---                                 from the same client slash table; also not
----                                 ours to take.
+---                                 ours to take. One entry in it is our own:
+---                                 the client's slash-import loop copies our
+---                                 SLASH_* token in after the first chat parse,
+---                                 keyed by the token and valued with the
+---                                 command key itself (SLASH_MPW1 = "/mpw" →
+---                                 ["/MPW"] = "MPW", the token uppercased
+---                                 without its leading slash). A value equal
+---                                 to the command key means "our command", not
+---                                 a chat type — ignore it so a later claim
+---                                 never reads /mpw as colliding with itself.
 ---
 --- Both lookups are guarded: IsSecureCmd may not exist (and may throw), and the
 --- harness has neither table — then the check simply abstains. Returns the
@@ -456,7 +465,17 @@ local function clientSlashOwner(token)
       local ok, up = pcall(upper, want)
       if ok and type(up) == "string" and up ~= "" then key = up end
     end
-    if types[key] ~= nil then return "a chat type" end
+    local imported = types[key]
+    if imported ~= nil then
+      -- Self-import (see the header comment): the client's slash-import loop
+      -- writes our own token into this table with the command key as its
+      -- value (["/MPW"] = "MPW") — the token uppercased without the leading
+      -- slash. Only a value that differs is a chat type; a value that cannot
+      -- be read/normalised is treated as a chat type.
+      local okUp, owner = pcall(string.upper, imported)
+      local own = key:gsub("^/", "")
+      if not okUp or owner ~= own then return "a chat type" end
+    end
   end
   return nil
 end
