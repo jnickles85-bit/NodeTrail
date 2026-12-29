@@ -6077,6 +6077,37 @@ function Win.ToggleChannelTrack(baseName, on)
   return true
 end
 
+-- Ruth's #480 note: Win.RepairTrackedChannelThreads re-creates the empty thread
+-- of any ticked channel at every Bind, so deleting a channel thread while the
+-- channel was still ticked brought the row straight back. Deleting the thread
+-- now unticks the channel too — clear the matching trackedChannels entry with
+-- the same trim+lower normalisation ToggleChannelTrack writes — and the
+-- recording gate (rt.isChannelTracked) reads that set, so it refuses the
+-- channel from then on. Returns true when a tick was cleared.
+function Win.UntickChannelForThread(rt, key)
+  if type(rt) ~= "table" or type(key) ~= "string" then
+    return false
+  end
+  if string.sub(key, 1, 9) ~= "channel::" then
+    return false
+  end
+  local trimmed = TextLimits.Trim(string.sub(key, 10))
+  if type(trimmed) ~= "string" or trimmed == "" then
+    return false
+  end
+  local ok, lowered = pcall(string.lower, trimmed)
+  if not ok or type(lowered) ~= "string" then
+    return false
+  end
+  local char = type(rt.characterState) == "table" and rt.characterState or nil
+  local tracked = type(char) == "table" and char.trackedChannels or nil
+  if type(tracked) ~= "table" or tracked[lowered] == nil then
+    return false
+  end
+  tracked[lowered] = nil
+  return true
+end
+
 -- A tracked channel whose thread record is missing — ticked under a build
 -- that wrote only the opt-in set, so the tick stuck in trackedChannels but
 -- no record existed until a line arrived — gets its empty thread back at
@@ -6740,10 +6771,14 @@ function Win.DeleteKey(key)
       return false
     end
     W._draft = nil
+    Win.UntickChannelForThread(rt, key)
     forgetActiveKey(rt.characterState, key)
     Win.Refresh()
     return true
   end
+  -- Ruth's #480 note: deleting a ticked channel's thread unticks the channel
+  -- too, so the Bind-time repair does not bring the empty row back.
+  Win.UntickChannelForThread(rt, key)
   Store.Remove(rt.store, key)
   forgetActiveKey(rt.characterState, key)
   Win.Refresh()
