@@ -160,6 +160,9 @@ local WINDOW_FILES = {
   "Modules/ProofInspector/Panel.lua",
   -- Whispers' floating window (P1b, Dec 27, 2026): same one-palette rule.
   "Modules/Whispers/Window.lua",
+  -- Bundle A-2: the /who lookup + presence frame (Who.lua) creates its own
+  -- event frame, so it answers to the same one-palette rule.
+  "Modules/Whispers/Who.lua",
   -- TownList's floating window (Card 2, Dec 27, 2026): same one-palette rule.
   "Modules/TownList/TownList_Window.lua",
 }

@@ -223,7 +223,7 @@ end
 -- ── A fresh copy of the pack's Whispers module (Theme + engine + window) ────
 local ENGINE_FILES = {
   "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
-  "Store.lua", "Transport.lua", "Comm.lua", "Pending.lua", "Ingest.lua", "Send.lua",
+  "Store.lua", "Transport.lua", "Comm.lua", "Who.lua", "Pending.lua", "Ingest.lua", "Send.lua",
   "Filters.lua", "Core.lua", "Actions.lua",
 }
 
@@ -907,8 +907,10 @@ do
     "the menu's first row is Invite to Party (game actions section first)")
   local labels = {}
   for i, r in ipairs(rows) do labels[i] = r:GetText() end
+  -- Bundle A-2 lands the conversation rows the later cards left out: Mute,
+  -- the Notify when online checkbox, Set nickname…, Edit note…, Export.
   check(table.concat(labels, "|")
-    == "Invite to Party|Invite to Guild|Target|Add Friend|Ignore|Mark as unread|Unpin|Delete",
+    == "Invite to Party|Invite to Guild|Target|Add Friend|Ignore|Mark as unread|Unpin|Mute|[ ] Notify when online|Set nickname…|Edit note…|Export conversation|Delete",
     "the full menu order by state — got " .. table.concat(labels, "|"))
   check(rows[6]:GetText() == "Mark as unread",
     "the open (selected) thread is read, so the row offers Mark as unread")
@@ -919,7 +921,8 @@ do
   check(rows[6]:GetText() == "Mark read", "an unread thread offers Mark read")
   check(rows[7]:GetText() == "Unpin", "a pinned thread offers Unpin")
   check(rows[6]._entry.section == true, "the conversation section opens with a rule")
-  check(rows[8] and rows[8]._entry ~= nil and rows[8]._entry.danger == true,
+  check(rows[13] and rows[13]._entry ~= nil and rows[13]._entry.value == "delete"
+    and rows[13]._entry.danger == true,
     "the Delete row is the danger row (a rule above it)")
   -- Every game row is DISABLED in the mock: no client predicates answer.
   for i = 1, 5 do
@@ -5134,20 +5137,29 @@ do
   check(Win.OpenContextMenu("wow::WOW::zed", "rail", 300, 500) == true,
     "W35. the context menu opens at a point (cursor-anchored)")
   local mrows = W.contextMenu.rows
-  check(type(mrows[8]) == "table" and mrows[8]._entry.value == "delete",
+  -- Bundle A-2 adds five conversation rows, so the danger row is the last one
+  -- (row 13); the section rule still opens at row 6.
+  check(type(mrows[13]) == "table" and mrows[13]._entry.value == "delete",
     "precondition: the Delete row is built")
   local _, _, _, _, r5y = mrows[5]:GetPoint(1)
   local _, _, _, _, r6y = mrows[6]:GetPoint(1)
   local _, _, _, _, r7y = mrows[7]:GetPoint(1)
-  local _, _, _, _, r8y = mrows[8]:GetPoint(1)
+  local _, _, _, _, r12y = mrows[12]:GetPoint(1)
+  local _, _, _, _, r13y = mrows[13]:GetPoint(1)
   check(r5y == -(T.space.xs + 4 * T.space.lg),
     "precondition: the game-action rows sit at the plain stack pitch (xs + (i-1)*lg)")
   check(r6y == -(T.space.xs + 5 * T.space.lg + T.space.xs + T.space.hair + T.space.xs),
     "W35. the conversation section's rule pushes its first row down by 4 + 1 + 4 = 9px — got "
       .. tostring(r6y))
   check(r7y == r6y - T.space.lg, "W35. the rows inside one section keep the 24px pitch")
-  check(r8y == r7y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
-    "W35. the Delete row's own danger rule pushes it down by 9px — got " .. tostring(r8y))
+  for index = 8, 12 do
+    local prevY = select(5, mrows[index - 1]:GetPoint(1))
+    local _, _, _, _, rowY = mrows[index]:GetPoint(1)
+    check(rowY == prevY - T.space.lg,
+      "W35. the conversation rows " .. index .. " keep the 24px pitch")
+  end
+  check(r13y == r12y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
+    "W35. the Delete row's own danger rule pushes it down by 9px — got " .. tostring(r13y))
   check(W.contextMenu.menu:GetWidth() == M.MENU_WIDTH,
     "W35. the context menu is MENU_WIDTH (160) wide")
   -- The menu closes through Escape (consuming the press), a click elsewhere,
@@ -5329,7 +5341,8 @@ do
   -- ── Fail closed: with NO client surface every game row is disabled and the
   -- conversation rows still work. Nothing throws.
   local rows, order = menuRowsFor("wow::WOW::alice")
-  check(table.concat(order, ",") == "invite_party,invite_guild,target,add_friend,ignore,toggle_read,pin,delete",
+  check(table.concat(order, ",")
+    == "invite_party,invite_guild,target,add_friend,ignore,toggle_read,pin,mute,notify_online,set_nickname,edit_note,export,delete",
     "W37. the menu model is sectioned in order — got " .. table.concat(order, ","))
   for _, v in ipairs({ "invite_party", "invite_guild", "target", "add_friend", "ignore" }) do
     check(enabled(rows, v) == false, "W37. fail closed: " .. v .. " is disabled with no client predicates")
@@ -5343,13 +5356,27 @@ do
     "W37. Pin to top is the label for an unpinned thread and is always available")
   check(enabled(rows.delete) and rows.delete._entry.danger == true,
     "W37. Delete is always available and wears the danger treatment")
-  for _, row in pairs(rows) do
-    local label = row:GetText()
-    for _, later in ipairs({ "Mute", "nickname", "note", "Notify", "Export" }) do
-      check(string.find(label, later, 1, true) == nil,
-        "W37. no dead row for a later parity card (found " .. label .. ")")
-    end
-  end
+  -- Bundle A-2: the later-card rows are live features now — Mute / Notify when
+  -- online / Set nickname… / Edit note… / Export. With no client friend
+  -- answer the Notify checkbox is disabled (fail closed); the rest are
+  -- available, and Export needs a stored line (Alice's thread holds one).
+  check(enabled(rows.mute) and rows.mute:GetText() == "Mute",
+    "W37. Mute is available and reads Mute on an unmuted thread")
+  check(rows.notify_online:GetText() == "[ ] Notify when online" and enabled(rows.notify_online) == false,
+    "W37. Notify when online is an unchecked checkbox, disabled with no client friend answer")
+  check(enabled(rows.set_nickname) and rows.set_nickname:GetText() == "Set nickname…",
+    "W37. Set nickname… is available")
+  check(enabled(rows.edit_note) and rows.edit_note:GetText() == "Edit note…",
+    "W37. Edit note… is available")
+  check(enabled(rows.export) and rows.export:GetText() == "Export conversation",
+    "W37. Export conversation is available on a thread with lines")
+  local emptyThread = addConversation(world, "wow::WOW::empty", {
+    channel = "WOW", displayName = "Empty", contactDisplayName = "Empty",
+  })
+  check(type(emptyThread) == "table", "precondition: an empty thread exists")
+  local emptyRows = menuRowsFor("wow::WOW::empty")
+  check(enabled(emptyRows.export) == false,
+    "W37. Export conversation is disabled on a thread with no lines yet")
   W.contextMenu:Close()
 
   -- ── Inject the client's own surfaces.

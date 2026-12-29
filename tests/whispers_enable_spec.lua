@@ -95,6 +95,9 @@ local WHISPER_ORDER = {
   -- right after the resolver it speaks through and before Pending/Ingest/Send,
   -- which call it (Send announces a wire id, Ingest pairs/merges on the way in).
   "Modules/Whispers/Comm.lua",
+  -- Bundle A-2: the /who lookup + presence frame loads beside the comm channel,
+  -- before Pending/Ingest/Send — the window and Core.Enable call it.
+  "Modules/Whispers/Who.lua",
   "Modules/Whispers/Pending.lua",
   "Modules/Whispers/Ingest.lua",
   "Modules/Whispers/Send.lua",
@@ -380,8 +383,8 @@ check(okEnable and createdFrames[1] ~= nil and createdFrames[1].events["CHAT_MSG
   "F2: the event frame registered the ingest events")
 check(okEnable and _G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "F2: /wm was registered")
 check(okEnable and badRT ~= nil and badRT.filtersRegistered == true, "F2: Filters.Sync ran at Enable (hide on)")
-check(WBadRec.Enable(defBadRec) == true and ingestFrameCount() == 1 and #createdFrames == 2,
-  "F2: a second Enable is idempotent (no half-enabled runtime)")
+check(WBadRec.Enable(defBadRec) == true and ingestFrameCount() == 1 and #createdFrames == 3,
+  "F2: a second Enable is idempotent (no half-enabled runtime — ingest + comm + who)")
 
 -- A malformed record met at run time (an append into it) is quarantined the
 -- same way and the line lands in a fresh record, never a raise.
@@ -509,8 +512,8 @@ check(orderRT ~= nil and orderRT.eventFrame ~= nil and createdFrames[1] ~= nil
   "W-01: the Enable retry registers the event frame and the ingest events")
 check(_G.SlashCmdList.WM ~= nil and _G.SLASH_WM1 == "/wm", "W-01: the Enable retry registers /wm")
 check(orderRT ~= nil and orderRT.filtersRegistered == true, "W-01: the Enable retry syncs the filters (hide on)")
-check(WOrder.Enable(defOrder) == true and ingestFrameCount() == 1 and #createdFrames == 2,
-  "W-01: a further Enable after the retry is idempotent")
+check(WOrder.Enable(defOrder) == true and ingestFrameCount() == 1 and #createdFrames == 3,
+  "W-01: a further Enable after the retry is idempotent (ingest + comm + who)")
 _G.ChatFrameUtil = nil
 
 -- ── N5/N6: the happy-path Enable sequence ───────────────────────────────────
@@ -541,8 +544,8 @@ check(rt.store.conversations == _G.MightiePackWhisperDB.conversations,
 check(rt.accountState == _G.MightiePackWhisperDB, "rt.accountState aliases the account store")
 check(rt.characterState == _G.MightiePackWhisperCharDB, "rt.characterState aliases the character store")
 check(WGood.Enable(defGood) == true, "a second Enable is idempotent")
-check(#createdFrames == 2 and ingestFrameCount() == 1,
-  "the second Enable did not create a second event frame (ingest + comm only)")
+check(#createdFrames == 3 and ingestFrameCount() == 1,
+  "the second Enable did not create a second event frame (ingest + comm + who only)")
 
 check(rt.store.conversations["wow::WOW::old"] == nil, "the Enable-time ExpireAll dropped the 40-day-old conversation")
 check(rt.store.conversations["wow::WOW::fresh"] ~= nil, "the fresh conversation survived")
@@ -572,6 +575,28 @@ if cFrame ~= nil then
   check(type(cFrame.scripts.OnEvent) == "function", "the comm frame has an OnEvent script")
 end
 check(rt.commFrame == cFrame, "rt.commFrame is the comm frame")
+-- Bundle A-2: the /who lookup + presence channel has its OWN third frame
+-- ("MightiePackWhispersWho") so a presence event can never trip the chat
+-- ingest failsafe.
+local whoFrame = nil
+for _, frame in ipairs(createdFrames) do
+  if type(frame.events) == "table" and frame.events["WHO_LIST_UPDATE"] == true then
+    whoFrame = frame
+  end
+end
+check(whoFrame ~= nil and whoFrame ~= eventFrame and whoFrame ~= cFrame,
+  "the /who + presence frame exists and is its own frame")
+if whoFrame ~= nil then
+  check(whoFrame.events["WHO_LIST_UPDATE"] == true
+    and whoFrame.events["FRIENDLIST_UPDATE"] == true
+    and whoFrame.events["BN_FRIEND_ACCOUNT_ONLINE"] == true
+    and whoFrame.events["BN_FRIEND_ACCOUNT_OFFLINE"] == true,
+    "the /who frame registers the four presence events")
+  check(type(whoFrame.scripts.OnEvent) == "function", "the /who frame has an OnEvent script")
+end
+check(rt.whoFrame == whoFrame, "rt.whoFrame is the /who frame")
+check(eventFrame.events["WHO_LIST_UPDATE"] == nil,
+  "the chat ingest frame registers no presence event")
 check(rt.isRestricted ~= nil and rt.isRestricted() == false,
   "rt.isRestricted is wired (the W-12 seam) and reads false on an unrestricted client")
 check(type(eventFrame.scripts.OnEvent) == "function", "the frame has an OnEvent script")

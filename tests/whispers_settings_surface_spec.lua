@@ -153,6 +153,8 @@ local FLAG_BOXES = {
   { box = "WhispersPlaySound", key = "playSoundOnWhisper" },
   { box = "WhispersPlaySoundSend", key = "playSoundOnSend" },
   { box = "WhispersFlashTaskbar", key = "flashTaskbarOnWhisper" },
+  -- Bundle A-2: the /who lookup gate.
+  { box = "WhispersWhoLookups", key = "whoLookups" },
 }
 check(findText("WHISPERS"), "S1: the Settings page carries the WHISPERS section heading")
 for _, entry in ipairs(FLAG_BOXES) do
@@ -441,6 +443,20 @@ boxes.WhispersFlashTaskbar:SetChecked(true)
 C.FireScript(boxes.WhispersFlashTaskbar, "OnClick")
 alertOnce("wow::WOW::s5c")
 check(flashes == 1, "S5: ticking the box back on flashes again")
+
+-- Bundle A-2: the /who lookup toggle — on by default, the click writes
+-- whoLookups through the engine's setter and the lookup gate reads it live.
+local whoBox = boxes.WhispersWhoLookups
+check(type(whoBox) == "table" and whoBox:GetChecked() == true,
+  "S5: the Look up players with /who box shows the default ON")
+whoBox:SetChecked(false)
+C.FireScript(whoBox, "OnClick")
+check(settings.whoLookups == false and W.Who.IsEnabled(rt) == false,
+  "S5: unticking Look up players with /who writes whoLookups = false and the gate reads closed")
+whoBox:SetChecked(true)
+C.FireScript(whoBox, "OnClick")
+check(settings.whoLookups == true and W.Who.IsEnabled(rt) == true,
+  "S5: re-ticking writes whoLookups = true and the gate reads open")
 
 -- ── S6: retention days — one control, both age fields, applied at once ──────
 check(retention.button:GetText() == "30 days", "S6: the retention face reads the saved value (30 days)")

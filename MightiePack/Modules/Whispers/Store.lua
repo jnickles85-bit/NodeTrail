@@ -36,6 +36,7 @@ pkg.Whispers = W
 
 local Retention = W.Retention
 local Identity = W.Identity
+local TextLimits = W.TextLimits
 
 local Store = {}
 W.Store = Store
@@ -807,7 +808,10 @@ function Store.AppendIncoming(state, key, message, isActive)
   if message.kind == "user" and message.direction == "in" then
     conversation.activeStatus = nil
   end
-  if not isActive and MessageMetadata.IsIncomingUser(message) then
+  -- Bundle A-2: a muted thread collects silently — the line is stored, but no
+  -- unread count (the rail pill, the badges and the rail auto-open all read
+  -- unreadCount) — the original's mute behaviour.
+  if not isActive and not Store.IsMuted(conversation) and MessageMetadata.IsIncomingUser(message) then
     conversation.unreadCount = (conversation.unreadCount or 0) + 1
     if message.mention then
       conversation.hasUnreadMention = true
@@ -854,7 +858,7 @@ function Store.InsertIncomingChronological(state, key, message, isActive)
     conversation.activeStatus = nil
   end
   MessageMetadata.Compact(message, conversation)
-  if not isActive and MessageMetadata.IsIncomingUser(message) then
+  if not isActive and not Store.IsMuted(conversation) and MessageMetadata.IsIncomingUser(message) then
     conversation.unreadCount = (conversation.unreadCount or 0) + 1
   end
   return conversation
@@ -904,6 +908,55 @@ function Store.MarkRead(state, key)
   conversation.unreadCount = 0
   conversation.unreadActivityCount = 0
   conversation.hasUnreadMention = nil
+  return conversation
+end
+
+-- ── Per-contact data (WhisperMessenger parity Card 3, Bundle A-2) ────────────
+-- Note, nickname, mute and "notify when online" live on the conversation
+-- record itself (like the original's ContactPrefs) so they save, migrate and
+-- expire with the thread. Every field is optional: an old save carries none of
+-- them and every reader treats nil as "not set" (nil-safe). A blank / whitespace
+-- string clears the field (sets it to nil), matching the original's Edit note /
+-- Set nickname dialogs. None of these fields touch the conversation key: the
+-- A-1 identity key is untouched.
+Store.MAX_NICKNAME_CHARS = 32
+Store.MAX_NOTE_BYTES = 255
+
+function Store.IsMuted(conversation)
+  return type(conversation) == "table" and conversation.muted == true
+end
+
+-- changes: any of { muted = bool, nickname = text, note = text,
+-- notifyOnline = bool }. A missing conversation is ignored (prefs never create
+-- one). Returns the conversation, or nil when the key names no record.
+function Store.SetContactPrefs(state, key, changes)
+  if type(state) ~= "table" or key == nil or type(changes) ~= "table" then
+    return nil
+  end
+  local conversation = Store.Find(state, key)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  if changes.muted ~= nil then
+    conversation.muted = changes.muted == true or nil
+  end
+  if changes.nickname ~= nil then
+    local value = TextLimits ~= nil and TextLimits.Trim(changes.nickname) or nil
+    if value ~= nil then
+      value = TextLimits.CapChars(value, Store.MAX_NICKNAME_CHARS)
+    end
+    conversation.nickname = (type(value) == "string" and value ~= "") and value or nil
+  end
+  if changes.note ~= nil then
+    local value = TextLimits ~= nil and TextLimits.Trim(changes.note) or nil
+    if value ~= nil then
+      value = TextLimits.CapBytes(value, Store.MAX_NOTE_BYTES)
+    end
+    conversation.note = (type(value) == "string" and value ~= "") and value or nil
+  end
+  if changes.notifyOnline ~= nil then
+    conversation.notifyOnline = changes.notifyOnline == true or nil
+  end
   return conversation
 end
 

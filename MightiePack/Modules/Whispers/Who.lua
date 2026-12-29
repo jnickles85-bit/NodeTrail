@@ -1,0 +1,771 @@
+-- MightiePack / Modules / Whispers / Who.lua
+--
+-- The cached /who lookup and the contact presence it feeds (WhisperMessenger
+-- parity Card 2, Bundle A-2, Dec 28 2026).
+--
+-- What lives here:
+--   * the quiet `/who` lookup behind the Settings toggle "Look up players with
+--     /who" (settings.whoLookups; a missing saved key counts as ON — the
+--     original's own default);
+--   * the session-only cache the thread header's second line reads (level,
+--     race, class) with its TTL;
+--   * the presence state the header reads (`Online`, or
+--     `Offline – last online <duration>`), fed by cached /who answers and the
+--     client's own friend events;
+--   * "Notify when online": one quiet chat line on an offline -> online
+--     transition for a contact with conversation.notifyOnline ticked.
+--
+-- ── Cache discipline (the original's rules, restated) ───────────────────────
+-- /who is rate-limited by the server: a /who sent too soon after another is
+-- dropped silently. So:
+--   * STALE_SECONDS = 600 — one TTL for both halves: a cached line older than
+--     600 s is stale and never shown (a field the cache cannot answer shows
+--     nothing — never a guess), and a name asked inside the last 600 s is not
+--     asked again;
+--   * MIN_GAP_SECONDS = 5 — at most one /who every 5 s across ALL contacts;
+--   * WINDOW_SECONDS = 5 — one query in flight at a time; a query that gets no
+--     answer inside 5 s expires and its name is forgotten (it was never
+--     really asked), so a later click may try again. Presence stays unknown —
+--     no answer never marks anyone offline;
+--   * blocked (no /who at all) while the client is in combat lockdown
+--     (InCombatLockdown / rt.isChatLocked), while chat messaging is locked
+--     down (C_ChatInfo.InChatMessagingLockdown), or while the addon whisper
+--     channel is restricted (rt.isRestricted);
+--   * toggle off => no lookups at all (MaybeLookup answers false before any
+--     client call).
+--
+-- ── Presence sources ─────────────────────────────────────────────────────────
+--   * the client's friend events: FRIENDLIST_UPDATE (character friends, read
+--     through C_FriendList.GetFriendInfo(name).connected) and
+--     BN_FRIEND_ACCOUNT_ONLINE / BN_FRIEND_ACCOUNT_OFFLINE (a Battle.net
+--     account id, matched against conversation.bnetAccountID);
+--   * a /who answer for a name we asked about (WHO_LIST_UPDATE, read through
+--     C_FriendList.GetNumWhoResults / GetWhoInfo): the name in the answer is
+--     online; a name query that ANSWERS without the name is offline. A query
+--     that never answers leaves presence unknown.
+-- "Notify when online" listens to both — the same transition rule the original
+-- uses (OnlineWatch): session-only, the first observation of a contact only
+-- records its state, and only an observed offline -> online change announces.
+--
+-- Events ride this file's OWN frame ("MightiePackWhispersWho"), never the
+-- chat ingest frame: a presence event must never touch the whisper ingest
+-- failsafe. Unknown events are tolerated through Ingest.RegisterEvent.
+
+local _, pkg = ...
+pkg = pkg or {}
+local W = pkg.Whispers or {}
+pkg.Whispers = W
+
+local Identity = W.Identity
+local Store = W.Store
+
+local Who = {}
+W.Who = Who
+
+-- ── Constants ────────────────────────────────────────────────────────────────
+Who.STALE_SECONDS = 600
+Who.MIN_GAP_SECONDS = 5
+Who.WINDOW_SECONDS = 5
+Who.EVENTS = {
+  "WHO_LIST_UPDATE",
+  "FRIENDLIST_UPDATE",
+  "BN_FRIEND_ACCOUNT_ONLINE",
+  "BN_FRIEND_ACCOUNT_OFFLINE",
+}
+Who.MAX_ASKED = 256
+Who.ONLINE_TEXT = "Online"
+Who.OFFLINE_TEXT = "Offline"
+
+-- ── Client reads (fail closed: no API => nil, never an error) ────────────────
+local function withoutSecret(value)
+  local issecretvalue = rawget(_G, "issecretvalue")
+  if type(issecretvalue) == "function" then
+    local ok, secret = pcall(issecretvalue, value)
+    if not ok or secret then
+      return nil
+    end
+  end
+  return value
+end
+
+local function friendList()
+  local fl = rawget(_G, "C_FriendList")
+  if type(fl) == "table" then
+    return fl
+  end
+  return nil
+end
+
+local function battleNet()
+  local bn = rawget(_G, "C_BattleNet")
+  if type(bn) == "table" then
+    return bn
+  end
+  return nil
+end
+
+local function nowOf(rt)
+  if type(rt) == "table" and type(rt.now) == "function" then
+    return tonumber(rt.now()) or 0
+  end
+  return 0
+end
+
+local function prepare(rt)
+  if type(rt.whoCache) ~= "table" then rt.whoCache = {} end
+  if type(rt.whoAsked) ~= "table" then rt.whoAsked = {} end
+  if type(rt.presence) ~= "table" then rt.presence = {} end
+  if type(rt.onlineWatch) ~= "table" then rt.onlineWatch = {} end
+  return rt
+end
+
+-- ── The toggle ───────────────────────────────────────────────────────────────
+-- The Settings checkbox "Look up players with /who" writes settings.whoLookups
+-- through W.SetUserSetting. A missing saved key means ON (the original's
+-- default); only an explicit false turns lookups off.
+function Who.IsEnabled(rt)
+  local settings = type(rt) == "table" and type(rt.accountState) == "table"
+    and rt.accountState.settings or nil
+  if type(settings) ~= "table" then
+    settings = W.ActiveSettings and W.ActiveSettings(rt) or nil
+  end
+  if type(settings) ~= "table" then
+    return true
+  end
+  return settings.whoLookups ~= false
+end
+
+-- ── Name keys ────────────────────────────────────────────────────────────────
+function Who.NameKey(name)
+  if type(name) ~= "string" or name == "" then
+    return nil
+  end
+  local clean = withoutSecret(name)
+  if type(clean) ~= "string" or clean == "" then
+    return nil
+  end
+  if Identity == nil or type(Identity.NormalizeName) ~= "function" then
+    return nil
+  end
+  local ok, key = pcall(Identity.NormalizeName, clean)
+  if ok and type(key) == "string" and key ~= "" then
+    return key
+  end
+  return nil
+end
+
+local function conversationName(conversation)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  local name = conversation.displayName or conversation.contactDisplayName
+  if type(name) ~= "string" or name == "" then
+    return nil
+  end
+  return name
+end
+
+-- ── Blocked (never guess) ────────────────────────────────────────────────────
+function Who.IsBlocked(rt)
+  if type(rt) == "table" and type(rt.isChatLocked) == "function" then
+    local ok, locked = pcall(rt.isChatLocked)
+    if not ok or locked then
+      return true
+    end
+  end
+  local lockdown = rawget(_G, "InCombatLockdown")
+  if type(lockdown) == "function" then
+    local ok, combat = pcall(lockdown)
+    if not ok or combat then
+      return true
+    end
+  end
+  local chatInfo = rawget(_G, "C_ChatInfo")
+  if type(chatInfo) == "table" and type(chatInfo.InChatMessagingLockdown) == "function" then
+    local ok, locked = pcall(chatInfo.InChatMessagingLockdown)
+    if ok and locked then
+      return true
+    end
+  end
+  if type(rt) == "table" and type(rt.isRestricted) == "function" then
+    local ok, restricted = pcall(rt.isRestricted)
+    if ok and restricted then
+      return true
+    end
+  end
+  return false
+end
+
+-- ── The cache ────────────────────────────────────────────────────────────────
+-- Fresh means answered within STALE_SECONDS of `now`. A stale entry answers
+-- nothing (all fields nil) — never a guessed value.
+function Who.CacheEntry(rt, name, now)
+  if type(rt) ~= "table" or type(rt.whoCache) ~= "table" then
+    return nil
+  end
+  local key = Who.NameKey(name)
+  if key == nil then
+    return nil
+  end
+  local entry = rt.whoCache[key]
+  if type(entry) ~= "table" then
+    return nil
+  end
+  now = tonumber(now) or nowOf(rt)
+  if type(entry.gotAt) ~= "number" or now - entry.gotAt > Who.STALE_SECONDS then
+    return nil
+  end
+  return entry
+end
+
+-- The fresh cached line for a conversation, or nil: { level = number|nil,
+-- raceName = string|nil, className = string|nil }. Only what the cache holds —
+-- unknown stays unknown.
+function Who.CachedLine(rt, conversation, now)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  local entry = Who.CacheEntry(rt, conversationName(conversation), now)
+  if entry == nil then
+    return nil
+  end
+  local line = {}
+  if type(entry.level) == "number" and entry.level > 0 then
+    line.level = math.floor(entry.level)
+  end
+  if type(entry.raceName) == "string" and entry.raceName ~= "" then
+    line.raceName = entry.raceName
+  end
+  if type(entry.className) == "string" and entry.className ~= "" then
+    line.className = entry.className
+  end
+  if line.level == nil and line.raceName == nil and line.className == nil then
+    return nil
+  end
+  return line
+end
+
+-- The level's own colour, as the original does it: the quest-log difficulty
+-- colour. Falls back to the warm secondary grey when the client cannot answer.
+function Who.LevelColor(level)
+  local getColor = rawget(_G, "GetQuestDifficultyColor")
+  if type(getColor) == "function" and type(level) == "number" then
+    local ok, c = pcall(getColor, level)
+    if ok and type(c) == "table" and type(c.r) == "number" and type(c.g) == "number"
+      and type(c.b) == "number" then
+      return c.r, c.g, c.b
+    end
+  end
+  return nil
+end
+
+-- ── Asking ───────────────────────────────────────────────────────────────────
+-- The /who query string for one character: a name filter. C_FriendList.SendWho
+-- is the client's quiet-send surface (the original sends the same string).
+local function sendWhoQuery(rt, name)
+  local fl = friendList()
+  if fl == nil or type(fl.SendWho) ~= "function" then
+    return false
+  end
+  local short = name
+  if Identity ~= nil and type(Identity.ShortName) == "function" then
+    local ok, value = pcall(Identity.ShortName, name)
+    if ok and type(value) == "string" and value ~= "" then
+      short = value
+    end
+  end
+  local base = string.match(short, "^([^%-]+)") or short
+  if base == nil or base == "" then
+    return false
+  end
+  local ok = pcall(fl.SendWho, 'n-"' .. base .. '"')
+  return ok
+end
+Who.SendWhoQuery = sendWhoQuery
+
+local function askedKeyCount(rt)
+  local n = 0
+  for _ in pairs(rt.whoAsked) do
+    n = n + 1
+  end
+  return n
+end
+
+local function rememberAsked(rt, nameKey, now)
+  if type(rt.whoAsked[nameKey]) == "number" then
+    rt.whoAsked[nameKey] = now
+    return
+  end
+  if askedKeyCount(rt) >= Who.MAX_ASKED then
+    -- Drop entries outside the STALE window first; wipe-all backstop.
+    local stale = {}
+    for key, at in pairs(rt.whoAsked) do
+      if type(at) ~= "number" or now - at >= Who.STALE_SECONDS then
+        stale[#stale + 1] = key
+      end
+    end
+    for _, key in ipairs(stale) do
+      rt.whoAsked[key] = nil
+    end
+    if askedKeyCount(rt) >= Who.MAX_ASKED then
+      rt.whoAsked = {}
+    end
+  end
+  rt.whoAsked[nameKey] = now
+end
+
+-- One lookup for the conversation when the contact is due: a character (channel
+-- WOW) with a name, lookup enabled, not blocked, no query in flight, at least
+-- MIN_GAP_SECONDS since the last one, and the name not asked / cached inside
+-- STALE_SECONDS. Returns true only when a query actually went out.
+function Who.MaybeLookup(rt, key)
+  if type(rt) ~= "table" or key == nil or type(rt.store) ~= "table" then
+    return false
+  end
+  if not Who.IsEnabled(rt) then
+    return false
+  end
+  prepare(rt)
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" or (conversation.channel or "WOW") ~= "WOW" then
+    return false
+  end
+  local name = conversationName(conversation)
+  local nameKey = Who.NameKey(name)
+  if nameKey == nil then
+    return false
+  end
+  local now = nowOf(rt)
+  local askedAt = rt.whoAsked[nameKey]
+  if type(askedAt) == "number" and now - askedAt < Who.STALE_SECONDS then
+    return false
+  end
+  local entry = rt.whoCache[nameKey]
+  if type(entry) == "table" and type(entry.gotAt) == "number"
+    and now - entry.gotAt < Who.STALE_SECONDS then
+    return false
+  end
+  if rt.whoInFlight ~= nil then
+    return false
+  end
+  if type(rt.whoLastSentAt) == "number" and now - rt.whoLastSentAt < Who.MIN_GAP_SECONDS then
+    return false
+  end
+  if Who.IsBlocked(rt) then
+    return false
+  end
+  rememberAsked(rt, nameKey, now)
+  rt.whoLastSentAt = now
+  rt.whoInFlight = nameKey
+  rt.whoInFlightAt = now
+  local sent = sendWhoQuery(rt, name)
+  if not sent then
+    rt.whoInFlight = nil
+    rt.whoInFlightAt = nil
+    return false
+  end
+  return true
+end
+
+-- ── Presence ─────────────────────────────────────────────────────────────────
+-- Duration text the header's offline line carries: now / 5m / 2h / 3d (the
+-- rail's own relative vocabulary, so the two read the same).
+function Who.AgeText(delta)
+  delta = tonumber(delta) or 0
+  if delta < 0 then
+    delta = 0
+  end
+  if delta < 60 then
+    return "now"
+  end
+  if delta < 3600 then
+    return math.floor(delta / 60) .. "m"
+  end
+  if delta < 86400 then
+    return math.floor(delta / 3600) .. "h"
+  end
+  return math.floor(delta / 86400) .. "d"
+end
+
+-- The newest time we have reason to believe this contact was online:
+-- the session's own observation, the /who answer that saw them, our last
+-- online stamp on the record, and the last whisper they sent. nil when no
+-- source knows a time — the header then reads just "Offline".
+function Who.LastOnlineAt(rt, conversation, now)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  local best = math.max(
+    tonumber(conversation.lastSeenAt) or 0,
+    tonumber(conversation.lastIncomingAt) or 0
+  )
+  local key = conversation.conversationKey
+  local state = type(rt) == "table" and type(rt.presence) == "table" and key ~= nil
+    and rt.presence[key] or nil
+  if type(state) == "table" then
+    best = math.max(best, tonumber(state.onlineAt) or 0, tonumber(state.lastOnlineAt) or 0)
+  end
+  local entry = Who.CacheEntry(rt, conversationName(conversation), now)
+  if type(entry) == "table" then
+    best = math.max(best, tonumber(entry.onlineAt) or 0)
+  end
+  if best <= 0 then
+    return nil
+  end
+  local current = tonumber(now) or nowOf(rt)
+  if best > current then
+    best = current
+  end
+  return best
+end
+
+-- The header's presence text: "Online", "Offline – last online <duration>"
+-- (when a time is known), "Offline" (when none is), or nil (unknown — never
+-- guessed).
+function Who.PresenceText(rt, conversation, now)
+  if type(rt) ~= "table" or type(conversation) ~= "table" then
+    return nil
+  end
+  local key = conversation.conversationKey
+  local state = type(rt.presence) == "table" and key ~= nil and rt.presence[key] or nil
+  if type(state) ~= "table" or type(state.online) ~= "boolean" then
+    return nil
+  end
+  if state.online == true then
+    return Who.ONLINE_TEXT
+  end
+  now = tonumber(now) or nowOf(rt)
+  local last = Who.LastOnlineAt(rt, conversation, now)
+  if last ~= nil then
+    return Who.OFFLINE_TEXT .. " – last online " .. Who.AgeText(now - last)
+  end
+  return Who.OFFLINE_TEXT
+end
+
+-- Announce one contact coming online — a quiet chat line, the original's
+-- "Notify when online" wording.
+function Who.Announce(rt, key, conversation)
+  local name = type(conversation) == "table" and conversation.nickname or nil
+  if type(name) ~= "string" or name == "" then
+    name = type(conversation) == "table"
+      and (conversation.displayName or conversation.contactDisplayName or conversation.battleTag)
+      or nil
+  end
+  if type(name) ~= "string" or name == "" then
+    name = tostring(key or "?")
+  end
+  if type(pkg.Print) == "function" then
+    pkg.Print(name .. " is now online.")
+  end
+  return name
+end
+
+-- Records one observation for a conversation. isOnline: true / false / nil
+-- (unknown keeps the last known state). Returns (changed, announced): changed
+-- is true when the stored presence moved; announced is true only on a real
+-- offline -> online transition of a contact with notifyOnline ticked. The
+-- first observation of a contact only records its state (session-only — a
+-- /reload starts fresh), so history never announces.
+function Who.Observe(rt, key, conversation, isOnline)
+  if type(rt) ~= "table" or type(conversation) ~= "table" or key == nil then
+    return false, false
+  end
+  if isOnline ~= true and isOnline ~= false then
+    return false, false
+  end
+  prepare(rt)
+  local now = nowOf(rt)
+  local previous = rt.onlineWatch[key]
+  rt.onlineWatch[key] = isOnline
+  local state = rt.presence[key]
+  if type(state) ~= "table" then
+    state = {}
+    rt.presence[key] = state
+  end
+  local changed = state.online ~= isOnline
+  state.online = isOnline
+  if isOnline == true then
+    state.onlineAt = now
+    state.lastOnlineAt = now
+    conversation.lastSeenAt = now
+  elseif type(state.onlineAt) == "number" then
+    state.lastOnlineAt = state.onlineAt
+  end
+  local announced = false
+  if previous == false and isOnline == true and conversation.notifyOnline == true then
+    Who.Announce(rt, key, conversation)
+    announced = true
+  end
+  return changed, announced
+end
+
+-- ── Friend-list reads ────────────────────────────────────────────────────────
+-- true / false / nil (unknown) for a character on the friends list.
+function Who.ReadCharacterOnline(rt, name)
+  if type(name) ~= "string" or name == "" then
+    return nil
+  end
+  local fl = friendList()
+  if fl == nil or type(fl.GetFriendInfo) ~= "function" then
+    return nil
+  end
+  local short = name
+  if Identity ~= nil and type(Identity.ShortName) == "function" then
+    local ok, value = pcall(Identity.ShortName, name)
+    if ok and type(value) == "string" and value ~= "" then
+      short = value
+    end
+  end
+  local ok, info = pcall(fl.GetFriendInfo, fl, short)
+  if not ok or type(info) ~= "table" then
+    local okBase, base = pcall(fl.GetFriendInfo, fl, string.match(short, "^([^%-]+)") or short)
+    if not okBase or type(base) ~= "table" then
+      return nil
+    end
+    info = base
+  end
+  local connected = withoutSecret(info.connected)
+  if connected == true or connected == false then
+    return connected
+  end
+  return nil
+end
+
+-- true / false / nil (unknown) for a Battle.net account's online state: the
+-- account answers, or its game account does (the same rule the original's
+-- BNetStatus.IsOnline uses).
+function Who.ReadBattleNetOnline(rt, conversation)
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  local id = tonumber(conversation.bnetAccountID)
+  local bn = battleNet()
+  if id == nil or bn == nil or type(bn.GetAccountInfoByID) ~= "function" then
+    return nil
+  end
+  local ok, info = pcall(bn.GetAccountInfoByID, id)
+  if not ok or type(info) ~= "table" then
+    return nil
+  end
+  local gameInfo = type(info.gameAccountInfo) == "table" and info.gameAccountInfo or nil
+  local accountOnline = withoutSecret(info.isOnline)
+  local gameOnline = gameInfo ~= nil and withoutSecret(gameInfo.isOnline) or nil
+  if accountOnline == true or gameOnline == true then
+    return true
+  end
+  if accountOnline == false or gameOnline == false then
+    return false
+  end
+  return nil
+end
+
+-- FRIENDLIST_UPDATE: every stored character conversation asks the friend list
+-- once. A friend not on the list (the API answers nothing) leaves presence
+-- unknown — never guessed offline.
+function Who.HandleFriendListUpdate(rt)
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return false
+  end
+  local changed = false
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" and (conversation.channel or "WOW") == "WOW" then
+      local online = Who.ReadCharacterOnline(rt, conversationName(conversation))
+      if online ~= nil then
+        local moved = Who.Observe(rt, key, conversation, online)
+        if moved then
+          changed = true
+        end
+      end
+    end
+  end)
+  if changed then
+    return true
+  end
+  return false
+end
+
+-- BN_FRIEND_ACCOUNT_ONLINE / _OFFLINE: arg1 is the Battle.net account id.
+function Who.HandleBnetAccountEvent(rt, rawAccountID, isOnline)
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return false
+  end
+  local id = tonumber(withoutSecret(rawAccountID))
+  if id == nil then
+    return false
+  end
+  local changed = false
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" and conversation.channel == "BN"
+      and tonumber(conversation.bnetAccountID) == id then
+      local moved = Who.Observe(rt, key, conversation, isOnline == true)
+      if moved then
+        changed = true
+      end
+    end
+  end)
+  return changed
+end
+
+-- ── WHO_LIST_UPDATE: the answer ──────────────────────────────────────────────
+-- Reads the answer rows once (C_FriendList.GetNumWhoResults / GetWhoInfo),
+-- fills the cache for every name we asked about, and moves presence:
+--   * the name we had in flight appears  -> online (and the cached line);
+--   * the name we had in flight is absent -> offline (the query answered
+--     without them);
+--   * a query that never answers (see Tick) changes nothing.
+-- Returns true when something visibly changed (the caller repaints).
+function Who.HandleWhoListUpdate(rt)
+  if type(rt) ~= "table" then
+    return false
+  end
+  prepare(rt)
+  local pendingKey = rt.whoInFlight
+  rt.whoInFlight = nil
+  rt.whoInFlightAt = nil
+  local fl = friendList()
+  if fl == nil or type(fl.GetNumWhoResults) ~= "function" or type(fl.GetWhoInfo) ~= "function" then
+    return false
+  end
+  local okCount, count = pcall(fl.GetNumWhoResults)
+  if not okCount or type(count) ~= "number" or count < 0 or count > 500 then
+    return false
+  end
+  local now = nowOf(rt)
+  local found = {}
+  for index = 1, math.floor(count) do
+    local okInfo, info = pcall(fl.GetWhoInfo, index)
+    if okInfo and type(info) == "table" then
+      local fullName = withoutSecret(info.fullName or info.name)
+      local key = Who.NameKey(fullName)
+      if key ~= nil then
+        found[key] = info
+      end
+    end
+  end
+  local changed = false
+  for key, info in pairs(found) do
+    if rt.whoAsked[key] ~= nil then
+      local level = tonumber(withoutSecret(info.level))
+      local raceName = withoutSecret(info.race)
+      local className = withoutSecret(info.class)
+      rt.whoCache[key] = {
+        askedAt = tonumber(rt.whoAsked[key]) or now,
+        gotAt = now,
+        level = (level ~= nil and level > 0) and math.floor(level) or nil,
+        raceName = (type(raceName) == "string" and raceName ~= "") and raceName or nil,
+        className = (type(className) == "string" and className ~= "") and className or nil,
+        onlineAt = now,
+      }
+      changed = true
+    end
+  end
+  if pendingKey ~= nil and type(rt.store) == "table" then
+    Store.ForEachConversation(rt.store, function(key, conversation)
+      if type(conversation) == "table" and (conversation.channel or "WOW") == "WOW"
+        and Who.NameKey(conversationName(conversation)) == pendingKey then
+        local moved = Who.Observe(rt, key, conversation, found[pendingKey] ~= nil)
+        if moved then
+          changed = true
+        end
+      end
+    end)
+  end
+  return changed
+end
+
+-- ── The window's OnUpdate tick ───────────────────────────────────────────────
+-- A query that got no WHO_LIST_UPDATE inside WINDOW_SECONDS is dropped: the
+-- server discarded a /who sent too soon after another, so the name was never
+-- really asked and is forgotten (a later click may try again). Presence is
+-- untouched — no answer never guesses. Returns true when the in-flight query
+-- expired (the caller repaints).
+function Who.Tick(rt)
+  if type(rt) ~= "table" then
+    return false
+  end
+  if rt.whoInFlight ~= nil and type(rt.whoInFlightAt) == "number"
+    and nowOf(rt) - rt.whoInFlightAt >= Who.WINDOW_SECONDS then
+    if type(rt.whoAsked) == "table" then
+      rt.whoAsked[rt.whoInFlight] = nil
+    end
+    rt.whoInFlight = nil
+    rt.whoInFlightAt = nil
+    return true
+  end
+  return false
+end
+
+-- The cache entry for a name is stale once STALE_SECONDS passed; the window
+-- repaints itself when that happens so the second line leaves on its own.
+function Who.HasStaleCache(rt)
+  if type(rt) ~= "table" or type(rt.whoCache) ~= "table" then
+    return false
+  end
+  local now = nowOf(rt)
+  for _, entry in pairs(rt.whoCache) do
+    if type(entry) == "table" and type(entry.gotAt) == "number"
+      and now - entry.gotAt > Who.STALE_SECONDS and entry.stale ~= true then
+      entry.stale = true
+      return true
+    end
+  end
+  return false
+end
+
+-- ── Events ───────────────────────────────────────────────────────────────────
+function Who.HandleEvent(rt, event, ...)
+  local changed = false
+  if event == "WHO_LIST_UPDATE" then
+    changed = Who.HandleWhoListUpdate(rt)
+  elseif event == "FRIENDLIST_UPDATE" then
+    changed = Who.HandleFriendListUpdate(rt)
+  elseif event == "BN_FRIEND_ACCOUNT_ONLINE" or event == "BN_FRIEND_ACCOUNT_OFFLINE" then
+    local accountID = ...
+    changed = Who.HandleBnetAccountEvent(rt, accountID, event == "BN_FRIEND_ACCOUNT_ONLINE")
+  end
+  if changed and type(rt) == "table" and type(rt.scheduleRefresh) == "function" then
+    rt.scheduleRefresh("who")
+  end
+  return changed
+end
+
+-- This file's own event frame. Unknown events are tolerated through
+-- Ingest.RegisterEvent; any handler error is swallowed (a presence event must
+-- never cost a whisper or trip the ingest failsafe).
+function Who.CreateEventFrame(rt)
+  local createFrame = rawget(_G, "CreateFrame")
+  if type(createFrame) ~= "function" then
+    return nil
+  end
+  local ok, frame = pcall(createFrame, "Frame", "MightiePackWhispersWho")
+  if not ok or type(frame) ~= "table" then
+    return nil
+  end
+  local Ingest = W.Ingest
+  for _, eventName in ipairs(Who.EVENTS) do
+    if type(Ingest) == "table" and type(Ingest.RegisterEvent) == "function" then
+      Ingest.RegisterEvent(frame, eventName)
+    elseif type(frame.RegisterEvent) == "function" then
+      pcall(frame.RegisterEvent, frame, eventName)
+    end
+  end
+  if type(frame.SetScript) == "function" then
+    pcall(frame.SetScript, frame, "OnEvent", function(_, event, ...)
+      pcall(Who.HandleEvent, rt, event, ...)
+    end)
+  end
+  rt.whoFrame = frame
+  return frame
+end
+
+-- Called by Core.Enable once the runtime exists (after the ingest frame).
+function Who.Enable(rt)
+  if type(rt) ~= "table" then
+    return false
+  end
+  prepare(rt)
+  Who.CreateEventFrame(rt)
+  return true
+end
+
+return Who

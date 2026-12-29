@@ -288,6 +288,58 @@ function Identity.BuildConversationKey(localProfileId, contactKey)
   return tostring(localProfileId) .. "::" .. contactKey
 end
 
+-- ── Conversation ownership (Bundle A-2: cross-character read-only history) ──
+-- Whisper history is account-wide: `wow::WOW::<name>` and `bnet::BN::<tag>`
+-- are shared keys every character sees and writes. The fallback key shape
+-- `Identity.BuildConversationKey(localProfileId, contactKey)` — the
+-- `<profileId>::<contactKey>` family (P2 group/channel families, and any
+-- contactKey that is not WOW::/BN::) — belongs to ONE character, and a record
+-- may also name its owner outright (`conversation.ownerProfileId`, the
+-- original's field). That key/owner is the only thing that makes a thread
+-- "another character's history": a shared `wow::` / `bnet::` / quarantine /
+-- unresolved key is never foreign.
+local SHARED_KEY_FAMILIES = { wow = true, bnet = true, quarantine = true, unresolved = true }
+
+-- The profile id that owns this conversation, or nil when the key is one of
+-- the shared account-wide families (or unreadable).
+function Identity.ConversationOwner(key, conversation)
+  if type(conversation) == "table" and type(conversation.ownerProfileId) == "string"
+    and conversation.ownerProfileId ~= "" then
+    return conversation.ownerProfileId
+  end
+  if type(key) ~= "string" then
+    return nil
+  end
+  local owner = string.match(key, "^([^:]+)::")
+  if owner == nil or owner == "" then
+    return nil
+  end
+  if SHARED_KEY_FAMILIES[string.lower(owner)] then
+    return nil
+  end
+  return owner
+end
+
+-- True when this conversation belongs to ANOTHER of the player's characters:
+-- its owner profile id is known and differs from the current character's
+-- localProfileId. Fail closed: a missing owner or no local profile id reads
+-- as not foreign (a shared thread).
+function Identity.IsForeignCharacterConversation(key, conversation, localProfileId)
+  local owner = Identity.ConversationOwner(key, conversation)
+  if owner == nil then
+    return false
+  end
+  if type(localProfileId) ~= "string" or localProfileId == "" then
+    return false
+  end
+  return string.lower(owner) ~= string.lower(localProfileId)
+end
+
+-- Same rule, by key alone (Send.Handle has the key but not always the record).
+function Identity.IsForeignCharacterKey(key, localProfileId)
+  return Identity.IsForeignCharacterConversation(key, nil, localProfileId)
+end
+
 -- ── Quarantine (A1) and ephemeral (A2) keys ────────────────────────────────
 function Identity.QuarantineKey(displayName)
   local name = displayName
