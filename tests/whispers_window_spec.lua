@@ -478,8 +478,9 @@ do
     and world.W.composerBg:GetWidth() == 420 - world.Win.METRICS.COMPOSER_PAD_X
       - world.Win.METRICS.SEND_RIGHT_INSET - world.Win.METRICS.SEND_BUTTON_GAP
       - world.Win.METRICS.SEND_BUTTON_WIDTH - world.Win.METRICS.EMOJI_BUTTON_WIDTH
+      - world.Win.METRICS.SEND_BUTTON_GAP - world.Win.METRICS.QUICK_BUTTON_WIDTH
       - world.Win.METRICS.SEND_BUTTON_GAP,
-    "the composer box is 32 tall, inset 12 left and clear of emoji + Send + the grip")
+    "the composer box is 32 tall, inset 12 left and clear of Quick + emoji + Send + the grip")
   check(world.W.composerFooter:GetHeight() == world.Win.METRICS.COMPOSER_HEIGHT
     and world.W.composerFooter:GetWidth() == 420,
     "the composer footer spans the conversation column at 48")
@@ -2479,9 +2480,15 @@ do
   local T = world.pkg.Theme
   local source = readFile(root .. "/MightiePack/Modules/Whispers/Window.lua") or ""
   local seen, counted = {}, 0
-  for tok in source:gmatch('bg%s*=%s*"([%w_]+)"') do seen[tok] = true end
-  for tok in source:gmatch('edge%s*=%s*"([%w_]+)"') do seen[tok] = true end
-  for tok in source:gmatch('label%s*=%s*"([%w_]+)"') do seen[tok] = true end
+  -- Menu entries carry `value = ...` beside their `label = "..."`; only
+  -- face tables (bg / edge / label, no value) are colour tokens.
+  for line in source:gmatch("[^\r\n]+") do
+    if not line:find("value%s*=", 1) then
+      for tok in line:gmatch('bg%s*=%s*"([%w_]+)"') do seen[tok] = true end
+      for tok in line:gmatch('edge%s*=%s*"([%w_]+)"') do seen[tok] = true end
+      for tok in line:gmatch('label%s*=%s*"([%w_]+)"') do seen[tok] = true end
+    end
+  end
   for tok in pairs(seen) do
     counted = counted + 1
     local r, g, b = T.R(tok)
@@ -2963,8 +2970,9 @@ do
     "W22. the well is 447 tall at one line (tab band included)")
   check(base.sendTop == base.boxTop, "W22. Send's top is the box's top")
 
-  -- Wrapped text grows the box: 70 glyphs is two lines in a 501px box, 160 is three.
-  composer:SetText(string.rep("a", 70))
+  -- Wrapped text grows the box: the Quick-replies button narrows the box
+  -- to 226px (29 glyphs a line), so 55 glyphs is two lines, 90 reaches the cap.
+  composer:SetText(string.rep("a", 55))
   local grown2 = snap()
   check(W.layout.composerLines == 2 and grown2.box == M.COMPOSER_EDIT_HEIGHT + LINE
     and grown2.footer == M.COMPOSER_HEIGHT + LINE,
@@ -2984,7 +2992,7 @@ do
     "W22. growth does not move the rail or the header")
   check(W.sendBtn:GetWidth() == M.SEND_BUTTON_WIDTH, "W22. Send keeps its 56 width")
 
-  composer:SetText(string.rep("a", 160))
+  composer:SetText(string.rep("a", 90))
   local grown3 = snap()
   check(W.layout.composerLines == 3 and grown3.box == M.COMPOSER_EDIT_HEIGHT + 2 * LINE
     and grown3.footer == M.COMPOSER_HEIGHT + 2 * LINE and grown3.thread == base.thread - 2 * LINE,
@@ -3037,10 +3045,10 @@ do
     "W22. clearing returns the box to one line and the well to 479 exactly")
 
   -- A resize re-wraps the same text: the layout re-measures at the laid-out
-  -- width. 80 glyphs is two lines in the 641px window (322px box) and three in
-  -- the 581px minimum (360px column, 262px box).
-  composer:SetText(string.rep("a", 80))
-  check(W.layout.composerLines == 2, "W22. 80 glyphs is two lines in the 641px window (got "
+  -- width. 50 glyphs is two lines in the 641px window (226px box, 29 a
+  -- line) and three in the 581px minimum (166px box, 21 a line).
+  composer:SetText(string.rep("a", 50))
+  check(W.layout.composerLines == 2, "W22. 50 glyphs is two lines in the 641px window (got "
     .. tostring(W.layout.composerLines) .. ")")
   f:SetSize(581, 560)
   Win.Relayout()
@@ -3152,12 +3160,12 @@ do
   Win.Refresh()
   check(list.max > 0 and list:GetOffset() == list.max, "precondition: the long thread sits at the bottom")
   local oldMax = list.max
-  composer:SetText(string.rep("a", 160))
+  composer:SetText(string.rep("a", 90))
   check(W.layout.composerLines == 3 and list.max == oldMax + 2 * LINE
     and list:GetOffset() == list.max,
     "W22. growing the composer shrinks the well by two steps (the range grows by 36) and stays pinned to the bottom")
   list:SetOffset(10)
-  composer:SetText(string.rep("a", 70))
+  composer:SetText(string.rep("a", 55))
   check(W.layout.composerLines == 2 and list:GetOffset() == 10,
     "W22. a reader who scrolled up keeps their place while the box grows")
   composer:SetText("")
@@ -3511,10 +3519,16 @@ do
   check(judged >= 18, "W-02. the face scan judged every state (got " .. tostring(judged) .. ")")
   local source = readFile(root .. "/MightiePack/Modules/Whispers/Window.lua") or ""
   local labels = 0
-  for tok in source:gmatch('label%s*=%s*"([%w_]+)"') do
-    labels = labels + 1
-    check(isTextToken(tok),
-      "W-02. every face label in Window.lua is a text token (found " .. tok .. ")")
+  for line in source:gmatch("[^\r\n]+") do
+    -- Menu entries carry `value = ...` beside their label text; only face
+    -- tables' `label =` names are colour tokens.
+    if not line:find("value%s*=", 1) then
+      for tok in line:gmatch('label%s*=%s*"([%w_]+)"') do
+        labels = labels + 1
+        check(isTextToken(tok),
+          "W-02. every face label in Window.lua is a text token (found " .. tok .. ")")
+      end
+    end
   end
   check(labels >= 8, "W-02. the source scan saw the face labels (got " .. tostring(labels) .. ")")
 

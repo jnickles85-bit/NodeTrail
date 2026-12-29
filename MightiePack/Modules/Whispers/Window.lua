@@ -198,10 +198,11 @@
 -- composer focus before the window closes, and combat start clears the focus
 -- (Win.CLEAR_FOCUS_ON_COMBAT_START).
 --
--- Session state only: nothing here is saved except the geometry, which lives in
--- MightiePackWhisperCharDB.window and .icon (window geometry persisted on drag
--- stop and on resize end; icon position on its drag stop; window restored at
--- first open).
+-- Session state only, except the composer drafts (composer extras): the
+-- geometry lives in MightiePackWhisperCharDB.window and .icon (window
+-- geometry persisted on drag stop and on resize end; icon position on its
+-- drag stop; window restored at first open), and each conversation's
+-- unsent composer text lives on its Store record (Store.SetDraft).
 
 local _, pkg = ...
 pkg = pkg or {}
@@ -476,6 +477,13 @@ local M = {
   EMOJI_PAD = 8,
   EMOJI_HEADER_HEIGHT = 24,
   EMOJI_GLYPH_SIZE = 16,
+  -- Composer extras: the Quick-replies button (48 wide, box height, left of
+  -- the emoji button) and its cursor-anchored menu; the reaction line under
+  -- a bubble (4px gap, one 14px meta row, like the Seen line).
+  QUICK_BUTTON_WIDTH = 48,
+  QUICK_MENU_WIDTH = 220,
+  REACTION_GAP = 4,
+  REACTION_HEIGHT = 14,
   CONTACT_SEARCH_HEIGHT = 32,
   CONTACT_SEARCH_MARGIN = 8,
   ROW_HEIGHT = 48,
@@ -1334,6 +1342,44 @@ end
 -- (first line, a switch of direction, a change of incoming sender, or the line
 -- after a system row). The name/time line paints only on a group's first
 -- bubble, the gap inside a group is 4px against 12px between groups.
+-- Composer extras: a message's reactions as a paint-ready list
+-- ({ sender, key, text }), sorted by sender so the line is stable across
+-- paints. Only wire keys Emoji.ByKey knows resolve to a glyph.
+local function reactionsOf(message)
+  if type(message) ~= "table" or type(message.reactions) ~= "table" then
+    return nil
+  end
+  local senders = {}
+  for sender, key in pairs(message.reactions) do
+    if type(sender) == "string" and type(key) == "string" and Emoji ~= nil
+      and type(Emoji.ByKey) == "function" and Emoji.ByKey(key) ~= nil then
+      senders[#senders + 1] = sender
+    end
+  end
+  if #senders == 0 then
+    return nil
+  end
+  table.sort(senders)
+  local out = {}
+  for _, sender in ipairs(senders) do
+    local entry = Emoji.ByKey(message.reactions[sender])
+    out[#out + 1] = { sender = sender, key = message.reactions[sender], text = entry.text }
+  end
+  return out
+end
+
+-- The reaction line's text: "♥ Alice  ★ You", aligned to the bubble's side.
+local function reactionsText(reactions)
+  if type(reactions) ~= "table" or #reactions == 0 then
+    return nil
+  end
+  local parts = {}
+  for _, reaction in ipairs(reactions) do
+    parts[#parts + 1] = reaction.text .. " " .. reaction.sender
+  end
+  return table.concat(parts, "  ")
+end
+
 function Win.TranscriptRows(conversation, clashes)
   local rows = {}
   if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
@@ -1428,6 +1474,11 @@ function Win.TranscriptRows(conversation, clashes)
         actions = Win.DeliveryActions(message.delivery),
         -- Card 4: the stored mention flag (paint-time highlight only).
         mention = message.mention == true,
+        -- Composer extras: reactions stored on the message by Comm.lua
+        -- (message.reactions[sender] = wire key). Resolved to glyphs here
+        -- so the paint pass only draws; a key this client does not know
+        -- (a peer's newer set) renders as nothing, never a guessed glyph.
+        reactions = reactionsOf(message),
         groupStart = isSystem or (not sameSender),
         message = message,
       }
@@ -2640,7 +2691,8 @@ end
 local function composerInnerWidth(layout)
   local contentWidth = tonumber(layout and layout.contentWidth) or 0
   local boxWidth = contentWidth - M.COMPOSER_PAD_X
-    - (M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.SEND_BUTTON_GAP)
+    - (M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.EMOJI_BUTTON_WIDTH + M.QUICK_BUTTON_WIDTH
+      + 3 * M.SEND_BUTTON_GAP)
   local inner = boxWidth - 2 * T.size.editInset
   if inner < 1 then inner = 1 end
   return inner
@@ -2777,6 +2829,52 @@ local function refreshSearchPlaceholder()
   end
 end
 
+-- ── Drafts (composer extras) ───────────────────────────────────────────────
+-- Unsent composer text is saved on the conversation record (Store.SetDraft,
+-- the one writer) as the player types, so it survives a thread switch and
+-- a /reload; Select flushes the outgoing thread's box and restores the
+-- incoming thread's draft. The _restoringDraft guard keeps the restore's
+-- own SetText from re-saving (or clearing) the draft it is restoring.
+local function saveActiveDraft()
+  if W._restoringDraft == true or W._limitBusy == true then
+    return
+  end
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return
+  end
+  local key = Win.ActiveKey()
+  if key == nil then
+    return
+  end
+  if Store.Find(rt.store, key) == nil then
+    return
+  end
+  Store.SetDraft(rt.store, key, composerTextOf(W.composer))
+end
+
+-- Restore `key`'s saved draft into the composer (empty when none), caret
+-- at the end, without touching the stored draft itself.
+local function restoreDraft(key)
+  local edit = W.composer
+  if type(edit) ~= "table" or type(key) ~= "string" then
+    return
+  end
+  local rt = W.rt
+  local draft = nil
+  if type(rt) == "table" and type(rt.store) == "table" then
+    draft = Store.GetDraft(Store.Find(rt.store, key))
+  end
+  W._restoringDraft = true
+  call(edit, "SetText", draft or "")
+  call(edit, "SetCursorPosition", draft and #draft or 0)
+  W._restoringDraft = false
+  W._acceptedText = draft or ""
+  W._acceptedCursor = draft and #draft or 0
+  refreshComposerChrome()
+  updateComposerGrowth(edit)
+end
+
 local function onComposerTextChanged(edit)
   refreshComposerChrome()
   -- The box follows its content: grow to the cap (or shrink back on a clear)
@@ -2813,6 +2911,9 @@ local function onComposerTextChanged(edit)
   else
     W._acceptedCursor = #text
   end
+  -- Composer extras: the accepted text is the thread's draft (blank
+  -- clears it in the store). Programmatic restores are guarded inside.
+  saveActiveDraft()
   return true
 end
 
@@ -2840,6 +2941,11 @@ local function onKeyDown(_, key)
   -- Bundle B: an open emoji palette eats the first Esc (and closes);
   -- the window underneath stays put.
   if type(Win.CloseEmojiPalette) == "function" and Win.CloseEmojiPalette() then
+    return
+  end
+  -- Composer extras: a quoted reply's first Escape puts the pre-quote
+  -- composer text back (and eats the press — the window stays open).
+  if Win.CancelQuoteRestore() then
     return
   end
   -- Bundle B (escClosesWindow, default ON): Esc hides the window at
@@ -3036,6 +3142,7 @@ function Win.OpenContextMenu(key, source, x, y)
   if type(opts) ~= "table" or #opts == 0 then
     return false
   end
+  Win.CloseMessageMenu()
   if menu:IsOpen() then
     menu:Close()
   end
@@ -3097,6 +3204,245 @@ function Win.HandleWindowRightClick(cx, cy)
     end
   end
   return false
+end
+
+-- ── Per-message menu (composer extras) ─────────────────────────────────────
+-- Right-click on a whisper-thread bubble: Reply (quoted prefill), Copy text
+-- (the pack's copy popup), Reactions (the emoji palette, keyed to the
+-- message). Whisper threads only — group/channel threads have no comm
+-- channel, so no reactions, and their lines are other people's speech;
+-- Reply/Copy there would pretend a private quote. One menu at a time:
+-- opening this one closes the contact menu, and vice versa.
+-- Quote wording: «Sender: snippet» — the snippet flattened to one line
+-- and capped at 60 characters.
+function Win.QuoteText(sender, text)
+  if type(text) ~= "string" or text == "" then
+    return nil
+  end
+  local flat = string.gsub(text, "%s+", " ")
+  flat = string.match(flat, "^%s*(.-)%s*$") or ""
+  if flat == "" then
+    return nil
+  end
+  if TextLimits ~= nil and type(TextLimits.CapChars) == "function" then
+    flat = TextLimits.CapChars(flat, 60)
+  elseif #flat > 60 then
+    flat = string.sub(flat, 1, 60)
+  end
+  return "«" .. tostring(sender or "") .. ": " .. flat .. "»"
+end
+
+-- Prefill the composer with a quote of one stored line, caret after the
+-- quote. The text the box held before is kept in W._quoteRestore; the
+-- first Escape (or hiding the window) puts it back. Sending clears the
+-- pending restore (SendComposer).
+function Win.StartQuote(key, messageId)
+  local rt = W.rt
+  local edit = W.composer
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(edit) ~= "table" then
+    return false
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return false
+  end
+  local message = nil
+  for _, candidate in ipairs(conversation.messages) do
+    if type(candidate) == "table" and candidate.id == messageId then
+      message = candidate
+      break
+    end
+  end
+  if message == nil or message.kind ~= "user" then
+    return false
+  end
+  local sender = message.direction == "out" and "You" or (message.playerName or "")
+  local quote = Win.QuoteText(sender, message.text)
+  if quote == nil then
+    return false
+  end
+  local okText, before = call(edit, "GetText")
+  local okCursor, cursor = call(edit, "GetCursorPosition")
+  W._quoteRestore = {
+    text = (okText and type(before) == "string") and before or "",
+    cursor = (okCursor and type(cursor) == "number") and cursor or 0,
+  }
+  W._limitBusy = true
+  call(edit, "SetText", quote)
+  call(edit, "SetCursorPosition", #quote)
+  W._limitBusy = false
+  W._acceptedText = quote
+  W._acceptedCursor = #quote
+  refreshComposerChrome()
+  updateComposerGrowth(edit)
+  Win.FocusComposer()
+  return true
+end
+
+-- Restore the pre-quote composer text (first Escape / window hide). True
+-- when a pending quote was undone.
+function Win.CancelQuoteRestore()
+  local restore = W._quoteRestore
+  if type(restore) ~= "table" then
+    return false
+  end
+  W._quoteRestore = nil
+  local edit = W.composer
+  if type(edit) ~= "table" then
+    return true
+  end
+  W._limitBusy = true
+  call(edit, "SetText", restore.text or "")
+  call(edit, "SetCursorPosition", tonumber(restore.cursor) or 0)
+  W._limitBusy = false
+  W._acceptedText = restore.text or ""
+  W._acceptedCursor = tonumber(restore.cursor) or 0
+  refreshComposerChrome()
+  updateComposerGrowth(edit)
+  return true
+end
+
+-- Copy one message's text through the pack's Ctrl+C copy popup (the same
+-- path as Export conversation); a headless host prints the line instead.
+function Win.CopyMessageText(key, messageId)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return nil
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return nil
+  end
+  for _, message in ipairs(conversation.messages) do
+    if type(message) == "table" and message.id == messageId then
+      local text = tostring(message.text or "")
+      if text == "" then
+        return nil
+      end
+      local open = type(pkg) == "table" and pkg.OpenCopyPopup or nil
+      if type(open) == "function" then
+        local ok = pcall(open, "whispers-copy", {
+          frameName = "MightiePackWhispersCopyFrame",
+          editName = "MightiePackWhispersCopyEdit",
+          title = "Copy message",
+          hint = "Press Ctrl+C to copy, then paste it anywhere.",
+        }, text, "could not open the copy popup: ")
+        if ok then
+          return text
+        end
+      end
+      if type(pkg) == "table" and type(pkg.Print) == "function" then
+        pkg.Print(text)
+      end
+      return text
+    end
+  end
+  return nil
+end
+
+-- Apply a reaction pick. With trueSeenReceipts on it rides the comm
+-- channel (1|R|…) to a pack peer; a non-peer or a restricted channel
+-- sends nothing, and the pick is stored LOCALLY only — the bubble shows
+-- it to this client, but the peer (who does not run the pack) never
+-- sees it and there is no receipt traffic for reactions. With the
+-- toggle off the row is disabled and this refuses outright.
+function Win.ApplyReaction(key, messageId, emojiKey)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(key) ~= "string" or type(emojiKey) ~= "string" then
+    return false
+  end
+  if commCall("ReceiptsAllowed", rt) == false then
+    return false
+  end
+  if commCall("SendReaction", rt, key, messageId, emojiKey, "set") == true then
+    Win.RequestRefresh("window")
+    return true
+  end
+  local applied = commCall("ApplyReaction", rt, key, messageId, "set", emojiKey, rt.localPlayerName)
+  if applied == true then
+    Win.RequestRefresh("window")
+    return true
+  end
+  return false
+end
+
+function Win.MessageMenuOptions(key, messageId)
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
+    return {}
+  end
+  -- Whisper threads only (see the section header).
+  if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+    and Identity.FamilyOfKey(key) ~= "whisper" then
+    return {}
+  end
+  local conversation = Store.Find(rt.store, key)
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" then
+    return {}
+  end
+  local found = false
+  for _, message in ipairs(conversation.messages) do
+    if type(message) == "table" and message.id == messageId and message.kind == "user" then
+      found = true
+      break
+    end
+  end
+  if not found then
+    return {}
+  end
+  return {
+    { value = "reply", label = "Reply" },
+    { value = "copy", label = "Copy text" },
+    { value = "reactions", label = "Reactions",
+      disabled = commCall("ReceiptsAllowed", rt) == false },
+  }
+end
+
+function Win.MessageMenuSelect(entry, key, messageId)
+  local value = type(entry) == "table" and entry.value or nil
+  if value == nil or type(key) ~= "string" or messageId == nil then
+    return false
+  end
+  if value == "reply" then
+    return Win.StartQuote(key, messageId)
+  elseif value == "copy" then
+    return Win.CopyMessageText(key, messageId) ~= nil
+  elseif value == "reactions" then
+    return Win.OpenReactionPalette(key, messageId)
+  end
+  return false
+end
+
+function Win.OpenMessageMenu(key, messageId, x, y)
+  if type(key) ~= "string" or messageId == nil then
+    return false
+  end
+  local menu = W.messageMenu
+  if type(menu) ~= "table" or type(menu.OpenAt) ~= "function" then
+    return false
+  end
+  if #Win.MessageMenuOptions(key, messageId) == 0 then
+    return false
+  end
+  Win.CloseContextMenu()
+  if menu:IsOpen() then
+    menu:Close()
+  end
+  W._messageMenuKey = key
+  W._messageMenuId = messageId
+  if type(x) ~= "number" or type(y) ~= "number" then
+    x, y = T.CursorPosition()
+  end
+  return menu:OpenAt(x, y) == true
+end
+
+function Win.CloseMessageMenu()
+  local menu = W.messageMenu
+  if type(menu) == "table" and type(menu.Close) == "function" then
+    menu:Close()
+  end
+  W._messageMenuKey = nil
+  W._messageMenuId = nil
 end
 
 local function ensureFrame()
@@ -3359,6 +3705,16 @@ local function ensureFrame()
       alignLeft = true,
       getOptions = function() return Win.ContextMenuOptions(W._contextMenuKey) end,
       onSelect = function(entry) return Win.ContextMenuSelect(entry, W._contextMenuKey) end,
+    })
+    -- Composer extras: the per-message menu (right-click a bubble). Same
+    -- kit, same close rules; its own pooled instance, one at a time.
+    W.messageMenu = T.Dropdown(f, {
+      cursor = true,
+      closeOnOutsideClick = true,
+      width = M.MENU_WIDTH,
+      alignLeft = true,
+      getOptions = function() return Win.MessageMenuOptions(W._messageMenuKey, W._messageMenuId) end,
+      onSelect = function(entry) return Win.MessageMenuSelect(entry, W._messageMenuKey, W._messageMenuId) end,
     })
     local headerRule = rule(header, "cardLine", 1)
     W.headerRule = headerRule
@@ -3682,6 +4038,21 @@ local function ensureFrame()
       W._emojiAnchorCursor = (okCursor and type(cursor) == "number") and cursor or #W._emojiAnchorText
     end)
   end
+
+  -- Composer extras: Quick replies — the saved lines (Settings, up to 10)
+  -- in a cursor-anchored menu between the box and the emoji button. A
+  -- pick replaces the composer text and sends through the normal path.
+  W.quickBtn = headerButton(footer, "Quick", M.QUICK_BUTTON_WIDTH, BUTTON_FACES.ghost,
+    function() Win.ToggleQuickMenu() end, M.COMPOSER_EDIT_HEIGHT,
+    { title = "Quick replies", body = "Send one of your saved lines to this chat. Edit them in MightiePack Settings, under WHISPERS." })
+  W.quickMenu = T.Dropdown(f, {
+    cursor = true,
+    closeOnOutsideClick = true,
+    width = M.QUICK_MENU_WIDTH,
+    alignLeft = true,
+    getOptions = function() return Win.QuickReplyOptions() end,
+    onSelect = function(entry) return Win.QuickReplySelect(entry) end,
+  })
 
   -- W-01: the send-status line under the composer. It sits in the footer's
   -- own bottom band (the footer grows by STATUS_LINE_HEIGHT while it shows —
@@ -4174,9 +4545,15 @@ function Win.Relayout()
     call(composerBg, "ClearAllPoints")
     call(composerBg, "SetPoint", "TOPLEFT", footer, "TOPLEFT", M.COMPOSER_PAD_X, -M.COMPOSER_PAD_Y)
     call(composerBg, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
-      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.EMOJI_BUTTON_WIDTH
-        + 2 * M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
+      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.EMOJI_BUTTON_WIDTH + M.QUICK_BUTTON_WIDTH
+        + 3 * M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
     call(composerBg, "SetHeight", layout.composerEditHeight)
+  end
+  if type(W.quickBtn) == "table" then
+    call(W.quickBtn, "ClearAllPoints")
+    call(W.quickBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
+      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.EMOJI_BUTTON_WIDTH + 2 * M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
+    call(W.quickBtn, "SetSize", M.QUICK_BUTTON_WIDTH, layout.composerEditHeight)
   end
   if type(W.emojiBtn) == "table" then
     call(W.emojiBtn, "ClearAllPoints")
@@ -4212,6 +4589,9 @@ function Win.Relayout()
   end
   if type(W.emojiBtn) == "table" then
     if composerUsable then call(W.emojiBtn, "Show") else call(W.emojiBtn, "Hide") end
+  end
+  if type(W.quickBtn) == "table" then
+    if composerUsable then call(W.quickBtn, "Show") else call(W.quickBtn, "Hide") end
   end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
@@ -4508,7 +4888,10 @@ local function buildTranscriptRow(parent)
   -- untouched (statusGreen, below the bubble).
   row._time = T.Text(row, "small", "textTime", "")
   row._system = T.Text(row, "small", "textMeta", "")
-  for _, key in ipairs({ "_seen", "_sender", "_time", "_system" }) do
+  -- Composer extras: the reaction line under a bubble (glyph + sender per
+  -- reaction, like the Seen line below it).
+  row._reactions = T.Text(row, "small", "textSecondary", "")
+  for _, key in ipairs({ "_seen", "_sender", "_time", "_system", "_reactions" }) do
     if type(row[key]) == "table" then
       sizeText(row[key], M.LABEL_SIZE)
     end
@@ -4528,6 +4911,15 @@ local function buildTranscriptRow(parent)
   row._bubble = bubble
   row._bubblePlate = type(bubble) == "table" and buildBubblePlate(bubble) or nil
   if type(bubble) == "table" then
+    -- Composer extras: right-click a bubble -> the per-message menu
+    -- (Reply / Copy text / Reactions), whisper threads only. Plain mouse
+    -- only — no protected call, so it is combat-safe.
+    call(bubble, "EnableMouse", true)
+    call(bubble, "SetScript", "OnMouseDown", function(_, button)
+      if button == "RightButton" then
+        Win.OpenMessageMenu(row._conversationKey, row._messageId)
+      end
+    end)
     local fs = T.Text(bubble, "body", "textPrimary", "")
     row._text = fs
     if type(fs) == "table" then
@@ -4571,7 +4963,7 @@ local function buildTranscriptRow(parent)
     row._discard._row = row
     call(row._discard, "Hide")
   end
-  for _, key in ipairs({ "_seen", "_sender", "_time", "_system" }) do
+  for _, key in ipairs({ "_seen", "_sender", "_time", "_system", "_reactions" }) do
     if type(row[key]) == "table" then
       call(row[key], "Hide")
     end
@@ -4701,6 +5093,24 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
   end
   y = y + bubbleHeight
 
+  -- Composer extras: reactions ride directly under the bubble (glyph +
+  -- sender per reaction), aligned to the bubble's side.
+  local reactionsLine = reactionsText(descriptor.reactions)
+  if type(row._reactions) == "table" then
+    if reactionsLine ~= nil then
+      setText(row._reactions, reactionsLine)
+      call(row._reactions, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
+      call(row._reactions, "SetWidth", math.max(40, columnWidth - pad * 2))
+      y = y + M.REACTION_GAP
+      call(row._reactions, "SetPoint", outgoing and "TOPRIGHT" or "TOPLEFT", row, outgoing and "TOPRIGHT" or "TOPLEFT", outgoing and -pad or pad, -y)
+      call(row._reactions, "Show")
+      y = y + math.max(M.REACTION_HEIGHT, math.ceil(stringHeightOf(row._reactions, M.REACTION_HEIGHT)))
+    else
+      setText(row._reactions, "")
+      call(row._reactions, "Hide")
+    end
+  end
+
   -- The Seen read line: 4px under the last read outgoing bubble, right-aligned
   -- in 11px statusGreen. Bundle A-2: the line names the sending character —
   -- "Seen 9:41 PM — You – Mightie" (the store is account-wide, so the Seen
@@ -4795,6 +5205,7 @@ end
 -- A system line (offline notice): one centred muted line, no bubble.
 local function layoutSystemRow(row, descriptor, columnWidth)
   local pad = M.TRANSCRIPT_PAD
+  if type(row._reactions) == "table" then call(row._reactions, "Hide") end
   if type(row._seen) == "table" then call(row._seen, "Hide") end
   if type(row._sender) == "table" then call(row._sender, "Hide") end
   if type(row._time) == "table" then call(row._time, "Hide") end
@@ -4862,6 +5273,7 @@ function Win.PaintTranscript()
     end
     if type(row) == "table" then
       row._messageId = descriptor.id
+      row._conversationKey = key
       row._kind = descriptor.kind
       -- Card B burst grouping: 4px between bubbles of one burst, 12px where
       -- the burst changes (or a system line sits between).
@@ -4886,6 +5298,7 @@ function Win.PaintTranscript()
     local row = pool[index]
     if type(row) == "table" then
       row._messageId = nil
+      row._conversationKey = nil
       row._kind = nil
       call(row, "Hide")
     end
@@ -5476,12 +5889,22 @@ function Win.Select(key, deferPaint)
   if Store.Find(rt.store, key) == nil then
     return false
   end
+  -- Composer extras: the box still holds the OUTGOING thread's unsent
+  -- text — save it under the old key before the switch, then restore the
+  -- incoming thread's draft once the active key moves.
+  local previousKey = Win.ActiveKey()
+  if previousKey ~= nil and previousKey ~= key then
+    saveActiveDraft()
+  end
   if type(rt.characterState) == "table" then
     rt.characterState.activeConversationKey = key
   end
   -- Opening a real conversation always ends a held "+ New" target (W-03).
   W._draft = nil
   Store.MarkRead(rt.store, key)
+  if previousKey ~= key then
+    restoreDraft(key)
+  end
   -- Bundle A-2: another character's history is read-only — the composer is not
   -- usable for that thread, so focus leaves it; a shared / own thread asks the
   -- quiet /who for the header's second line (inside the click: Who.MaybeLookup
@@ -5532,6 +5955,10 @@ function Win.Show()
 end
 
 function Win.Hide()
+  -- Composer extras: hiding the window with a quote pending restores the
+  -- pre-quote composer text (same rule as the first Escape).
+  Win.CancelQuoteRestore()
+  Win.CloseMessageMenu()
   Win.ClearComposerFocus()
   if type(Win.CloseEmojiPalette) == "function" then
     Win.CloseEmojiPalette()
@@ -6227,6 +6654,61 @@ function Win.BuildPayload(rt, conversation, text)
   }
 end
 
+-- ── Quick replies (composer extras) ─────────────────────────────────────────
+-- The saved lines (W.QuickReplies, account-wide, max ten) in a menu by the
+-- composer. A pick REPLACES the composer text and goes out through the
+-- one normal path — Win.SendComposer — so the 255-byte split, the
+-- read-only refusal and the draft clear all behave exactly as a typed
+-- line. Nothing is sent when no thread is active.
+function Win.QuickReplyOptions()
+  local rt = W.rt
+  if Win.ActiveKey() == nil or type(W.QuickReplies) ~= "function" then
+    return {}
+  end
+  local out = {}
+  for index, text in ipairs(W.QuickReplies(rt)) do
+    out[#out + 1] = { value = index, label = text }
+  end
+  return out
+end
+
+function Win.QuickReplySelect(entry)
+  local index = type(entry) == "table" and tonumber(entry.value) or nil
+  if index == nil then
+    return false
+  end
+  local text = Win.QuickReplyOptions()[index] and Win.QuickReplyOptions()[index].label or nil
+  local edit = W.composer
+  if text == nil or type(edit) ~= "table" then
+    return false
+  end
+  W._quoteRestore = nil
+  W._limitBusy = true
+  call(edit, "SetText", text)
+  call(edit, "SetCursorPosition", #text)
+  W._limitBusy = false
+  W._acceptedText = text
+  W._acceptedCursor = #text
+  return Win.SendComposer()
+end
+
+function Win.ToggleQuickMenu()
+  local menu = W.quickMenu
+  if type(menu) ~= "table" or type(menu.OpenAt) ~= "function" then
+    return false
+  end
+  if menu:IsOpen() then
+    menu:Close()
+    return false
+  end
+  if #Win.QuickReplyOptions() == 0 then
+    return false
+  end
+  Win.CloseMessageMenu()
+  Win.CloseContextMenu()
+  return menu:OpenAt() == true
+end
+
 function Win.SendComposer()
   local rt = W.rt
   local edit = W.composer
@@ -6272,6 +6754,10 @@ function Win.SendComposer()
     W._limitBusy = false
     W._acceptedText = nil
     W._acceptedCursor = 0
+    -- Composer extras: a sent line is not a draft. (The busy guard above
+    -- kept the text handler from saving the empty box as one.)
+    Store.ClearDraft(rt.store, key)
+    W._quoteRestore = nil
     -- Bundle B: deselectAfterSend leaves the keyboard with the game
     -- instead of the (now empty) composer.
     if Win.SettingOn("deselectAfterSend", false) then
@@ -6327,6 +6813,7 @@ function Win.InsertLinkIntoComposer(link)
   W._acceptedCursor = #nextText
   refreshComposerChrome()
   updateComposerGrowth(edit)
+  saveActiveDraft()
   return true
 end
 
@@ -6390,6 +6877,8 @@ function Win.InsertEmoji(emoji)
   W._acceptedCursor = newCaret
   refreshComposerChrome()
   updateComposerGrowth(edit)
+  -- Composer extras: an inserted glyph is composer text, so it is draft.
+  saveActiveDraft()
   Win.CloseEmojiPalette()
   Win.FocusComposer()
   return true
@@ -6398,8 +6887,10 @@ end
 -- Returns true when a palette was open and is now closed.
 function Win.CloseEmojiPalette()
   if type(W.emojiPalette) ~= "table" then
+    W._reactionTarget = nil
     return false
   end
+  W._reactionTarget = nil
   local wasOpen = W._emojiOpen == true
   call(W.emojiPalette, "Hide")
   if type(W.emojiCatcher) == "table" then
@@ -6481,8 +6972,13 @@ local function ensureEmojiPalette()
         call(glyph, "SetJustifyH", "CENTER")
       end
       local emojiText = entry.text
+      local emojiEntry = entry
       call(cell, "SetScript", "OnClick", function()
-        Win.InsertEmoji(emojiText)
+        if type(W._reactionTarget) == "table" then
+          Win.ApplyReactionFromPalette(emojiEntry.key)
+        else
+          Win.InsertEmoji(emojiText)
+        end
       end)
       call(cell, "SetScript", "OnEnter", function(self)
         if type(T.Tooltip) == "function" and type(entry.label) == "string" then
@@ -6549,6 +7045,33 @@ function Win.ToggleEmojiPalette()
   call(palette, "Show")
   W._emojiOpen = true
   return true
+end
+
+-- Composer extras: the same palette, keyed to one message. A cell pick
+-- becomes a reaction (Win.ApplyReaction), not a composer insert; Escape,
+-- outside-click and one-at-a-time behave exactly as the insert palette.
+function Win.OpenReactionPalette(key, messageId)
+  if type(key) ~= "string" or messageId == nil then
+    return false
+  end
+  if commCall("ReceiptsAllowed", W.rt) == false then
+    return false
+  end
+  if Win.EmojiPaletteIsOpen() then
+    Win.CloseEmojiPalette()
+  end
+  W._reactionTarget = { key = key, messageId = messageId }
+  return Win.ToggleEmojiPalette() == true
+end
+
+function Win.ApplyReactionFromPalette(emojiKey)
+  local target = W._reactionTarget
+  W._reactionTarget = nil
+  Win.CloseEmojiPalette()
+  if type(target) ~= "table" or type(emojiKey) ~= "string" then
+    return false
+  end
+  return Win.ApplyReaction(target.key, target.messageId, emojiKey)
 end
 
 -- ── Retired by Layout B ──────────────────────────────────────────────────────
