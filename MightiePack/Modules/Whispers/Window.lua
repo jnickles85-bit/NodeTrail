@@ -2923,8 +2923,12 @@ local function onComposerTextChanged(edit)
   -- The comm channel's typing signal (Comm.lua): a throttled "typing" while
   -- the box holds text and one "stopped" when it empties; never sent to a
   -- contact not known to run MightiePack, and silent with the
-  -- typingIndicators toggle off.
-  commCall("OnComposerText", W.rt, Win.ActiveKey(), composerTextOf(edit))
+  -- typingIndicators toggle off. A draft restore (restoreDraft's SetText,
+  -- W._restoringDraft) is not the player typing: it must not tell a peer
+  -- we started typing — only a real edit of the box may.
+  if W._restoringDraft ~= true then
+    commCall("OnComposerText", W.rt, Win.ActiveKey(), composerTextOf(edit))
+  end
   if W._limitBusy == true then
     return false
   end
