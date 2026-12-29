@@ -19,7 +19,10 @@
 --          C_ChatInfo.SendAddonMessage(prefix, payload, "WHISPER", target);
 --          Battle.net contacts use the client's Battle.net game-data channel
 --          (C_BattleNet.SendGameData / BNSendGameData) when the client has
---          one. Any other channel is ignored on receive.
+--          one. On receive, a CHAT_MSG_ADDON must carry channel "WHISPER" (any
+--          other channel is ignored); the BN_CHAT_MSG_ADDON event is its own
+--          event (a game-data payload, not a chat channel), so the channel
+--          the client reports there is not filtered — the prefix is the gate.
 -- Frame:   "1|<TYPE>|<fields...>" — fields joined with "|". Anything that does
 --          not parse, carries another version, another prefix or another
 --          channel is dropped silently: never an error, never a Lua throw.
@@ -35,7 +38,12 @@
 --   1|I|<wireId>|<fp>          identity: the whisper from the sender whose text
 --                              fingerprints to <fp> carries this wire id. The
 --                              receiver stamps it on its stored line so its See
---                              receipt (1|S) and reactions can name the message.
+--                              receipt (1|S) can name the message. Sent only
+--                              while trueSeenReceipts is on (the toggle's "off
+--                              = nothing sent on the channel": the long-whisper
+--                              manifest carries its own wire id, so merge does
+--                              not need it, and a reaction falls back to the
+--                              message's stored id).
 --   1|M|<wireId>|<n>|<joins>|<fp1>,<fp2>,…  (one fingerprint per part)
 --                              long-whisper manifest: the next <n> whispers from
 --                              the sender are parts 1..n of ONE message sharing
@@ -335,6 +343,10 @@ function Comm.Decode(payload)
   local kind = fields[2]
   if kind == "H" then
     if #fields ~= 3 then
+      return nil
+    end
+    -- Digits only: tonumber alone would accept "31\0garbage" or " 31".
+    if string.match(fields[3], "^%d+$") == nil then
       return nil
     end
     local caps = tonumber(fields[3])
@@ -751,6 +763,24 @@ function Comm.PresenceRemaining(rt, key)
   return remaining
 end
 
+-- Drop presence entries whose 300 s TTL has lapsed. Returns true when
+-- anything was pruned, so the window can repaint the "(Uses MP)" badge off
+-- on its own OnUpdate tick — not only when the next unrelated event arrives.
+function Comm.PrunePresence(rt, now)
+  if type(rt) ~= "table" or type(rt.commPresence) ~= "table" then
+    return false
+  end
+  now = tonumber(now) or nowOf(rt)
+  local pruned = false
+  for key, presence in pairs(rt.commPresence) do
+    if type(presence) == "table" and (tonumber(presence.expiresAt) or 0) <= now then
+      rt.commPresence[key] = nil
+      pruned = true
+    end
+  end
+  return pruned
+end
+
 -- Hello: only to a thread with a stored conversation, only while no live
 -- presence is known, at most once per HELLO_INTERVAL.
 function Comm.Hello(rt, key)
@@ -833,7 +863,9 @@ end
 
 -- Emit a throttled "typing" while the composer holds text, a "stopped" when
 -- it empties or the selection changes. Never sent to a non-pack contact, and
--- never while typingIndicators is off (the toggle's "off = nothing sent").
+-- never while typingIndicators is off (the toggle's "off = nothing sent" —
+-- including the closing 1|T|0 when the toggle is switched off mid-signal: the
+-- receiver's 6 s TTL ends the word).
 function Comm.OnComposerText(rt, key, text)
   if type(rt) ~= "table" then
     return false
@@ -852,7 +884,8 @@ function Comm.OnComposerText(rt, key, text)
     local previousKey = out.key
     out.active = false
     out.key = nil
-    if previousKey ~= nil and not Comm.IsRestricted(rt) and Comm.IsPeerKey(rt, previousKey) then
+    if previousKey ~= nil and typingAllowed(rt) and not Comm.IsRestricted(rt)
+      and Comm.IsPeerKey(rt, previousKey) then
       if Comm.Send(rt, previousKey, Comm.EncodeTyping(false)) then
         bump(rt, "typingSent")
         sent = true
@@ -887,7 +920,7 @@ end
 
 -- Ends the indicator: on send, on focus loss, on the window closing, and when
 -- the channel goes restricted. Sends ONE "stopped" if we had told the peer we
--- were typing; always clears the local state.
+-- were typing and the toggle is still on; always clears the local state.
 function Comm.StopTyping(rt)
   if type(rt) ~= "table" then
     return false
@@ -901,7 +934,7 @@ function Comm.StopTyping(rt)
   out.active = false
   out.key = nil
   out.lastSentAt = nil
-  if key ~= nil and not Comm.IsRestricted(rt) and Comm.IsPeerKey(rt, key) then
+  if key ~= nil and typingAllowed(rt) and not Comm.IsRestricted(rt) and Comm.IsPeerKey(rt, key) then
     if Comm.Send(rt, key, Comm.EncodeTyping(false)) then
       bump(rt, "typingSent")
       return true
@@ -979,9 +1012,14 @@ function Comm.OnConversationRead(rt, key)
 end
 
 -- The peer acknowledged wireId: mark that outgoing line and every earlier
--- unseen outgoing line of the same conversation as seen at `now`.
+-- unseen outgoing line of the same conversation as seen at `now`. With
+-- trueSeenReceipts off a peer's ack is ignored (the toggle's "off = nothing
+-- shown on the channel"); the window falls back to today's local inference.
 function Comm.MarkSeen(rt, key, wireId, now)
   if type(rt) ~= "table" or key == nil or not isWireId(wireId) or type(rt.store) ~= "table" then
+    return 0
+  end
+  if not receiptsAllowed(rt) then
     return 0
   end
   local conversation = Store.Find(rt.store, key)
@@ -1333,13 +1371,16 @@ end
 
 -- ── Outgoing announcements (called by Send.lua) ─────────────────────────────
 -- The wire id of a message we just sent, so the peer can name it in a Seen
--- receipt, a reaction, or a merge. Only ever sent to a known pack peer.
+-- receipt. Only ever sent to a known pack peer, and only while
+-- trueSeenReceipts is on: 1|I exists for the receipt pairing — the
+-- long-whisper manifest carries its own wire id, and a reaction falls back to
+-- the message's stored id — so with the toggle off nothing goes out for it.
 function Comm.AnnounceIdentity(rt, key, wireId, sourceText)
   if type(rt) ~= "table" or key == nil then
     return false
   end
   Comm.Prepare(rt)
-  if not Comm.IsPeerKey(rt, key) or Comm.IsRestricted(rt) then
+  if not receiptsAllowed(rt) or not Comm.IsPeerKey(rt, key) or Comm.IsRestricted(rt) then
     return false
   end
   return Comm.Send(rt, key, Comm.EncodeIdentity(wireId, sourceText))
@@ -1501,7 +1542,11 @@ function Comm.HandleAddonEvent(rt, eventName, prefix, payload, channel, senderAr
     return false
   end
   bump(rt, "received")
-  if channel ~= "WHISPER" then
+  -- A character addon message rides the WHISPER channel only. The Battle.net
+  -- addon event is its own event — the payload is game data, not a chat
+  -- channel — so the channel the client reports there is the client's to name
+  -- and not a filter (the prefix check above is that branch's gate).
+  if eventName ~= "BN_CHAT_MSG_ADDON" and channel ~= "WHISPER" then
     bump(rt, "ignoredChannel")
     return false
   end

@@ -1027,6 +1027,18 @@ function Win.TranscriptRows(conversation, clashes)
   -- record otherwise. A token that is not a string is no class at all.
   local ownClassTag = type(W.rt) == "table" and W.rt.localPlayerClassTag or nil
   if type(ownClassTag) ~= "string" then ownClassTag = nil end
+  -- True Seen receipts (Comm.lua), resolved ONCE per thread rather than per
+  -- row. The rule, stated where it is applied:
+  --   * confirmed pack peer + trueSeenReceipts on  → true receipts replace the
+  --     local inference: the ack (message.seenAt, stamped by Comm.MarkSeen) is
+  --     that contact's Seen line, and with no ack there is no Seen line (not a
+  --     guessed time);
+  --   * trueSeenReceipts off                      → both halves are off: a
+  --     peer's ack is ignored (Comm.MarkSeen refuses it too) and the contact
+  --     keeps today's local-inference Seen, exactly like a non-pack contact;
+  --   * contact without the pack                  → today's local inference.
+  local receiptsOn = commCall("ReceiptsAllowed", W.rt) ~= false
+  local trueReceipts = receiptsOn and commPeer(W.rt, conversation.conversationKey)
   for index, message in ipairs(conversation.messages) do
     if type(message) == "table" then
       local isSystem = message.kind == "system"
@@ -1050,18 +1062,20 @@ function Win.TranscriptRows(conversation, clashes)
         bubbleClassTag = classTag
       end
       if type(bubbleClassTag) ~= "string" then bubbleClassTag = nil end
-      -- True Seen receipts (Comm.lua): a pack peer's acknowledgement
-      -- (message.seenAt, stamped by Comm.MarkSeen) is the Seen line for that
-      -- contact, and for that contact the local inference is NOT used — a
-      -- peer that has not acknowledged yet shows no Seen line rather than a
-      -- guessed time. Every other contact keeps today's local-inference Seen,
-      -- derived from conversation.lastIncomingAt, unchanged.
+      -- True Seen receipts (Comm.lua): with the toggle on a pack peer's
+      -- acknowledgement (message.seenAt, stamped by Comm.MarkSeen) is the Seen
+      -- line for that contact and the local inference is NOT used — a peer
+      -- that has not acknowledged yet shows no Seen line rather than a guessed
+      -- time. With the toggle off the ack is ignored and the local inference
+      -- (conversation.lastIncomingAt, derived for the answered line) is shown,
+      -- exactly as for a contact without the pack.
       local inferredSeen = (index == markerIndex) and tonumber(conversation.lastIncomingAt) or nil
-      local trueReceipts = commPeer(W.rt, conversation.conversationKey)
-        and commCall("ReceiptsAllowed", W.rt) ~= false
-      local seenAt = tonumber(message.seenAt)
-      if seenAt == nil and not trueReceipts then
-        seenAt = inferredSeen
+      local receiptSeenAt = receiptsOn and tonumber(message.seenAt) or nil
+      local seenAt
+      if trueReceipts then
+        seenAt = receiptSeenAt
+      else
+        seenAt = receiptSeenAt or inferredSeen
       end
       rows[#rows + 1] = {
         index = index,
@@ -1075,7 +1089,7 @@ function Win.TranscriptRows(conversation, clashes)
         time = Win.FormatClock(message.sentAt),
         sentAt = tonumber(message.sentAt),
         seenAt = seenAt,
-        seenReceipt = tonumber(message.seenAt) ~= nil,
+        seenReceipt = receiptSeenAt ~= nil,
         delivery = message.delivery,
         blockedReason = message.blockedReason,
         actions = Win.DeliveryActions(message.delivery),
@@ -1395,6 +1409,24 @@ function Win.UpdateTypingExpiry()
     Win.RequestRefresh("comm")
   end
   return expired
+end
+
+-- The comm channel's presence TTL (Comm.lua) is the "(Uses MP)" badge's
+-- lifetime. The window's OnUpdate calls this beside the typing prune: when a
+-- presence entry has lapsed it is dropped and the window marks one refresh, so
+-- the badge leaves "(Uses MP)" for "(Invite)" when the 300 s TTL runs out even
+-- though nothing else dirties the window. Returns true when it pruned
+-- something.
+function Win.UpdatePresenceExpiry()
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.commPresence) ~= "table" then
+    return false
+  end
+  if commCall("PrunePresence", rt) == true then
+    Win.RequestRefresh("comm")
+    return true
+  end
+  return false
 end
 
 function Win.RequestRefresh(source)
@@ -2579,9 +2611,11 @@ local function ensureFrame()
   end)
   call(f, "SetScript", "OnUpdate", function()
     Win.Flush()
-    -- The comm channel's "typing…" word is on a TTL: repaint once when a signal
-    -- expires, so the word leaves the screen even when nothing else dirties.
+    -- The comm channel's "typing…" word and its presence badge are both on a
+    -- TTL: repaint once when a signal / a presence expires, so the word or the
+    -- "(Uses MP)" badge leaves the screen even when nothing else dirties.
     Win.UpdateTypingExpiry()
+    Win.UpdatePresenceExpiry()
   end)
   call(f, "SetScript", "OnShow", function()
     setPropagate(f, true)

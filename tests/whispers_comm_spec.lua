@@ -11,11 +11,14 @@
 --       receipts — only the hello);
 --   C2  true Seen receipts: a peer's ack marks the outgoing line seen, our ack
 --       answers a peer's line that carries a wire id, a second read sends
---       nothing, and a contact without the pack keeps today's local-inference
---       Seen (unchanged);
+--       nothing, a contact without the pack keeps today's local-inference
+--       Seen (unchanged), and trueSeenReceipts off = nothing sent for receipts
+--       (no 1|I per whisper, no 1|S ack, a peer's 1|S ignored — toggle on
+--       unchanged);
 --   C3  typing: throttled emit (once per 3 s), re-send, ends on empty text / on
 --       send (StopTyping) / on focus loss, receiver TTL 6 s, toggle off = zero
---       sends, never to a non-peer;
+--       sends (including the closing 1|T|0 when toggled off mid-signal), never
+--       to a non-peer;
 --   C4  reactions: payload round trip (set / remove), stored on the message
 --       under a message id, malformed payloads ignored;
 --   C5  long whisper: the manifest names wire id + part count + joins, the
@@ -31,9 +34,12 @@
 --       fail-open on a missing / throwing / secret predicate;
 --   C8  combat: the whole surface runs under InCombatLockdown without a throw
 --       and without calling a protected setter;
---   C9  the window + Settings: the header badge "(Uses MP)" / "(Invite)", the
---       "typing…" line in the header and the rail, the two Pack Settings
---       toggles and the /wm comm diagnostic.
+--   C9  the window + Settings: the header badge "(Uses MP)" / "(Invite)" and
+--       its repaint on the presence TTL, the "typing…" line in the header and
+--       the rail, the two Pack Settings toggles (off = nothing sent / a peer's
+--       ack not shown) and the /wm comm diagnostic;
+--   C10 the Battle.net branch: SendGameData send, BN_CHAT_MSG_ADDON receive on
+--       whatever channel the client reports, refusal paths, toggle scoping.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_comm_spec.lua
 
@@ -161,6 +167,7 @@ do
   -- Decoder refusals.
   local bad = {
     "", "garbage", "1", "1|", "1|Z|1", "2|H|31", "1|H|", "1|H|x",
+    "1|H|31\0garbage", "1|H| 31", "1|H|31.5",
     "1|I|", "1|I|bad id", "1|I|ab-1", "1|I|ab-1|not-a-fp", "1|I|ab-1|1234",
     "1|M|w-1|1||", "1|M|w-1|3|sn", "1|M|w-1|3|sx|aaaa0000,bbbb0000,cccc0000",
     "1|M|w-1|3|sn|aaaa0000,bbbb0000", "1|M|w-1|3|sn|zzzzzzzz,bbbb0000,cccc0000",
@@ -332,6 +339,55 @@ do
   -- A later ack for an unknown wire id changes nothing.
   check(deliver(rt3, "1|S|nope-9", "Alice") == true and out.seenAt == ackTime,
     "C2: an ack for an unknown wire id is a no-op")
+
+  -- The toggle both ways, end to end on the wire. OFF = nothing sent on the
+  -- channel for receipts: no 1|I per whisper, and a peer's 1|S is ignored (does
+  -- not move Seen). ON = the identity frame and the ack work as before.
+  local rtOff, clockOff, apiOff = seedRig({ settings = { trueSeenReceipts = false } })
+  local offKey = incoming(rtOff, "hello", "Alice", 1)
+  deliver(rtOff, "1|H|31", "Alice")
+  apiOff.sent = {}
+  local okOff = W.Send.Handle(rtOff, {
+    conversationKey = offKey, channel = "WOW", target = "Alice", displayName = "Alice",
+    guid = "Player-1-1", text = "with receipts off",
+  })
+  check(okOff == true and #apiOff.whispers == 1, "C2: with receipts off the whisper still goes out as plain chat")
+  local offIdentity = 0
+  for _, entry in ipairs(apiOff.sent) do
+    if string.sub(entry.text, 1, 4) == "1|I|" then offIdentity = offIdentity + 1 end
+  end
+  check(offIdentity == 0, "C2: trueSeenReceipts off sends zero 1|I identity frames (off = nothing sent for receipts)")
+  check(#apiOff.sent == 0, "C2: trueSeenReceipts off sends nothing at all on the channel to a live peer")
+  local offOut = {
+    id = "off-out-1", direction = "out", kind = "user", text = "with receipts off",
+    sentAt = clockOff.now, channel = "WOW", wireId = "wire-off-1",
+  }
+  check(offOut.seenAt == nil, "C2: (precondition) the outgoing line starts unseen")
+  W.Store.AppendOutgoing(rtOff.store, offKey, offOut)
+  check(deliver(rtOff, "1|S|wire-off-1", "Alice") == true,
+    "C2: a peer's ack is still accepted (and ignored) with receipts off")
+  check(offOut.seenAt == nil, "C2: trueSeenReceipts off — a peer's 1|S does not move Seen")
+  check(Comm.MarkSeen(rtOff, offKey, "wire-off-1", clockOff.now) == 0,
+    "C2: Comm.MarkSeen itself refuses to stamp Seen while the toggle is off")
+  clockOff.now = clockOff.now + 5
+  local onTime = clockOff.now
+  rtOff.accountState.settings.trueSeenReceipts = true
+  apiOff.sent = {}
+  local okOn = W.Send.Handle(rtOff, {
+    conversationKey = offKey, channel = "WOW", target = "Alice", displayName = "Alice",
+    guid = "Player-1-1", text = "with receipts back on",
+  })
+  local onIdentity = 0
+  for _, entry in ipairs(apiOff.sent) do
+    local decoded = Comm.Decode(entry.text)
+    if decoded ~= nil and decoded.type == "identity"
+      and decoded.fingerprint == Comm.Fingerprint("with receipts back on") then
+      onIdentity = onIdentity + 1
+    end
+  end
+  check(okOn == true and onIdentity == 1, "C2: toggle on sends the 1|I identity frame again (unchanged)")
+  check(deliver(rtOff, "1|S|wire-off-1", "Alice") == true and offOut.seenAt == onTime,
+    "C2: toggle on, the peer's 1|S stamps Seen again (unchanged)")
 end
 
 -- ── C3: typing indicators ───────────────────────────────────────────────────
@@ -389,6 +445,28 @@ do
     Comm.OnComposerText(rtOff, offKey, "typing with the toggle off " .. index)
   end
   check(#apiOff.sent == 0, "C3: typingIndicators off = zero sends on the channel")
+
+  -- Toggled off WHILE a typing signal is open: the closing 1|T|0 is not sent
+  -- either (off = nothing sent; the receiver's 6 s TTL ends the word), and
+  -- StopTyping stays silent too. The local state still clears.
+  local rtMid, _, apiMid = seedRig()
+  local midKey = incoming(rtMid, "hi", "Alice", 1)
+  deliver(rtMid, "1|H|31", "Alice")
+  apiMid.sent = {}
+  check(Comm.OnComposerText(rtMid, midKey, "typing") == true and #apiMid.sent == 1,
+    "C3: typing starts while the toggle is on")
+  rtMid.accountState.settings.typingIndicators = false
+  check(Comm.OnComposerText(rtMid, midKey, "") == false and #apiMid.sent == 1,
+    "C3: toggled off mid-typing, emptying the box sends no 1|T|0")
+  check(rtMid.commTypingOut.active == false, "C3: the local typing state still clears")
+  rtMid.accountState.settings.typingIndicators = true
+  clock.now = clock.now + 10
+  check(Comm.OnComposerText(rtMid, midKey, "again") == true and #apiMid.sent == 2,
+    "C3: typing starts again with the toggle back on")
+  rtMid.accountState.settings.typingIndicators = false
+  check(Comm.StopTyping(rtMid) == false and #apiMid.sent == 2,
+    "C3: toggled off mid-typing, StopTyping sends no 1|T|0")
+  check(rtMid.commTypingOut.active == false, "C3: StopTyping still clears the local typing state")
 end
 
 -- ── C4: reactions — payload round trip + stored against the message id ──────
@@ -454,6 +532,27 @@ do
   check(decoded ~= nil and decoded.partCount == #api.whispers,
     "C5: the manifest's part count equals the whispers sent (" .. tostring(decoded and decoded.partCount) .. ")")
   check(decoded ~= nil and #decoded.joins == decoded.partCount - 1, "C5: one join char per part after the first")
+
+  -- Receipts off: the manifest still goes to the known peer (the merge is its
+  -- own feature and carries its own wire id) — 1|I is the only payload the
+  -- trueSeenReceipts toggle gates, and it never rides a long whisper anyway.
+  local rtLongOff, _, apiLongOff = seedRig({ settings = { trueSeenReceipts = false } })
+  local longOffKey = incoming(rtLongOff, "hi", "Alice", 1)
+  deliver(rtLongOff, "1|H|31", "Alice")
+  apiLongOff.sent = {}
+  apiLongOff.whispers = {}
+  local okLongOff = W.Send.Handle(rtLongOff, {
+    conversationKey = longOffKey, channel = "WOW", target = "Alice", displayName = "Alice",
+    guid = "Player-1-1", text = longText,
+  })
+  local longOffManifests, longOffIdentities = 0, 0
+  for _, entry in ipairs(apiLongOff.sent) do
+    if string.sub(entry.text, 1, 4) == "1|M|" then longOffManifests = longOffManifests + 1 end
+    if string.sub(entry.text, 1, 4) == "1|I|" then longOffIdentities = longOffIdentities + 1 end
+  end
+  check(okLongOff == true and longOffManifests == 1 and #apiLongOff.whispers >= 2,
+    "C5: with receipts off the long-whisper manifest still goes to the pack peer")
+  check(longOffIdentities == 0, "C5: with receipts off the long whisper carries no 1|I")
 
   -- Non-pack recipient: the plain parts only, no manifest.
   local rtPlain, _, apiPlain = seedRig()
@@ -698,6 +797,87 @@ do
   W.runtime = nil
 end
 
+-- ── C10: the Battle.net branch — send, receive, any client channel ──────────
+-- Ruth's N5: this branch had zero pins and required channel == "WHISPER" on
+-- BN_CHAT_MSG_ADDON. The BN event is its own event (game data, not a chat
+-- channel), so the client's reported channel is not a filter there — the
+-- prefix is the gate; a CHAT_MSG_ADDON still needs channel WHISPER (C6).
+do
+  local rt, clock, api = seedRig()
+  rt.bnetApi = {
+    GetAccountInfoByID = function(id)
+      if id == 14 then
+        return {
+          bnetAccountID = 14, battleTag = "Bob#1234", isOnline = true,
+          gameAccountInfo = { gameAccountID = 4242, characterName = "Bobby", realmName = "Realm" },
+        }
+      end
+      return nil
+    end,
+  }
+  local bnKey = "bnet::BN::bob#1234"
+  rt.store.conversations[bnKey] = W.Store.NewRecord.New(bnKey, {
+    channel = "BN", displayName = "Bob#1234", battleTag = "Bob#1234", bnetAccountID = 14,
+  })
+  local bnSent = {}
+  _G.C_BattleNet = {
+    SendGameData = function(gameAccountID, prefix, text)
+      bnSent[#bnSent + 1] = { id = gameAccountID, prefix = prefix, text = text }
+      return true
+    end,
+  }
+  local conversation = W.Store.Find(rt.store, bnKey)
+  check(Comm.ResolveGameAccountID(rt, conversation) == 4242,
+    "C10: the Battle.net conversation resolves its live gameAccountID (4242)")
+  check(Comm.Send(rt, bnKey, "1|H|31") == true, "C10: Comm.Send on a BN conversation sends")
+  check(#bnSent == 1 and bnSent[1].id == 4242 and bnSent[1].prefix == "MPWH" and bnSent[1].text == "1|H|31",
+    "C10: the hello rides C_BattleNet.SendGameData(4242, MPWH, payload)")
+  check(Comm.Send(rt, bnKey, string.rep("x", 300)) == false,
+    "C10: an oversize BN payload is refused before the wire")
+  check(#bnSent == 1, "C10: the refused oversize BN payload sent nothing")
+
+  -- Receive: BN_CHAT_MSG_ADDON names the sender by gameAccountID. On the
+  -- client's WHISPER channel it is accepted, proves presence and is answered
+  -- once; any other channel the client reports is accepted the same way.
+  clock.now = clock.now + 5
+  bnSent = {}
+  check(Comm.HandleEvent(rt, "BN_CHAT_MSG_ADDON", "MPWH", "1|H|31", "WHISPER", 4242) == true,
+    "C10: a BN_CHAT_MSG_ADDON hello on WHISPER is accepted")
+  check(Comm.IsPeerKey(rt, bnKey) == true, "C10: the BN hello proves presence on the BN thread")
+  check(#bnSent == 1 and bnSent[1].id == 4242 and bnSent[1].text == "1|H|31",
+    "C10: we answer the BN hello once on SendGameData")
+  for _, channelName in ipairs({ "BN", "BATTLE_NET", "PARTY" }) do
+    clock.now = clock.now + 5
+    bnSent = {}
+    check(Comm.HandleEvent(rt, "BN_CHAT_MSG_ADDON", "MPWH", "1|H|31", channelName, 4242) == true,
+      "C10: the BN event is not filtered on the client's reported channel: " .. channelName)
+    check(Comm.IsPeerKey(rt, bnKey) == true,
+      "C10: presence refreshed on channel " .. channelName)
+    check(#bnSent == 0, "C10: the hello answer stays throttled within HELLO_INTERVAL (" .. channelName .. ")")
+  end
+  -- Wrong prefix / unknown account / malformed are refused on the BN event too.
+  local sentBefore = #bnSent
+  check(Comm.HandleEvent(rt, "BN_CHAT_MSG_ADDON", "XXXX", "1|H|31", "BN", 4242) == false,
+    "C10: a BN addon message with another prefix is refused")
+  check(Comm.HandleEvent(rt, "BN_CHAT_MSG_ADDON", "MPWH", "1|H|31", "BN", 9999) == false,
+    "C10: a BN addon message from an unknown game account is unresolved and ignored")
+  check(Comm.HandleEvent(rt, "BN_CHAT_MSG_ADDON", "MPWH", "garbage", "BN", 4242) == false,
+    "C10: a malformed BN addon payload is dropped")
+  check(#bnSent == sentBefore, "C10: no BN addon message was answered after the refusals")
+  -- The receipts toggle scopes 1|I on the Battle.net branch too.
+  rt.accountState.settings.trueSeenReceipts = false
+  bnSent = {}
+  check(Comm.AnnounceIdentity(rt, bnKey, "bn-wire-1", "hi bob") == false and #bnSent == 0,
+    "C10: trueSeenReceipts off — no 1|I to a Battle.net peer")
+  rt.accountState.settings.trueSeenReceipts = true
+  clock.now = clock.now + 5
+  check(Comm.AnnounceIdentity(rt, bnKey, "bn-wire-1", "hi bob") == true and #bnSent == 1
+    and string.sub(bnSent[1].text, 1, 4) == "1|I|",
+    "C10: trueSeenReceipts on — the Battle.net peer gets its 1|I")
+  _G.C_BattleNet = nil
+  check(api ~= nil, "C10: (sanity) the character channel was unused")
+end
+
 -- ── C9: the window + the Pack Settings surface (real TOC, real client) ─────
 do
   local C = dofile(root .. "/tests/support/wowclient.lua")
@@ -781,10 +961,18 @@ do
   check(W2.headerBadge:GetText() == "(Uses MP)", "C9: the peer's answer shows the (Uses MP) badge (got "
     .. tostring(W2.headerBadge:GetText()) .. ")")
 
-  -- Presence TTL: silent past PRESENCE_TTL, the badge drops back to (Invite).
+  -- Presence TTL: silent past PRESENCE_TTL, the badge drops back to (Invite)
+  -- on the window's OWN OnUpdate tick — no unrelated event, no manual Refresh.
   clock = clock + W2.Comm.PRESENCE_TTL + 1
-  Win.Refresh()
-  check(W2.headerBadge:GetText() == "(Invite)", "C9: after the presence TTL the badge drops back to (Invite)")
+  local presencePruned = type(Win.UpdatePresenceExpiry) == "function" and Win.UpdatePresenceExpiry() == true
+  check(presencePruned, "C9: the lapsed presence TTL is pruned by the window's OnUpdate tick")
+  check(rt.commPresence[key] == nil, "C9: the expired presence entry is dropped")
+  Win.Flush()
+  check(W2.headerBadge:GetText() == "(Invite)",
+    "C9: after the presence TTL the badge drops back to (Invite) without another event (got "
+      .. tostring(W2.headerBadge:GetText()) .. ")")
+  check(type(Win.UpdatePresenceExpiry) == "function" and Win.UpdatePresenceExpiry() == false,
+    "C9: the presence prune repaints once, not every tick")
   -- Answer again for the typing block.
   C.FireScript(commFrame, "OnEvent", "CHAT_MSG_ADDON", "MPWH", "1|H|31", "WHISPER", "Alice")
   Win.Refresh()
@@ -833,6 +1021,7 @@ do
     "yes, here", "Alice", "Common", nil, nil, nil, 0, 0, "", 0, 2, "Player-1-1")
   conversation = W2.Store.Find(rt.store, key)
   conversation.lastIncomingAt = clock
+  local inferredSeenAt = conversation.lastIncomingAt
   local rows = Win.TranscriptRows(conversation, {})
   local outRow
   for _, row in ipairs(rows) do
@@ -851,6 +1040,47 @@ do
   end
   check(outRow.seenAt == ackAt and outRow.seenReceipt == true,
     "C9: the peer's ack becomes the Seen line at the receipt's own time")
+  check(inferredSeenAt ~= ackAt, "C9: (precondition) the inferred time differs from the receipt time")
+
+  -- The trueSeenReceipts toggle OFF: the ack is ignored and the peer's line
+  -- falls back to today's local-inference Seen — the same line a non-pack
+  -- contact shows. Driven through the real Settings checkbox.
+  pkg2.Window.Open("settings")
+  local seenBox = pkg2.optionsBoxes.WhispersTrueSeen
+  check(type(seenBox) == "table", "C9: Settings carries the true Seen receipts checkbox")
+  seenBox:SetChecked(false)
+  C.FireScript(seenBox, "OnClick")
+  check(settings.trueSeenReceipts == false, "C9: unticking writes trueSeenReceipts = false")
+  rows = Win.TranscriptRows(W2.Store.Find(rt.store, key), {})
+  for _, row in ipairs(rows) do
+    if row.id == "out-9" then outRow = row end
+  end
+  check(outRow.seenAt == inferredSeenAt and outRow.seenReceipt == false,
+    "C9: toggle off — the peer's ack is not shown; the local-inference Seen is back (got seenAt "
+      .. tostring(outRow.seenAt) .. ", want " .. tostring(inferredSeenAt) .. ")")
+  -- ... and the identity announcement is refused while the box is unticked.
+  local sentBeforeSeen = #C.addon.sent
+  check(W2.Comm.AnnounceIdentity(rt, key, "wire-off-c9", "off means silent on the wire") == false,
+    "C9: toggle off — Comm.AnnounceIdentity refuses to send 1|I")
+  local offIdentities = 0
+  for index = sentBeforeSeen + 1, #C.addon.sent do
+    local entry = C.addon.sent[index]
+    if entry.prefix == "MPWH" and string.sub(entry.text, 1, 4) == "1|I|" then
+      offIdentities = offIdentities + 1
+    end
+  end
+  check(offIdentities == 0 and #C.addon.sent == sentBeforeSeen,
+    "C9: toggle off — zero 1|I identity frames on the channel")
+  -- Re-ticked: the true receipt is the Seen line again.
+  seenBox:SetChecked(true)
+  C.FireScript(seenBox, "OnClick")
+  check(settings.trueSeenReceipts == true, "C9: re-ticking writes trueSeenReceipts = true")
+  rows = Win.TranscriptRows(W2.Store.Find(rt.store, key), {})
+  for _, row in ipairs(rows) do
+    if row.id == "out-9" then outRow = row end
+  end
+  check(outRow.seenAt == ackAt and outRow.seenReceipt == true,
+    "C9: re-ticked — the true receipt is the Seen line again")
 
   -- A non-pack contact: the plain-text local inference is unchanged.
   local _, infoBob = W2.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER",
