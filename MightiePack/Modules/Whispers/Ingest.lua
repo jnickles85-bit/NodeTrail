@@ -412,8 +412,18 @@ function Ingest.MigrateConversation(rt, fromKey, toKey, targetMetadata)
   local charState = rt.characterState
   local wasActive = type(charState) == "table" and charState.activeConversationKey == fromKey
   local target = Store.MigrateConversation(rt.store, fromKey, toKey, targetMetadata)
-  if target ~= nil and wasActive then
-    charState.activeConversationKey = toKey
+  if target ~= nil and type(charState) == "table" then
+    if wasActive then
+      charState.activeConversationKey = toKey
+    end
+    -- P2: a tab's remembered key moves with its conversation too.
+    if type(charState.activeKeyByTab) == "table" then
+      for tab, remembered in pairs(charState.activeKeyByTab) do
+        if remembered == fromKey then
+          charState.activeKeyByTab[tab] = toKey
+        end
+      end
+    end
   end
   return target
 end
