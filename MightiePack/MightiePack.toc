@@ -23,6 +23,7 @@ Modules/OnTheGrind/PriceSources.lua
 Modules/OnTheGrind/Core.lua
 Modules/OnTheGrind/Window.lua
 Modules/Whispers/Identity.lua
+Modules/Whispers/Mention.lua
 Modules/Whispers/TextLimits.lua
 Modules/Whispers/MessageSplit.lua
 Modules/Whispers/Retention.lua

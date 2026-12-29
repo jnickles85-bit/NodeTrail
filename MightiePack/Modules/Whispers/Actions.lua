@@ -106,7 +106,13 @@ end
 
 -- ── The contact behind a conversation ────────────────────────────────────────
 -- nil when the key names no stored conversation (a held draft, a dead key).
+-- Card 4: a thread key (group:: / channel::) is not a person — nil here too;
+-- Actions.ThreadOf is the thread twin.
 function Actions.ContactOf(rt, key)
+  if type(key) == "string" and W.Identity ~= nil and type(W.Identity.IsThreadKey) == "function"
+    and W.Identity.IsThreadKey(key) then
+    return nil
+  end
   local conversation = nil
   if type(rt) == "table" and type(rt.store) == "table" and type(key) == "string"
     and type(Store) == "table" and type(Store.Find) == "function" then
@@ -133,6 +139,228 @@ function Actions.ContactOf(rt, key)
     factionName = type(conversation.factionName) == "string" and conversation.factionName or nil,
     classTag = conversation.classTag,
   }
+end
+
+-- ── Card 4: threads (group / channel) ───────────────────────────────────────
+-- A thread is not a person: no invite, target, friend or ignore. The menu
+-- keeps pin / mark-read / export / delete, plus "Stop tracking" on channels.
+-- Read-only is membership-based: a thread you are not currently in is
+-- viewable history and refuses Send. Unknown membership reads as read-only.
+
+local function sameName(a, b)
+  if type(a) ~= "string" or type(b) ~= "string" then
+    return false
+  end
+  local okA, la = pcall(string.lower, a)
+  local okB, lb = pcall(string.lower, b)
+  return okA and okB and la == lb
+end
+
+local function guildNameNow(rt)
+  local getGuildInfo = (rt and rt.getGuildInfo) or globalFn("GetGuildInfo")
+  if type(getGuildInfo) ~= "function" then
+    return nil
+  end
+  local ok, name = pcall(getGuildInfo, "player")
+  if ok and type(name) == "string" and name ~= "" then
+    return name
+  end
+  return nil
+end
+
+local function liveGroupToken(rt, family)
+  local Identity = W.Identity
+  if type(Identity) ~= "table" or type(Identity.GroupLeaderToken) ~= "function" then
+    return nil
+  end
+  return Identity.GroupLeaderToken(family, {
+    unitIsGroupLeader = rt and rt.unitIsGroupLeader,
+    unitGUID = rt and rt.unitGUID,
+    unitExists = rt and rt.unitExists,
+  })
+end
+
+-- The token a group thread key carries (guild name, leader GUID, or the
+-- session fallback stamp — never compared against live membership).
+local function threadToken(key)
+  local parts = {}
+  for part in string.gmatch(key, "[^:]+") do
+    parts[#parts + 1] = part
+  end
+  -- group::<family>::<token...> — rejoin from the third segment.
+  if #parts < 3 then
+    return nil
+  end
+  return table.concat(parts, "::", 3, #parts)
+end
+
+-- True when the key is a group/channel thread this character is not currently
+-- in (or membership cannot be read — fail closed, read-only).
+function Actions.ThreadReadOnly(rt, key)
+  if type(key) ~= "string" then
+    return false
+  end
+  local Identity = W.Identity
+  if type(Identity) ~= "table" or type(Identity.FamilyOfKey) ~= "function"
+    or Identity.FamilyOfKey(key) == "whisper" then
+    return false
+  end
+  local family = string.match(key, "^group::([^:]+)::")
+  if family == "guild" or family == "officer" then
+    local name = guildNameNow(rt)
+    if name == nil then
+      return true
+    end
+    local token = threadToken(key)
+    return token == nil or not sameName(token, name)
+  end
+  if family == "party" or family == "raid" then
+    local token = threadToken(key)
+    -- A session-fallback thread has no live group to be in: read-only.
+    if type(token) ~= "string" or string.sub(token, 1, 8) == "session::" then
+      return true
+    end
+    local live = liveGroupToken(rt, family)
+    return live == nil or not sameName(live, token)
+  end
+  if string.sub(key, 1, 9) == "channel::" then
+    local baseName = string.sub(key, 10)
+    local getChannelName = (rt and rt.getChannelName) or globalFn("GetChannelName")
+    if type(getChannelName) ~= "function" then
+      return true
+    end
+    local ok, id = pcall(getChannelName, baseName)
+    return not ok or type(id) ~= "number" or id <= 0
+  end
+  return false
+end
+
+function Actions.ThreadNotice(rt, key)
+  if not Actions.ThreadReadOnly(rt, key) then
+    return nil
+  end
+  local family = string.match(key, "^group::([^:]+)::")
+  if family == "guild" then
+    return "Not in this guild — read-only."
+  elseif family == "officer" then
+    return "Not in this guild — read-only."
+  elseif family == "party" then
+    return "Not in this party — read-only."
+  elseif family == "raid" then
+    return "Not in this raid — read-only."
+  end
+  return "Not in this channel — read-only."
+end
+
+function Actions.ThreadOf(rt, key)
+  if type(key) ~= "string" then
+    return nil
+  end
+  local Identity = W.Identity
+  if type(Identity) ~= "table" or type(Identity.FamilyOfKey) ~= "function" then
+    return nil
+  end
+  local family = Identity.FamilyOfKey(key)
+  if family == "whisper" then
+    return nil
+  end
+  local conversation = nil
+  if type(rt) == "table" and type(rt.store) == "table" and type(Store) == "table"
+    and type(Store.Find) == "function" then
+    conversation = Store.Find(rt.store, key)
+  end
+  if type(conversation) ~= "table" then
+    return nil
+  end
+  local title = conversation.title
+  if type(title) ~= "string" or title == "" then
+    title = family == "channel" and (conversation.channelBaseName or "Channel") or "Group"
+  end
+  if family == "group" then
+    local kind = string.match(key, "^group::([^:]+)::") or ""
+    if (kind == "guild" or kind == "officer") and type(conversation.guildName) == "string"
+      and conversation.guildName ~= "" then
+      title = title .. " — " .. conversation.guildName
+    end
+  end
+  return {
+    key = key,
+    family = family,
+    channel = conversation.channel,
+    title = title,
+    conversation = conversation,
+    readOnly = Actions.ThreadReadOnly(rt, key),
+    notice = Actions.ThreadNotice(rt, key),
+  }
+end
+
+-- The thread menu: Pin/Unpin, Mark read/unread, Export, Stop tracking
+-- (channels only), Delete. No game actions.
+function Actions.ThreadMenuOptions(rt, thread, state)
+  state = type(state) == "table" and state or {}
+  local conversation = type(thread) == "table" and thread.conversation or {}
+  local hasMessages = type(conversation.messages) == "table" and #conversation.messages > 0
+  local options = {
+    { value = "toggle_read", section = true,
+      label = state.unread == true and "Mark read" or "Mark as unread" },
+    { value = "pin", label = state.pinned == true and "Unpin" or "Pin to top" },
+    { value = "export", label = "Export conversation", disabled = not hasMessages },
+  }
+  if type(thread) == "table" and thread.family == "channel" then
+    options[#options + 1] = { value = "stop_tracking", label = "Stop tracking" }
+  end
+  options[#options + 1] = { value = "delete", danger = true, label = "Delete" }
+  return options
+end
+
+-- Joined channel base names, from GetChannelList (repeating id/name pairs on
+-- 3.3.5) resolved through GetChannelName. Defensive: any missing or throwing
+-- API answers an empty list (the + checklist then says nothing is joined).
+function Actions.JoinedChannels(rt)
+  local names = {}
+  local getChannelList = (rt and rt.getChannelList) or globalFn("GetChannelList")
+  local getChannelName = (rt and rt.getChannelName) or globalFn("GetChannelName")
+  if type(getChannelList) ~= "function" then
+    return names
+  end
+  local raw = { pcall(getChannelList) }
+  if not raw[1] then
+    return names
+  end
+  -- 3.3.5 shape: repeating (id, name) varargs. A table answer (the other
+  -- documented shape) is read entry-wise instead.
+  if type(raw[2]) == "table" then
+    for _, entry in ipairs(raw[2]) do
+      local id = type(entry) == "table" and entry.id or entry
+      local name = type(entry) == "table" and entry.name or nil
+      if type(name) ~= "string" and type(getChannelName) == "function" and type(id) == "number" then
+        local okName, _, channelName = pcall(getChannelName, id)
+        if okName and type(channelName) == "string" then
+          name = channelName
+        end
+      end
+      if type(name) == "string" and name ~= "" then
+        names[#names + 1] = name
+      end
+    end
+    return names
+  end
+  local index = 2
+  while raw[index] ~= nil do
+    local id = raw[index]
+    local name = raw[index + 1]
+    if type(name) ~= "string" and type(getChannelName) == "function" and type(id) == "number" then
+      local okName, _, channelName = pcall(getChannelName, id)
+      if okName and type(channelName) == "string" then
+        name = channelName
+      end
+    end
+    if type(name) == "string" and name ~= "" then
+      names[#names + 1] = name
+    end
+    index = index + 2
+  end
+  return names
 end
 
 -- ── Client predicates ────────────────────────────────────────────────────────

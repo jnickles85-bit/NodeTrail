@@ -80,6 +80,7 @@ Modules/Whispers/Core.lua
 Modules/Whispers/Filters.lua
 Modules/Whispers/Identity.lua
 Modules/Whispers/Ingest.lua
+Modules/Whispers/Mention.lua
 Modules/Whispers/MessageSplit.lua
 Modules/Whispers/Pending.lua
 Modules/Whispers/Retention.lua

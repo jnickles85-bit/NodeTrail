@@ -86,6 +86,9 @@ for index, entry in ipairs(tocLines) do
 end
 local WHISPER_ORDER = {
   "Modules/Whispers/Identity.lua",
+  -- Card 4: the mention detector loads right after Identity, before the
+  -- modules (Store/Ingest/Window) that paint and flag mentions.
+  "Modules/Whispers/Mention.lua",
   "Modules/Whispers/TextLimits.lua",
   "Modules/Whispers/MessageSplit.lua",
   "Modules/Whispers/Retention.lua",
@@ -557,8 +560,8 @@ for eventName in pairs(eventFrame.events) do
   frameEventCount = frameEventCount + 1
   check(WGood.Ingest.EVENTS ~= nil, "Ingest.EVENTS exists")
 end
-check(frameEventCount == #WGood.Ingest.EVENTS and frameEventCount == 11,
-  "the event frame registered the 11 ingest events, got " .. frameEventCount)
+check(frameEventCount == #WGood.Ingest.EVENTS and frameEventCount == 25,
+  "the event frame registered the 25 ingest events (got " .. frameEventCount .. ")")
 -- WhisperMessenger parity FOUNDATION (Dec 28 2026): the comm channel has its
 -- OWN frame (so a malformed addon message can never trip the chat ingest
 -- failsafe); the chat frame still carries no addon event (A3's old pin, now

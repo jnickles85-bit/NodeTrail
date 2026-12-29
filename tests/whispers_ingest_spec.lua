@@ -60,6 +60,12 @@ local expected = {
   "CAN_LOCAL_WHISPER_TARGET_RESPONSE", "CHAT_MSG_BN_WHISPER",
   "CHAT_MSG_BN_WHISPER_INFORM", "CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE",
   "CHAT_MSG_SYSTEM", "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT",
+  -- Card 4: group + channel capture.
+  "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
+  "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING",
+  "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER",
+  "CHAT_MSG_CHANNEL", "CHAT_MSG_CHANNEL_NOTICE", "CHAT_MSG_CHANNEL_NOTICE_USER",
+  "CHANNEL_UI_UPDATE", "CHANNEL_COUNT_UPDATED",
 }
 local registeredSet = {}
 for _, eventName in ipairs(Ingest.EVENTS) do
@@ -72,7 +78,7 @@ local eventCount = 0
 for _ in pairs(registeredSet) do
   eventCount = eventCount + 1
 end
-check(eventCount == #expected, "no event beyond the 11 is registered (got " .. eventCount .. ")")
+check(eventCount == #expected, "no event beyond the 25 is registered (got " .. eventCount .. ")")
 check(registeredSet["CHAT_MSG_ADDON"] == nil, "A3: CHAT_MSG_ADDON is not registered in P1")
 check(registeredSet["BN_CHAT_MSG_ADDON"] == nil, "A3: BN_CHAT_MSG_ADDON is not registered in P1")
 
@@ -92,7 +98,7 @@ for eventName in pairs(createdFrame.events) do
   frameEvents = frameEvents + 1
   check(registeredSet[eventName] == true, "the frame registered only ingest events, got " .. tostring(eventName))
 end
-check(frameEvents == #expected, "the frame registered all 11 events (got " .. frameEvents .. ")")
+check(frameEvents == #expected, "the frame registered all 25 events (got " .. frameEvents .. ")")
 check(type(createdFrame.scripts.OnEvent) == "function", "the frame carries an OnEvent script")
 _G.CreateFrame = nil
 

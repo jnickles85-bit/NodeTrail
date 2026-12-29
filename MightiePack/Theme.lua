@@ -2066,6 +2066,9 @@ function T.Dropdown(parent, opts)
         call(row, "SetPoint", "TOPRIGHT", menu, "TOPRIGHT", -T.space.xs, -y)
         row._entry = entry
         local txt = (entry.current and "> " or "") .. tostring(entry.label or "")
+        if entry.checked ~= nil then
+          txt = (entry.checked and "[x] " or "[ ] ") .. txt
+        end
         if type(row._label) == "table" then call(row._label, "SetText", txt) end
         call(row, "SetText", txt)
         if isDisabled then
