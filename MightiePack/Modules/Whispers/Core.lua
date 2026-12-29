@@ -55,6 +55,11 @@ W.SETTINGS_DEFAULTS = {
   -- OFF means nothing is sent on the channel for that feature.
   trueSeenReceipts = true,       -- send + show true Seen receipts for pack peers
   typingIndicators = true,       -- send + show "typing…" for pack peers
+  -- Bundle A-2 (Who.lua): the original's "Look up players with /who" gate.
+  -- ON by default (a missing saved key counts as on, exactly as the original's
+  -- WhoLookup.SetEnabled(settings.whoLookups ~= false) does); off = no /who
+  -- query ever goes out.
+  whoLookups = true,
 }
 
 -- Fill order for the keys that are actually written at Enable. playSoundOnWhisper
@@ -74,6 +79,7 @@ W.SETTINGS_FILL_KEYS = {
   "sentSound",
   "trueSeenReceipts",
   "typingIndicators",
+  "whoLookups",
 }
 
 function W.FillSettingsDefaults(settings)
@@ -121,6 +127,8 @@ W.USER_SETTINGS = {
   -- Pack Settings page writes through SetUserSetting, and Comm reads them live.
   "trueSeenReceipts",
   "typingIndicators",
+  -- Bundle A-2: the /who lookup gate (Who.lua reads it live on every lookup).
+  "whoLookups",
 }
 
 W.DAY_SECONDS = 86400
@@ -551,6 +559,15 @@ function W.AlertIncoming(rt, conversationKey, message, isActive)
   end
   if isActive then
     return false
+  end
+  -- Bundle A-2: a muted thread collects silently — no alert, no sound, no
+  -- taskbar flash, no toast (the store also leaves its unread count alone).
+  if type(rt) == "table" and type(rt.store) == "table"
+    and Store ~= nil and type(Store.Find) == "function" then
+    local conversation = Store.Find(rt.store, conversationKey)
+    if Store.IsMuted ~= nil and Store.IsMuted(conversation) then
+      return false
+    end
   end
   local now = type(rt.now) == "function" and rt.now() or 0
   rt.lastAlertAtByConversation = type(rt.lastAlertAtByConversation) == "table" and rt.lastAlertAtByConversation or {}
@@ -1139,6 +1156,13 @@ function W.Enable(def)
   local Comm = W.Comm
   if type(Comm) == "table" and type(Comm.Enable) == "function" then
     pcall(Comm.Enable, rt)
+  end
+  -- 6c. Bundle A-2: the /who lookup + presence frame ("MightiePackWhispersWho").
+  -- Its own frame like the comm channel: a presence event must never trip the
+  -- chat ingest failsafe.
+  local Who = W.Who
+  if type(Who) == "table" and type(Who.Enable) == "function" then
+    pcall(Who.Enable, rt)
   end
   W.RegisterSlash()
   Filters.Sync(rt)
