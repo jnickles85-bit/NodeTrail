@@ -313,9 +313,24 @@ function Actions.ThreadMenuOptions(rt, thread, state)
   return options
 end
 
--- Joined channel base names, from GetChannelList (repeating id/name pairs on
--- 3.3.5) resolved through GetChannelName. Defensive: any missing or throwing
--- API answers an empty list (the + checklist then says nothing is joined).
+-- Joined channel names, from GetChannelList, resolved through GetChannelName.
+-- WoW Forever 1.60.1 returns repeating (id, name, disabled) TRIPLES
+-- (API:GetChannelList rev 6808768, Forever-tagged; Mastercraft 2.5.4 and
+-- LayerSwap 1.14.92 on the installed client both step by 3); a legacy client
+-- returns repeating (id, name) PAIRS, and a table answer is read entry-wise.
+-- The varargs stride is read off raw[4]: a boolean there is the first
+-- channel's `disabled` flag (triples), a number or nil is the next id / the
+-- end (pairs).
+--
+-- `disabled` is a usability flag — the wiki defines it as a channel you
+-- cannot use right now — NOT membership, so it does not drop the channel
+-- here: the + checklist lists every JOINED channel regardless, and whether a
+-- send is possible stays Send's own channelIndexFor / read-only check. (A
+-- name-only list cannot grey a row; an entries API would be a separate card.)
+--
+-- An entry whose name is missing/empty — and that GetChannelName(id) cannot
+-- name — is skipped. Defensive: any missing or throwing API answers an empty
+-- list (the + checklist then says nothing is joined).
 function Actions.JoinedChannels(rt)
   local names = {}
   local getChannelList = (rt and rt.getChannelList) or globalFn("GetChannelList")
@@ -327,28 +342,7 @@ function Actions.JoinedChannels(rt)
   if not raw[1] then
     return names
   end
-  -- 3.3.5 shape: repeating (id, name) varargs. A table answer (the other
-  -- documented shape) is read entry-wise instead.
-  if type(raw[2]) == "table" then
-    for _, entry in ipairs(raw[2]) do
-      local id = type(entry) == "table" and entry.id or entry
-      local name = type(entry) == "table" and entry.name or nil
-      if type(name) ~= "string" and type(getChannelName) == "function" and type(id) == "number" then
-        local okName, _, channelName = pcall(getChannelName, id)
-        if okName and type(channelName) == "string" then
-          name = channelName
-        end
-      end
-      if type(name) == "string" and name ~= "" then
-        names[#names + 1] = name
-      end
-    end
-    return names
-  end
-  local index = 2
-  while raw[index] ~= nil do
-    local id = raw[index]
-    local name = raw[index + 1]
+  local function pushName(id, name)
     if type(name) ~= "string" and type(getChannelName) == "function" and type(id) == "number" then
       local okName, _, channelName = pcall(getChannelName, id)
       if okName and type(channelName) == "string" then
@@ -358,7 +352,22 @@ function Actions.JoinedChannels(rt)
     if type(name) == "string" and name ~= "" then
       names[#names + 1] = name
     end
-    index = index + 2
+  end
+  -- A table answer (the other documented shape) is read entry-wise.
+  if type(raw[2]) == "table" then
+    for _, entry in ipairs(raw[2]) do
+      local id = type(entry) == "table" and entry.id or entry
+      local name = type(entry) == "table" and entry.name or nil
+      pushName(id, name)
+    end
+    return names
+  end
+  -- 1.60.1: repeating (id, name, disabled) triples. Legacy: (id, name) pairs.
+  local stride = type(raw[4]) == "boolean" and 3 or 2
+  local index = 2
+  while raw[index] ~= nil do
+    pushName(raw[index], raw[index + 1])
+    index = index + stride
   end
   return names
 end
