@@ -218,6 +218,7 @@ local Store = W.Store
 local Send = W.Send
 local MessageSplit = W.MessageSplit
 local TextLimits = W.TextLimits
+local Emoji = W.Emoji
 local PerfCounters = W.PerfCounters
 local Comm = W.Comm
 
@@ -467,6 +468,14 @@ local M = {
   -- counts glyphs at 8px each (wider than the box font's average advance).
   COMPOSER_MEASURE_SLACK = 8,
   COMPOSER_FALLBACK_CHAR = 8,
+  -- Bundle B: the composer emoji button (32 wide, box height) and its
+  -- grid palette above the footer: 8 columns of 28px cells, a 24px
+  -- header row and 8px padding on the pack's Carbon spacing.
+  EMOJI_BUTTON_WIDTH = 32,
+  EMOJI_CELL = 28,
+  EMOJI_PAD = 8,
+  EMOJI_HEADER_HEIGHT = 24,
+  EMOJI_GLYPH_SIZE = 16,
   CONTACT_SEARCH_HEIGHT = 32,
   CONTACT_SEARCH_MARGIN = 8,
   ROW_HEIGHT = 48,
@@ -1769,6 +1778,23 @@ end
 
 -- Only ever called from an explicit user action (starting a whisper, opening
 -- the target entry) — never on an incoming whisper (A10).
+-- Bundle B: nil-safe behaviour-setting reads. A missing key (an old
+-- save, or a harness that built the runtime by hand) falls back to the
+-- default, so a toggle never reads as on-or-off by accident.
+function Win.Setting(key, default)
+  local rt = W.rt
+  local settings = type(rt) == "table" and type(rt.accountState) == "table"
+    and rt.accountState.settings or nil
+  if type(settings) == "table" and settings[key] ~= nil then
+    return settings[key]
+  end
+  return default
+end
+
+function Win.SettingOn(key, default)
+  return Win.Setting(key, default) == true
+end
+
 function Win.FocusComposer()
   local edit = W.composer
   if type(edit) == "table" then
@@ -2811,8 +2837,20 @@ local function onKeyDown(_, key)
   if key ~= "ESCAPE" then
     return
   end
+  -- Bundle B: an open emoji palette eats the first Esc (and closes);
+  -- the window underneath stays put.
+  if type(Win.CloseEmojiPalette) == "function" and Win.CloseEmojiPalette() then
+    return
+  end
+  -- Bundle B (escClosesWindow, default ON): Esc hides the window at
+  -- once, composer focus or not. OFF restores the two-step rule: the
+  -- first Esc clears the composer focus, the next Esc hides.
+  if Win.SettingOn("escClosesWindow", true) then
+    setPropagate(W.frame, false)
+    Win.Hide()
+    return
+  end
   if Win.ComposerHasFocus() then
-    -- Esc clears the composer focus first; the window stays open (A10).
     Win.ClearComposerFocus()
     return
   end
@@ -3107,10 +3145,19 @@ local function ensureFrame()
   call(f, "EnableMouse", true)
   call(f, "RegisterForDrag", "LeftButton")
   call(f, "SetScript", "OnDragStart", function(self)
+    -- Bundle B: a locked window position refuses the drag outright.
+    if Win.SettingOn("lockWindowPosition", false) then
+      return
+    end
+    -- Bundle B: dim while the window is being moved (restored on stop).
+    if Win.SettingOn("dimWhenMoving", false) then
+      call(self, "SetAlpha", 0.7)
+    end
     call(self, "StartMoving")
   end)
   call(f, "SetScript", "OnDragStop", function(self)
     call(self, "StopMovingOrSizing")
+    call(self, "SetAlpha", 1)
     -- StartMoving flags the frame user-placed (the client's layout cache would
     -- then own its geometry); clear it again so our saved table stays the only
     -- source (Defect 2).
@@ -3619,6 +3666,23 @@ local function ensureFrame()
   W.sendBtn = headerButton(footer, "Send", M.SEND_BUTTON_WIDTH, BUTTON_FACES.send,
     function() Win.SendComposer() end, M.COMPOSER_EDIT_HEIGHT)
 
+  -- Bundle B: the emoji button, 32 wide between the box and Send. Its
+  -- OnMouseDown snapshots the caret BEFORE the click can steal focus,
+  -- so an insert lands where the player was typing, not at the end.
+  W.emojiBtn = headerButton(footer, ":)", M.EMOJI_BUTTON_WIDTH, BUTTON_FACES.ghost,
+    function() Win.ToggleEmojiPalette() end, M.COMPOSER_EDIT_HEIGHT,
+    { title = "Emoji", body = "Insert a heart, hand, face or symbol into your message, at the cursor." })
+  if type(W.emojiBtn) == "table" then
+    call(W.emojiBtn, "SetScript", "OnMouseDown", function()
+      local edit = W.composer
+      if type(edit) ~= "table" then return end
+      local okText, value = call(edit, "GetText")
+      local okCursor, cursor = call(edit, "GetCursorPosition")
+      W._emojiAnchorText = (okText and type(value) == "string") and value or ""
+      W._emojiAnchorCursor = (okCursor and type(cursor) == "number") and cursor or #W._emojiAnchorText
+    end)
+  end
+
   -- W-01: the send-status line under the composer. It sits in the footer's
   -- own bottom band (the footer grows by STATUS_LINE_HEIGHT while it shows —
   -- See Win.CalculateLayout / Win.Relayout) and reads in textPrimary: the
@@ -4110,8 +4174,15 @@ function Win.Relayout()
     call(composerBg, "ClearAllPoints")
     call(composerBg, "SetPoint", "TOPLEFT", footer, "TOPLEFT", M.COMPOSER_PAD_X, -M.COMPOSER_PAD_Y)
     call(composerBg, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
-      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
+      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.EMOJI_BUTTON_WIDTH
+        + 2 * M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
     call(composerBg, "SetHeight", layout.composerEditHeight)
+  end
+  if type(W.emojiBtn) == "table" then
+    call(W.emojiBtn, "ClearAllPoints")
+    call(W.emojiBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
+      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
+    call(W.emojiBtn, "SetSize", M.EMOJI_BUTTON_WIDTH, layout.composerEditHeight)
   end
   if type(W.sendBtn) == "table" then
     call(W.sendBtn, "ClearAllPoints")
@@ -4138,6 +4209,9 @@ function Win.Relayout()
   end
   if type(W.sendBtn) == "table" then
     if composerUsable then call(W.sendBtn, "Show") else call(W.sendBtn, "Hide") end
+  end
+  if type(W.emojiBtn) == "table" then
+    if composerUsable then call(W.emojiBtn, "Show") else call(W.emojiBtn, "Hide") end
   end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
@@ -5242,7 +5316,9 @@ function Win.PaintHeaderThread()
     local whoLine = hasThread and type(conversation) == "table"
       and whoCall("CachedLine", rt, conversation) or nil
     if type(whoLine) == "table" then
-      if type(whoLine.level) == "number" then
+      -- Bundle B: showPlayerLevels (default ON) gates only the level
+      -- word; race and class still show when the toggle is off.
+      if Win.SettingOn("showPlayerLevels", true) and type(whoLine.level) == "number" then
         local levelText = "Level " .. tostring(whoLine.level)
         local lr, lg, lb = whoCall("LevelColor", whoLine.level)
         if type(lr) == "number" then
@@ -5447,11 +5523,19 @@ function Win.Show()
   -- Opening the window never auto-opens the rail (§2.3): the snapshot makes the
   -- unread that was waiting while the window was hidden count as already seen.
   Win.SnapshotUnread()
+  -- Bundle B: autoFocusChatInput puts the caret in the composer on
+  -- open (default OFF — an incoming whisper never focuses, A10).
+  if Win.SettingOn("autoFocusChatInput", false) then
+    Win.FocusComposer()
+  end
   return true
 end
 
 function Win.Hide()
   Win.ClearComposerFocus()
+  if type(Win.CloseEmojiPalette) == "function" then
+    Win.CloseEmojiPalette()
+  end
   -- Closing the window ends any typing signal on the comm channel.
   commCall("StopTyping", W.rt)
   if type(W.frame) == "table" then
@@ -6188,6 +6272,11 @@ function Win.SendComposer()
     W._limitBusy = false
     W._acceptedText = nil
     W._acceptedCursor = 0
+    -- Bundle B: deselectAfterSend leaves the keyboard with the game
+    -- instead of the (now empty) composer.
+    if Win.SettingOn("deselectAfterSend", false) then
+      Win.ClearComposerFocus()
+    end
     -- The box was cleared inside the busy guard, so its own handler returned
     -- early: Send goes back to idle and the placeholder comes back here.
     refreshComposerChrome()
@@ -6259,6 +6348,207 @@ end
 -- The OnHyperlinkClick script signature a transcript row will carry.
 function Win.OnHyperlinkClick(_, link, text, button)
   return Win.HandleHyperlinkClick(link, text, button)
+end
+
+-- ── Emoji palette (Bundle B, parity Card 5) ────────────────────────────────
+-- A grid popup above the composer footer, one at a time: Escape (frame
+-- OnKeyDown) and a full-screen click catcher close it, picking an entry
+-- inserts it at the caret and closes. No protected calls, so it is
+-- combat-safe; opening it never touches a secure frame.
+function Win.InsertEmoji(emoji)
+  if type(Emoji) ~= "table" or type(Emoji.InsertAt) ~= "function" then
+    return false
+  end
+  local edit = W.composer
+  if type(edit) ~= "table" then
+    return false
+  end
+  -- The caret anchor snapshotted on the button's OnMouseDown (before the
+  -- click could steal focus); fall back to the live box state.
+  local okText, value = call(edit, "GetText")
+  local text = (okText and type(value) == "string") and value
+    or (type(W._emojiAnchorText) == "string" and W._emojiAnchorText) or ""
+  local okCursor, cursor = call(edit, "GetCursorPosition")
+  local caret = (okCursor and type(cursor) == "number") and cursor
+    or tonumber(W._emojiAnchorCursor) or #text
+  -- A live anchor only counts when the box still holds the snapshotted
+  -- text; otherwise the player typed since, and the live caret wins.
+  if type(W._emojiAnchorText) == "string" and W._emojiAnchorText == text
+    and type(W._emojiAnchorCursor) == "number" then
+    caret = W._emojiAnchorCursor
+  end
+  local cap = type(TextLimits) == "table" and TextLimits.LONG_MESSAGE_MAX_BYTES or 799
+  if not Emoji.FitsIn(text, emoji, cap) then
+    return false
+  end
+  local newText, newCaret = Emoji.InsertAt(text, caret, emoji)
+  W._limitBusy = true
+  call(edit, "SetText", newText)
+  call(edit, "SetCursorPosition", newCaret)
+  W._limitBusy = false
+  W._acceptedText = newText
+  W._acceptedCursor = newCaret
+  refreshComposerChrome()
+  updateComposerGrowth(edit)
+  Win.CloseEmojiPalette()
+  Win.FocusComposer()
+  return true
+end
+
+-- Returns true when a palette was open and is now closed.
+function Win.CloseEmojiPalette()
+  if type(W.emojiPalette) ~= "table" then
+    return false
+  end
+  local wasOpen = W._emojiOpen == true
+  call(W.emojiPalette, "Hide")
+  if type(W.emojiCatcher) == "table" then
+    call(W.emojiCatcher, "Hide")
+  end
+  W._emojiOpen = false
+  return wasOpen
+end
+
+function Win.EmojiPaletteIsOpen()
+  return W._emojiOpen == true and type(W.emojiPalette) == "table"
+end
+
+-- Layering (B2 round 2): the palette and its click catcher share the
+-- FULLSCREEN_DIALOG strata, with the palette one level above the
+-- catcher — the T.Dropdown pattern (Theme.lua). Strata outranks level,
+-- so a DIALOG palette under a FULLSCREEN_DIALOG catcher lost every
+-- click to the catcher: a cell click closed the palette instead of
+-- inserting. The level rides the parent's own level (+10, as T.Dropdown
+-- rides its face's), which keeps the palette above the catcher whether
+-- the client's level read is absolute or parent-relative; Toggle then
+-- puts the catcher one level under the palette's reported level.
+local function layerEmojiPalette(palette, parent)
+  call(palette, "SetFrameStrata", "FULLSCREEN_DIALOG")
+  local base = 0
+  if type(parent) == "table" and type(parent.GetFrameLevel) == "function" then
+    local okLvl, lvl = pcall(parent.GetFrameLevel, parent)
+    if okLvl and type(lvl) == "number" then base = lvl end
+  end
+  call(palette, "SetFrameLevel", base + 10)
+end
+
+local function ensureEmojiPalette()
+  if type(W.emojiPalette) == "table" then
+    return W.emojiPalette
+  end
+  local footer = W.composerFooter
+  if type(footer) ~= "table" or type(Emoji) ~= "table" or type(Emoji.LIST) ~= "table" then
+    return nil
+  end
+  local cols = Emoji.COLUMNS or 8
+  local rows = math.ceil(#Emoji.LIST / cols)
+  local width = cols * M.EMOJI_CELL + M.EMOJI_PAD * 2
+  local height = M.EMOJI_HEADER_HEIGHT + rows * M.EMOJI_CELL + M.EMOJI_PAD
+  local palette = T.Panel(footer, { bg = "panelDeep", edge = "cardLine" })
+  if type(palette) ~= "table" then
+    return nil
+  end
+  W.emojiPalette = palette
+  call(palette, "SetSize", width, height)
+  call(palette, "SetPoint", "BOTTOMLEFT", footer, "BOTTOMLEFT", M.COMPOSER_PAD_X, 8)
+  -- Same strata as the catcher, one level above it (see
+  -- layerEmojiPalette) — set before the cells so they are born above it.
+  layerEmojiPalette(palette, footer)
+  call(palette, "EnableKeyboard", true)
+  call(palette, "SetScript", "OnKeyDown", function(_, key)
+    if key == "ESCAPE" then
+      Win.CloseEmojiPalette()
+    end
+  end)
+  local header = T.Text(palette, "small", "textMeta", "Emoji")
+  if type(header) == "table" then
+    sizeText(header, M.LABEL_SIZE)
+    call(header, "SetPoint", "TOPLEFT", palette, "TOPLEFT", M.EMOJI_PAD, -M.EMOJI_PAD)
+    call(header, "SetJustifyH", "LEFT")
+  end
+  for index, entry in ipairs(Emoji.LIST) do
+    local col = (index - 1) % cols
+    local row = math.floor((index - 1) / cols)
+    local cell = T.Fill(palette, "windowBg", { kind = "Button", alpha = 0 })
+    if type(cell) == "table" then
+      call(cell, "SetSize", M.EMOJI_CELL, M.EMOJI_CELL)
+      call(cell, "SetPoint", "TOPLEFT", palette, "TOPLEFT",
+        M.EMOJI_PAD + col * M.EMOJI_CELL, -(M.EMOJI_PAD + M.EMOJI_HEADER_HEIGHT + row * M.EMOJI_CELL))
+      local glyph = T.Text(cell, "small", "textPrimary", entry.text)
+      if type(glyph) == "table" then
+        sizeText(glyph, M.EMOJI_GLYPH_SIZE)
+        call(glyph, "SetPoint", "CENTER", cell, "CENTER", 0, 0)
+        call(glyph, "SetJustifyH", "CENTER")
+      end
+      local emojiText = entry.text
+      call(cell, "SetScript", "OnClick", function()
+        Win.InsertEmoji(emojiText)
+      end)
+      call(cell, "SetScript", "OnEnter", function(self)
+        if type(T.Tooltip) == "function" and type(entry.label) == "string" then
+          T.Tooltip(self, entry.label, "")
+        end
+      end)
+      call(cell, "SetScript", "OnLeave", function()
+        if type(T.HideTooltip) == "function" then
+          T.HideTooltip()
+        end
+      end)
+    end
+  end
+  call(palette, "Hide")
+  return palette
+end
+
+function Win.ToggleEmojiPalette()
+  if Win.EmojiPaletteIsOpen() then
+    Win.CloseEmojiPalette()
+    return false
+  end
+  local palette = ensureEmojiPalette()
+  if type(palette) ~= "table" then
+    return false
+  end
+  -- One click catcher: any click that is not a cell closes the palette.
+  -- Built the way T.Dropdown builds its outside-click catcher
+  -- (Theme.lua): a full-screen button at FULLSCREEN_DIALOG, one frame
+  -- level below the palette, so it sits above the Whispers window
+  -- (MEDIUM) and the rest of the UI — a LOW catcher would only ever
+  -- see clicks over the world. The palette itself rides the same
+  -- FULLSCREEN_DIALOG strata one level above the catcher (see
+  -- layerEmojiPalette), so cell clicks land on the cells and only
+  -- clicks outside the palette hit the catcher. OnMouseDown (not
+  -- OnClick) closes it.
+  local parent = rawget(_G, "UIParent")
+  if type(parent) == "table" and type(W.emojiCatcher) ~= "table" then
+    local catcher = T.Fill(parent, "panelDeep", { kind = "Button", alpha = 0 })
+    if type(catcher) == "table" then
+      call(catcher, "SetAllPoints", parent)
+      call(catcher, "SetFrameStrata", "FULLSCREEN_DIALOG")
+      call(catcher, "SetScript", "OnMouseDown", function()
+        Win.CloseEmojiPalette()
+      end)
+      call(catcher, "SetScript", "OnMouseWheel", function()
+        Win.CloseEmojiPalette()
+      end)
+      W.emojiCatcher = catcher
+    end
+  end
+  if type(W.emojiCatcher) == "table" then
+    -- Re-assert the palette's layering on every open, then keep the
+    -- catcher one level under the palette in the same strata.
+    layerEmojiPalette(palette, W.composerFooter)
+    if type(palette.GetFrameLevel) == "function" then
+      local okLvl, paletteLvl = pcall(palette.GetFrameLevel, palette)
+      if okLvl and type(paletteLvl) == "number" then
+        call(W.emojiCatcher, "SetFrameLevel", math.max(0, paletteLvl - 1))
+      end
+    end
+    call(W.emojiCatcher, "Show")
+  end
+  call(palette, "Show")
+  W._emojiOpen = true
+  return true
 end
 
 -- ── Retired by Layout B ──────────────────────────────────────────────────────
@@ -6402,6 +6692,41 @@ function Win.UnreadTooltipLines(limit)
   return lines
 end
 
+-- Bundle B: a short preview of the newest message anywhere (the
+-- floating button's hover preview), or nil when nothing has arrived.
+-- One line, folded and cut at TOAST_PREVIEW_MAX, like the toast's.
+function Win.NewestPreviewLine()
+  local rt = W.rt
+  if type(rt) ~= "table" or type(rt.store) ~= "table" then
+    return nil
+  end
+  local bestAt, bestTitle, bestPreview = nil, nil, nil
+  Store.ForEachConversation(rt.store, function(_, conversation)
+    if type(conversation) == "table" then
+      local preview = Win.ThreadPreview(conversation)
+      if type(preview) == "string" and preview ~= "" then
+        local at = tonumber(conversation.lastActivityAt) or 0
+        if bestAt == nil or at > bestAt then
+          bestAt, bestPreview = at, preview
+          bestTitle = Win.ThreadTitle(conversation)
+            or conversation.displayName or conversation.contactDisplayName
+        end
+      end
+    end
+  end)
+  if bestPreview == nil then
+    return nil
+  end
+  local short = Win.ToastPreviewText(bestPreview)
+  if type(short) ~= "string" or short == "" then
+    return nil
+  end
+  if type(bestTitle) == "string" and bestTitle ~= "" then
+    return bestTitle .. ": " .. short
+  end
+  return short
+end
+
 -- The reference's tooltip, in the pack's tokens: the title, the unread
 -- senders/counts while the badge is non-zero (#10), then the two bindings the
 -- button answers to.
@@ -6427,7 +6752,12 @@ function Win.ShowIconTooltip(owner)
     for _, line in ipairs(Win.UnreadTooltipLines()) do
       pcall(tip.AddLine, tip, line, r, g, b, true)
     end
-    pcall(tip.AddLine, tip, "Open/close: /wm", r, g, b, true)
+    -- Bundle B: the newest message's short preview under the badge counts.
+    local preview = Win.NewestPreviewLine()
+    if type(preview) == "string" and preview ~= "" then
+      pcall(tip.AddLine, tip, preview, r, g, b, true)
+    end
+    pcall(tip.AddLine, tip, "Open/close: /wm or CTRL-O", r, g, b, true)
     pcall(tip.AddLine, tip, "Shift-click: mark all as read", r, g, b, true)
   end
   if type(tip.Show) == "function" then
@@ -6446,6 +6776,7 @@ function Win.UpdateIcon()
     return false
   end
   local unreadTotal = Win.UnreadTotal()
+  W._iconPreview = Win.NewestPreviewLine()
   local badgeText = Win.BadgeText(unreadTotal)
   if type(W.iconBadge) == "table" then
     if badgeText ~= nil then
@@ -6880,7 +7211,12 @@ function Win.AttachCombatWatcher()
   if type(frame.SetScript) == "function" then
     pcall(frame.SetScript, frame, "OnEvent", function(_, event)
       if event == "PLAYER_REGEN_DISABLED" then
-        if Win.CLEAR_FOCUS_ON_COMBAT_START then
+        -- Bundle B: hideOnCombat closes the window on combat start,
+        -- alongside (not replacing) the auto-open queue rule — the
+        -- unread stays in the store and re-opens the rail on regen.
+        if Win.SettingOn("hideOnCombat", false) then
+          Win.Hide()
+        elseif Win.CLEAR_FOCUS_ON_COMBAT_START then
           Win.ClearComposerFocus()
         end
       elseif event == "PLAYER_REGEN_ENABLED" then
@@ -6890,6 +7226,57 @@ function Win.AttachCombatWatcher()
   end
   W._combatFrame = frame
   return frame
+end
+
+-- Bundle B: the CTRL-O keybind, declared in MightiePack/Bindings.xml
+-- (category="MightiePack", default="CTRL-O") so it appears in Key
+-- Bindings under MightiePack — bindings are enumerated at startup, so a
+-- declaration is what lists it, not this Lua. The handler body in
+-- Bindings.xml calls Win.Toggle; this function installs the same global
+-- handler and, only when the client has no binding for the id yet,
+-- binds CTRL-O and saves it. The already-bound guard reads the real
+-- lookup-by-command API, GetBindingKey(command); SaveBindings takes
+-- the numeric binding set from GetCurrentBindingSet(), never a string.
+-- Every call is guarded/fail-open: a missing or erroring API leaves
+-- the declared default in place.
+Win.BINDING_ID = "MIGHTIEPACK_WHISPERS_TOGGLE"
+
+function Win.RegisterBinding()
+  _G[Win.BINDING_ID] = function()
+    Win.Toggle()
+  end
+  local lockdown = rawget(_G, "InCombatLockdown")
+  if type(lockdown) == "function" then
+    local ok, locked = pcall(lockdown)
+    if ok and locked then
+      return false
+    end
+  end
+  local getBindingKey = rawget(_G, "GetBindingKey")
+  if type(getBindingKey) == "function" then
+    local ok, bound = pcall(getBindingKey, Win.BINDING_ID)
+    if ok and type(bound) == "string" and bound ~= "" then
+      W._bindingRegistered = true
+      return true
+    end
+  end
+  local setBinding = rawget(_G, "SetBinding")
+  if type(setBinding) ~= "function" then
+    return false
+  end
+  if not pcall(setBinding, "CTRL-O", Win.BINDING_ID) then
+    return false
+  end
+  local save = rawget(_G, "SaveBindings")
+  local currentSet = rawget(_G, "GetCurrentBindingSet")
+  if type(save) == "function" and type(currentSet) == "function" then
+    local ok, bindingSet = pcall(currentSet)
+    if ok and type(bindingSet) == "number" then
+      pcall(save, bindingSet)
+    end
+  end
+  W._bindingRegistered = true
+  return true
 end
 
 -- ── Bind: the §6 callbacks the engine calls ─────────────────────────────────
@@ -6922,6 +7309,7 @@ function Win.Bind(rt)
   ensureFrame()
   ensureIcon()
   Win.WatermarkActivity()
+  Win.RegisterBinding()
   -- Layout B (§2.3): the rail's unread high-water snapshot starts at bind, so
   -- history that predates the bind never auto-opens the rail.
   Win.SnapshotUnread()
