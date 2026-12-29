@@ -41,6 +41,7 @@ local W = pkg.Whispers or {}
 pkg.Whispers = W
 
 local Store = W.Store
+local Moderation = W.Moderation
 
 local Actions = {}
 W.Actions = Actions
@@ -950,7 +951,24 @@ function Actions.MenuOptions(rt, contact, state)
   local conversation = type(contact.conversation) == "table" and contact.conversation or {}
   local muted = conversation.muted == true
   local notifyOn = conversation.notifyOnline == true
-  return {
+  -- Moderation: Block for 1 day / 1 week / Forever — one row when the player
+  -- is already blocked (Unblock). The state reads the live block list (an
+  -- expired entry is already gone).
+  local blocked = type(Moderation) == "table" and type(Moderation.BlockStateForContact) == "function"
+    and Moderation.BlockStateForContact(rt, contact) or nil
+  local blockRows
+  if blocked ~= nil then
+    blockRows = {
+      { value = "unblock", label = "Unblock" },
+    }
+  else
+    blockRows = {
+      { value = "block_day", label = "Block for 1 day" },
+      { value = "block_week", label = "Block for 1 week" },
+      { value = "block_forever", label = "Block forever" },
+    }
+  end
+  local rows = {
     { value = "invite_party", label = "Invite to Party",
       disabled = not Actions.InviteToPartyRule(rt, contact) },
     { value = "invite_guild", label = "Invite to Guild",
@@ -973,6 +991,11 @@ function Actions.MenuOptions(rt, contact, state)
       disabled = not Actions.HasExportableMessages(contact) },
     { value = "delete", danger = true, label = "Delete" },
   }
+  -- The block rows join the first section, right after Ignore / Unignore.
+  for index = #blockRows, 1, -1 do
+    table.insert(rows, 6, blockRows[index])
+  end
+  return rows
 end
 
 -- Run one game-action row; the conversation rows (toggle_read / pin / delete /
@@ -1000,6 +1023,34 @@ function Actions.SelectGame(rt, key, value)
       return false
     end
     return Actions.SetIgnored(rt, contact, not state)
+  elseif value == "block_day" or value == "block_week" or value == "block_forever" then
+    if type(Moderation) ~= "table" or type(Moderation.BlockContact) ~= "function" then
+      return false
+    end
+    local duration = value == "block_day" and "day" or value == "block_week" and "week" or "forever"
+    local record = Moderation.BlockContact(rt, contact, duration)
+    if record == nil then
+      return false
+    end
+    if type(rt.refreshWindow) == "function" then
+      rt.refreshWindow()
+    end
+    if type(rt.scheduleRefresh) == "function" then
+      rt.scheduleRefresh("moderation")
+    end
+    return true
+  elseif value == "unblock" then
+    if type(Moderation) ~= "table" or type(Moderation.UnblockContact) ~= "function" then
+      return false
+    end
+    local unblocked = Moderation.UnblockContact(rt, contact)
+    if type(rt.refreshWindow) == "function" then
+      rt.refreshWindow()
+    end
+    if type(rt.scheduleRefresh) == "function" then
+      rt.scheduleRefresh("moderation")
+    end
+    return unblocked
   end
   return false
 end

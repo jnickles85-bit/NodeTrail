@@ -630,6 +630,69 @@ if blockStart and blockEnd and blockEnd > blockStart then
     "S8: the sound box paints the engine's effective A8 value")
 end
 
+-- ── S9: moderation controls — Requests tab toggle, blocked list, keyword rules
+local mod = (type(W) == "table" and type(W.Moderation) == "table") and W.Moderation or nil
+check(mod ~= nil, "S9: the Moderation engine is on the running module")
+local reqBox = boxes.WhispersRequestsTab
+check(type(reqBox) == "table", "S9: the page carries the Requests tab toggle (WhispersRequestsTab)")
+if type(reqBox) == "table" then
+  check(reqBox:IsShown() == true and reqBox:GetParent():IsShown() == true,
+    "S9: the Requests tab toggle is shown while Whispers is on")
+  check(reqBox:GetChecked() == false, "S9: the Requests tab box starts unticked (default OFF)")
+  reqBox:SetChecked(true)
+  C.FireScript(reqBox, "OnClick")
+  check(settings.requestsTab == true, "S9: ticking the box writes requestsTab = true into the engine's settings")
+  check(mod.RequestsEnabled(rt) == true, "S9: the engine reads requestsTab live (RequestsEnabled)")
+  pkg.SyncOptionsRows()
+  check(boxes.WhispersRequestsTab:GetChecked() == true, "S9: the box re-reads the saved true after the resync")
+  boxes.WhispersRequestsTab:SetChecked(false)
+  C.FireScript(boxes.WhispersRequestsTab, "OnClick")
+  check(settings.requestsTab == false and mod.RequestsEnabled(rt) == false,
+    "S9: unticking the box turns the Requests tab back off")
+end
+-- Keyword rules: Add through the box + Add button, Remove through the row button.
+local kwEdit = boxes.WhispersKeywordEdit
+local kwAdd = boxes.WhispersKeywordAdd
+check(type(kwEdit) == "table" and type(kwAdd) == "table",
+  "S9: the keyword editor carries an input box and an Add button")
+if type(kwEdit) == "table" and type(kwAdd) == "table" then
+  kwEdit:SetText("gold")
+  C.FireScript(kwAdd, "OnClick")
+  local rules = mod.Keywords(rt)
+  check(#rules == 1 and rules[1] == "gold", "S9: Add writes the rule through the engine")
+  check(kwEdit:GetText() == "", "S9: Add clears the input box")
+  local kwEdit2 = boxes.WhispersKeywordEdit
+  -- A second rule through Enter on the box.
+  if type(kwEdit2) == "table" then
+    kwEdit2:SetText("wts")
+    C.FireScript(kwEdit2, "OnEnterPressed")
+  end
+  rules = mod.Keywords(rt)
+  check(#rules == 2 and rules[2] == "wts", "S9: Enter in the box adds a rule too")
+  local rm = boxes.WhispersKeywordRemove1
+  check(type(rm) == "table" and rm:IsShown() == true, "S9: a Remove button appears for each rule")
+  if type(rm) == "table" then
+    C.FireScript(rm, "OnClick")
+    rules = mod.Keywords(rt)
+    check(#rules == 1 and rules[1] == "wts", "S9: Remove deletes the rule through the engine")
+    C.FireScript(boxes.WhispersKeywordRemove1, "OnClick")
+    check(#mod.Keywords(rt) == 0, "S9: the last rule removes cleanly")
+  end
+end
+-- Blocked players: a block row with an Unblock button wired to the engine.
+mod.BlockContact(rt, { channel = "WOW", displayName = "Bother" }, "day")
+pkg.SyncOptionsRows()
+local unblock = boxes.WhispersUnblock1
+check(type(unblock) == "table" and unblock:IsShown() == true,
+  "S9: a blocked player row carries a shown Unblock button")
+check(#mod.Blocks(rt) == 1, "S9: precondition: one live block")
+if type(unblock) == "table" then
+  C.FireScript(unblock, "OnClick")
+  check(#mod.Blocks(rt) == 0, "S9: Unblock removes the block through the engine")
+end
+check(findText("Blocked players — block or unblock from a contact's right-click menu"),
+  "S9: the blocked players heading renders")
+
 if failed == 0 then
   print("whispers_settings_surface_spec: ok (" .. checks .. " checks)")
 else

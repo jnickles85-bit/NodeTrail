@@ -508,6 +508,18 @@ function Send.Handle(rt, payload)
     end
   end
 
+  -- 0b. Moderation: a blocked player is read-only until unblocked — the send
+  -- is refused with the same W-01 status line the Window paints its read-only
+  -- notice from (the Window also hides the composer for a blocked thread).
+  local Moderation = W.Moderation
+  if type(Moderation) == "table" and type(Moderation.IsConversationBlocked) == "function" then
+    local stored = type(rt.store) == "table" and Store.Find(rt.store, conversationKey) or nil
+    local okBlock, blocked = pcall(Moderation.IsConversationBlocked, rt, conversationKey, stored)
+    if okBlock and blocked then
+      return refuse(rt, conversationKey, "Blocked")
+    end
+  end
+
   -- 1. Availability — and, when it refuses, the short reason the window shows
   -- under the composer (W-01): a Battle.net target that cannot be addressed
   -- ("BattleTag mismatch" / "BattleTag not resolved") against a client with no

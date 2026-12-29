@@ -113,7 +113,7 @@ _G.ChatFrameUtil = {
 
 local ENGINE_FILES = {
   "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Emoji.lua",
-  "Retention.lua", "Store.lua", "Transport.lua", "Comm.lua", "Who.lua",
+  "Retention.lua", "Moderation.lua", "Store.lua", "Transport.lua", "Comm.lua", "Who.lua",
   "Pending.lua", "Ingest.lua", "Send.lua", "Filters.lua", "Core.lua",
 }
 

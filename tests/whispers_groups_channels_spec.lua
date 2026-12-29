@@ -347,6 +347,7 @@ local function loadWorld()
   world.pkg.Print = function(msg) world.pkg.printed[#world.pkg.printed + 1] = tostring(msg) end
   local files = { "Theme.lua" }
   for _, name in ipairs({ "Identity.lua", "Mention.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
+    "Moderation.lua",
     "Store.lua", "Transport.lua", "Comm.lua", "Who.lua", "Pending.lua", "Ingest.lua", "Send.lua",
     "Filters.lua", "Core.lua", "Actions.lua" }) do
     files[#files + 1] = "Modules/Whispers/" .. name
