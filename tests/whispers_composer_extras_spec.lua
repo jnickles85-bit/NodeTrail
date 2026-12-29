@@ -25,10 +25,14 @@
 --   X7  Fix round: wireId reactions end to end (two clients) + drafts
 --       restore across a /reload on Show/Toggle/Refresh/Select(active);
 --       Quick button hides at zero saved replies.
---   X8  Draft restore sends no typing frame: a known pack peer gets zero
---       1|T| frames on Show / Toggle / Refresh / Select(active), and one
---       real keystroke after the restore still sends exactly one 1|T|1;
---       chrome, growth and the byte-cap revert still run on restore.
+--   X8  Draft restore sends no typing-start frame: a known pack peer gets zero
+--       1|T| frames on Show / Toggle / Refresh / Select(active) when nothing
+--       was announced, and one real keystroke after the restore still sends
+--       exactly one 1|T|1; chrome, growth and the byte-cap revert still run on
+--       restore. Fold-in (Jeremy's follow-up): when this client HAD announced
+--       typing for the thread, a restore emits exactly ONE typing-stop
+--       (1|T|0) so the peer showing "typing…" is cleared on reopen with a
+--       saved draft — and still no 1|T|1.
 --
 -- Run from the repo root:  lua5.1 tests/whispers_composer_extras_spec.lua
 
@@ -522,8 +526,12 @@ end
 do
   -- A draft restored by restoreDraft's SetText is not the player typing:
   -- with a known pack peer on the wire, Show / Toggle / Refresh /
-  -- Select(active) must send ZERO 1|T| frames, and one real keystroke after
-  -- the restore must still send exactly one 1|T|1.
+  -- Select(active) must send ZERO 1|T|1 frames (and, with nothing announced,
+  -- zero frames at all), and one real keystroke after the restore must still
+  -- send exactly one 1|T|1. When the client HAD announced typing for the
+  -- thread, the restore must still send exactly ONE 1|T|0 (Jeremy's
+  -- follow-up: the peer showing "typing…" is cleared by reopening with a
+  -- saved draft).
   local KEY = "wow::WOW::alice"
   local DRAFT = "half-typed thought"
   local function typingFrames(frames)
@@ -558,43 +566,88 @@ do
       world.sent[i] = nil
     end
   end
-  local function noTyping(world, label)
+  -- Fold-in (Jeremy's follow-up): a restore must STILL send the typing-stop
+  -- (1|T|0) so a peer that was shown "typing…" for this thread is cleared when
+  -- the player reopens the window with a saved draft. A stop is only ever sent
+  -- when this client had actually announced typing for the thread (the one
+  -- state in which a peer can be showing "typing…"): model that announced
+  -- state on the runtime, the way the presence map above models the peer.
+  local function announceTyping(world)
+    world.rt.commTypingOut = { active = true, key = KEY, lastSentAt = 1700000000 }
+  end
+  -- Exactly ONE frame: the typing-stop 1|T|0 — and never a 1|T|1 start.
+  local function stopSent(world, label)
     local frames = typingFrames(world.sent)
-    check(#frames == 0, "X8: " .. label .. " restore sends zero typing frames (got "
+    check(#frames == 1, "X8: " .. label .. " restore sends exactly one typing frame (got "
       .. tostring(#frames) .. ": " .. tostring(frames[1]) .. ")")
+    check(frames[1] == "1|T|0", "X8: " .. label .. " restore sends the typing-stop 1|T|0, "
+      .. "never a 1|T|1 start (got " .. tostring(frames[1]) .. ")")
+    local out = world.rt.commTypingOut
+    check(type(out) == "table" and out.active ~= true,
+      "X8: " .. label .. " restore clears the local typing state after the stop")
   end
 
   -- Show (post-/reload re-open on the persisted active key)
   local showWorld = peerWorld()
   showWorld.character.activeConversationKey = KEY
+  announceTyping(showWorld)
   showWorld.Win.Show()
   check(showWorld.W.composer:GetText() == DRAFT, "X8: Show restores the stored draft")
-  noTyping(showWorld, "Show")
+  stopSent(showWorld, "Show")
 
   -- Toggle (window opens from hidden)
   local toggleWorld = peerWorld()
   toggleWorld.character.activeConversationKey = KEY
+  announceTyping(toggleWorld)
   toggleWorld.Win.Toggle()
   check(toggleWorld.W.composer:GetText() == DRAFT, "X8: Toggle restores the stored draft")
-  noTyping(toggleWorld, "Toggle")
+  stopSent(toggleWorld, "Toggle")
 
   -- Refresh (the box was never loaded for the active key)
   local refreshWorld = peerWorld()
   refreshWorld.Win.Show()
   refreshWorld.character.activeConversationKey = KEY
   clearSent(refreshWorld)
+  announceTyping(refreshWorld)
   refreshWorld.Win.Refresh()
   check(refreshWorld.W.composer:GetText() == DRAFT, "X8: Refresh restores the stored draft")
-  noTyping(refreshWorld, "Refresh")
+  stopSent(refreshWorld, "Refresh")
 
   -- Select on the already-active contact
   local selectWorld = peerWorld()
   selectWorld.Win.Show()
   selectWorld.character.activeConversationKey = KEY
   clearSent(selectWorld)
+  announceTyping(selectWorld)
   selectWorld.Win.Select(KEY)
   check(selectWorld.W.composer:GetText() == DRAFT, "X8: Select(active) restores the stored draft")
-  noTyping(selectWorld, "Select(active)")
+  stopSent(selectWorld, "Select(active)")
+
+  -- The same follow-up through the REAL path (no modelled typing state): type
+  -- in thread KEY (one 1|T|1 -> the peer shows "typing…"), then open a thread
+  -- with a saved draft (a second contact). That restore sends exactly one
+  -- 1|T|0 for the thread just left, and no 1|T|1.
+  do
+    local OTHER = "wow::WOW::bob"
+    local switchWorld = peerWorld()
+    addConversation(switchWorld, OTHER, {})
+    switchWorld.Store.SetDraft(switchWorld.rt.store, OTHER, "bob's saved draft")
+    switchWorld.character.activeConversationKey = KEY
+    switchWorld.Win.Show()
+    check(switchWorld.W.composer:GetText() == DRAFT,
+      "X8: real path — the saved draft opens in the composer")
+    switchWorld.W.composer:SetText(DRAFT .. "!")
+    local typedFrames = typingFrames(switchWorld.sent)
+    check(#typedFrames == 1 and typedFrames[1] == "1|T|1",
+      "X8: real path — typing announces 1|T|1 (got " .. tostring(typedFrames[1]) .. ")")
+    check(switchWorld.rt.commTypingOut.active == true,
+      "X8: real path — the announced typing state is active for the thread")
+    clearSent(switchWorld)
+    switchWorld.Win.Select(OTHER)
+    check(switchWorld.W.composer:GetText() == "bob's saved draft",
+      "X8: real path — Select(OTHER) restores OTHER's saved draft")
+    stopSent(switchWorld, "real path Select(OTHER) after typing")
+  end
 
   -- A real keystroke after the restore sends exactly one typing frame.
   clearSent(showWorld)
