@@ -6413,6 +6413,25 @@ function Win.EmojiPaletteIsOpen()
   return W._emojiOpen == true and type(W.emojiPalette) == "table"
 end
 
+-- Layering (B2 round 2): the palette and its click catcher share the
+-- FULLSCREEN_DIALOG strata, with the palette one level above the
+-- catcher — the T.Dropdown pattern (Theme.lua). Strata outranks level,
+-- so a DIALOG palette under a FULLSCREEN_DIALOG catcher lost every
+-- click to the catcher: a cell click closed the palette instead of
+-- inserting. The level rides the parent's own level (+10, as T.Dropdown
+-- rides its face's), which keeps the palette above the catcher whether
+-- the client's level read is absolute or parent-relative; Toggle then
+-- puts the catcher one level under the palette's reported level.
+local function layerEmojiPalette(palette, parent)
+  call(palette, "SetFrameStrata", "FULLSCREEN_DIALOG")
+  local base = 0
+  if type(parent) == "table" and type(parent.GetFrameLevel) == "function" then
+    local okLvl, lvl = pcall(parent.GetFrameLevel, parent)
+    if okLvl and type(lvl) == "number" then base = lvl end
+  end
+  call(palette, "SetFrameLevel", base + 10)
+end
+
 local function ensureEmojiPalette()
   if type(W.emojiPalette) == "table" then
     return W.emojiPalette
@@ -6432,7 +6451,9 @@ local function ensureEmojiPalette()
   W.emojiPalette = palette
   call(palette, "SetSize", width, height)
   call(palette, "SetPoint", "BOTTOMLEFT", footer, "BOTTOMLEFT", M.COMPOSER_PAD_X, 8)
-  call(palette, "SetFrameStrata", "DIALOG")
+  -- Same strata as the catcher, one level above it (see
+  -- layerEmojiPalette) — set before the cells so they are born above it.
+  layerEmojiPalette(palette, footer)
   call(palette, "EnableKeyboard", true)
   call(palette, "SetScript", "OnKeyDown", function(_, key)
     if key == "ESCAPE" then
@@ -6493,7 +6514,11 @@ function Win.ToggleEmojiPalette()
   -- (Theme.lua): a full-screen button at FULLSCREEN_DIALOG, one frame
   -- level below the palette, so it sits above the Whispers window
   -- (MEDIUM) and the rest of the UI — a LOW catcher would only ever
-  -- see clicks over the world. OnMouseDown (not OnClick) closes it.
+  -- see clicks over the world. The palette itself rides the same
+  -- FULLSCREEN_DIALOG strata one level above the catcher (see
+  -- layerEmojiPalette), so cell clicks land on the cells and only
+  -- clicks outside the palette hit the catcher. OnMouseDown (not
+  -- OnClick) closes it.
   local parent = rawget(_G, "UIParent")
   if type(parent) == "table" and type(W.emojiCatcher) ~= "table" then
     local catcher = T.Fill(parent, "panelDeep", { kind = "Button", alpha = 0 })
@@ -6510,7 +6535,9 @@ function Win.ToggleEmojiPalette()
     end
   end
   if type(W.emojiCatcher) == "table" then
-    -- Keep the catcher one level under the palette on every open.
+    -- Re-assert the palette's layering on every open, then keep the
+    -- catcher one level under the palette in the same strata.
+    layerEmojiPalette(palette, W.composerFooter)
     if type(palette.GetFrameLevel) == "function" then
       local okLvl, paletteLvl = pcall(palette.GetFrameLevel, palette)
       if okLvl and type(paletteLvl) == "number" then

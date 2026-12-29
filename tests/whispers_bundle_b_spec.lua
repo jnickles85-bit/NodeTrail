@@ -4,10 +4,11 @@
 --   B1  emoji data + insert maths (Emoji.lua): 32 WoW-safe entries, byte
 --       cost, InsertAt at the caret, UTF-8 continuation back-up, cap fit;
 --   B2  the palette: button opens one grid popup, Escape consumes and
---       closes it (window stays), a click on the outside-click catcher
---       (FULLSCREEN_DIALOG, one level under the palette, above the
---       window) closes it, a pick inserts at the caret (not the end)
---       and refocuses the composer, over-cap insert refused;
+--       closes it (window stays), the palette rides FULLSCREEN_DIALOG one
+--       level above the full-screen outside-click catcher (same strata as
+--       the catcher, so a cell click inserts and closes while any other
+--       click closes without inserting), a pick inserts at the caret
+--       (not the end) and refocuses the composer, over-cap insert refused;
 --   B3  Esc (escClosesWindow): default ON closes the window at once even
 --       with the composer focused; OFF restores clear-focus-then-close;
 --   B4  retention caps as settings: SetCap clamps (messages 10..1000,
@@ -238,9 +239,12 @@ do
     "B2: the emoji button opens the palette")
   check(type(W.emojiPalette) == "table", "B2: the palette frame exists")
   -- Outside-click catcher (T.Dropdown pattern): FULLSCREEN_DIALOG, one
-  -- level under the palette, above the window — so a click on the
-  -- window outside the palette still reaches it. The catcher is
-  -- full-screen, so driving its OnMouseDown models that window click.
+  -- level under the palette, above the window — and the PALETTE rides the
+  -- same FULLSCREEN_DIALOG strata, one level ABOVE the catcher. Strata
+  -- outranks level, so a DIALOG palette under a FULLSCREEN_DIALOG catcher
+  -- loses every click to the catcher (B2 round 2). Same strata + higher
+  -- level is what lets a cell click land on the palette while any other
+  -- click still hits the full-screen catcher.
   check(type(W.emojiCatcher) == "table", "B2: the outside-click catcher exists")
   if type(W.emojiCatcher) == "table" then
     local strataRank = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4,
@@ -249,19 +253,39 @@ do
       "B2: the catcher sits at FULLSCREEN_DIALOG (not LOW, below the window)")
     check(strataRank[W.emojiCatcher:GetFrameStrata()] > strataRank[f:GetFrameStrata()],
       "B2: the catcher strata is above the Whispers window's strata")
-    check(W.emojiPalette:GetFrameStrata() == "DIALOG",
-      "B2: the palette stays at DIALOG, above the window")
+    check(C.DrawsAbove(W.emojiCatcher, f),
+      "B2: the catcher draws above the Whispers window")
+    check(W.emojiPalette:GetFrameStrata() == "FULLSCREEN_DIALOG",
+      "B2: the palette rides FULLSCREEN_DIALOG, the same strata as the catcher")
+    check(W.emojiPalette:GetFrameStrata() == W.emojiCatcher:GetFrameStrata(),
+      "B2: palette and catcher share one strata (level then decides)")
+    check(W.emojiPalette:GetFrameLevel() == W.emojiCatcher:GetFrameLevel() + 1,
+      "B2: the palette is exactly one frame level above the catcher")
     check(W.emojiCatcher:GetFrameLevel() == math.max(0, W.emojiPalette:GetFrameLevel() - 1),
       "B2: the catcher is exactly one frame level under the palette")
+    check(C.DrawsAbove(W.emojiPalette, W.emojiCatcher),
+      "B2: the palette draws above the catcher — a cell click lands on the palette")
+    check(C.DrawsAbove(W.emojiCatcher, W.emojiPalette) == false,
+      "B2: the catcher does not draw above the palette")
+    local catcherRect, screenRect = C.Rect(W.emojiCatcher), C.Rect(UIParent)
+    check(catcherRect.left == screenRect.left and catcherRect.right == screenRect.right
+      and catcherRect.top == screenRect.top and catcherRect.bottom == screenRect.bottom
+      and catcherRect.width == screenRect.width and catcherRect.height == screenRect.height
+      and catcherRect.width > 0 and catcherRect.height > 0,
+      "B2: the catcher covers the whole screen (SetAllPoints on UIParent)")
     check(W.emojiCatcher:IsShown() == true, "B2: the catcher is shown while the palette is open")
     local onMouseDown = W.emojiCatcher:GetScript("OnMouseDown")
     check(type(onMouseDown) == "function",
       "B2: the catcher closes on OnMouseDown (T.Dropdown pattern)")
     if type(onMouseDown) == "function" then
+      composer:SetText("hello")
+      composer:SetCursorPosition(2)
       onMouseDown(W.emojiCatcher)
     end
     check(Win.EmojiPaletteIsOpen() == false,
       "B2: a catcher press (click on the window outside the palette) closes the palette")
+    check(composer:GetText() == "hello",
+      "B2: a non-palette click closes without inserting anything")
     check(rt.isWindowVisible() == true, "B2: the outside click leaves the window open")
     check(W.emojiCatcher:IsShown() == false, "B2: closing the palette hides the catcher")
   end
@@ -271,8 +295,38 @@ do
   check(Win.EmojiPaletteIsOpen() == false, "B2: Escape closes the palette")
   check(rt.isWindowVisible() == true, "B2: the palette's Escape leaves the window open")
 
+  -- Cell click, through the cell's own OnClick (not InsertEmoji direct):
+  -- the first cell inserts the first entry at the caret and closes.
+  -- This is the direction the DIALOG palette lost: the catcher above it
+  -- swallowed the click before the cell ever saw it.
+  Win.ToggleEmojiPalette()
+  local cellClick = nil
+  for _, child in ipairs(W.emojiPalette.children or {}) do
+    if type(child) == "table" and type(child.GetScript) == "function"
+      and type(child:GetScript("OnClick")) == "function" then
+      cellClick = child:GetScript("OnClick")
+      break
+    end
+  end
+  check(type(cellClick) == "function", "B2: the palette has clickable emoji cells")
+  if type(cellClick) == "function" and type(W.Emoji) == "table"
+    and type(W.Emoji.LIST[1]) == "table" then
+    composer:SetText("hello")
+    composer:SetCursorPosition(2)
+    W.emojiBtn:GetScript("OnMouseDown")(W.emojiBtn)
+    local expectedText, expectedCaret = W.Emoji.InsertAt("hello", 2, W.Emoji.LIST[1].text)
+    cellClick()
+    check(composer:GetText() == expectedText,
+      "B2: a cell click inserts the glyph at the caret")
+    check(composer:GetCursorPosition() == expectedCaret,
+      "B2: a cell click leaves the caret just past the glyph")
+    check(Win.EmojiPaletteIsOpen() == false, "B2: a cell click closes the palette")
+  end
+
   -- Reopen, snapshot the caret via the button's OnMouseDown, then pick.
   Win.ToggleEmojiPalette()
+  composer:SetText("hello")
+  composer:SetCursorPosition(2)
   W.emojiBtn:GetScript("OnMouseDown")(W.emojiBtn)
   check(Win.InsertEmoji("♥") == true, "B2: a pick inserts")
   check(composer:GetText() == "he♥llo", "B2: the pick lands at the caret, not the end")
