@@ -18,7 +18,7 @@
 --   * Sync() registers iff settings.hideFromDefaultChat == true AND not
 --     restricted AND not rt.filtersDisabled AND the client filter API exists.
 --     Never duplicate-registers; unregister is idempotent. Sync runs at
---     Enable, on /wm hide, on setting change, and on PLAYER_ENTERING_WORLD.
+--     Enable, on /mpw hide, on setting change, and on PLAYER_ENTERING_WORLD.
 
 local _, pkg = ...
 pkg = pkg or {}

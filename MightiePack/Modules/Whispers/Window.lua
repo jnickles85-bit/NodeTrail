@@ -151,7 +151,7 @@
 --   floating icon    a draggable speech-bubble button parented to UIParent
 --                    (scope change vs §13, pulled forward by the owner's word:
 --                    the spec had a minimap icon in P2). Click toggles the
---                    window (the same toggle as /wm), shift-click marks every
+--                    window (the same toggle as /mpw), shift-click marks every
 --                    conversation read, the tooltip carries the two bindings.
 --                    A numeric badge on its corner shows the total unread across
 --                    conversations and hides at zero. Its position is saved per
@@ -183,8 +183,8 @@
 --          label render in textSecondary or textPrimary, clearing 4.5:1 in
 --          every state; goldDim / whisperRose / dangerMuted stay on bars,
 --          edges and washes.
---   W-04   a blank transcript shows one centred muted line (+ New, /wm hide).
---   W-05   the header Del and /wm clear confirm through one StaticPopup naming
+--   W-04   a blank transcript shows one centred muted line (+ New, /mpw hide).
+--   W-05   the header Del and /mpw clear confirm through one StaticPopup naming
 --          the contact (MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION).
 --   W-06   META_PART_GAP and TOAST_GAP snapped to 8 (the between-items step).
 --   #10    the icon tooltip lists unread senders / counts while the badge is
@@ -927,11 +927,11 @@ end
 Win.UNRESOLVED_MARKER = "?"
 
 -- W-04: the blank transcript's one centred muted line — what to do on first
--- open (and what /wm hide is). Painted in textMeta on the panelDeep well
+-- open (and what /mpw hide is). Painted in textMeta on the panelDeep well
 -- (4.77:1) only while nothing is painted. Layout B: "+ New" is now the pencil
 -- in the rail's search row (behind the Contacts toggle).
 Win.EMPTY_TRANSCRIPT_TEXT =
-  "No whispers yet — open Contacts and use the pencil by Search to start one.  /wm hide toggles whispers in your default chat."
+  "No whispers yet — open Contacts and use the pencil by Search to start one.  /mpw hide toggles whispers in your default chat."
 
 -- Layout B §2.6(1): the rail's own empty state — one centred line in
 -- textSecondary 11px on the warm rail pane (6.36:1; textMeta would sit on the
@@ -3888,7 +3888,7 @@ local function ensureFrame()
     -- menu replaced it).
     W.closeBtn = headerButton(header, M.GLYPH_CLOSE, M.BUTTON_CLOSE_WIDTH, BUTTON_FACES.close,
       function() Win.Hide() end, M.HEADER_BUTTON_HEIGHT,
-      { title = "Close", body = "Close the Whispers window. /wm opens it again." })
+      { title = "Close", body = "Close the Whispers window. /mpw opens it again." })
     if type(W.closeBtn) == "table" then
       call(W.closeBtn, "SetPoint", "TOPRIGHT", header, "TOPRIGHT", -M.HEADER_PAD_X, headerInsetY)
     end
@@ -5509,7 +5509,7 @@ function Win.PaintTranscript()
   end
 
   -- W-04: a blank transcript explains itself — the one centred muted line
-  -- ("press + New … /wm hide …") shows only while nothing was painted.
+  -- ("press + New … /mpw hide …") shows only while nothing was painted.
   if type(W.emptyState) == "table" then
     if painted == 0 then
       -- Card 4: a thread's empty well names the thread; a tab with no
@@ -5634,7 +5634,7 @@ function Win.Refresh()
   end
   -- A toast never outlives its conversation becoming open in view, whichever
   -- path opened it: Win.Select retires it directly, and this covers the icon
-  -- toggle / /wm / auto-open, where the window opens on the active or most
+  -- toggle / /mpw / auto-open, where the window opens on the active or most
   -- recent conversation without a Select.
   if W._toastKey ~= nil and Win.IsConversationOpen(W._toastKey) then
     Win.HideToast()
@@ -6279,7 +6279,7 @@ function Win.SetVisible(visible)
   return true
 end
 
--- The conversation /wm opens on: the active one when it still exists, else the
+-- The conversation /mpw opens on: the active one when it still exists, else the
 -- most recently active conversation in the store.
 function Win.MostRecentKey()
   local rt = W.rt
@@ -6727,7 +6727,7 @@ end
 
 -- Remove one conversation now (no confirm): the store's retention callback
 -- fires and clears the active key (rt.onConversationRemoved). Used by the
--- popup's OnAccept, by Win.DeleteActive and by /wm clear's headless fallback.
+-- popup's OnAccept, by Win.DeleteActive and by /mpw clear's headless fallback.
 function Win.DeleteKey(key)
   local rt = W.rt
   if type(rt) ~= "table" or type(rt.store) ~= "table" or type(key) ~= "string" then
@@ -6757,7 +6757,7 @@ end
 -- ── Delete confirmation (W-05) ──────────────────────────────────────────────
 -- A whole thread is permanent; the pack confirms lesser things (see
 -- MIGHTIEPACK_DISABLE_MODULE in Options.lua). Both the header Del button and
--- /wm clear (Core.lua) ask through this one dialog, which names the contact.
+-- /mpw clear (Core.lua) ask through this one dialog, which names the contact.
 local DELETE_DIALOG = "MIGHTIEPACK_WHISPERS_DELETE_CONVERSATION"
 
 -- The dialog, registered once on the client's StaticPopupDialogs table. The
@@ -7392,7 +7392,7 @@ end
 -- ── Floating speech-bubble button + unread badge (P1b scope change) ─────────
 -- Jeremy's ruling, Dec 27 2026: pulled forward out of §2's P2 minimap icon. A
 -- draggable token-dressed button parented to UIParent (it lives with the window
--- closed): click toggles the window (the /wm toggle), shift-click marks every
+-- closed): click toggles the window (the /mpw toggle), shift-click marks every
 -- conversation read, the corner badge shows the total unread across
 -- conversations and hides at zero. Its position is saved per character in
 -- MightiePackWhisperCharDB.icon.
@@ -7588,7 +7588,7 @@ function Win.ShowIconTooltip(owner)
     if type(preview) == "string" and preview ~= "" then
       pcall(tip.AddLine, tip, preview, r, g, b, true)
     end
-    pcall(tip.AddLine, tip, "Open/close: /wm or CTRL-O", r, g, b, true)
+    pcall(tip.AddLine, tip, "Open/close: /mpw or CTRL-O", r, g, b, true)
     pcall(tip.AddLine, tip, "Shift-click: mark all as read", r, g, b, true)
   end
   if type(tip.Show) == "function" then

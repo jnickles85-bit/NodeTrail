@@ -555,7 +555,7 @@ end
 -- hand-editing MightiePackWhisperDB. Pack doctrine is settings in Options: the
 -- rows below write the ONE settings table the engine reads, through the
 -- engine's own setters (pkg.Whispers.SetUserSetting / SetRetentionDays), so a
--- change made here behaves exactly like one made from /wm and nothing waits
+-- change made here behaves exactly like one made from /mpw and nothing waits
 -- for a reload.
 --
 -- Shown only while the Whispers module is enabled and actually running — the
@@ -576,7 +576,7 @@ local WHISPERS_FLAG_ROWS = {
     key = "hideFromDefaultChat", box = "WhispersHide",
     label = "Hide whispers from the default chat",
     tipTitle = "Hide whispers from the default chat",
-    tipBody = "Whispers go to the Whispers window only, not the default chat frames. The same switch as /wm hide on|off — either one moves the other. Applies immediately.",
+    tipBody = "Whispers go to the Whispers window only, not the default chat frames. The same switch as /mpw hide on|off — either one moves the other. Applies immediately.",
   },
   {
     key = "autoOpenIncoming", box = "WhispersAutoOpenIncoming",

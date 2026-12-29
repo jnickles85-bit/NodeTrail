@@ -37,7 +37,7 @@
 --   C9  the window + Settings: the header badge "(Uses MP)" / "(Invite)" and
 --       its repaint on the presence TTL, the "typing…" line in the header and
 --       the rail, the two Pack Settings toggles (off = nothing sent / a peer's
---       ack not shown) and the /wm comm diagnostic;
+--       ack not shown) and the /mpw comm diagnostic;
 --   C10 the Battle.net branch: SendGameData send, BN_CHAT_MSG_ADDON receive on
 --       whatever channel the client reports, refusal paths, toggle scoping.
 --
@@ -787,13 +787,14 @@ do
   local printed = false
   pkg.printed = {}
   W.runtime = rt
+  _G.SLASH_MPW1 = nil
   _G.SLASH_WM1 = nil
   W.RegisterSlash()
   W.Slash("comm")
   for _, line in ipairs(pkg.printed) do
     if line:find("comm channel: MPWH v1", 1, true) then printed = true end
   end
-  check(printed, "C8: /wm comm prints the comm status line")
+  check(printed, "C8: /mpw comm prints the comm status line")
   W.runtime = nil
 end
 
@@ -1121,11 +1122,11 @@ do
   C.FireScript(boxes.WhispersTyping, "OnClick")
   check(settings.typingIndicators == true, "C9: re-ticking writes typingIndicators = true")
 
-  -- /wm comm diagnostic prints the channel status.
+  -- /mpw comm diagnostic prints the channel status.
   C.ClearChat()
   pkg2.Whispers.Slash("comm")
-  check(C.ChatHas("comm channel: MPWH v1"), "C9: /wm comm prints the channel status line")
-  check(C.ChatHas("comm peers:"), "C9: /wm comm prints the peer status line")
+  check(C.ChatHas("comm channel: MPWH v1"), "C9: /mpw comm prints the channel status line")
+  check(C.ChatHas("comm peers:"), "C9: /mpw comm prints the peer status line")
 end
 
 if failed == 0 then
