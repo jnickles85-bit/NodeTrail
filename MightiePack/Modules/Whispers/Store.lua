@@ -47,9 +47,16 @@ function Store.New(config, nowFn)
     config = type(config) == "table" and config or {},
     conversations = {},
     transient = {},
+    -- Card 4: the group/channel thread bucket (cap maxThreads), separate
+    -- from the whisper conversations bucket (cap maxConversations).
+    threads = {},
     now = nowFn,
     messageRetentionAt = {},
   }
+end
+
+local function isThreadKey(key)
+  return Identity ~= nil and type(Identity.IsThreadKey) == "function" and Identity.IsThreadKey(key) == true
 end
 
 local function isEphemeralKey(key)
@@ -57,8 +64,15 @@ local function isEphemeralKey(key)
 end
 
 -- The bucket a key lives in: the saved table, or the session-only one for the
--- A2 unresolved Battle.net keys.
+-- A2 unresolved Battle.net keys. Card 4: group:: / channel:: keys route to
+-- the saved `threads` bucket (its own cap, bucket-scoped eviction).
 local function bucketFor(state, key)
+  if isThreadKey(key) then
+    if type(state.threads) ~= "table" then
+      state.threads = {}
+    end
+    return state.threads
+  end
   if isEphemeralKey(key) then
     if type(state.transient) ~= "table" then
       state.transient = {}
@@ -71,6 +85,7 @@ local function bucketFor(state, key)
   return state.conversations
 end
 Store.Bucket = bucketFor
+Store.IsThreadKey = isThreadKey
 
 -- A conversation record the store can read and write: a table carrying a
 -- messages table. A hand-edited or truncated saved record (a bare string, or
@@ -160,12 +175,16 @@ function Store.Find(state, key)
   return bucketFor(state, key)[key]
 end
 
--- Visits every conversation: saved first, then the session-only ones.
+-- Visits every conversation: saved, then the thread bucket (Card 4), then
+-- the session-only ones.
 function Store.ForEachConversation(state, fn)
   if type(state) ~= "table" or type(fn) ~= "function" then
     return
   end
   for key, conversation in pairs(state.conversations or {}) do
+    fn(key, conversation)
+  end
+  for key, conversation in pairs(state.threads or {}) do
     fn(key, conversation)
   end
   for key, conversation in pairs(state.transient or {}) do
@@ -181,6 +200,9 @@ local CONVERSATION_METADATA_FIELDS = {
   "channel", "displayName", "contactDisplayName", "guid", "bnetAccountID",
   "battleTag", "gameAccountName", "className", "classTag", "raceName",
   "raceTag", "factionName", "conversationID", "lastActivityAt",
+  -- Card 4 thread metadata: family mirrors the key prefix (prefix is
+  -- authoritative), plus the identity the read-only rule compares against.
+  "family", "title", "guildName", "channelBaseName", "groupToken",
 }
 
 local function newConversation(key)
@@ -212,6 +234,12 @@ end
 -- stored: the caller stores it. Only the listed fields may be seeded.
 function NewRecord.New(key, metadata)
   local conversation = newConversation(key)
+  if Identity ~= nil and type(Identity.FamilyOfKey) == "function" then
+    local family = Identity.FamilyOfKey(key)
+    if family ~= "whisper" then
+      conversation.family = family
+    end
+  end
   if type(metadata) == "table" then
     for _, field in ipairs(CONVERSATION_METADATA_FIELDS) do
       if metadata[field] ~= nil then
@@ -305,6 +333,20 @@ function MessageMetadata.Compact(message, conversation)
   if message.isCensored ~= true then
     message.isCensored = nil
   end
+  -- Card 4 thread lines: keep the speaker identity the transcript paints
+  -- (playerName, classTag, channel, mention, lineID, text, sentAt); drop
+  -- person-only fields a thread line may have picked up.
+  if isThreadKey(message.conversationKey)
+    or (conversation ~= nil and conversation.family == "group")
+    or (conversation ~= nil and conversation.family == "channel") then
+    message.guid = nil
+    message.bnetAccountID = nil
+    message.battleTag = nil
+    message.gameAccountName = nil
+    message.senderName = nil
+    message.senderClassTag = nil
+    return
+  end
   if not WHISPER_CHANNELS[message.channel] or message.delivery ~= nil then
     return
   end
@@ -369,6 +411,12 @@ function MessageMetadata.ApplyIncoming(conversation, message)
 end
 
 function MessageMetadata.ApplyContact(state, key, conversation, message)
+  -- Card 4: a thread is not a person — a guild line must never rename the
+  -- thread to its last speaker or give it the speaker's class.
+  if isThreadKey(key) or (conversation ~= nil
+    and (conversation.family == "group" or conversation.family == "channel")) then
+    return
+  end
   if isCharacterLineInBnetChat(conversation, message) then
     applyCharacterDetails(conversation, message)
     return
@@ -474,39 +522,55 @@ end
 -- Removes the least recently active non-retained conversation while over
 -- capacity. isNew: protectedKey was just created for a line, so it counts
 -- while unused. Returns the removed key, or nil when nothing was evicted.
+-- Card 4: eviction is bucket-scoped — `maxConversations` (100) caps the
+-- whisper bucket, `maxThreads` (50) caps `state.threads`, and a bucket
+-- never evicts from another. With a protectedKey only its bucket is
+-- considered; without one (Apply / Unpin) every over-cap bucket is drained
+-- in one pass.
 function StoreRetention.EvictOldest(state, protectedKey, isNew)
-  local maxConversations = state.config and state.config.maxConversations
-  if type(maxConversations) ~= "number" or maxConversations < 1 then
-    return nil
-  end
-  local count = 0
-  Store.ForEachConversation(state, function(key, conversation)
-    if (isNew and key == protectedKey) or not isUnused(conversation) then
-      count = count + 1
+  local function capFor(bucket)
+    if bucket == state.threads then
+      return state.config and state.config.maxThreads
     end
-  end)
-  if count <= maxConversations then
-    return nil
+    return state.config and state.config.maxConversations
   end
-
-  local oldestKey = nil
-  local oldestTime = math.huge
-  Store.ForEachConversation(state, function(key, conversation)
-    -- Retained conversations are exempt. The key being appended is protected
-    -- so an all-retained history soft-overflows instead of dropping the line.
-    if key ~= protectedKey and not isUnused(conversation) and not isRetained(conversation) then
-      local activity = tonumber(conversation.lastActivityAt) or 0
-      if activity < oldestTime or (activity == oldestTime and (oldestKey == nil or key < oldestKey)) then
-        oldestTime = activity
-        oldestKey = key
+  local function evictFrom(bucket)
+    local cap = capFor(bucket)
+    if type(cap) ~= "number" or cap < 1 then
+      return nil
+    end
+    local count = 0
+    for key, conversation in pairs(bucket or {}) do
+      if (isNew and key == protectedKey) or not isUnused(conversation) then
+        count = count + 1
       end
     end
-  end)
-  if oldestKey then
-    StoreRetention.Remove(state, oldestKey, StoreRetention.REASON_CAPACITY)
-    return oldestKey
+    if count <= cap then
+      return nil
+    end
+    local oldestKey = nil
+    local oldestTime = math.huge
+    for key, conversation in pairs(bucket or {}) do
+      if key ~= protectedKey and not isUnused(conversation) and not isRetained(conversation) then
+        local activity = tonumber(conversation.lastActivityAt) or 0
+        if activity < oldestTime or (activity == oldestTime and (oldestKey == nil or key < oldestKey)) then
+          oldestTime = activity
+          oldestKey = key
+        end
+      end
+    end
+    if oldestKey then
+      StoreRetention.Remove(state, oldestKey, StoreRetention.REASON_CAPACITY)
+      return oldestKey
+    end
+    return nil
   end
-  return nil
+  if protectedKey ~= nil then
+    return evictFrom(bucketFor(state, protectedKey))
+  end
+  local first = evictFrom(state.threads)
+  local second = evictFrom(state.conversations)
+  return first or second
 end
 
 local function earlierBoundary(current, timestamp, maxAge)
@@ -599,6 +663,7 @@ end
 -- Full pass (load, window open, status tick). Returns the removed keys.
 function StoreRetention.Apply(state, now, protectedKey)
   state.conversations = type(state.conversations) == "table" and state.conversations or {}
+  state.threads = type(state.threads) == "table" and state.threads or {}
   state.messageRetentionAt = {}
   local removed = {}
   local expired = {}
@@ -812,7 +877,16 @@ function Store.AppendIncoming(state, key, message, isActive)
   -- unread count (the rail pill, the badges and the rail auto-open all read
   -- unreadCount) — the original's mute behaviour.
   if not isActive and not Store.IsMuted(conversation) and MessageMetadata.IsIncomingUser(message) then
-    conversation.unreadCount = (conversation.unreadCount or 0) + 1
+    -- Card 4: Groups count every incoming line; Channels count only a line
+    -- where the player's name was said (mention). Whispers keep today's rule.
+    local counts = true
+    if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+      and Identity.FamilyOfKey(key) == "channel" then
+      counts = message.mention == true
+    end
+    if counts then
+      conversation.unreadCount = (conversation.unreadCount or 0) + 1
+    end
     if message.mention then
       conversation.hasUnreadMention = true
     end
@@ -859,7 +933,17 @@ function Store.InsertIncomingChronological(state, key, message, isActive)
   end
   MessageMetadata.Compact(message, conversation)
   if not isActive and not Store.IsMuted(conversation) and MessageMetadata.IsIncomingUser(message) then
-    conversation.unreadCount = (conversation.unreadCount or 0) + 1
+    local counts = true
+    if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+      and Identity.FamilyOfKey(key) == "channel" then
+      counts = message.mention == true
+    end
+    if counts then
+      conversation.unreadCount = (conversation.unreadCount or 0) + 1
+    end
+    if message.mention then
+      conversation.hasUnreadMention = true
+    end
   end
   return conversation
 end
@@ -1089,6 +1173,11 @@ end
 
 function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
   if type(state) ~= "table" or fromKey == nil or toKey == nil or fromKey == toKey then
+    return nil
+  end
+  -- Card 4: threads have no Battle.net friend to merge onto; never merge a
+  -- thread key into (or out of) any other key.
+  if isThreadKey(fromKey) or isThreadKey(toKey) then
     return nil
   end
   local fromBucket = bucketFor(state, fromKey)

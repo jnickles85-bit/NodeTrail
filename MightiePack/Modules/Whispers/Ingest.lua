@@ -49,6 +49,7 @@ local Store = W.Store
 local Transport = W.Transport
 local Pending = W.Pending
 local Comm = W.Comm
+local Mention = W.Mention
 
 -- A comm-channel call from ingest must never cost a whisper: pcall'd and
 -- resolved at call time (the channel is optional to the chat path).
@@ -78,6 +79,37 @@ Ingest.EVENTS = {
   "CHAT_MSG_SYSTEM",
   "PLAYER_ENTERING_WORLD",
   "PLAYER_LOGOUT",
+  -- Card 4: group + channel capture (registration is pcall'd with
+  -- unknown-event tolerance; instance-chat probes fall back safely).
+  "CHAT_MSG_GUILD",
+  "CHAT_MSG_OFFICER",
+  "CHAT_MSG_PARTY",
+  "CHAT_MSG_PARTY_LEADER",
+  "CHAT_MSG_RAID",
+  "CHAT_MSG_RAID_LEADER",
+  "CHAT_MSG_RAID_WARNING",
+  "CHAT_MSG_INSTANCE_CHAT",
+  "CHAT_MSG_INSTANCE_CHAT_LEADER",
+  "CHAT_MSG_CHANNEL",
+  "CHAT_MSG_CHANNEL_NOTICE",
+  "CHAT_MSG_CHANNEL_NOTICE_USER",
+  "CHANNEL_UI_UPDATE",
+  "CHANNEL_COUNT_UPDATED",
+}
+
+-- Event name -> (family, send type, line channel). INSTANCE_CHAT joins the
+-- party thread (send type PARTY when the thread is sent from; the line keeps
+-- its own channel so the transcript can tell it apart).
+Ingest.GROUP_EVENT_MAP = {
+  CHAT_MSG_GUILD = { family = "guild", sendType = "GUILD", lineChannel = "GUILD", title = "Guild" },
+  CHAT_MSG_OFFICER = { family = "officer", sendType = "OFFICER", lineChannel = "OFFICER", title = "Officer" },
+  CHAT_MSG_PARTY = { family = "party", sendType = "PARTY", lineChannel = "PARTY", title = "Party" },
+  CHAT_MSG_PARTY_LEADER = { family = "party", sendType = "PARTY", lineChannel = "PARTY", title = "Party" },
+  CHAT_MSG_RAID = { family = "raid", sendType = "RAID", lineChannel = "RAID", title = "Raid" },
+  CHAT_MSG_RAID_LEADER = { family = "raid", sendType = "RAID", lineChannel = "RAID", title = "Raid" },
+  CHAT_MSG_RAID_WARNING = { family = "raid", sendType = "RAID", lineChannel = "RAID_WARNING", title = "Raid" },
+  CHAT_MSG_INSTANCE_CHAT = { family = "party", sendType = "PARTY", lineChannel = "INSTANCE_CHAT", title = "Party" },
+  CHAT_MSG_INSTANCE_CHAT_LEADER = { family = "party", sendType = "PARTY", lineChannel = "INSTANCE_CHAT", title = "Party" },
 }
 
 Ingest.MAX_CONSECUTIVE_ERRORS = 3
@@ -129,8 +161,46 @@ function Ingest.BuildPayload(rt, eventName, ...)
     }
   end
   if eventName == "CHAT_MSG_SYSTEM" then
-    local text = ...
+    local text = ... 
     return { text = withoutSecret(text) }
+  end
+  -- Card 4 group/channel lines: arg1 text, arg2 playerName, arg4 channelName,
+  -- arg8 channelIndex, arg9 channelBaseName, arg11 lineID, arg12 guid.
+  if Ingest.GROUP_EVENT_MAP ~= nil and Ingest.GROUP_EVENT_MAP[eventName] ~= nil then
+    local text, playerName, _, channelName, _, _, _, channelIndex, channelBaseName, _, lineID, guid = ...
+    return {
+      text = withoutSecret(text),
+      playerName = withoutSecret(playerName),
+      lineID = withoutSecret(lineID),
+      guid = withoutSecret(guid),
+      channelName = withoutSecret(channelName),
+      channelIndex = withoutSecret(channelIndex),
+      channelBaseName = withoutSecret(channelBaseName),
+      playerInfo = Transport.ResolvePlayerInfo(rt and rt.playerInfoByGUID, withoutSecret(guid)),
+      groupEvent = Ingest.GROUP_EVENT_MAP[eventName],
+    }
+  end
+  if eventName == "CHAT_MSG_CHANNEL" then
+    local text, playerName, _, channelName, _, _, _, channelIndex, channelBaseName, _, lineID, guid = ...
+    return {
+      text = withoutSecret(text),
+      playerName = withoutSecret(playerName),
+      lineID = withoutSecret(lineID),
+      guid = withoutSecret(guid),
+      channelName = withoutSecret(channelName),
+      channelIndex = withoutSecret(channelIndex),
+      channelBaseName = withoutSecret(channelBaseName),
+      playerInfo = Transport.ResolvePlayerInfo(rt and rt.playerInfoByGUID, withoutSecret(guid)),
+    }
+  end
+  if eventName == "CHAT_MSG_CHANNEL_NOTICE" or eventName == "CHAT_MSG_CHANNEL_NOTICE_USER" then
+    local text, playerName, _, channelName, _, _, _, _, channelBaseName = ...
+    return {
+      text = withoutSecret(text),
+      playerName = withoutSecret(playerName),
+      channelName = withoutSecret(channelName),
+      channelBaseName = withoutSecret(channelBaseName),
+    }
   end
   if eventName == "CHAT_MSG_BN_WHISPER" or eventName == "CHAT_MSG_BN_WHISPER_INFORM"
     or eventName == "CHAT_MSG_BN_WHISPER_PLAYER_OFFLINE" then
@@ -602,6 +672,231 @@ local function scheduleRefresh(rt)
   end
 end
 
+-- ── Card 4: group / channel capture ─────────────────────────────────────────
+-- Outgoing lines arrive on the same event as incoming (no _INFORM for
+-- guild/party/raid/channel): direction is decided by whether the speaker's
+-- short name is the player's. Threads never touch the comm channel.
+
+local function guildNameOf(rt)
+  local getGuildInfo = (rt and rt.getGuildInfo) or rawget(_G, "GetGuildInfo")
+  if type(getGuildInfo) ~= "function" then
+    return nil
+  end
+  local ok, name = pcall(getGuildInfo, "player")
+  if ok and type(name) == "string" and name ~= "" then
+    return name
+  end
+  return nil
+end
+
+local function leaderTokenFor(rt, family)
+  if type(Identity.GroupLeaderToken) ~= "function" then
+    return nil
+  end
+  return Identity.GroupLeaderToken(family, {
+    unitIsGroupLeader = rt and rt.unitIsGroupLeader,
+    unitGUID = rt and rt.unitGUID,
+    unitExists = rt and rt.unitExists,
+  })
+end
+
+-- The thread key for a group event. Party/raid: the leader's GUID (Q5); a
+-- line with no live leader lands on the last token this session saw, else
+-- the session-scoped fallback (Amendment A1.2) — never a literal, never
+-- merged across logins.
+local function groupKeyFor(rt, spec)
+  local family = spec.family
+  if family == "guild" or family == "officer" then
+    return Identity.GroupKey(family, string.lower(guildNameOf(rt) or "unknown"))
+  end
+  local leader = leaderTokenFor(rt, family)
+  if leader ~= nil then
+    rt.lastGroupToken = type(rt.lastGroupToken) == "table" and rt.lastGroupToken or {}
+    rt.lastGroupToken[family] = leader
+    return Identity.GroupKey(family, leader)
+  end
+  local last = type(rt.lastGroupToken) == "table" and rt.lastGroupToken[family] or nil
+  if type(last) == "string" and last ~= "" then
+    return Identity.GroupKey(family, last)
+  end
+  return Identity.SessionGroupKey(family, rt.sessionStamp)
+end
+
+local function isOwnSpeaker(rt, playerName)
+  if type(playerName) ~= "string" or type(rt.localPlayerName) ~= "string" then
+    return false
+  end
+  local mine = Identity.ShortName(rt.localPlayerName) or rt.localPlayerName
+  local theirs = Identity.ShortName(playerName) or playerName
+  local okA, a = pcall(string.lower, mine)
+  local okB, b = pcall(string.lower, theirs)
+  return okA and okB and a == b
+end
+
+-- Speaker class, first answer wins: the GUID lookup, then the party/raid
+-- unit matching the name, then the session cache. Never guessed.
+local function resolveSpeakerClass(rt, payload, playerName)
+  local playerInfo = type(payload.playerInfo) == "table" and payload.playerInfo or nil
+  if playerInfo ~= nil and type(playerInfo.classTag) == "string" and playerInfo.classTag ~= "" then
+    return playerInfo.classTag
+  end
+  local unitName = rawget(_G, "UnitName")
+  local unitClass = rawget(_G, "UnitClass")
+  if type(unitName) == "function" and type(unitClass) == "function" then
+    local want = Identity.ShortName(playerName) or playerName
+    local units = { "party1", "party2", "party3", "party4" }
+    for index = 1, 40 do
+      units[#units + 1] = "raid" .. tostring(index)
+    end
+    for _, unit in ipairs(units) do
+      local okName, name = pcall(unitName, unit)
+      if okName and type(name) == "string" and (Identity.ShortName(name) or name) == want then
+        local okClass, _, englishClass = pcall(unitClass, unit)
+        if okClass and type(englishClass) == "string" and englishClass ~= "" then
+          return string.upper(englishClass)
+        end
+      end
+    end
+  end
+  local cache = type(rt.classByName) == "table" and rt.classByName or nil
+  if cache ~= nil and type(playerName) == "string" then
+    local ok, lowered = pcall(string.lower, playerName)
+    if ok then
+      return cache[lowered]
+    end
+  end
+  return nil
+end
+
+local function rememberSpeakerClass(rt, payload, playerName, classTag)
+  if type(classTag) ~= "string" or type(playerName) ~= "string" then
+    return
+  end
+  rt.classByName = type(rt.classByName) == "table" and rt.classByName or {}
+  local ok, lowered = pcall(string.lower, playerName)
+  if ok then
+    rt.classByName[lowered] = classTag
+  end
+end
+
+local function storeThreadLine(rt, key, message, metadata)
+  local isActive = type(rt.isConversationOpen) == "function" and rt.isConversationOpen(key) == true or false
+  local existing = Store.Find(rt.store, key)
+  if existing == nil and type(metadata) == "table" then
+    Store.EnsureConversation(rt.store, key, metadata)
+  end
+  local stored = Store.AppendIncoming(rt.store, key, message, isActive)
+  if stored ~= false then
+    local conversation = Store.Find(rt.store, key)
+    if conversation ~= nil and message.direction == "in" and message.kind == "user" then
+      -- The rail preview names the speaker: "<Speaker>: <text>".
+      conversation.lastPreview = (message.playerName or "") .. ": " .. tostring(message.text or "")
+    end
+    -- One alert gate: a mention only (Groups and Channels alike). Ordinary
+    -- group chatter stores and counts but never toasts / sounds / flashes.
+    local muted = Store.IsMuted ~= nil and Store.IsMuted(Store.Find(rt.store, key))
+    if message.mention == true and not muted and not isActive and type(rt.alertIncoming) == "function" then
+      rt.alertIncoming(key, message, isActive)
+    end
+  end
+  scheduleRefresh(rt)
+  return Store.Find(rt.store, key), { conversationKey = key, stored = stored ~= false }
+end
+
+local function threadMessage(rt, payload, key, direction, kind, lineChannel, sentAt)
+  local speaker = Identity.ShortName(payload.playerName) or payload.playerName
+  local classTag = resolveSpeakerClass(rt, payload, payload.playerName)
+  rememberSpeakerClass(rt, payload, payload.playerName, classTag)
+  local message = {
+    id = tostring(payload.lineID or sentAt),
+    direction = direction,
+    kind = kind,
+    text = payload.text,
+    sentAt = sentAt,
+    channel = lineChannel,
+    playerName = speaker,
+    conversationKey = key,
+  }
+  if payload.lineID ~= nil then
+    message.lineID = payload.lineID
+  end
+  if payload.guid ~= nil then
+    message.guid = payload.guid
+  end
+  if classTag ~= nil then
+    message.classTag = classTag
+  end
+  if direction == "in" and Mention ~= nil and type(Mention.Mark) == "function" then
+    Mention.Mark(message, rt.localPlayerName)
+  end
+  return message
+end
+
+function Ingest.HandleGroupLine(rt, eventName, payload)
+  local spec = Ingest.GROUP_EVENT_MAP[eventName]
+  if type(spec) ~= "table" or type(payload.text) ~= "string" or payload.text == "" then
+    return nil, nil
+  end
+  local key = groupKeyFor(rt, spec)
+  if key == nil then
+    return nil, nil
+  end
+  local sentAt = type(rt.now) == "function" and rt.now() or 0
+  local direction = isOwnSpeaker(rt, payload.playerName) and "out" or "in"
+  local message = threadMessage(rt, payload, key, direction, "user", spec.lineChannel, sentAt)
+  local metadata = {
+    family = "group",
+    channel = spec.sendType,
+    title = spec.title,
+    groupToken = string.sub(key, #("group::" .. spec.family .. "::") + 1),
+  }
+  if spec.family == "guild" or spec.family == "officer" then
+    metadata.guildName = guildNameOf(rt) or "unknown"
+  end
+  return storeThreadLine(rt, key, message, metadata)
+end
+
+function Ingest.HandleChannelLine(rt, eventName, payload)
+  local baseName = payload.channelBaseName or payload.channelName
+  if type(baseName) ~= "string" or baseName == "" then
+    return nil, nil
+  end
+  -- Q1 opt-in: an untracked channel is ignored — not stored, not counted,
+  -- not scanned for a mention. The addon never joins or leaves a channel.
+  local tracked = type(rt.isChannelTracked) == "function" and rt.isChannelTracked(baseName) == true
+  if not tracked then
+    return nil, nil
+  end
+  local key = Identity.ChannelKey(baseName)
+  if key == nil then
+    return nil, nil
+  end
+  local sentAt = type(rt.now) == "function" and rt.now() or 0
+  if eventName == "CHAT_MSG_CHANNEL_NOTICE" or eventName == "CHAT_MSG_CHANNEL_NOTICE_USER" then
+    local text = type(payload.text) == "string" and payload.text ~= "" and payload.text or baseName
+    local message = {
+      id = tostring(sentAt),
+      direction = "in",
+      kind = "system",
+      text = text,
+      sentAt = sentAt,
+      channel = "CHANNEL",
+      conversationKey = key,
+    }
+    return storeThreadLine(rt, key, message, {
+      family = "channel", channel = "CHANNEL", title = baseName, channelBaseName = baseName,
+    })
+  end
+  if type(payload.text) ~= "string" or payload.text == "" then
+    return nil, nil
+  end
+  local direction = isOwnSpeaker(rt, payload.playerName) and "out" or "in"
+  local message = threadMessage(rt, payload, key, direction, "user", "CHANNEL", sentAt)
+  return storeThreadLine(rt, key, message, {
+    family = "channel", channel = "CHANNEL", title = baseName, channelBaseName = baseName,
+  })
+end
+
 function Ingest.HandleIncoming(rt, eventName, payload)
   local contact, conversationKey, info = Ingest.BuildConversationContact(rt, payload)
   local sentAt = type(payload.replayedAt) == "number" and payload.replayedAt
@@ -1047,6 +1342,16 @@ function Ingest.HandlePayload(rt, eventName, payload)
   end
   if eventName == "CHAT_MSG_SYSTEM" then
     return Ingest.HandleSystem(rt, payload)
+  end
+  -- Card 4: group + channel capture. CHANNEL_UI_UPDATE / CHANNEL_COUNT_UPDATED
+  -- never store a message; they only refresh the + checklist (Window reads
+  -- the live channel list on open), so they are a no-op here.
+  if Ingest.GROUP_EVENT_MAP ~= nil and Ingest.GROUP_EVENT_MAP[eventName] ~= nil then
+    return Ingest.HandleGroupLine(rt, eventName, payload)
+  end
+  if eventName == "CHAT_MSG_CHANNEL" or eventName == "CHAT_MSG_CHANNEL_NOTICE"
+    or eventName == "CHAT_MSG_CHANNEL_NOTICE_USER" then
+    return Ingest.HandleChannelLine(rt, eventName, payload)
   end
   return nil, nil
 end

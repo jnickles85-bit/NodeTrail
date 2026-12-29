@@ -10,6 +10,7 @@ local H = {}
 
 H.FILES = {
   "Identity.lua",
+  "Mention.lua",
   "TextLimits.lua",
   "MessageSplit.lua",
   "Retention.lua",
@@ -22,6 +23,7 @@ H.FILES = {
   "Send.lua",
   "Filters.lua",
   "Core.lua",
+  "Actions.lua",
 }
 
 -- Returns pkg, W (pkg.Whispers). pkg.Print collects into pkg.printed.
@@ -71,6 +73,14 @@ function H.NewRuntime(W, opts)
     chatApi = opts.chatApi or {},
     bnetApi = opts.bnetApi or {},
     playerInfoByGUID = opts.playerInfoByGUID,
+    -- Card 4 injectables (leader reads, guild name, channel lookup, stamp).
+    sessionStamp = opts.sessionStamp,
+    getGuildInfo = opts.getGuildInfo,
+    getChannelName = opts.getChannelName,
+    getChannelList = opts.getChannelList,
+    unitIsGroupLeader = opts.unitIsGroupLeader,
+    unitGUID = opts.unitGUID,
+    unitExists = opts.unitExists,
   })
   return rt, clock
 end

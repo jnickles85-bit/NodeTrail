@@ -41,6 +41,7 @@ W.SETTINGS_DEFAULTS = {
   hideFromDefaultChat = false,
   maxMessagesPerConversation = 200,
   maxConversations = 100,
+  maxThreads = 50,          -- Card 4: the group/channel thread bucket cap (Q3)
   messageMaxAge = 2592000,       -- 30 days
   conversationMaxAge = 2592000,  -- 30 days
   autoOpenIncoming = false,
@@ -69,6 +70,7 @@ W.SETTINGS_FILL_KEYS = {
   "hideFromDefaultChat",
   "maxMessagesPerConversation",
   "maxConversations",
+  "maxThreads",
   "messageMaxAge",
   "conversationMaxAge",
   "autoOpenIncoming",
@@ -305,6 +307,14 @@ function W.FillCharacterDefaults(character)
   if character.contactsTabMode == nil then
     character.contactsTabMode = "whispers"
   end
+  -- Card 4: the active bottom tab (Whispers | Groups | Channels), fill-only-nil.
+  if character.activeTab == nil then
+    character.activeTab = "whispers"
+  end
+  -- Card 4: the opt-in tracked channels (base name, lowercased -> true).
+  if type(character.trackedChannels) ~= "table" then
+    character.trackedChannels = {}
+  end
   return character
 end
 
@@ -511,6 +521,22 @@ function W.SeedAccountStore(account)
   if type(account.conversations) ~= "table" then
     account.conversations = {}
   end
+  -- Card 4: the group/channel thread bucket, same fill-only-nil + _corrupt
+  -- guard as conversations.
+  if account.threads ~= nil and type(account.threads) ~= "table" then
+    local bad = account.threads
+    account.threads = {}
+    if type(account._corrupt) == "table" then
+      account._corrupt.threads = bad
+    else
+      account._corrupt = { threads = bad }
+    end
+    pkg.Print("MightiePackWhisperDB.threads was not a table; the old value was kept under "
+      .. "MightiePackWhisperDB._corrupt.threads and the thread history was reset.")
+  end
+  if type(account.threads) ~= "table" then
+    account.threads = {}
+  end
   if type(account.settings) ~= "table" then
     account.settings = {}
   end
@@ -558,6 +584,12 @@ function W.AlertIncoming(rt, conversationKey, message, isActive)
     return false
   end
   if isActive then
+    return false
+  end
+  -- Card 4: a thread line alerts (sound + flash + toast) only on a mention —
+  -- ordinary group chatter stores and counts, but never alerts.
+  if Identity ~= nil and type(Identity.FamilyOfKey) == "function"
+    and Identity.FamilyOfKey(conversationKey) ~= "whisper" and message.mention ~= true then
     return false
   end
   -- Bundle A-2: a muted thread collects silently — no alert, no sound, no
@@ -788,6 +820,7 @@ function W.BuildRuntime(opts)
   local config = {
     maxMessagesPerConversation = tonumber(settings.maxMessagesPerConversation) or W.SETTINGS_DEFAULTS.maxMessagesPerConversation,
     maxConversations = tonumber(settings.maxConversations) or W.SETTINGS_DEFAULTS.maxConversations,
+    maxThreads = tonumber(settings.maxThreads) or W.SETTINGS_DEFAULTS.maxThreads,
     messageMaxAge = tonumber(settings.messageMaxAge) or W.SETTINGS_DEFAULTS.messageMaxAge,
     conversationMaxAge = tonumber(settings.conversationMaxAge) or W.SETTINGS_DEFAULTS.conversationMaxAge,
   }
@@ -804,6 +837,14 @@ function W.BuildRuntime(opts)
     chatApi = opts.chatApi or rawget(_G, "C_ChatInfo") or {},
     bnetApi = opts.bnetApi or rawget(_G, "C_BattleNet") or {},
     playerInfoByGUID = opts.playerInfoByGUID or rawget(_G, "GetPlayerInfoByGUID"),
+    -- Card 4 client reads (injectable for headless specs; the live defaults
+    -- are the globals Ingest / Actions fall back to).
+    getGuildInfo = opts.getGuildInfo,
+    getChannelName = opts.getChannelName,
+    getChannelList = opts.getChannelList,
+    unitIsGroupLeader = opts.unitIsGroupLeader,
+    unitGUID = opts.unitGUID,
+    unitExists = opts.unitExists,
 
     -- Session caches (never saved)
     pendingOutgoing = {},
@@ -857,7 +898,25 @@ function W.BuildRuntime(opts)
 
   local store = Store.New(config, rt.now)
   store.conversations = account.conversations
+  store.threads = type(account.threads) == "table" and account.threads or {}
   store.transient = {}
+  -- Card 4: the session stamp for leaderless party/raid fallback keys
+  -- (Amendment A1.2). Minted once per login, never a literal, never reused;
+  -- tests inject opts.sessionStamp.
+  rt.sessionStamp = opts.sessionStamp or (tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999)))
+  rt.lastGroupToken = {}
+  -- Is a channel base name opted in (Q1: nothing is tracked by default)?
+  rt.isChannelTracked = function(baseName)
+    if type(baseName) ~= "string" or baseName == "" then
+      return false
+    end
+    local tracked = type(character) == "table" and character.trackedChannels or nil
+    if type(tracked) ~= "table" then
+      return false
+    end
+    local ok, lowered = pcall(string.lower, baseName)
+    return ok and tracked[lowered] == true
+  end
   -- A malformed record met at run time (a saved record can only be corrupted
   -- by hand) is kept under the same _corrupt.conversationRecords map the
   -- Enable sweep uses, never discarded.
