@@ -4678,44 +4678,111 @@ do
   check(W3.layout.railOpen == false,
     "W34. queued unread that drained in the meantime opens nothing (no separate queue)")
 
-  -- (6) Tab semantics (§2.2): swallowed ONLY inside a Whispers EditBox, never
-  -- stolen unfocused; combat never touches the protected setter.
+  -- (6) Tab semantics (§2.2) + card t_a024985e (Jeremy's live report, Dec 28
+  -- 2026): a Whispers EditBox that holds focus CONSUMES every key. The Tab
+  -- hook used to call SetPropagateKeyboardInput(true) on every non-TAB key, so
+  -- a digit typed in the composer also reached the action-bar bindings ("1900"
+  -- / "2 stacks" cast spells mid-combat) and the combat early-return left that
+  -- true in place. Propagation is now only ever set FALSE — at creation, on
+  -- focus gained, on focus lost and on every key, TAB included — TAB is
+  -- swallowed ONLY inside a Whispers EditBox, never stolen unfocused, and
+  -- combat never touches the protected setter.
   local w4 = freshWorld()
   local Win4, rt4, W4 = w4.Win, w4.rt, w4.W
   Win4.Bind(rt4)
   Win4.Show()
   local composer4 = W4.composer
   local before = W4.layout.railOpen
+  local armedTrue = 0
+  local basePropagate4 = composer4.SetPropagateKeyboardInput
+  function composer4:SetPropagateKeyboardInput(flag)
+    if flag then armedTrue = armedTrue + 1 end
+    basePropagate4(self, flag)
+  end
+  check(composer4:GetPropagateKeyboardInput() == false and armedTrue == 0,
+    "W34. the composer is created with keyboard propagation OFF — never armed")
   composer4.focused = true
-  composer4:GetScript("OnKeyDown")(composer4, "A")
-  check(composer4:GetPropagateKeyboardInput() == true,
-    "W34. a non-Tab key re-arms keyboard propagation on the EditBox")
+  composer4:GetScript("OnEditFocusGained")(composer4)
+  check(composer4:GetPropagateKeyboardInput() == false,
+    "W34. focus gained on the composer leaves propagation OFF")
+  -- A digit-heavy message: every key is consumed by the box — a digit types
+  -- text and never reaches the action bar — and none of them touches the rail.
+  local typedCalls = composer4.propagateCalls or 0
+  for _, key in ipairs({ "1", "9", "0", "0", "2", "SPACE", "A" }) do
+    composer4:GetScript("OnKeyDown")(composer4, key)
+    check(composer4:GetPropagateKeyboardInput() == false,
+      "W34. key " .. key .. " typed in the focused composer does not propagate (no action-bar cast)")
+  end
+  check(armedTrue == 0 and (composer4.propagateCalls or 0) >= typedCalls + 7,
+    "W34. every typed key re-asserts propagation OFF; true is never passed")
+  check(W4.layout.railOpen == before,
+    "W34. typing a digit-heavy string leaves the rail alone")
   composer4:GetScript("OnKeyDown")(composer4, "TAB")
   check(W4.layout.railOpen ~= before and composer4.focused == true,
     "W34. Tab inside the focused composer toggles the rail and keeps the focus")
   check(composer4:GetPropagateKeyboardInput() == false,
-    "W34. the Tab press is swallowed (propagation off for that press)")
+    "W34. the Tab press is swallowed (propagation OFF for that press)")
   composer4:GetScript("OnKeyDown")(composer4, "B")
-  check(composer4:GetPropagateKeyboardInput() == true,
-    "W34. the next key re-arms propagation (the Dropdown lesson)")
-  -- Unfocused: the frame's handler ignores TAB entirely.
+  check(composer4:GetPropagateKeyboardInput() == false and armedTrue == 0,
+    "W34. the next key stays consumed — nothing re-arms propagation after Tab")
+  -- Focus loss: the flag is re-asserted OFF and never restored to true (a
+  -- restored true would survive a combat re-focus, where the protected setter
+  -- may not be called, and cast spells again) — a stale true is impossible.
   composer4.focused = false
+  composer4:GetScript("OnEditFocusLost")(composer4)
+  check(composer4:GetPropagateKeyboardInput() == false and armedTrue == 0,
+    "W34. focus lost leaves propagation OFF — a stale true is impossible")
+  -- Unfocused: the frame's handler ignores TAB entirely.
   local railBefore = W4.layout.railOpen
   check(W4.frame:GetScript("OnKeyDown") ~= nil, "precondition: the frame keeps its Esc handler")
   W4.frame:GetScript("OnKeyDown")(W4.frame, "TAB")
   check(W4.layout.railOpen == railBefore and W4.frame:IsShown(),
     "W34. Tab on the unfocused window is the game's targeting key — nothing changes")
-  -- Combat: the handler does nothing and never calls the protected setter.
+  -- Combat: the handler does nothing and never calls the protected setter, and
+  -- the flag is already OFF so a mid-combat keystroke finds nothing to leak.
   local callsBefore = composer4.propagateCalls or 0
   _G.InCombatLockdown = function() return true end
+  composer4.focused = true
+  composer4:GetScript("OnEditFocusGained")(composer4)
+  composer4:GetScript("OnKeyDown")(composer4, "1")
   composer4:GetScript("OnKeyDown")(composer4, "TAB")
+  composer4:GetScript("OnEditFocusLost")(composer4)
   check((composer4.propagateCalls or 0) == callsBefore,
     "W34. in combat the Tab handler makes no SetPropagateKeyboardInput call")
+  check(composer4:GetPropagateKeyboardInput() == false and armedTrue == 0,
+    "W34. in combat the flag is consumed and stays consumed")
   _G.InCombatLockdown = nil
-  -- Search box + target entry carry the same handler.
-  check(type(W4.searchBox:GetScript("OnKeyDown")) == "function"
-    and type(W4.newTargetEntry:GetScript("OnKeyDown")) == "function",
-    "W34. the search box and the new-target entry carry the Tab handler too")
+  -- The other two Whispers EditBoxes carry the same consumed keyboard: the
+  -- rail search box and the new-target entry (they share onEditKeyDown).
+  for _, pair in ipairs({ { W4.searchBox, "search box" }, { W4.newTargetEntry, "new-target entry" } }) do
+    local box, label = pair[1], pair[2]
+    check(type(box) == "table", "precondition: the " .. label .. " exists")
+    local boxArmed = 0
+    local baseProp = box.SetPropagateKeyboardInput
+    function box:SetPropagateKeyboardInput(flag)
+      if flag then boxArmed = boxArmed + 1 end
+      baseProp(self, flag)
+    end
+    check(type(box:GetScript("OnKeyDown")) == "function"
+        and type(box:GetScript("OnEditFocusGained")) == "function"
+        and type(box:GetScript("OnEditFocusLost")) == "function",
+      "W34. the " .. label .. " carries the Tab hook and both focus handlers")
+    check(box:GetPropagateKeyboardInput() == false and boxArmed == 0,
+      "W34. the " .. label .. " is created with propagation OFF")
+    box.focused = true
+    box:GetScript("OnEditFocusGained")(box)
+    local railNow = W4.layout.railOpen
+    box:GetScript("OnKeyDown")(box, "1")
+    box:GetScript("OnKeyDown")(box, "TAB")
+    check(box:GetPropagateKeyboardInput() == false and boxArmed == 0,
+      "W34. the " .. label .. " consumes digits and Tab — true is never passed")
+    check(W4.layout.railOpen ~= railNow,
+      "W34. Tab in the focused " .. label .. " still toggles the rail")
+    box.focused = false
+    box:GetScript("OnEditFocusLost")(box)
+    check(box:GetPropagateKeyboardInput() == false and boxArmed == 0,
+      "W34. the " .. label .. " stays consumed after focus loss")
+  end
 
   -- (7) Parity Card 1: the rail row's hover strip is GONE; a right-click opens
   -- the contact context menu for that row's key, and the menu's conversation
