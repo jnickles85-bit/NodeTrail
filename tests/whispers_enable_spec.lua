@@ -850,6 +850,95 @@ check(okN1Enable and n1RT ~= nil and n1RT.filtersRegistered == true,
   "N1: Filters.Sync ran at Enable (hide on)")
 _G.ChatFrameUtil = nil
 
+-- ── N13: the Enable bucket repair (the Store eviction loop hardening) ───────
+-- A group:: thread key saved in conversations (or a whisper key saved in
+-- threads) sits in the wrong bucket — the cap counts it there while
+-- bucketFor routes Remove to the other one. Enable repairs the saved shape
+-- once (before BuildRuntime / ExpireAll), so store.conversations/threads
+-- match the routing, the record survives and one line says so.
+resetClient()
+installAddons({ "MightiePack" })
+_G.ChatFrameUtil = {
+  AddMessageEventFilter = function() end,
+  RemoveMessageEventFilter = function() end,
+}
+local function n13Rec(at, id)
+  return {
+    conversationKey = id,
+    channel = "WOW",
+    displayName = id,
+    unreadCount = 0,
+    unreadActivityCount = 0,
+    lastActivityAt = at,
+    messages = { { id = id, direction = "in", kind = "user", text = "hi", sentAt = at, channel = "WOW", lineID = 1 } },
+  }
+end
+_G.MightiePackWhisperDB = {
+  schemaVersion = 1,
+  conversations = {
+    ["wow::WOW::bob"] = n13Rec(1700000000 - 60, "bob1"),
+    ["group::guild::stray"] = n13Rec(1700000000 - 120, "stray1"),
+  },
+  threads = {
+    ["wow::WOW::mirror"] = n13Rec(1700000000 - 90, "mirror1"),
+  },
+  settings = {},
+}
+_G.MightiePackWhisperCharDB = { window = {} }
+local pkgN13, WN13 = H.Load(root)
+local defN13 = {}
+local okN13, n13Result = pcall(WN13.Enable, defN13)
+check(okN13 and n13Result == true, "N13: Enable succeeds over misplaced bucket keys: " .. tostring(n13Result))
+local accountN13 = _G.MightiePackWhisperDB
+check(accountN13.conversations["group::guild::stray"] == nil
+  and accountN13.threads["group::guild::stray"] ~= nil
+  and accountN13.threads["group::guild::stray"].messages[1].id == "stray1",
+  "N13: Enable moved the misplaced group:: key from conversations into threads (record kept)")
+check(accountN13.threads["wow::WOW::mirror"] == nil
+  and accountN13.conversations["wow::WOW::mirror"] ~= nil
+  and accountN13.conversations["wow::WOW::mirror"].messages[1].id == "mirror1",
+  "N13: Enable moved the mirror case (a whisper key in threads) into conversations")
+check(accountN13.conversations["wow::WOW::bob"] ~= nil
+  and #accountN13.conversations["wow::WOW::bob"].messages == 1,
+  "N13: a correctly placed conversation was untouched")
+local rtN13 = WN13.runtime
+check(rtN13 ~= nil and rtN13.store.threads == accountN13.threads
+  and rtN13.store.conversations == accountN13.conversations,
+  "N13: the runtime aliases the repaired buckets")
+check(rtN13 ~= nil and rtN13.store.threads["group::guild::stray"] ~= nil
+  and rtN13.store.conversations["group::guild::stray"] == nil,
+  "N13: the repaired thread key sits in the bucket the store routes it to")
+check(accountN13.settings.maxThreads == 50,
+  "N13: settings.maxThreads is filled to 50 before/with the repair, got " .. tostring(accountN13.settings.maxThreads))
+local n13Printed = 0
+for _, msg in ipairs(pkgN13.printed) do
+  if msg:find("misplaced record", 1, true) then
+    n13Printed = n13Printed + 1
+  end
+end
+check(n13Printed == 1, "N13: one pkg.Print line reported the repair, got " .. n13Printed)
+check(WN13.Enable(defN13) == true and WN13.runtime == rtN13, "N13: a second Enable is a no-op on the repaired store")
+-- A correctly shaped store prints no repair line at all.
+resetClient()
+_G.MightiePackWhisperDB = {
+  schemaVersion = 1,
+  conversations = { ["wow::WOW::bob"] = n13Rec(1700000000 - 60, "bob1") },
+  threads = { ["group::guild::stray"] = n13Rec(1700000000 - 120, "stray1") },
+  settings = { maxThreads = 50 },
+}
+_G.MightiePackWhisperCharDB = { window = {} }
+local pkgN13b, WN13b = H.Load(root)
+check(WN13b.Enable({}) == true, "N13: Enable over a correctly shaped store succeeds")
+local n13bPrinted = 0
+for _, msg in ipairs(pkgN13b.printed) do
+  if msg:find("misplaced record", 1, true) then
+    n13bPrinted = n13bPrinted + 1
+  end
+end
+check(n13bPrinted == 0, "N13: a correctly shaped store prints no repair line, got " .. n13bPrinted)
+_G.ChatFrameUtil = nil
+resetClient()
+
 if failed == 0 then
   print(("whispers_enable_spec: ok (%d checks)"):format(checks))
 else

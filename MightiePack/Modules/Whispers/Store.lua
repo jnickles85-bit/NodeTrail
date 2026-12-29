@@ -481,13 +481,41 @@ StoreRetention.REASON_CAPACITY = "capacity"
 StoreRetention.REASON_EXPLICIT = "explicit"
 StoreRetention.REASON_RETENTION = "retention"
 StoreRetention.SWEEP_INTERVAL = 60
+-- Fail-safe ceiling on the eviction passes one append may run (the bucket-
+-- mismatch loop hardening): bad data can never freeze the client again.
+StoreRetention.MAX_EVICT_PASSES = 200
 
-function StoreRetention.Remove(state, key, reason)
-  local bucket = bucketFor(state, key)
-  local conversation = bucket[key]
-  if conversation == nil then
+-- The bucket a key ACTUALLY sits in, not only the one bucketFor routes it to.
+-- A misplaced key (a group:: / channel:: thread key saved in `conversations`,
+-- a whisper key saved in `threads`, an ephemeral unresolved::bn: key saved in
+-- either) is counted by the bucket that holds it while bucketFor sends Remove
+-- to the other one — so Remove deleted nothing while EvictOldest still
+-- reported the key, and the caller's `while evicted ~= nil` spun forever (the
+-- eviction bucket-mismatch loop). The routed bucket is checked first so a key
+-- present in two buckets loses the copy the store reads first.
+local function locateKeyBucket(state, key)
+  if type(state) ~= "table" or key == nil then
     return nil
   end
+  local preferred = bucketFor(state, key)
+  if type(preferred) == "table" and preferred[key] ~= nil then
+    return preferred
+  end
+  for _, name in ipairs({ "conversations", "threads", "transient" }) do
+    local bucket = state[name]
+    if type(bucket) == "table" and bucket ~= preferred and bucket[key] ~= nil then
+      return bucket
+    end
+  end
+  return nil
+end
+
+function StoreRetention.Remove(state, key, reason)
+  local bucket = locateKeyBucket(state, key)
+  if bucket == nil then
+    return nil
+  end
+  local conversation = bucket[key]
   if state.messageRetentionAt then
     state.messageRetentionAt[key] = nil
   end
@@ -560,8 +588,12 @@ function StoreRetention.EvictOldest(state, protectedKey, isNew)
       end
     end
     if oldestKey then
-      StoreRetention.Remove(state, oldestKey, StoreRetention.REASON_CAPACITY)
-      return oldestKey
+      -- Report the key only when Remove actually deleted something; a key
+      -- nothing removed must never be handed back to the caller's while loop.
+      local removed = StoreRetention.Remove(state, oldestKey, StoreRetention.REASON_CAPACITY)
+      if removed ~= nil then
+        return oldestKey
+      end
     end
     return nil
   end
@@ -654,9 +686,17 @@ function StoreRetention.AfterAppend(state, key, conversation, message)
     StoreRetention.Remove(state, conversationKey, StoreRetention.REASON_RETENTION)
   end
 
-  local evicted = StoreRetention.EvictOldest(state, key)
-  while evicted ~= nil do
-    evicted = StoreRetention.EvictOldest(state, key)
+  -- Bounded: EvictOldest returns nil unless Remove deleted something, so a
+  -- well-formed store drains in one pass per evicted record; the 200-pass cap
+  -- is the fail-safe for a state that cannot be evicted (stop quietly, never
+  -- raise, never spin).
+  local passes = 0
+  while passes < StoreRetention.MAX_EVICT_PASSES do
+    local evicted = StoreRetention.EvictOldest(state, key)
+    if evicted == nil then
+      break
+    end
+    passes = passes + 1
   end
 end
 
