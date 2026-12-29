@@ -705,6 +705,131 @@ function W.QuarantineMalformedMessages(account)
   return count
 end
 
+-- ── Enable repair: misplaced bucket keys (eviction-loop hardening) ──────────
+-- A `group::` / `channel::` thread key saved in `conversations`, or a whisper
+-- key saved in `threads`, sits in the wrong bucket: the cap counts it there
+-- while Store.bucketFor routes its key to the other bucket (the eviction
+-- loop's bucket mismatch). This one-time pass moves each misplaced record to
+-- the bucket the store routes its key to, so the saved shape matches the
+-- routing and the record is evicted / removed by the bucket that holds it.
+--
+-- Collision (the destination already holds that key): the record with the
+-- newer lastActivityAt — then the larger message count — stays in the
+-- destination, and the other is kept under
+-- MightiePackWhisperDB._corrupt.misplacedThreads[key] (the store's `_corrupt`
+-- quarantine convention; nothing is silently dropped). An ephemeral
+-- `unresolved::bn:` key is session-only by contract and is never valid in a
+-- saved bucket: it is quarantined the same way and dropped from the saved
+-- table. Returns moved, collided, dropped. Idempotent: a repaired store
+-- reports 0 / 0 / 0 and prints nothing.
+local function recordWeight(record)
+  if type(record) ~= "table" then
+    return -1, -1
+  end
+  local activity = tonumber(record.lastActivityAt) or 0
+  local count = type(record.messages) == "table" and #record.messages or 0
+  return activity, count
+end
+
+-- True when `incoming` is newer (lastActivityAt), then larger (message count),
+-- than `existing`.
+local function recordIsBetter(incoming, existing)
+  local existingAt, existingCount = recordWeight(existing)
+  local incomingAt, incomingCount = recordWeight(incoming)
+  if incomingAt ~= existingAt then
+    return incomingAt > existingAt
+  end
+  return incomingCount > existingCount
+end
+
+function W.RepairMisplacedThreads(account)
+  local moved, collided, dropped = 0, 0, 0
+  if type(account) ~= "table" then
+    return moved, collided, dropped
+  end
+  if type(account.conversations) ~= "table" then
+    account.conversations = {}
+  end
+  if type(account.threads) ~= "table" then
+    account.threads = {}
+  end
+  -- settings.maxThreads: FillSettingsDefaults fills 50 first; a hand-edited
+  -- non-number / non-positive value is normalised here too so the thread
+  -- bucket cap the repair path hands BuildRuntime is always a usable number.
+  if type(account.settings) == "table" then
+    local maxThreads = tonumber(account.settings.maxThreads)
+    if maxThreads == nil or maxThreads < 1 then
+      account.settings.maxThreads = W.SETTINGS_DEFAULTS.maxThreads
+    else
+      account.settings.maxThreads = maxThreads
+    end
+  end
+  local function quarantine(key, record)
+    if type(account._corrupt) ~= "table" then
+      account._corrupt = {}
+    end
+    if type(account._corrupt.misplacedThreads) ~= "table" then
+      account._corrupt.misplacedThreads = {}
+    end
+    account._corrupt.misplacedThreads[key] = record
+  end
+  local function isEphemeral(key)
+    return type(Identity.IsEphemeralKey) == "function" and Identity.IsEphemeralKey(key) == true
+  end
+  -- conversations → threads (thread keys); ephemeral keys leave the saved table.
+  for key, record in pairs(account.conversations) do
+    if Identity.IsThreadKey(key) then
+      account.conversations[key] = nil
+      local destination = account.threads[key]
+      if destination == nil then
+        account.threads[key] = record
+        moved = moved + 1
+      elseif recordIsBetter(record, destination) then
+        quarantine(key, destination)
+        account.threads[key] = record
+        collided = collided + 1
+      else
+        quarantine(key, record)
+        collided = collided + 1
+      end
+    elseif isEphemeral(key) then
+      account.conversations[key] = nil
+      quarantine(key, record)
+      dropped = dropped + 1
+    end
+  end
+  -- threads → conversations (non-thread keys); ephemeral keys leave the saved table.
+  for key, record in pairs(account.threads) do
+    if not Identity.IsThreadKey(key) then
+      account.threads[key] = nil
+      if isEphemeral(key) then
+        quarantine(key, record)
+        dropped = dropped + 1
+      else
+        local destination = account.conversations[key]
+        if destination == nil then
+          account.conversations[key] = record
+          moved = moved + 1
+        elseif recordIsBetter(record, destination) then
+          quarantine(key, destination)
+          account.conversations[key] = record
+          collided = collided + 1
+        else
+          quarantine(key, record)
+          collided = collided + 1
+        end
+      end
+    end
+  end
+  if moved + collided + dropped > 0 then
+    pkg.Print("MightiePackWhisperDB: repaired " .. tostring(moved) .. " misplaced record(s), "
+      .. tostring(collided) .. " collision(s) and " .. tostring(dropped) .. " ephemeral key(s) — "
+      .. "the saved buckets now match the store's routing; kept-aside records are under "
+      .. "MightiePackWhisperDB._corrupt.misplacedThreads.")
+  end
+  return moved, collided, dropped
+end
+
 -- Seeds the account store's shape without replacing a saved value.
 function W.SeedAccountStore(account)
   if account.schemaVersion == nil then
@@ -1386,6 +1511,11 @@ function W.Enable(def)
   end
   W.FillCharacterDefaults(character)
   W.FillSettingsDefaults(account.settings)
+  -- 3b. One-time bucket repair (eviction-loop hardening): a thread key saved
+  -- in `conversations` (or a whisper key saved in `threads`) is moved to the
+  -- bucket the store routes its key to, before BuildRuntime / ExpireAll read
+  -- them. Runs after FillSettingsDefaults so settings.maxThreads is filled.
+  W.RepairMisplacedThreads(account)
 
   -- 4. Runtime — published as W.runtime only at step 9, after every init
   -- step has succeeded (W-01: the early return above trusts W.runtime ~= nil
