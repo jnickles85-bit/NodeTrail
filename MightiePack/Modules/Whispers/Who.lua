@@ -89,6 +89,28 @@ local function withoutSecret(value)
   return value
 end
 
+-- The client delivers who answer lines in their RAW GlobalStrings form, not
+-- the rendered text: the total line arrives as "0 |4player:players; total"
+-- (the |4singular:plural; grammar token resolves only when the chat frame
+-- draws the line) and lines may carry |c........ colour codes / |r resets.
+-- Every matcher below (ParseWhoLine, the total / no-results / offline
+-- lines) is written against the rendered form, so normalise BEFORE
+-- matching: rewrite each |4 token to its plural word and strip the colour
+-- codes. (Measured live by MPWhoProbe, Dec 30 2026, client 1.60.1 build
+-- 71619: raw CHAT_MSG_SYSTEM arg1 = "0 |4player:players; total",
+-- secret=false — rounds 1-2 matched the rendered form and could never
+-- match the live line.)
+local function normaliseWhoText(value)
+  local clean = withoutSecret(value)
+  if type(clean) ~= "string" then
+    return nil
+  end
+  clean = string.gsub(clean, "|4[^:;|]+:([^:;|]+);", "%1")
+  clean = string.gsub(clean, "|c%x%x%x%x%x%x%x%x", "")
+  clean = string.gsub(clean, "|r", "")
+  return clean
+end
+
 local function friendList()
   local fl = rawget(_G, "C_FriendList")
   if type(fl) == "table" then
@@ -378,7 +400,7 @@ end
 --   "[Name]: Level 55 Undead Paladin <Guild> - Zone"   (guild optional)
 -- Returns { name, level, raceName, className, guild, zone } or nil.
 function Who.ParseWhoLine(text)
-  local clean = withoutSecret(text)
+  local clean = normaliseWhoText(text)
   if type(clean) ~= "string" then
     return nil
   end
@@ -585,7 +607,7 @@ function Who.HandleChatSystemLine(rt, text)
     -- — a who line, or a positive total, with nothing pending is the player's
     -- own /who and prints.
     if rt.whoChatDrained == true then
-      local trailing = withoutSecret(text)
+      local trailing = normaliseWhoText(text)
       if type(trailing) == "string"
         and (isWhoNoResultsLine(trailing) or isWhoZeroTotalLine(trailing)) then
         return true
@@ -593,7 +615,7 @@ function Who.HandleChatSystemLine(rt, text)
     end
     return false
   end
-  local line = withoutSecret(text)
+  local line = normaliseWhoText(text)
   if type(line) ~= "string" then
     return false
   end
