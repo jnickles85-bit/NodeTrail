@@ -1162,11 +1162,12 @@ local function buildWhispersSection()
         if type(up) == "table" then
           call(up, "SetSize", 24, T.space.lg)
           call(up, "SetPoint", "LEFT", row, "LEFT", 428, 0)
-          -- Hover tip through HookScript, never tip() here: this block runs at
-          -- FILE LOAD (SyncOptionsRows), and an eager tip() is a GameTooltip
-          -- SetOwner+Show 20x on load — the #473 loading-screen freeze. T.Button
-          -- owns the OnEnter/OnLeave scripts for its hover paint, so the tip
-          -- rides as a hook instead of replacing them.
+          -- Hover tip through HookScript, never tip() here: this block is
+          -- built lazily on first Pack Settings open (ensureBuilt), and an
+          -- eager tip() is a GameTooltip SetOwner+Show 20x on open — the
+          -- #473 loading-screen freeze. T.Button owns the OnEnter/OnLeave
+          -- scripts for its hover paint, so the tip rides as a hook instead
+          -- of replacing them.
           call(up, "HookScript", "OnEnter", function(self)
             tip(self, "Move up", "Move this quick reply one place earlier in the composer menu.")
           end)
@@ -1332,8 +1333,9 @@ local function buildWhispersSection()
           call(btn, "SetSize", 72, T.space.lg)
           call(btn, "SetPoint", "LEFT", row, "LEFT", 404, 0)
           -- Hover tip through HookScript, never tip() here: buildWhispersSection
-          -- runs at FILE LOAD (SyncOptionsRows) and an eager tip() is a
-          -- GameTooltip Show on load (the #473 loading-screen freeze, Q6).
+          -- is built lazily on first Pack Settings open (ensureBuilt) and an
+          -- eager tip() is a GameTooltip Show on open (the #473 loading-screen
+          -- freeze, Q6).
           call(btn, "HookScript", "OnEnter", function(self)
             tip(self, "Unblock", "Unblock this player — their thread becomes writable and their whispers arrive again.")
           end)
