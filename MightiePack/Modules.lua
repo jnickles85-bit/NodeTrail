@@ -62,11 +62,25 @@ function pkg.EnableModules()
   for _, name in ipairs(pkg.moduleOrder or {}) do
     local def = pkg.modules and pkg.modules[name]
     if def and pkg.IsModuleEnabled(name) and type(def.Enable) == "function" and not def.loaded then
+      -- M-03 (Dec 29 2026): a failed or refused Enable used to leave no
+      -- trace on the module record — /mp status printed the saved state as
+      -- "on" with no suffix, so a dead module read as loaded. Record WHY.
+      def.loadError = nil
+      def.refused = nil
       local ok, result = pcall(def.Enable, def)
       if ok and result ~= false then
         def.loaded = true
       elseif not ok then
-        pkg.Print("could not enable " .. tostring(def.title or name) .. ": " .. tostring(result))
+        local title = tostring(def.title or name)
+        def.loadError = tostring(result)
+        pkg.Print("could not enable " .. title .. ": " .. tostring(result))
+        if type(pkg.ReportCaughtError) == "function" then
+          pkg.ReportCaughtError("enabling " .. title, result)
+        end
+      else
+        -- Enable returned false without raising: the module refused to start
+        -- (e.g. Touchstone's duplicate-load guard sets def.inert).
+        def.refused = true
       end
     end
   end

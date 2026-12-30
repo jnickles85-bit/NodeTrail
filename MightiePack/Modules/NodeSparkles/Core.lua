@@ -202,6 +202,13 @@ end
 -- ── CVars: save once, set, restore ───────────────────────────────────────
 
 function NS.ApplyCVars()
+  -- M-08 (Dec 29 2026): SetCVar is a protected write — in combat the call
+  -- cannot run. Queue it (and the restore path below) and flush on
+  -- PLAYER_REGEN_ENABLED; nothing is written while locked down.
+  if inCombat() then
+    NS._cvarsPending = "apply"
+    return true
+  end
   local cfg = NS.GetConfig()
   if type(cfg) ~= "table" then return false end
   -- Save the player's own values before writing anything: a second Enable
@@ -228,6 +235,10 @@ function NS.ApplyCVars()
 end
 
 function NS.RestoreCVars()
+  if inCombat() then
+    NS._cvarsPending = "restore"
+    return true
+  end
   local cfg = NS.GetConfig()
   if type(cfg) ~= "table" or type(cfg.savedCVars) ~= "table" then return false end
   for name, v in pairs(cfg.savedCVars) do
@@ -235,6 +246,21 @@ function NS.RestoreCVars()
   end
   cfg.savedCVars = nil
   NS._cvarsApplied = false
+  return true
+end
+
+--- Flush a queued CVar write (combat deferral, M-08). Called on
+--- PLAYER_REGEN_ENABLED; a no-op when nothing is queued or still in combat.
+function NS.FlushPendingCVars()
+  local pending = NS._cvarsPending
+  if pending == nil then return false end
+  if inCombat() then return false end
+  NS._cvarsPending = nil
+  if pending == "restore" then
+    NS.RestoreCVars()
+  else
+    NS.ApplyCVars()
+  end
   return true
 end
 
@@ -634,6 +660,10 @@ local EVENTS = {
 }
 
 local function onEvent(_, event)
+  if event == "PLAYER_REGEN_ENABLED" then
+    -- M-08: combat ended — flush any CVar write that was deferred.
+    pcall(NS.FlushPendingCVars)
+  end
   if not NS._enabled then return end
   if event == "SKILL_LINES_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
     -- A skill-up can make the node in front of you harvestable; keep

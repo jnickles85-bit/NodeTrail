@@ -238,6 +238,13 @@ do
   check(Win.ToggleEmojiPalette() == true and Win.EmojiPaletteIsOpen(),
     "B2: the emoji button opens the palette")
   check(type(W.emojiPalette) == "table", "B2: the palette frame exists")
+  -- M-07 (Dec 29 2026): the palette must NOT capture the keyboard — a
+  -- keyboard-enabled palette swallowed movement keys while it was open. ESC
+  -- rides the WINDOW frame's OnKeyDown (pinned below).
+  check(W.emojiPalette.keyboard ~= true,
+    "B2. M-07: the emoji palette does not EnableKeyboard (movement keys pass through)")
+  check(W.emojiPalette:GetScript("OnKeyDown") == nil,
+    "B2. M-07: the palette installs no OnKeyDown key-eater of its own")
   -- Outside-click catcher (T.Dropdown pattern): FULLSCREEN_DIALOG, one
   -- level under the palette, above the window — and the PALETTE rides the
   -- same FULLSCREEN_DIALOG strata, one level ABOVE the catcher. Strata
@@ -510,36 +517,50 @@ do
     check(bindingsXml:find("MightiePack.Whispers.Window.Toggle()", 1, true) ~= nil,
       "B6: the Bindings.xml handler calls the window toggle")
   end
-  -- The guard/save use the real client API shapes, never the old
-  -- GetBinding(id) / SaveBindings("Character") forms.
+  -- M-05 (Dec 29 2026): RegisterBinding writes NO binding. The old code called
+  -- SetBinding("CTRL-O", id) + SaveBindings whenever GetBindingKey answered
+  -- nil — which is also what a user-unbound key answers — so a user-unbound or
+  -- claimed CTRL-O was silently rewritten on every load. The Bindings.xml
+  -- default is the only source of the default key now.
   local windowSrc = readAll(root .. "/MightiePack/Modules/Whispers/Window.lua")
-  check(type(windowSrc) == "string" and windowSrc:find("GetBindingKey", 1, true) ~= nil,
-    "B6: Window.lua guards with GetBindingKey(command)")
-  check(type(windowSrc) == "string" and windowSrc:find("GetCurrentBindingSet", 1, true) ~= nil,
-    "B6: Window.lua saves with GetCurrentBindingSet()")
-  check(type(windowSrc) == "string" and windowSrc:find('rawget(_G, "GetBinding")', 1, true) == nil,
-    "B6: Window.lua no longer uses the index-based GetBinding")
+  check(type(windowSrc) == "string" and windowSrc:find('rawget(_G, "SetBinding")', 1, true) == nil,
+    "B6. M-05: Window.lua never looks up SetBinding")
+  check(type(windowSrc) == "string" and windowSrc:find('rawget(_G, "SaveBindings")', 1, true) == nil,
+    "B6. M-05: Window.lua never looks up SaveBindings")
+  check(type(windowSrc) == "string" and windowSrc:find('rawget(_G, "GetBindingKey")', 1, true) == nil,
+    "B6. M-05: Window.lua no longer reads the client's binding key (the write path is gone)")
   check(type(windowSrc) == "string" and windowSrc:find('pcall(save, "Character")', 1, true) == nil,
     'B6: Window.lua never passes the string "Character" to SaveBindings')
 
+  -- Nothing bound yet (a user-unbound CTRL-O): RegisterBinding installs the
+  -- handler and writes NO binding.
   bindings = {}
   saveBindingsCalls = 0
   saveBindingsArgs = {}
   local world = freshWorld()
   local Win, rt = world.Win, world.rt
-  check(Win.RegisterBinding() == true, "B6: RegisterBinding succeeds")
-  check(bindings["MIGHTIEPACK_WHISPERS_TOGGLE"] == "CTRL-O",
-    "B6: CTRL-O is bound to the Whispers toggle id")
+  check(Win.RegisterBinding() == true, "B6. RegisterBinding succeeds")
   check(type(_G["MIGHTIEPACK_WHISPERS_TOGGLE"]) == "function",
-    "B6: the global handler for the binding id exists")
-  check(saveBindingsCalls == 1, "B6: the binding is saved")
-  check(saveBindingsArgs[1] == 2,
-    "B6: SaveBindings receives the numeric set from GetCurrentBindingSet(), not a string")
-  -- Already bound: a re-register leaves the player's key alone.
+    "B6. the global handler for the binding id exists")
+  check(bindings["MIGHTIEPACK_WHISPERS_TOGGLE"] == nil,
+    "B6. M-05: a user-unbound CTRL-O stays unbound (no SetBinding write)")
+  check(next(bindings) == nil,
+    "B6. M-05: RegisterBinding writes no binding at all")
+  check(saveBindingsCalls == 0,
+    "B6. M-05: RegisterBinding never calls SaveBindings (calls: " .. saveBindingsCalls .. ")")
+
+  -- A key the player claimed for something else: also untouched.
+  bindings["SOME_OTHER_COMMAND"] = "CTRL-O"
+  check(Win.RegisterBinding() == true, "B6. re-register still reports success")
+  check(bindings["SOME_OTHER_COMMAND"] == "CTRL-O",
+    "B6. M-05: a claimed CTRL-O stays with its command")
+  check(bindings["MIGHTIEPACK_WHISPERS_TOGGLE"] == nil and saveBindingsCalls == 0,
+    "B6. M-05: re-register writes nothing either")
+  -- Already bound: the player's key is left alone.
   bindings["MIGHTIEPACK_WHISPERS_TOGGLE"] = "CTRL-K"
-  check(Win.RegisterBinding() == true, "B6: re-register still reports success")
-  check(bindings["MIGHTIEPACK_WHISPERS_TOGGLE"] == "CTRL-K",
-    "B6: an existing binding is not overwritten")
+  check(Win.RegisterBinding() == true, "B6. re-register reports success")
+  check(bindings["MIGHTIEPACK_WHISPERS_TOGGLE"] == "CTRL-K" and saveBindingsCalls == 0,
+    "B6. an existing binding is not overwritten")
   -- The handler toggles the window.
   Win.Bind(rt)
   _G["MIGHTIEPACK_WHISPERS_TOGGLE"]()

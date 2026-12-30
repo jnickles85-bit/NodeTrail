@@ -141,13 +141,18 @@ end
 -- A module that refused to run (Touchstone while the standalone folder exists)
 -- is marked loaded by EnableModules; the status line must not claim it is
 -- running. It has to say it is inert, next to the reason.
-mpkg.RegisterModule("TouchTest", { title = "TouchTest", Enable = function() end })
+mpkg.RegisterModule("TouchTest", {
+  title = "TouchTest",
+  inertWord = "inactive, standalone Touchstone installed",
+  Enable = function() end,
+})
 mpkg.GetSettings().modules.TouchTest = true
 mpkg.modules.TouchTest.inert = true
 mpkg.modules.TouchTest.loaded = true
 local stI = runMp("status")
-check(stI:find("TouchTest: on (inert", 1, true) ~= nil,
-  "mpack status: an inert module says inert, not loaded")
+-- M-03 (Dec 29 2026): the status line prints the module's OWN inertWord.
+check(stI:find("TouchTest: on (inactive, standalone Touchstone installed)", 1, true) ~= nil,
+  "mpack status: an inert module says its inertWord, not loaded")
 check(stI:find("TouchTest: on (loaded)", 1, true) == nil,
   "mpack status: an inert module never claims to be loaded")
 
