@@ -2,11 +2,14 @@
 -- the Pack Settings page: the #473 loading-screen hang fix.
 --
 -- The defect (bisected in-client, fix-tips-473 logs): buildWhispersSection
--- runs at FILE LOAD (Options.lua's trailing pkg.SyncOptionsRows()), and the
+-- ran at FILE LOAD (Options.lua's trailing pkg.SyncOptionsRows()), and the
 -- quick-reply block called tip(up, …) / tip(down, …) right after each of the
 -- 20 buttons was created. tip() -> T.Tooltip -> GameTooltip:SetOwner + Show:
 -- an EAGER tooltip show, 20 times during load. That single change froze the
 -- client. Every other tip() in Options.lua sits inside an OnEnter.
+-- (M-01 later moved the whole build off file scope to the first open; Q1's
+-- "loading the pack" leg still pins that a load shows no tooltip, and the
+-- explicit pkg.SyncOptionsRows() leg pins the build itself.)
 --
 -- Pins (each must FAIL at a908011):
 --   Q1  No tooltip at build time: loading the pack (fresh world) and calling
@@ -136,6 +139,9 @@ local function newWorld(opts)
     T.HideTooltip = function() counts.hides = counts.hides + 1 end
   end
   local function loadOptions()
+    -- The build is lazy now (M-01): loading Options.lua creates no rows, so a
+    -- nil-EditBox world must hold T.EditBox nil across the first
+    -- pkg.SyncOptionsRows() (Q4 below does) — not merely across the load.
     if opts.editBoxNil then
       local keep = pkg.Theme.EditBox
       pkg.Theme.EditBox = function() return nil end
@@ -352,7 +358,12 @@ end
 -- ── Q4: nil EditBox is a clean no-op, HasFocus only on a table ─────────────
 do
   local pkg2, counts2 = newWorld({ light = true, editBoxNil = true })
+  -- The first build happens at the sync, not at load (M-01): keep T.EditBox
+  -- nil across it, which is what the nil-EditBox case is about.
+  local keepEditBox = pkg2.Theme.EditBox
+  pkg2.Theme.EditBox = function() return nil end
   local okSync, errSync = pcall(pkg2.SyncOptionsRows)
+  pkg2.Theme.EditBox = keepEditBox
   check(okSync, "Q4: pkg.SyncOptionsRows() with T.EditBox returning nil runs without error: "
     .. tostring(errSync))
   check(#counts2.tooltips == 0,
