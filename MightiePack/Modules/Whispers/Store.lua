@@ -1012,7 +1012,6 @@ function Store.InsertOutgoingChronological(state, key, message)
   if existing ~= nil and Store.HasMessageId(existing, message.id) then
     return false, false
   end
-  local conversation = Store.EnsureConversation(state, key)
   return ChronologicalInsert.Outgoing(Store.EnsureConversation, state, key, message)
 end
 
