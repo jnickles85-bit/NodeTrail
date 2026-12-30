@@ -643,12 +643,19 @@ end
 -- history, reported once.
 function W.QuarantineMalformedConversations(account)
   local bad, count = nil, 0
-  for key, conversation in pairs(account.conversations) do
-    if not Store.IsUsableConversation(conversation) then
-      bad = bad or {}
-      bad[key] = conversation
-      account.conversations[key] = nil
-      count = count + 1
+  -- m-05: both buckets — a malformed record in account.threads raises
+  -- later just as one in account.conversations does.
+  for _, bucketName in ipairs({ "conversations", "threads" }) do
+    local bucket = type(account) == "table" and account[bucketName] or nil
+    if type(bucket) == "table" then
+      for key, conversation in pairs(bucket) do
+        if not Store.IsUsableConversation(conversation) then
+          bad = bad or {}
+          bad[key] = conversation
+          bucket[key] = nil
+          count = count + 1
+        end
+      end
     end
   end
   if bad == nil then
@@ -663,7 +670,7 @@ function W.QuarantineMalformedConversations(account)
   for key, conversation in pairs(bad) do
     account._corrupt.conversationRecords[key] = conversation
   end
-  pkg.Print("MightiePackWhisperDB.conversations held " .. count
+  pkg.Print("MightiePackWhisperDB.conversations / threads held " .. count
     .. " malformed record(s); each was kept under "
     .. "MightiePackWhisperDB._corrupt.conversationRecords and dropped.")
   return count
@@ -677,13 +684,20 @@ end
 -- the array, reported once; the valid lines stay in order.
 function W.QuarantineMalformedMessages(account)
   local bad, count = nil, 0
-  for key, conversation in pairs(account.conversations) do
-    if Store.IsUsableConversation(conversation) then
-      local entries = Store.SanitizeMessages(conversation)
-      if entries ~= nil then
-        bad = bad or {}
-        bad[key] = entries
-        count = count + #entries
+  -- m-05: both buckets — a non-table message entry in account.threads
+  -- raises later just as one in account.conversations does.
+  for _, bucketName in ipairs({ "conversations", "threads" }) do
+    local bucket = type(account) == "table" and account[bucketName] or nil
+    if type(bucket) == "table" then
+      for key, conversation in pairs(bucket) do
+        if Store.IsUsableConversation(conversation) then
+          local entries = Store.SanitizeMessages(conversation)
+          if entries ~= nil then
+            bad = bad or {}
+            bad[key] = entries
+            count = count + #entries
+          end
+        end
       end
     end
   end
@@ -706,7 +720,7 @@ function W.QuarantineMalformedMessages(account)
       collected[#collected + 1] = entry
     end
   end
-  pkg.Print("MightiePackWhisperDB.conversations held " .. count
+  pkg.Print("MightiePackWhisperDB.conversations / threads held " .. count
     .. " malformed message entr" .. (count == 1 and "y" or "ies")
     .. "; each was kept under MightiePackWhisperDB._corrupt.messageEntries and dropped.")
   return count
