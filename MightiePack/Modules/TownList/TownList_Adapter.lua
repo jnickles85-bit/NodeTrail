@@ -36,7 +36,9 @@
 --   4. BAG_UPDATE_DELAYED vs debounced BAG_UPDATE — both registered; the
 --                                        debounce timer is C_Timer.After.
 --   5. ChatEdit_InsertLink vs ChatFrameUtil.InsertLink — both providers are
---                                        hooked on demand, restored on blur.
+--                                        post-hooked (hooksecurefunc) on first
+--                                        focus and armed only while the box
+--                                        holds focus (M-06).
 --   6. GetItemInfo vs C_Item.GetItemInfo + GET_ITEM_INFO_RECEIVED — provider
 --                                        chain here; Core refreshes on the event.
 
@@ -360,31 +362,28 @@ end
 -- brings it to the list. The hook is SCOPED TO THE BAG FRAMES ONLY — the
 -- settled design's no-global-shift-hook rule stands everywhere else:
 --
---   * the ONE always-on function it wraps is
---     ContainerFrameItemButton_OnModifiedClick — the bag item buttons' own
---     modified-click leaf (ContainerFrameItemButtonTemplate's OnClick calls
---     it by name for a modified click). Every caller that is not a bag-frame
---     item button (a bank slot, the keyring, any other frame in the UI) falls
---     straight through to the original, byte for byte;
---   * ChatEdit_InsertLink is NOT wrapped here. The focused quick-add box's
---     focus-only hook (HookInsertLink, added on focus and removed on blur) is
---     the only InsertLink wrapper the module ever installs, and the bag hook
---     never calls ChatEdit_InsertLink itself;
+--   * M-06 (Dec 29 2026): the hook is a hooksecurefunc POST-HOOK — never an
+--     overwrite-and-restore of a Blizzard global. On 1.60.1 the leaf lives on
+--     the ContainerFrameItemButtonMixin TABLE (`mixin:OnModifiedClick`), the
+--     global ContainerFrameItemButton_OnModifiedClick is nil, and the old
+--     assignment wrapper never installed at all (bag shift-click to TownList
+--     never worked on 1.60.1). So: hook the mixin's OnModifiedClick when it is
+--     a function, else the global when it is one — both shapes, never an
+--     error;
+--   * a post-hook runs AFTER the client's handler: the client's own path is
+--     never replaced and no Blizzard global or table field is overwritten by
+--     assignment (hooksecurefunc is the sanctioned seam), so there is no
+--     taint and nothing to restore — Unhook just stands the callback down;
 --   * a bag button resolves to bag id 0..NUM_BAG_SLOTS on a ContainerFrame<N>
 --     named frame (`ContainerFrame1` = backpack). Bank bags carry ids above
 --     NUM_BAG_SLOTS and the keyring a negative one, so both are outside;
---   * in combat lockdown the hook does nothing and the client's own handler
---     runs: no new combat behaviour, no error, no window;
+--   * in combat lockdown the hook does nothing: no new combat behaviour, no
+--     error, no window;
 --   * Jeremy's ruling (Dec 28 2026): a chat edit box holding focus stands the
---     hook down. SHIFT+LEFT on a bag item while any chat edit box is focused
---     falls straight through to the client's own handler byte for byte, so
---     chat item-linking keeps working exactly as it always has (the client
---     inserts the link into the focused chat box as before). The read is the
---     client's own focus state — ChatEdit_GetActiveWindow() first, then the
---     chat edit boxes' HasFocus() (ChatFrameEditBox / ChatFrame<N>EditBox) on
---     a client that carries no such accessor (Adapter.ChatEditFocused).
---     TownList's own quick-add box having focus is NOT chat focus: with it
---     focused the link still appends to the box, as pinned.
+--     hook down (Adapter.ChatEditFocused). TownList's own quick-add box having
+--     focus is NOT chat focus: while it holds focus the InsertLink post-hook
+--     (below) delivers the link into the box, so the bag post-hook stands
+--     down for that one click (no double insert).
 
 --- The link for one live bag slot: C_Container's info hyperlink first, then
 --- C_Item's link for the id, then the legacy / modern link reads. A slot that
@@ -478,132 +477,143 @@ function Adapter.ChatEditFocused()
   return false
 end
 
---- Installs the bag-frame shift-click hook: SHIFT+LEFT on a bag slot button
---- hands the slot's link to `onItem(link, bag, slot)`; when it answers true
---- the click is swallowed (the client's chat insert never runs), otherwise
---- the client's own handler runs. A chat edit box holding focus stands the
---- hook down before anything else is read (Adapter.ChatEditFocused): the
---- client's handler runs untouched, so the item link lands in the chat box.
---- Calling it twice only retargets the single wrapper. Returns false when the
---- client carries no container modified-click handler (nothing is installed).
+--- Install one hooksecurefunc POST-HOOK (never an assignment): a table field
+--- (mixin) when `holder` is a table, else a global function by name. Returns
+--- false when hooksecurefunc is absent or the target is not a function now —
+--- never raises. (1.60.1: hooksecurefunc is the client's sanctioned post-hook
+--- seam; it wraps the target without taint and without touching the caller.)
+local function installPostHook(holder, key, handler)
+  if type(handler) ~= "function" then return false end
+  local hsf = rawget(_G, "hooksecurefunc")
+  if type(hsf) ~= "function" then return false end
+  if holder ~= nil then
+    if type(holder) ~= "table" or type(holder[key]) ~= "function" then return false end
+    local ok = pcall(hsf, holder, key, handler)
+    return ok
+  end
+  if type(rawget(_G, key)) ~= "function" then return false end
+  local ok = pcall(hsf, key, handler)
+  return ok
+end
+
+--- Installs the bag-frame shift-click post-hook: SHIFT+LEFT on a bag slot
+--- button hands the slot's link to `onItem(link, bag, slot)`. The client's own
+--- modified-click handler always runs (hooksecurefunc post-hook — nothing is
+--- overwritten or restored); the post-hook acts only for a bag-frame item
+--- button, the shift chord, out of combat, with no chat edit box focused (and
+--- stands down when the focused quick-add box's InsertLink hook just took the
+--- link). Targets the 1.60.1 mixin table's OnModifiedClick when it exists,
+--- else the global ContainerFrameItemButton_OnModifiedClick when it is a
+--- function. Calling it twice only retargets the single callback. Returns
+--- false when neither target exists (nothing is installed).
 function Adapter.HookBagShift(onItem)
   if type(onItem) ~= "function" then return false end
   local state = Adapter._bagShiftHook
   if type(state) == "table" then
     state.onItem = onItem
-    return true
+    return state.installed == true
   end
-  local orig = rawget(_G, "ContainerFrameItemButton_OnModifiedClick")
-  if type(orig) ~= "function" then return false end
-  state = { onItem = onItem, saved = orig }
-  Adapter._bagShiftHook = state
-  _G.ContainerFrameItemButton_OnModifiedClick = function(button, whichButton, ...)
+  local handler = function(button, whichButton)
     local cur = Adapter._bagShiftHook
-    if cur and type(cur.onItem) == "function" then
-      local bag, slot = bagButtonSlot(button)
-      if bag and slot and (whichButton == nil or whichButton == "LeftButton")
-        and shiftChord() and not Adapter.InCombat() and not Adapter.ChatEditFocused() then
-        local link = Adapter.BagSlotLink(bag, slot)
-        if type(link) == "string" and link ~= "" then
-          local okCall, handled = pcall(cur.onItem, link, bag, slot)
-          if okCall and handled == true then return end
-        end
-      end
-    end
-    return orig(button, whichButton, ...)
+    if type(cur) ~= "table" or type(cur.onItem) ~= "function" then return end
+    -- The focused quick-add box's InsertLink post-hook may have delivered this
+    -- very link already in the same click: consume its note and stand down.
+    local insertState = Adapter._insertHook
+    local delivered = type(insertState) == "table" and insertState.lastLink or nil
+    if type(insertState) == "table" then insertState.lastLink = nil end
+    local bag, slot = bagButtonSlot(button)
+    if not bag or not slot then return end
+    if whichButton ~= nil and whichButton ~= "LeftButton" then return end
+    if not shiftChord() then return end
+    if Adapter.InCombat() then return end
+    if Adapter.ChatEditFocused() then return end
+    local link = Adapter.BagSlotLink(bag, slot)
+    if type(link) ~= "string" or link == "" then return end
+    if delivered == link then return end
+    pcall(cur.onItem, link, bag, slot)
   end
+  state = { onItem = onItem, installed = false }
+  local mixin = rawget(_G, "ContainerFrameItemButtonMixin")
+  local installed = false
+  if type(mixin) == "table" and type(mixin.OnModifiedClick) == "function" then
+    installed = installPostHook(mixin, "OnModifiedClick", handler)
+  end
+  if not installed then
+    installed = installPostHook(nil, "ContainerFrameItemButton_OnModifiedClick", handler)
+  end
+  if not installed then return false end
+  state.installed = true
+  Adapter._bagShiftHook = state
   return true
 end
 
---- Restores the client's own container modified-click handler exactly.
+--- Stands the bag post-hook down. The hooksecurefunc wrapper stays in place
+--- (it cannot be removed; nothing is restored because nothing was
+--- overwritten) and does nothing while no callback is armed.
 function Adapter.UnhookBagShift()
   local state = Adapter._bagShiftHook
   if type(state) ~= "table" then return false end
   Adapter._bagShiftHook = nil
-  _G.ContainerFrameItemButton_OnModifiedClick = state.saved
   return true
 end
 
---- Is the bag-frame shift-click hook installed right now?
+--- Is the bag-frame shift-click hook armed right now?
 function Adapter.BagShiftHookActive()
-  return type(Adapter._bagShiftHook) == "table"
+  return type(Adapter._bagShiftHook) == "table" and Adapter._bagShiftHook.installed == true
 end
 
 -- ── The InsertLink hook (only while the quick-add box is focused) ──────────
 
---- Installs the shift-click item hook: a link insert is routed to `onLink`
---- (the focused quick-add box) instead of the chat edit frame. Both client
---- providers are hooked when present — the global ChatEdit_InsertLink and
---- ChatFrameUtil.InsertLink — and UnhookInsertLink restores exactly what was
---- there. Calling Hook twice only retargets the callback (never double-wraps).
+--- Installs the shift-click item post-hook: a link insert delivered while the
+--- quick-add box has focus is routed to `onLink` (the focused box appends
+--- it). hooksecurefunc post-hooks on both client providers when present — the
+--- global ChatEdit_InsertLink and ChatFrameUtil.InsertLink — never an
+--- overwrite of either, so nothing needs restoring. The focus gate is the
+--- callback's lifetime: the window arms it on OnEditFocusGained and
+--- UnhookInsertLink (OnEditFocusLost) stands it down. Calling Hook twice only
+--- retargets the callback (never double-hooks). Returns false when the client
+--- carries no provider.
 function Adapter.HookInsertLink(onLink)
   if type(onLink) ~= "function" then return false end
   local state = Adapter._insertHook
   if type(state) == "table" then
     state.onLink = onLink
-    return true
+    return state.installed == true
   end
-  state = { onLink = onLink }
-  local hooked = false
-
-  local origGlobal = rawget(_G, "ChatEdit_InsertLink")
-  if origGlobal == nil or type(origGlobal) == "function" then
-    state.savedGlobal = origGlobal
-    state.globalInstalled = true
-    _G.ChatEdit_InsertLink = function(link, ...)
-      local cur = Adapter._insertHook
-      if cur and type(cur.onLink) == "function" then
-        local handled = cur.onLink(link)
-        if handled ~= false then return true end
-      end
-      if type(origGlobal) == "function" then
-        return origGlobal(link, ...)
-      end
-      return false
+  local handler = function(link)
+    local cur = Adapter._insertHook
+    if type(cur) ~= "table" or type(cur.onLink) ~= "function" then return end
+    if type(link) ~= "string" or link == "" then return end
+    local ok, handled = pcall(cur.onLink, link)
+    if ok and handled ~= false then
+      cur.lastLink = link
     end
-    hooked = true
   end
-
+  state = { onLink = onLink, installed = false }
+  local installed = false
+  if installPostHook(nil, "ChatEdit_InsertLink", handler) then installed = true end
   local cfu = rawget(_G, "ChatFrameUtil")
   if type(cfu) == "table" and type(cfu.InsertLink) == "function" then
-    state.savedCfu = cfu.InsertLink
-    state.cfuTable = cfu
-    local origCfu = cfu.InsertLink
-    cfu.InsertLink = function(...)
-      local cur = Adapter._insertHook
-      if cur and type(cur.onLink) == "function" then
-        local handled = cur.onLink(...)
-        if handled ~= false then return true end
-      end
-      return origCfu(...)
-    end
-    hooked = true
+    if installPostHook(cfu, "InsertLink", handler) then installed = true end
   end
-
-  if not hooked then return false end
+  if not installed then return false end
+  state.installed = true
   Adapter._insertHook = state
   return true
 end
 
---- Restores the InsertLink providers saved by HookInsertLink.
+--- Stands the InsertLink post-hook down (the box lost focus). The provider
+--- wrappers stay (hooksecurefunc), armed to nothing.
 function Adapter.UnhookInsertLink()
   local state = Adapter._insertHook
   if type(state) ~= "table" then return false end
   Adapter._insertHook = nil
-  if state.cfuTable then
-    state.cfuTable.InsertLink = state.savedCfu
-  end
-  if state.globalInstalled then
-    -- Restore exactly what was there before HookInsertLink ran: the original
-    -- function, or nil when the client carried none.
-    _G.ChatEdit_InsertLink = state.savedGlobal
-  end
   return true
 end
 
---- Is the shift-click hook installed right now?
+--- Is the shift-click hook armed right now?
 function Adapter.InsertHookActive()
-  return type(Adapter._insertHook) == "table"
+  return type(Adapter._insertHook) == "table" and Adapter._insertHook.installed == true
 end
 
 -- ── Slash registration (/shop) ─────────────────────────────────────────────

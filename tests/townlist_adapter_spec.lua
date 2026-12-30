@@ -194,36 +194,69 @@ GetItemInfoInstant = nil
 check(A.ItemIcon(2589) == nil, "A5: no icon provider is nil")
 check(A.ItemIcon(nil) == nil, "A5: nil item id is nil")
 
--- ── A6: the InsertLink hook ─────────────────────────────────────────────────
+-- ── A6: the InsertLink post-hook (M-06, Dec 29 2026) ────────────────────────
+-- The adapter installs its hooks through hooksecurefunc only: the client's
+-- provider ALWAYS runs first (post-hook), the callback is armed while the
+-- quick-add box holds focus (HookInsertLink on focus, UnhookInsertLink on
+-- blur), and nothing is overwritten or restored.
+hooksecurefunc = function(a, b, c)
+  local holder, key, fn
+  if type(a) == "table" then
+    holder, key, fn = a, b, c
+  else
+    holder, key, fn = _G, a, b
+  end
+  local orig = holder[key]
+  if type(orig) ~= "function" or type(fn) ~= "function" then
+    error("hooksecurefunc: '" .. tostring(key) .. "' is not a function", 2)
+  end
+  holder[key] = function(...)
+    local r1, r2, r3, r4 = orig(...)
+    fn(...)
+    return r1, r2, r3, r4
+  end
+end
 local insertCalls = {}
 local originalInsert = function(lnk) insertCalls[#insertCalls + 1] = "orig:" .. tostring(lnk) return false end
 ChatEdit_InsertLink = originalInsert
 local routed = {}
-check(A.InsertHookActive() == false, "A6: no hook until HookInsertLink runs")
+check(A.InsertHookActive() == false, "A6: no hook armed until HookInsertLink runs")
 check(A.HookInsertLink(function(lnk) routed[#routed + 1] = lnk return true end) == true,
-  "A6: HookInsertLink installs against the global provider")
-check(A.InsertHookActive() == true, "A6: the hook reads active")
+  "A6: HookInsertLink installs against the global provider (hooksecurefunc post-hook)")
+check(A.InsertHookActive() == true, "A6: the hook reads armed")
 local ret = ChatEdit_InsertLink("|Hitem:2589|h[Linen Cloth]|h")
-check(ret == true and #routed == 1 and routed[1] == "|Hitem:2589|h[Linen Cloth]|h",
-  "A6: the global InsertLink routes to the callback and reports handled")
-check(#insertCalls == 0, "A6: the original is not called when the callback handles it")
--- a callback that refuses falls through to the client's own function
+check(#routed == 1 and routed[1] == "|Hitem:2589|h[Linen Cloth]|h",
+  "A6: the armed callback receives the link")
+check(#insertCalls == 1 and insertCalls[1] == "orig:|Hitem:2589|h[Linen Cloth]|h",
+  "A6: the client's original runs first (post-hook — never swallowed)")
+check(ret == false, "A6: the provider's own return value comes straight back")
+-- A callback that declines still leaves the client's provider running.
 A.HookInsertLink(function() return false end)
 ret = ChatEdit_InsertLink("refused-link")
-check(ret == false and #insertCalls == 1 and insertCalls[1] == "orig:refused-link",
-  "A6: a refusing callback falls through to the original")
--- a second Hook retargets, never double-wraps
+check(ret == false and #insertCalls == 2 and insertCalls[2] == "orig:refused-link",
+  "A6: the provider runs whether or not the callback declines")
+-- A second Hook retargets, never double-hooks.
 A.HookInsertLink(function(lnk) routed[#routed + 1] = "second:" .. tostring(lnk) return true end)
 local before = #routed
+local origBefore = #insertCalls
 ChatEdit_InsertLink("once")
 check(#routed == before + 1 and routed[#routed] == "second:once",
-  "A6: a second Hook retargets the single wrapper")
-check(A.UnhookInsertLink() == true, "A6: UnhookInsertLink restores")
-check(ChatEdit_InsertLink == originalInsert, "A6: the original global is back, byte for byte")
+  "A6: a second Hook retargets the one callback")
+check(#insertCalls == origBefore + 1, "A6: the provider still ran exactly once (no double-hook)")
+-- Blur: UnhookInsertLink stands the callback down; the provider is untouched
+-- (a hooksecurefunc wrapper is permanent — there is nothing to restore).
+local wrapper = ChatEdit_InsertLink
+check(A.UnhookInsertLink() == true, "A6: UnhookInsertLink stands the hook down")
+check(ChatEdit_InsertLink == wrapper, "A6: the provider wrapper is not overwritten or replaced on unhook")
 check(A.InsertHookActive() == false, "A6: the hook reads inactive after unhook")
+local routedBefore = #routed
+local insertBefore = #insertCalls
+ChatEdit_InsertLink("blurred")
+check(#insertCalls == insertBefore + 1 and #routed == routedBefore,
+  "A6: after blur the client's provider still runs and nothing is routed to the unfocused box")
 check(A.UnhookInsertLink() == false, "A6: unhooking twice is a no-op")
 
--- a client with no global but ChatFrameUtil.InsertLink: hook that provider
+-- A client with no global but ChatFrameUtil.InsertLink: hook that provider.
 ChatEdit_InsertLink = nil
 local cfuCalls = {}
 local origCfu = function(lnk) cfuCalls[#cfuCalls + 1] = lnk return false end
@@ -231,13 +264,17 @@ ChatFrameUtil = { InsertLink = origCfu }
 local routedCfu = {}
 check(A.HookInsertLink(function(lnk) routedCfu[#routedCfu + 1] = lnk return true end) == true,
   "A6: the ChatFrameUtil.InsertLink provider is hooked too")
-check(type(ChatEdit_InsertLink) == "function", "A6: the global wrapper is installed as well")
+check(ChatEdit_InsertLink == nil, "A6: a nil global provider is NOT written to (no assignment)")
 ChatFrameUtil.InsertLink("cfu-link")
+check(#cfuCalls == 1 and cfuCalls[1] == "cfu-link",
+  "A6: the client's ChatFrameUtil.InsertLink still runs")
 check(#routedCfu == 1 and routedCfu[1] == "cfu-link", "A6: ChatFrameUtil.InsertLink routes to the callback")
 A.UnhookInsertLink()
-check(ChatFrameUtil.InsertLink == origCfu, "A6: ChatFrameUtil.InsertLink is restored")
-check(ChatEdit_InsertLink == nil, "A6: the global installed over nil is removed again")
+routedCfu = {}
+ChatFrameUtil.InsertLink("cfu-after-blur")
+check(#cfuCalls == 2 and #routedCfu == 0, "A6: after unhook nothing is routed through ChatFrameUtil")
 ChatFrameUtil = nil
+hooksecurefunc = nil
 
 -- ── A7: the slash registration ──────────────────────────────────────────────
 local handled = {}

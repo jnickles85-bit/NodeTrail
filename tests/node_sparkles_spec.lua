@@ -447,6 +447,46 @@ check(NS._texture == 984391, "when the client accepts the file ID it wins")
 textureRefusesId = true
 NS.Disable()
 
+-- ══ M-08 (Dec 29 2026): CVar writes are deferred in combat and flushed on
+-- PLAYER_REGEN_ENABLED (SetCVar is protected: it raises in combat).
+freshStore()
+combat = false
+check(NS.Enable() == true, "M-08 setup: Enable out of combat")
+check(cvars.SoftTargetInteract == "3", "M-08 out of combat: ApplyCVars writes immediately")
+NS.Disable()
+check(cvars.SoftTargetInteract == "1", "M-08 out of combat: RestoreCVars is immediate")
+
+freshStore()
+combat = true
+local cvarWrites = 0
+local realSetCVar = _G.SetCVar
+_G.SetCVar = function(n, v) cvarWrites = cvarWrites + 1; return realSetCVar(n, v) end
+check(NS.Enable() == true, "M-08: Enable in combat succeeds")
+check(cvarWrites == 0, "M-08: in combat Enable writes NO CVar (SetCVar calls: " .. cvarWrites .. ")")
+check(cvars.SoftTargetInteract == "1", "M-08: the player's CVar is untouched in combat")
+check(NS._cvarsPending == "apply", "M-08: the apply call is queued")
+-- Lockdown ends: the event flushes the queue.
+combat = false
+NS._eventFrame.scripts.OnEvent(NS._eventFrame, "PLAYER_REGEN_ENABLED")
+check(cvarWrites > 0 and cvars.SoftTargetInteract == "3",
+  "M-08: PLAYER_REGEN_ENABLED flushes the queued apply")
+check(NS._cvarsPending == nil, "M-08: the queue is cleared after the flush")
+
+-- Restore in combat: queued, no write; flushed on regen.
+cvarWrites = 0
+combat = true
+NS.Disable()
+check(cvarWrites == 0, "M-08: in combat RestoreCVars writes NO CVar")
+check(cvars.SoftTargetInteract == "3", "M-08: the CVar stays ours while the restore is queued")
+check(NS._cvarsPending == "restore", "M-08: the restore call is queued")
+combat = false
+NS._eventFrame.scripts.OnEvent(NS._eventFrame, "PLAYER_REGEN_ENABLED")
+check(cvars.SoftTargetInteract == "1" and cvars.SoftTargetInteractRange == "10",
+  "M-08: PLAYER_REGEN_ENABLED flushes the queued restore")
+check(NS._cvarsPending == nil, "M-08: the restore queue is cleared")
+_G.SetCVar = realSetCVar
+freshStore()
+
 -- TOC load order: after Forager's data, before the window.
 local toc = {}
 for line in io.lines("MightiePack/MightiePack.toc") do toc[#toc + 1] = line end
