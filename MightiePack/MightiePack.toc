@@ -27,6 +27,7 @@ Modules/Whispers/Mention.lua
 Modules/Whispers/TextLimits.lua
 Modules/Whispers/MessageSplit.lua
 Modules/Whispers/Retention.lua
+Modules/Whispers/Moderation.lua
 Modules/Whispers/Store.lua
 Modules/Whispers/Transport.lua
 Modules/Whispers/Comm.lua

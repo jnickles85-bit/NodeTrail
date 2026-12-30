@@ -50,6 +50,16 @@ local Transport = W.Transport
 local Pending = W.Pending
 local Comm = W.Comm
 local Mention = W.Mention
+local Moderation = W.Moderation
+
+-- Moderation perf counters: Core.lua loads after this file, so the counter
+-- table is resolved at call time (a harness that never loads Core no-ops).
+local function moderationCounter(name)
+  local perf = W.PerfCounters
+  if type(perf) == "table" and type(perf.Increment) == "function" then
+    pcall(perf.Increment, name)
+  end
+end
 
 -- A comm-channel call from ingest must never cost a whisper: pcall'd and
 -- resolved at call time (the channel is optional to the chat path).
@@ -851,6 +861,15 @@ function Ingest.HandleGroupLine(rt, eventName, payload)
   if key == nil then
     return nil, nil
   end
+  -- Moderation: the block list applies to channel AND group lines from the
+  -- blocked speaker — the line is dropped at ingest (never stored, never
+  -- counted). Keyword rules are channels-only and never touch these lines.
+  if Moderation ~= nil and type(Moderation.IsSpeakerBlocked) == "function"
+    and payload.playerName ~= nil and not isOwnSpeaker(rt, payload.playerName)
+    and Moderation.IsSpeakerBlocked(rt, payload.playerName) ~= nil then
+    moderationCounter("ignored")
+    return nil, { conversationKey = key, stored = false, blocked = true }
+  end
   local sentAt = type(rt.now) == "function" and rt.now() or 0
   local direction = isOwnSpeaker(rt, payload.playerName) and "out" or "in"
   local message = threadMessage(rt, payload, key, direction, "user", spec.lineChannel, sentAt)
@@ -901,6 +920,24 @@ function Ingest.HandleChannelLine(rt, eventName, payload)
     return nil, nil
   end
   local direction = isOwnSpeaker(rt, payload.playerName) and "out" or "in"
+  -- Moderation: incoming channel lines answer to the block list (the speaker)
+  -- and to the keyword filter rules — CHANNELS ONLY (whispers and
+  -- guild/party/raid never reach this branch), suspended while a boss fight
+  -- or PvP is active (Moderation.ChannelRuleBlocks fails open to "keep").
+  if direction == "in" and Moderation ~= nil then
+    if type(Moderation.IsSpeakerBlocked) == "function" and payload.playerName ~= nil
+      and Moderation.IsSpeakerBlocked(rt, payload.playerName) ~= nil then
+      moderationCounter("ignored")
+      return nil, { conversationKey = key, stored = false, blocked = true }
+    end
+    if type(Moderation.ChannelRuleBlocks) == "function" then
+      local rule = Moderation.ChannelRuleBlocks(rt, payload.text)
+      if rule ~= nil then
+        moderationCounter("ruleBlocked")
+        return nil, { conversationKey = key, stored = false, ruleBlocked = true, rule = rule }
+      end
+    end
+  end
   local message = threadMessage(rt, payload, key, direction, "user", "CHANNEL", sentAt)
   return storeThreadLine(rt, key, message, {
     family = "channel", channel = "CHANNEL", title = baseName, channelBaseName = baseName,
@@ -911,6 +948,15 @@ function Ingest.HandleIncoming(rt, eventName, payload)
   local contact, conversationKey, info = Ingest.BuildConversationContact(rt, payload)
   local sentAt = type(payload.replayedAt) == "number" and payload.replayedAt
     or (type(rt.now) == "function" and rt.now() or 0)
+  -- Moderation: a blocked player's whisper is dropped at ingest — never
+  -- stored, no unread, no alert, no toast, no receipt (their existing thread
+  -- stays read-only until they are unblocked).
+  if Moderation ~= nil and type(Moderation.IsWhisperBlocked) == "function"
+    and Moderation.IsWhisperBlocked(rt, contact, conversationKey) ~= nil then
+    moderationCounter("ignored")
+    scheduleRefresh(rt)
+    return nil, { conversationKey = conversationKey, stored = false, blocked = true }
+  end
   local isActive = type(rt.isConversationOpen) == "function" and rt.isConversationOpen(conversationKey) == true or false
   local message = Ingest.BuildMessage(rt, payload, contact, "in", "user", sentAt)
 

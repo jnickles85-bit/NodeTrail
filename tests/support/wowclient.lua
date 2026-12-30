@@ -557,6 +557,9 @@ local function newFrame(kind, name, parent, template)
   function f:IsEventRegistered() return false end
   function f:SetText(t) self.text = tostring(t or "") end
   function f:GetText() return self.text end
+  -- The EditBox's text insets (real client API; the pack's visible text-input
+  -- treatment sets them). Recorded so a spec can read them back.
+  function f:SetTextInsets(l, r, t, b) self.textInsets = { l, r, t, b } end
   -- The EditBox caret (the TownList bag shift-click puts it at 0 so a typed
   -- quantity lands before the prefilled link). Focus is a plain flag here:
   -- SetFocus/ClearFocus do NOT fire the focus scripts, so a spec that wants

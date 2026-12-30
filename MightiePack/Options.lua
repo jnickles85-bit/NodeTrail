@@ -570,6 +570,22 @@ local whispersWidgets = {}
 local whispersRetentionRow, whispersRetentionTxt, whispersRetentionDD
 -- Composer extras: ten quick-reply slots (Settings editor).
 local whispersQuickRows, whispersQuickEdits = {}, {}
+-- Moderation: the blocked-players list (one row per live block + Unblock) and
+-- the keyword-rule editor (an add box + one row per rule + Remove).
+local whispersBlockRows, whispersBlockLabels, whispersBlockButtons = {}, {}, {}
+local whispersBlockHead
+local whispersKeywordHead, whispersKeywordInputRow, whispersKeywordEdit
+local whispersKeywordRows, whispersKeywordLabels, whispersKeywordButtons = {}, {}, {}
+-- The last visible row of the Whispers section (the FEATURES heading anchors
+-- under it — a module on/off re-flows the page instead of leaving a hole).
+local whispersTailRow
+-- How many ROW PITCHES the moderation block contributes to the page height:
+-- the blocked-players head + one row per block slot + the keyword head + the
+-- keyword add row (heading alone on one pitch, the box + Add on the next) +
+-- one row per keyword rule. Those rows are rebuilt every pass (they follow the
+-- live block list and rule list), so they stay out of whispersRows and ride
+-- in this count instead — computeContentHeight adds it to #whispersRows.
+local whispersModRows = 0
 
 local WHISPERS_FLAG_ROWS = {
   {
@@ -1160,7 +1176,7 @@ local function buildWhispersSection()
       -- from the choice rows, which put slot 1 on top of it): slot 1 sits
       -- directly under whispersRetentionRow (offset 0) and each later slot
       -- is one rowPitch lower, so slot N is at -(N - 1) * rowPitch. The
-      -- block spans #whispersRows pitches — the same count computeContentHeight
+      -- block spans one pitch per slot — the same count computeContentHeight
       -- adds — so the page is not short at the bottom. `anchor` is the
       -- fallback only if the retention row could not be built.
       call(row, "ClearAllPoints")
@@ -1182,6 +1198,338 @@ local function buildWhispersSection()
     end
   end
 
+  -- ── Moderation: blocked players + keyword filter rules ────────────────────
+  -- Everything reads and writes through the engine (W.Moderation) — the
+  -- saved variable is never touched here. The blocked list shows one row per
+  -- live block with an Unblock button (a block expires on its own); the
+  -- keyword editor adds a rule from the box (Enter or Add) and removes one per
+  -- row. Keyword rules are channel-chat only and stand down in fights/PvP.
+  --
+  -- The quick-reply rows above are STAR-anchored on whispersRetentionRow
+  -- (#477) and never advance `anchor`/`anchorY`, which still point at the last
+  -- choice row. Start the moderation block clear of them: the quick-reply tail
+  -- is one rowPitch per built slot below the retention row (slot N sits at
+  -- -(N - 1) * rowPitch, so the tail is -(slots) * rowPitch), and the same
+  -- pitch the quick rows use carries the moderation rows on from there.
+  local quickSlots = 0
+  for slot = 1, 10 do
+    if type(whispersQuickRows[slot]) == "table" then quickSlots = slot end
+  end
+  if type(whispersRetentionRow) == "table" and quickSlots > 0 then
+    anchor, anchorY = whispersRetentionRow, -(quickSlots * T.size.rowPitch)
+  end
+  local Moderation = type(W) == "table" and W.Moderation or nil
+  local rtMod = type(W) == "table" and W.runtime or nil
+  -- The block labels read the module's own clock (S5: never a bare os.time()
+  -- in a shipping file; Moderation.Now prefers the runtime's rt.now and falls
+  -- back to the client's time()).
+  local modNow = nil
+  if type(Moderation) == "table" and type(Moderation.Now) == "function" then
+    modNow = Moderation.Now(rtMod)
+  end
+  local function anchorRow(row)
+    call(row, "ClearAllPoints")
+    call(row, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, anchorY)
+    call(row, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, anchorY)
+    if shown then call(row, "Show") else call(row, "Hide") end
+    anchor, anchorY = row, 0
+  end
+  local function ensureRow(store, index, height, name)
+    local row = store[index]
+    if type(row) ~= "table" then
+      row = (type(T.NewFrame) == "function") and T.NewFrame("Frame", nil, content) or nil
+      if type(row) == "table" then
+        call(row, "SetHeight", height)
+        if name ~= nil and type(row.SetName) == "function" then
+          pcall(row.SetName, row, name)
+        end
+        store[index] = row
+      end
+    end
+    return row
+  end
+  local function keywordAdd()
+    if type(Moderation) ~= "table" or type(Moderation.AddKeyword) ~= "function" then
+      return
+    end
+    local okText, value = false, nil
+    if type(whispersKeywordEdit) == "table" then
+      okText, value = call(whispersKeywordEdit, "GetText")
+    end
+    if not okText or type(value) ~= "string" or string.match(value, "^%s*$") ~= nil then
+      return
+    end
+    pcall(Moderation.AddKeyword, value, rtMod)
+    call(whispersKeywordEdit, "SetText", "")
+    pkg.SyncOptionsRows()
+  end
+
+  -- Blocked players heading.
+  if type(whispersBlockHead) ~= "table" then
+    whispersBlockHead = (type(T.NewFrame) == "function") and T.NewFrame("Frame", nil, content) or nil
+    if type(whispersBlockHead) == "table" then
+      call(whispersBlockHead, "SetHeight", T.size.rowPitch)
+      local lbl = label(whispersBlockHead, "body", "textMuted",
+        "Blocked players — block or unblock from a contact's right-click menu")
+      if type(lbl) == "table" then
+        call(lbl, "SetPoint", "LEFT", whispersBlockHead, "LEFT", 0, 0)
+      end
+    end
+  end
+  if type(whispersBlockHead) == "table" then
+    anchorRow(whispersBlockHead)
+  end
+
+  local blockList = {}
+  if type(Moderation) == "table" and type(Moderation.Blocks) == "function" then
+    local okBlocks, list = pcall(Moderation.Blocks)
+    if okBlocks and type(list) == "table" then
+      blockList = list
+    end
+  end
+  local blockRowCount = math.max(#blockList, 1)
+  for index = 1, blockRowCount do
+    local row = ensureRow(whispersBlockRows, index, T.size.rowPitch)
+    if type(row) == "table" then
+      local lbl = whispersBlockLabels[index]
+      if type(lbl) ~= "table" then
+        lbl = label(row, "body", "textMuted", "No blocked players.")
+        if type(lbl) == "table" then
+          call(lbl, "SetPoint", "LEFT", row, "LEFT", 0, 0)
+          whispersBlockLabels[index] = lbl
+        end
+      end
+      local btn = whispersBlockButtons[index]
+      if type(btn) ~= "table" and type(T.Button) == "function" then
+        btn = T.Button(row, "Unblock", { font = "small", name = "MightiePackWhispersUnblock" .. index })
+        if type(btn) == "table" then
+          call(btn, "SetSize", 72, T.space.lg)
+          call(btn, "SetPoint", "LEFT", row, "LEFT", 404, 0)
+          -- Hover tip through HookScript, never tip() here: buildWhispersSection
+          -- runs at FILE LOAD (SyncOptionsRows) and an eager tip() is a
+          -- GameTooltip Show on load (the #473 loading-screen freeze, Q6).
+          call(btn, "HookScript", "OnEnter", function(self)
+            tip(self, "Unblock", "Unblock this player — their thread becomes writable and their whispers arrive again.")
+          end)
+          call(btn, "HookScript", "OnLeave", function() hideTip() end)
+          call(btn, "SetScript", "OnClick", function(self)
+            if type(Moderation) ~= "table" or type(Moderation.Unblock) ~= "function" then
+              return
+            end
+            if type(self) == "table" and type(self._blockKey) == "string" then
+              pcall(Moderation.Unblock, rtMod, self._blockKey)
+              pkg.SyncOptionsRows()
+            end
+          end)
+          whispersBlockButtons[index] = btn
+          boxes["WhispersUnblock" .. index] = btn
+        end
+      end
+      if #blockList == 0 and index == 1 then
+        if type(lbl) == "table" then
+          call(lbl, "SetText", "No blocked players.")
+        end
+        if type(btn) == "table" then
+          call(btn, "Hide")
+        end
+      else
+        local record = blockList[index]
+        if type(lbl) == "table" then
+          local blockText = ""
+          if type(Moderation) == "table" and type(Moderation.BlockLabel) == "function" then
+            blockText = Moderation.BlockLabel(record, modNow)
+          elseif type(record) == "table" then
+            blockText = tostring(record.key or "")
+          end
+          call(lbl, "SetText", blockText)
+        end
+        if type(btn) == "table" then
+          btn._blockKey = type(record) == "table" and record.key or nil
+          if shown then call(btn, "Show") else call(btn, "Hide") end
+        end
+      end
+      anchorRow(row)
+    end
+  end
+  for index = blockRowCount + 1, #whispersBlockRows do
+    local row = whispersBlockRows[index]
+    if type(row) == "table" then
+      call(row, "Hide")
+    end
+  end
+
+  -- Keyword filter rules heading, then the add box on ITS OWN ROW under it.
+  -- The heading text ("Keyword filter (channel chat only — paused in
+  -- fights/PvP)") is wider than any fixed x the box could be pinned at, so a
+  -- box sharing the row printed the typed word on top of "paused". Two rows:
+  -- the heading alone on the first pitch (full column width), the EditBox and
+  -- its Add button on the second — the box can never touch the label at any
+  -- content width or font size.
+  if type(whispersKeywordHead) ~= "table" then
+    whispersKeywordHead = (type(T.NewFrame) == "function") and T.NewFrame("Frame", nil, content) or nil
+    if type(whispersKeywordHead) == "table" then
+      call(whispersKeywordHead, "SetHeight", T.size.rowPitch)
+      local lbl = label(whispersKeywordHead, "body", "textMuted",
+        "Keyword filter (channel chat only — paused in fights/PvP)")
+      if type(lbl) == "table" then
+        call(lbl, "SetPoint", "LEFT", whispersKeywordHead, "LEFT", 0, 0)
+      end
+    end
+  end
+  if type(whispersKeywordHead) == "table" then
+    anchorRow(whispersKeywordHead)
+  end
+  if type(whispersKeywordInputRow) ~= "table" then
+    whispersKeywordInputRow = (type(T.NewFrame) == "function")
+      and T.NewFrame("Frame", nil, content) or nil
+    if type(whispersKeywordInputRow) == "table" then
+      local row = whispersKeywordInputRow
+      call(row, "SetHeight", T.size.rowPitch)
+      -- The box takes the same 24 px inset the keyword rule labels below it
+      -- use, and the Add button hangs off the box's own RIGHT edge (never a
+      -- fixed x in the row), so it sits beside the box and cannot overlap it
+      -- whatever the content column measures.
+      -- Visible text-input treatment (in-client finding on d1b5b40): a bare
+      -- T.EditBox has no backdrop of its own, so the field had no border or
+      -- plate on screen. Same shape as the Whispers "Search chats" box: a
+      -- recessed panelDeep plate with a cardLine hairline BEHIND the box, the
+      -- box covering the panel exactly at the old 24 px / 190 px / lg geometry,
+      -- and the border turning whisperRose on focus. T.Panel nil falls back
+      -- to the bare box so a stripped client can never error here.
+      --
+      -- The plate is created BEFORE the EditBox (the "Search chats" order):
+      -- both are siblings of `row` at the same frame level, and the client
+      -- tie-breaks equal levels by creation order (later = on top). Created
+      -- after the box, the opaque panelDeep plate drew OVER it and hid the
+      -- typed word and caret (Ruth, spot-check t_cb11c163). Plate first keeps
+      -- the box the later sibling, so the text sits in front of the plate.
+      local kwBg = nil
+      if type(T.EditBox) == "function" and type(T.Panel) == "function" then
+        kwBg = T.Panel(row, { bg = "panelDeep", edge = "cardLine" })
+        if type(kwBg) == "table" then
+          call(kwBg, "SetSize", 190, T.space.lg)
+          call(kwBg, "SetPoint", "LEFT", row, "LEFT", 24, 0)
+        end
+      end
+      local edit = (type(T.EditBox) == "function")
+        and T.EditBox(row, { name = "MightiePackWhispersKeyword" }) or nil
+      if type(edit) == "table" then
+        whispersKeywordEdit = edit
+        call(edit, "SetMultiLine", false)
+        call(edit, "SetHeight", T.space.lg)
+        call(edit, "SetWidth", 190)
+        if type(kwBg) == "table" then
+          call(edit, "SetAllPoints", kwBg)
+        else
+          call(edit, "SetPoint", "LEFT", row, "LEFT", 24, 0)
+        end
+        call(edit, "SetTextInsets", T.size.editInset, T.size.editInset,
+          T.size.editInset, T.size.editInset)
+        call(edit, "SetScript", "OnEditFocusGained", function()
+          if type(kwBg) == "table" and type(T.R) == "function" then
+            local er, eg, eb = T.R("whisperRose")
+            call(kwBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
+          end
+        end)
+        call(edit, "SetScript", "OnEditFocusLost", function()
+          if type(kwBg) == "table" and type(T.R) == "function" then
+            local er, eg, eb = T.R("cardLine")
+            call(kwBg, "SetBackdropBorderColor", er, eg, eb, 1)
+          end
+        end)
+        call(edit, "SetScript", "OnEnterPressed", function() keywordAdd() end)
+        boxes.WhispersKeywordEdit = edit
+      end
+      local addBtn = (type(T.Button) == "function")
+        and T.Button(row, "Add", { font = "small", name = "MightiePackWhispersKeywordAdd" }) or nil
+      if type(addBtn) == "table" then
+        call(addBtn, "SetSize", 56, T.space.lg)
+        if type(edit) == "table" then
+          call(addBtn, "SetPoint", "LEFT", edit, "RIGHT", T.space.sm, 0)
+        else
+          call(addBtn, "SetPoint", "LEFT", row, "LEFT", 24, 0)
+        end
+        call(addBtn, "HookScript", "OnEnter", function(self)
+          tip(self, "Add keyword rule", "Hides a channel chat line containing this text (case-insensitive, plain text — not a pattern). Channel chat only: whispers and guild/party/raid are never filtered, and the rule stands down in boss fights and PvP.")
+        end)
+        call(addBtn, "HookScript", "OnLeave", function() hideTip() end)
+        call(addBtn, "SetScript", "OnClick", function() keywordAdd() end)
+        boxes.WhispersKeywordAdd = addBtn
+      end
+    end
+  end
+  if type(whispersKeywordInputRow) == "table" then
+    anchorRow(whispersKeywordInputRow)
+  end
+
+  local keywordList = {}
+  if type(Moderation) == "table" and type(Moderation.Keywords) == "function" then
+    local okKeywords, list = pcall(Moderation.Keywords, rtMod)
+    if okKeywords and type(list) == "table" then
+      keywordList = list
+    end
+  end
+  for index = 1, #keywordList do
+    local row = ensureRow(whispersKeywordRows, index, T.size.rowPitch)
+    if type(row) == "table" then
+      local lbl = whispersKeywordLabels[index]
+      if type(lbl) ~= "table" then
+        lbl = label(row, "body", "textMuted", keywordList[index])
+        if type(lbl) == "table" then
+          call(lbl, "SetPoint", "LEFT", row, "LEFT", 24, 0)
+          whispersKeywordLabels[index] = lbl
+        end
+      end
+      if type(lbl) == "table" then
+        call(lbl, "SetText", keywordList[index])
+      end
+      local btn = whispersKeywordButtons[index]
+      if type(btn) ~= "table" and type(T.Button) == "function" then
+        btn = T.Button(row, "Remove", { font = "small", name = "MightiePackWhispersKeywordRemove" .. index })
+        if type(btn) == "table" then
+          call(btn, "SetSize", 72, T.space.lg)
+          call(btn, "SetPoint", "LEFT", row, "LEFT", 404, 0)
+          call(btn, "HookScript", "OnEnter", function(self)
+            tip(self, "Remove keyword rule", "Stop hiding channel chat lines that contain this text.")
+          end)
+          call(btn, "HookScript", "OnLeave", function() hideTip() end)
+          call(btn, "SetScript", "OnClick", function(self)
+            if type(Moderation) ~= "table" or type(Moderation.RemoveKeyword) ~= "function" then
+              return
+            end
+            if type(self) == "table" and type(self._keyword) == "string" then
+              pcall(Moderation.RemoveKeyword, self._keyword, rtMod)
+              pkg.SyncOptionsRows()
+            end
+          end)
+          whispersKeywordButtons[index] = btn
+          boxes["WhispersKeywordRemove" .. index] = btn
+        end
+      end
+      if type(btn) == "table" then
+        btn._keyword = keywordList[index]
+        if shown then call(btn, "Show") else call(btn, "Hide") end
+      end
+      anchorRow(row)
+    end
+  end
+  for index = #keywordList + 1, #whispersKeywordRows do
+    local row = whispersKeywordRows[index]
+    if type(row) == "table" then
+      call(row, "Hide")
+    end
+  end
+  -- N2: the pitches the moderation block draws this pass — block head, one row
+  -- per block slot (the "No blocked players." row counts as slot 1), keyword
+  -- head, the keyword add row (the box + Add sit on their own pitch under the
+  -- heading), and one row per keyword rule. computeContentHeight adds this to
+  -- #whispersRows, so adding/removing a rule or a block moves the scroll height.
+  whispersModRows = blockRowCount + #keywordList
+  if type(whispersBlockHead) == "table" then whispersModRows = whispersModRows + 1 end
+  if type(whispersKeywordHead) == "table" then whispersModRows = whispersModRows + 1 end
+  if type(whispersKeywordInputRow) == "table" then whispersModRows = whispersModRows + 1 end
+  whispersTailRow = (type(anchor) == "table") and anchor or whispersHeading
+
   if type(whispersHeading) == "table" then
     call(whispersHeading, "ClearAllPoints")
     call(whispersHeading, "SetPoint", "TOPLEFT", moduleCard or subtitle, "BOTTOMLEFT",
@@ -1200,8 +1548,7 @@ end
 -- module turned on/off re-flows the page instead of leaving a hole.
 local function whispersTail()
   if not whispersShown() then return nil end
-  local last = whispersRows[#whispersRows]
-  if type(last) == "table" then return last end
+  if type(whispersTailRow) == "table" then return whispersTailRow end
   return whispersHeading
 end
 
@@ -2111,8 +2458,12 @@ local function computeContentHeight()
     + T.space.xs + T.space.lg
   local whispersH = 0
   if whispersShown() then
+    -- #whispersRows are the fixed rows (flags, choice rows, retention, quick
+    -- replies); the moderation rows are rebuilt each pass from the live block
+    -- and keyword lists and are counted in whispersModRows (N2), so the scroll
+    -- height reaches the bottom of the keyword block and the FEATURES heading.
     whispersH = T.size.sectionGap + lineH + T.space.sm
-      + #whispersRows * T.size.rowPitch + T.space.xs
+      + (#whispersRows + whispersModRows) * T.size.rowPitch + T.space.xs
   end
   local feedbackH = T.size.sectionGap + lineH + T.space.md + T.space.lg
   return subH + T.space.md + moduleCardH + whispersH + featuresH + calH + feedbackH + T.space.lg
