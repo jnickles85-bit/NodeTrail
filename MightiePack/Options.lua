@@ -579,6 +579,12 @@ local whispersKeywordRows, whispersKeywordLabels, whispersKeywordButtons = {}, {
 -- The last visible row of the Whispers section (the FEATURES heading anchors
 -- under it — a module on/off re-flows the page instead of leaving a hole).
 local whispersTailRow
+-- How many ROW PITCHES the moderation block contributes to the page height:
+-- the blocked-players head + one row per block slot + the keyword head + one
+-- row per keyword rule. Those rows are rebuilt every pass (they follow the
+-- live block list and rule list), so they stay out of whispersRows and ride
+-- in this count instead — computeContentHeight adds it to #whispersRows.
+local whispersModRows = 0
 
 local WHISPERS_FLAG_ROWS = {
   {
@@ -1169,7 +1175,7 @@ local function buildWhispersSection()
       -- from the choice rows, which put slot 1 on top of it): slot 1 sits
       -- directly under whispersRetentionRow (offset 0) and each later slot
       -- is one rowPitch lower, so slot N is at -(N - 1) * rowPitch. The
-      -- block spans #whispersRows pitches — the same count computeContentHeight
+      -- block spans one pitch per slot — the same count computeContentHeight
       -- adds — so the page is not short at the bottom. `anchor` is the
       -- fallback only if the retention row could not be built.
       call(row, "ClearAllPoints")
@@ -1197,6 +1203,20 @@ local function buildWhispersSection()
   -- live block with an Unblock button (a block expires on its own); the
   -- keyword editor adds a rule from the box (Enter or Add) and removes one per
   -- row. Keyword rules are channel-chat only and stand down in fights/PvP.
+  --
+  -- The quick-reply rows above are STAR-anchored on whispersRetentionRow
+  -- (#477) and never advance `anchor`/`anchorY`, which still point at the last
+  -- choice row. Start the moderation block clear of them: the quick-reply tail
+  -- is one rowPitch per built slot below the retention row (slot N sits at
+  -- -(N - 1) * rowPitch, so the tail is -(slots) * rowPitch), and the same
+  -- pitch the quick rows use carries the moderation rows on from there.
+  local quickSlots = 0
+  for slot = 1, 10 do
+    if type(whispersQuickRows[slot]) == "table" then quickSlots = slot end
+  end
+  if type(whispersRetentionRow) == "table" and quickSlots > 0 then
+    anchor, anchorY = whispersRetentionRow, -(quickSlots * T.size.rowPitch)
+  end
   local Moderation = type(W) == "table" and W.Moderation or nil
   local rtMod = type(W) == "table" and W.runtime or nil
   -- The block labels read the module's own clock (S5: never a bare os.time()
@@ -1208,10 +1228,10 @@ local function buildWhispersSection()
   end
   local function anchorRow(row)
     call(row, "ClearAllPoints")
-    call(row, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
-    call(row, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, 0)
+    call(row, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, anchorY)
+    call(row, "SetPoint", "TOPRIGHT", anchor, "BOTTOMRIGHT", 0, anchorY)
     if shown then call(row, "Show") else call(row, "Hide") end
-    anchor = row
+    anchor, anchorY = row, 0
   end
   local function ensureRow(store, index, height, name)
     local row = store[index]
@@ -1433,6 +1453,13 @@ local function buildWhispersSection()
       call(row, "Hide")
     end
   end
+  -- N2: the pitches the moderation block draws this pass — block head, one row
+  -- per block slot (the "No blocked players." row counts as slot 1), keyword
+  -- head, and one row per keyword rule. computeContentHeight adds this to
+  -- #whispersRows, so adding/removing a rule or a block moves the scroll height.
+  whispersModRows = blockRowCount + #keywordList
+  if type(whispersBlockHead) == "table" then whispersModRows = whispersModRows + 1 end
+  if type(whispersKeywordHead) == "table" then whispersModRows = whispersModRows + 1 end
   whispersTailRow = (type(anchor) == "table") and anchor or whispersHeading
 
   if type(whispersHeading) == "table" then
@@ -2363,8 +2390,12 @@ local function computeContentHeight()
     + T.space.xs + T.space.lg
   local whispersH = 0
   if whispersShown() then
+    -- #whispersRows are the fixed rows (flags, choice rows, retention, quick
+    -- replies); the moderation rows are rebuilt each pass from the live block
+    -- and keyword lists and are counted in whispersModRows (N2), so the scroll
+    -- height reaches the bottom of the keyword block and the FEATURES heading.
     whispersH = T.size.sectionGap + lineH + T.space.sm
-      + #whispersRows * T.size.rowPitch + T.space.xs
+      + (#whispersRows + whispersModRows) * T.size.rowPitch + T.space.xs
   end
   local feedbackH = T.size.sectionGap + lineH + T.space.md + T.space.lg
   return subH + T.space.md + moduleCardH + whispersH + featuresH + calH + feedbackH + T.space.lg

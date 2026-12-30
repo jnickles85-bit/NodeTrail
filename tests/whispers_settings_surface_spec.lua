@@ -681,6 +681,190 @@ end
 check(findText("Blocked players — block or unblock from a contact's right-click menu"),
   "S9: the blocked players heading renders")
 
+-- ── S10: moderation block geometry + scroll height (audit N1 / N2) ──────────
+-- (N1) The moderation block anchors on whispersRetentionRow one rowPitch per
+-- quick-reply slot. The #477 quick-reply rows are star-anchored on that row
+-- and never advance `anchor`, so a block anchored on the stale `anchor` (the
+-- last choice row) drew "Blocked players — …" exactly over "Keep whisper
+-- history" and its own rows over quick-reply slots 1-3.
+-- (N2) The scroll content height counts the moderation rows too — 3 at zero
+-- rules (block head, one block row, keyword head) plus one per keyword rule
+-- and per extra blocked player — so the page's bottom is reachable and adding
+-- or removing a rule moves the height and maxScroll.
+do
+  local T10 = pkg.Theme
+  local pitch = T10.size.rowPitch
+  local SL = pkg.optionsScrollList
+  local function rowOfText(needle)
+    local fs = findFrameByText(needle)
+    return type(fs) == "table" and fs:GetParent() or nil
+  end
+  local function quickRow(slot)
+    local up = rawget(_G, "MightiePackWhispersQuickUp" .. slot)
+    return type(up) == "table" and up:GetParent() or nil
+  end
+  local function contentH()
+    if type(SL) ~= "table" or type(SL.child) ~= "table" then return nil end
+    local ok, h = pcall(SL.child.GetHeight, SL.child)
+    if not ok then return nil end
+    return tonumber(h)
+  end
+
+  local blockHead = rowOfText("Blocked players — block or unblock from a contact's right-click menu")
+  local kwHead = rowOfText("Keyword filter (channel chat only — paused in fights/PvP)")
+  local quick10 = quickRow(10)
+  check(type(blockHead) == "table", "S10: the blocked-players heading frame is found")
+  check(type(kwHead) == "table", "S10: the keyword-filter heading frame is found")
+  check(type(quick10) == "table", "S10: quick-reply row 10 is found")
+  check(type(retRow) == "table", "S10: the retention row frame is found")
+
+  if type(blockHead) == "table" and type(retRow) == "table" then
+    local point, rel, relPoint, _, oy = blockHead:GetPoint(1)
+    check(point == "TOPLEFT" and rel == retRow and relPoint == "BOTTOMLEFT",
+      "S10: the moderation block anchors on whispersRetentionRow BOTTOMLEFT, not the stale choice-row anchor")
+    check(oy == -(10 * pitch),
+      ("S10: the block starts one rowPitch per quick-reply slot below the retention row (got y=%s, want %s)")
+        :format(tostring(oy), tostring(-(10 * pitch))))
+    check(not C.Overlaps(blockHead, retRow),
+      "S10: the Blocked players heading does not overlap the retention row")
+    for slot = 1, 10 do
+      local qr = quickRow(slot)
+      if type(qr) == "table" then
+        check(not C.Overlaps(blockHead, qr),
+          "S10: the Blocked players heading does not overlap quick-reply row " .. slot)
+      end
+    end
+    if type(quick10) == "table" then
+      local bh, q10r = C.Rect(blockHead), C.Rect(quick10)
+      check(bh.top <= q10r.bottom + 0.5,
+        ("S10: the heading sits below the last quick-reply row (heading top %.1f, quick 10 bottom %.1f)")
+          :format(bh.top, q10r.bottom))
+    end
+    if type(kwHead) == "table" then
+      check(C.Rect(kwHead).top < C.Rect(blockHead).top,
+        "S10: the keyword-filter heading sits below the Blocked players heading")
+      check(not C.Overlaps(kwHead, retRow),
+        "S10: the keyword heading does not overlap the retention row")
+      for slot = 1, 10 do
+        local qr = quickRow(slot)
+        if type(qr) == "table" then
+          check(not C.Overlaps(kwHead, qr),
+            "S10: the keyword heading does not overlap quick-reply row " .. slot)
+        end
+      end
+    end
+    local blockRow1 = rowOfText("No blocked players.")
+    check(type(blockRow1) == "table", "S10: the empty blocked-players row is found")
+    if type(blockRow1) == "table" then
+      check(not C.Overlaps(blockRow1, retRow),
+        "S10: block row 1 does not overlap the retention row")
+      local q1 = quickRow(1)
+      if type(q1) == "table" then
+        check(not C.Overlaps(blockRow1, q1),
+          "S10: block row 1 does not overlap quick-reply row 1")
+      end
+    end
+  end
+
+  -- (N2) The layout's own content height (the value syncScrollLayout hands to
+  -- the scroll list) must count the moderation rows.
+  check(type(SL) == "table" and type(SL.child) == "table",
+    "S10: precondition — the page scroll list exposes its content frame")
+  local h0 = contentH()
+  local max0 = type(SL) == "table" and SL.max or nil
+  check(type(h0) == "number" and h0 > 0,
+    "S10: precondition — the scroll content height is readable (got " .. tostring(h0) .. ")")
+  -- The section's own fixed overhead (gap + heading line + gap + tail air);
+  -- the height with the section hidden is everything else, so the difference
+  -- is the Whispers section's height alone.
+  local overhead = T10.size.sectionGap + T10.space.md + T10.space.sm + T10.space.xs
+  local fixedRows = 31 -- 16 flag rows + 4 choice rows + retention + 10 quick replies
+  local modZeroRows = 3 -- block head + one block row ("No blocked players.") + keyword head
+  pkg.SetModuleEnabled("Whispers", false)
+  pkg.SyncOptionsRows()
+  local hOff = contentH()
+  pkg.SetModuleEnabled("Whispers", true)
+  pkg.EnableModules()
+  pkg.SyncOptionsRows()
+  check(boxes.WhispersHide:IsShown() == true,
+    "S10: precondition — the Whispers section is back on show after the off/on probe")
+  check(contentH() == h0, "S10: the content height is stable once the section is back on")
+  if type(h0) == "number" and type(hOff) == "number" then
+    local sectionH = h0 - hOff
+    local want = overhead + (fixedRows + modZeroRows) * pitch
+    check(math.abs(sectionH - want) < 0.01,
+      ("S10: the content height counts the 3 moderation rows at zero rules (Whispers section %.1f px, want %.1f = overhead %.1f + %d rows * %d)")
+        :format(sectionH, want, overhead, fixedRows + modZeroRows, pitch))
+  end
+
+  -- Two keyword rules through the real Add button: +rowPitch each, and
+  -- maxScroll follows so the bottom stays reachable.
+  local function addRule(text)
+    local edit = boxes.WhispersKeywordEdit
+    if type(edit) ~= "table" or type(boxes.WhispersKeywordAdd) ~= "table" then return false end
+    edit:SetText(text)
+    C.FireScript(boxes.WhispersKeywordAdd, "OnClick")
+    return true
+  end
+  check(addRule("gold"), "S10: precondition — a keyword rule is added through the Add button")
+  local h1 = contentH()
+  check(type(h1) == "number" and type(h0) == "number"
+    and math.abs((h1 - h0) - pitch) < 0.01,
+    ("S10: one keyword rule adds one rowPitch to the content height (got delta %s, want %s)")
+      :format(tostring(type(h1) == "number" and type(h0) == "number" and (h1 - h0) or nil), tostring(pitch)))
+  addRule("wts")
+  check(#mod.Keywords(rt) == 2, "S10: precondition — two keyword rules are live")
+  local h2 = contentH()
+  check(type(h2) == "number" and type(h0) == "number"
+    and math.abs((h2 - h0) - 2 * pitch) < 0.01,
+    ("S10: two keyword rules add 2 * rowPitch to the content height (got delta %s, want %s)")
+      :format(tostring(type(h2) == "number" and type(h0) == "number" and (h2 - h0) or nil), tostring(2 * pitch)))
+  if type(SL) == "table" and type(h2) == "number" then
+    local viewH = SL.frame:GetHeight()
+    check(math.abs((SL.max + viewH) - h2) < 0.01,
+      ("S10: maxScroll reaches the bottom of the content (max %.1f + view %.1f vs content %.1f)")
+        :format(SL.max, viewH, h2))
+    check(type(max0) == "number" and math.abs((SL.max - max0) - 2 * pitch) < 0.01,
+      ("S10: two keyword rules extend maxScroll by 2 * rowPitch (got %s, want %s)")
+        :format(tostring(SL.max - max0), tostring(2 * pitch)))
+  end
+  -- Removing through the Remove button takes the pitch back off.
+  local rm1 = boxes.WhispersKeywordRemove1
+  check(type(rm1) == "table", "S10: a Remove button exists for the first rule")
+  if type(rm1) == "table" then C.FireScript(rm1, "OnClick") end
+  local h1b = contentH()
+  check(type(h1b) == "number" and type(h0) == "number"
+    and math.abs((h1b - h0) - pitch) < 0.01,
+    ("S10: removing one rule drops the content height by one rowPitch (got delta %s, want %s)")
+      :format(tostring(type(h1b) == "number" and type(h0) == "number" and (h1b - h0) or nil), tostring(pitch)))
+  local rm1b = boxes.WhispersKeywordRemove1
+  if type(rm1b) == "table" then C.FireScript(rm1b, "OnClick") end
+  check(#mod.Keywords(rt) == 0, "S10: precondition — both rules are removed again")
+  check(contentH() == h0, "S10: with no rules the content height is back where it started")
+
+  -- A second blocked player is a second row: +rowPitch; one block still fills
+  -- the single slot the empty row already occupied.
+  mod.BlockContact(rt, { channel = "WOW", displayName = "Bother" }, "day")
+  pkg.SyncOptionsRows()
+  local hb1 = contentH()
+  check(type(hb1) == "number" and hb1 == h0,
+    "S10: one blocked player reuses the single block-row slot (height unchanged)")
+  mod.BlockContact(rt, { channel = "WOW", displayName = "Annoying" }, "day")
+  pkg.SyncOptionsRows()
+  local hb2 = contentH()
+  check(type(hb2) == "number" and type(hb1) == "number"
+    and math.abs((hb2 - hb1) - pitch) < 0.01,
+    ("S10: a second blocked player adds one rowPitch to the content height (got delta %s, want %s)")
+      :format(tostring(type(hb2) == "number" and type(hb1) == "number" and (hb2 - hb1) or nil), tostring(pitch)))
+  -- Leave the surface as S9 left it: no blocks.
+  for _, record in ipairs(mod.Blocks(rt)) do
+    mod.Unblock(rt, record.key)
+  end
+  pkg.SyncOptionsRows()
+  check(#mod.Blocks(rt) == 0 and contentH() == h0,
+    "S10: unblocking both players restores the empty list and the original content height")
+end
+
 if failed == 0 then
   print("whispers_settings_surface_spec: ok (" .. checks .. " checks)")
 else
