@@ -1191,6 +1191,28 @@ function Comm.SendReaction(rt, key, messageId, emojiKey, operation)
   return true
 end
 
+-- ── Incoming pairing: wire-id registration (M-04c / Ruth N1) ────────────────
+-- Send's session used-wireId set is built from the store once and then kept
+-- warm by the writers: local mints and outgoing echoes (Send.lua). A wireId
+-- that a peer's identity / manifest pairs onto an INCOMING stored line is a
+-- writer too — without this, an id stored after the set went warm is never
+-- registered and NewWireId can reissue it (two stored lines share the id,
+-- and a reaction can land on the wrong one). Every Comm write path that
+-- stamps message.wireId calls this: stampPart (NoteIncoming / attachManifest
+-- parts), the NoteIncoming identity pairing, and attachIdentity.
+-- W.Send is looked up lazily (Send may load after Comm). No-op while the set
+-- is cold: the stamped line is in rt.store, so the next build scans it in.
+-- An announcement whose whisper has not arrived yet stays unregistered, the
+-- same reach the old store scan had.
+local function rememberWireId(rt, wireId)
+  if type(rt) ~= "table" or type(wireId) ~= "string" then
+    return
+  end
+  if type(W.Send) == "table" and type(W.Send.RememberWireId) == "function" then
+    pcall(W.Send.RememberWireId, rt, wireId)
+  end
+end
+
 -- ── Long-whisper reassembly ─────────────────────────────────────────────────
 local function pruneExpectations(rt, key, now)
   local list = rt.commExpect[key]
@@ -1239,8 +1261,9 @@ local function unpairedRecent(conversation, now)
   return out
 end
 
-local function stampPart(message, wireId, partIndex, partCount, joins)
+local function stampPart(rt, message, wireId, partIndex, partCount, joins)
   message.wireId = wireId
+  rememberWireId(rt, wireId)
   message.partIndex = partIndex
   message.partCount = partCount
   if partIndex > 1 then
@@ -1352,6 +1375,7 @@ function Comm.NoteIncoming(rt, key, message)
     if item.kind == "identity" then
       if item.fingerprint == print then
         message.wireId = item.wireId
+        rememberWireId(rt, item.wireId)
         table.remove(list, index)
         if #list == 0 then
           rt.commExpect[key] = nil
@@ -1362,7 +1386,7 @@ function Comm.NoteIncoming(rt, key, message)
     elseif item.kind == "manifest" then
       local partIndex = tonumber(item.nextIndex) or 1
       if item.fingerprints[partIndex] == print then
-        stampPart(message, item.wireId, partIndex, item.partCount, item.joins)
+        stampPart(rt, message, item.wireId, partIndex, item.partCount, item.joins)
         item.nextIndex = partIndex + 1
         if item.nextIndex > item.partCount then
           table.remove(list, index)
@@ -1387,6 +1411,7 @@ local function attachIdentity(rt, key, wireId, print, now)
     local message = candidates[index]
     if fingerprint(message.text) == print then
       message.wireId = wireId
+      rememberWireId(rt, wireId)
       bump(rt, "identitiesPaired")
       return true
     end
@@ -1407,7 +1432,7 @@ local function attachManifest(rt, key, message, now)
       break
     end
     if fingerprint(candidate.text) == fingerprints[partIndex] then
-      stampPart(candidate, wireId, partIndex, partCount, joins)
+      stampPart(rt, candidate, wireId, partIndex, partCount, joins)
       partIndex = partIndex + 1
     end
   end

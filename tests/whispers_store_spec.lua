@@ -3,8 +3,11 @@
 --
 -- Pins:
 --   S1  caps: 200 lines per conversation, 100 conversations, 30-day age limits;
---   S2  pinned conversations are exempt from trim / expire / evict — and the
---       queued state does not exist at all (A4: no IsQueued, no exemption);
+--   S2  pinned conversations are exempt from conversation expiry and eviction
+--       but NOT from the message trim — they keep the 2000-line safety cap
+--       instead of the 200-line cap (the cap itself is pinned in
+--       whispers_scale_spec.lua) — and the queued state does not exist at all
+--       (A4: no IsQueued, no exemption);
 --   S3  A7 — an append whose id already exists in the conversation is ignored
 --       (no unread bump, no activity move);
 --   S4  EvictOldest drops the least-recently-active non-retained conversation,
@@ -131,7 +134,7 @@ check(Retention.IsExpired(NOW - 29 * DAY, 30 * DAY, NOW) == false, "29 days is n
 check(Retention.IsExpired(NOW - 999 * DAY, nil, NOW) == false, "a non-number maxAge never expires")
 check(Retention.FOREVER_SECONDS == 100 * 365 * 86400, "FOREVER_SECONDS is a century, not 0/nil")
 
--- ── S2: pinned exemption; A4 no queued state ────────────────────────────────
+-- ── S2: pinned retention; A4 no queued state ────────────────────────────────
 check(Retention.IsQueued == nil, "A4: there is no IsQueued predicate in the module at all")
 check(Store.StoreRetention.IsRetained({ pinned = true }) == true, "pinned is the retention exemption")
 check(Store.StoreRetention.IsRetained({ pinned = false, messages = { { delivery = "failed" } } }) == false,
@@ -146,9 +149,16 @@ for i = 1, 220 do
   Store.AppendIncoming(pinState, "wow::WOW::pinned", msg({ id = "p" .. i, sentAt = NOW - 60 * DAY }), true)
 end
 local pinned = Store.Find(pinState, "wow::WOW::pinned")
-check(#pinned.messages > 200, "a pinned conversation is exempt from the 200-line trim too (got " .. #pinned.messages .. ")")
+-- M-04d: a pinned conversation is NOT exempt from the message trim any more —
+-- it keeps the 2000-line safety cap (StoreRetention.PINNED_MAX_MESSAGES)
+-- instead of the 200-line cap. This 220-line fixture sits well under that
+-- cap, so it only proves the 200-line cap does not apply to pinned lines; it
+-- no longer pins an exemption. The 2000-line trim itself is pinned in
+-- whispers_scale_spec.lua (RET: pinned trims to the 2000-message cap).
+check(#pinned.messages == 220,
+  "a pinned conversation keeps its lines past the 200-line cap (220 < 2000 pinned cap; got " .. #pinned.messages .. ")")
 Store.ExpireAll(pinState, NOW)
-check(#pinned.messages > 200, "a pinned conversation's old lines survive messageMaxAge too")
+check(#pinned.messages == 220, "a pinned conversation's old lines survive messageMaxAge too (got " .. #pinned.messages .. ")")
 
 -- Pinned conversations are never evicted while unpinned ones exist.
 local pinEvict = newStore({ maxMessagesPerConversation = 200, maxConversations = 2, messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
