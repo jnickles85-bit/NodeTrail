@@ -393,7 +393,11 @@ end
 -- clamped to a sane range, stored in the one settings table, copied into
 -- the running store's config, and applied immediately (a StoreRetention
 -- pass trims / evicts now, not at the next reload). Pinned conversations
--- stay exempt from the message trim, exactly as before.
+-- are NOT exempt from the message trim (M-04d): they skip the
+-- maxMessagesPerConversation trim and keep the generous 2000-line safety
+-- cap instead (StoreRetention.PINNED_MAX_MESSAGES, overridable per store via
+-- state.config.pinnedMaxMessages). They stay exempt from age expiry and
+-- eviction.
 W.CAP_RANGES = {
   maxMessagesPerConversation = { min = 10, max = 1000, default = 200 },
   maxConversations = { min = 10, max = 500, default = 100 },
