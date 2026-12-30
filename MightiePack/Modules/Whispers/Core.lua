@@ -72,10 +72,6 @@ W.SETTINGS_DEFAULTS = {
   autoFocusChatInput = false,
   deselectAfterSend = false,
   showPlayerLevels = true,
-  -- Moderation (Dec 29 2026): the optional Requests tab. Default OFF — as the
-  -- original's optional surface; off keeps today's rule (every incoming
-  -- whisper opens / lands in a normal thread and counts unread as usual).
-  requestsTab = false,
 }
 
 -- Fill order for the keys that are actually written at Enable. playSoundOnWhisper
@@ -105,8 +101,6 @@ W.SETTINGS_FILL_KEYS = {
   "autoFocusChatInput",
   "deselectAfterSend",
   "showPlayerLevels",
-  -- Moderation: the Requests tab toggle (off by default).
-  "requestsTab",
 }
 
 function W.FillSettingsDefaults(settings)
@@ -164,9 +158,6 @@ W.USER_SETTINGS = {
   "autoFocusChatInput",
   "deselectAfterSend",
   "showPlayerLevels",
-  -- Moderation: the Requests tab is a real setting the Pack Settings page
-  -- writes through SetUserSetting; the engine reads it live.
-  "requestsTab",
 }
 
 W.DAY_SECONDS = 86400
@@ -882,10 +873,9 @@ function W.SeedAccountStore(account)
     account.threads = {}
   end
   -- Moderation: the block list (state.blocks, keyed by contact identity key)
-  -- and the held stranger requests (state.requests, keyed by conversation
-  -- key) — the same fill-only-nil + _corrupt guard as conversations/threads,
-  -- so an old save (no such keys) reads as empty and a hand-edited value is
-  -- kept under _corrupt.
+  -- — the same fill-only-nil + _corrupt guard as conversations/threads, so an
+  -- old save (no such key) reads as empty and a hand-edited value is kept
+  -- under _corrupt.
   if account.blocks ~= nil and type(account.blocks) ~= "table" then
     local badBlocks = account.blocks
     account.blocks = {}
@@ -899,20 +889,6 @@ function W.SeedAccountStore(account)
   end
   if type(account.blocks) ~= "table" then
     account.blocks = {}
-  end
-  if account.requests ~= nil and type(account.requests) ~= "table" then
-    local badRequests = account.requests
-    account.requests = {}
-    if type(account._corrupt) == "table" then
-      account._corrupt.requests = badRequests
-    else
-      account._corrupt = { requests = badRequests }
-    end
-    pkg.Print("MightiePackWhisperDB.requests was not a table; the old value was kept under "
-      .. "MightiePackWhisperDB._corrupt.requests and the held requests were reset.")
-  end
-  if type(account.requests) ~= "table" then
-    account.requests = {}
   end
   if type(account.settings) ~= "table" then
     account.settings = {}
@@ -1281,9 +1257,6 @@ function W.BuildRuntime(opts)
   local store = Store.New(config, rt.now)
   store.conversations = account.conversations
   store.threads = type(account.threads) == "table" and account.threads or {}
-  -- Moderation: the held stranger requests bucket (saved on the account
-  -- store, aliased like conversations/threads — never a copy).
-  store.requests = type(account.requests) == "table" and account.requests or {}
   store.transient = {}
   -- Card 4: the session stamp for leaderless party/raid fallback keys
   -- (Amendment A1.2). Minted once per login, never a literal, never reused;
@@ -1622,16 +1595,11 @@ function W.Enable(def)
   -- 5. One full expire pass at load. A throw here leaves W.runtime nil, so the
   -- module is not half-initialized and a later Enable really retries.
   Store.ExpireAll(rt.store, rt.now())
-  -- 5a. Moderation: prune expired blocks and expire idle held requests on the
-  -- same load pass (both are account-wide and nil-safe on an old save).
+  -- 5a. Moderation: prune expired blocks on the same load pass (account-wide
+  -- and nil-safe on an old save).
   local Moderation = W.Moderation
-  if type(Moderation) == "table" then
-    if type(Moderation.PruneBlocks) == "function" then
-      pcall(Moderation.PruneBlocks, rt)
-    end
-    if type(Moderation.ExpireRequests) == "function" then
-      pcall(Moderation.ExpireRequests, rt)
-    end
+  if type(Moderation) == "table" and type(Moderation.PruneBlocks) == "function" then
+    pcall(Moderation.PruneBlocks, rt)
   end
 
   -- 5b. P1b: the window binds the §6 callbacks (Window.lua loads after this

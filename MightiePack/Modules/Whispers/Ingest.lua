@@ -960,18 +960,6 @@ function Ingest.HandleIncoming(rt, eventName, payload)
   local isActive = type(rt.isConversationOpen) == "function" and rt.isConversationOpen(conversationKey) == true or false
   local message = Ingest.BuildMessage(rt, payload, contact, "in", "user", sentAt)
 
-  -- Moderation: the optional Requests tab. A whisper from someone not in the
-  -- contacts list is held in the Requests bucket until accepted or deleted —
-  -- no thread, no unread, no alert/toast, no auto-open, no receipt.
-  if Moderation ~= nil and type(Moderation.ShouldHoldRequest) == "function"
-    and Moderation.ShouldHoldRequest(rt, conversationKey, payload, contact) then
-    local held = Moderation.HoldRequest(rt, conversationKey, contact, message)
-    if held ~= nil then
-      scheduleRefresh(rt)
-      return held, { conversationKey = conversationKey, stored = true, held = true }
-    end
-  end
-
   Ingest.ConfirmWhisperAvailability(rt, payload, contact)
 
   local stored

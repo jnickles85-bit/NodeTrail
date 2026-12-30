@@ -630,26 +630,14 @@ if blockStart and blockEnd and blockEnd > blockStart then
     "S8: the sound box paints the engine's effective A8 value")
 end
 
--- ── S9: moderation controls — Requests tab toggle, blocked list, keyword rules
+-- ── S9: moderation controls — blocked list, keyword rules (no Requests tab)
 local mod = (type(W) == "table" and type(W.Moderation) == "table") and W.Moderation or nil
 check(mod ~= nil, "S9: the Moderation engine is on the running module")
-local reqBox = boxes.WhispersRequestsTab
-check(type(reqBox) == "table", "S9: the page carries the Requests tab toggle (WhispersRequestsTab)")
-if type(reqBox) == "table" then
-  check(reqBox:IsShown() == true and reqBox:GetParent():IsShown() == true,
-    "S9: the Requests tab toggle is shown while Whispers is on")
-  check(reqBox:GetChecked() == false, "S9: the Requests tab box starts unticked (default OFF)")
-  reqBox:SetChecked(true)
-  C.FireScript(reqBox, "OnClick")
-  check(settings.requestsTab == true, "S9: ticking the box writes requestsTab = true into the engine's settings")
-  check(mod.RequestsEnabled(rt) == true, "S9: the engine reads requestsTab live (RequestsEnabled)")
-  pkg.SyncOptionsRows()
-  check(boxes.WhispersRequestsTab:GetChecked() == true, "S9: the box re-reads the saved true after the resync")
-  boxes.WhispersRequestsTab:SetChecked(false)
-  C.FireScript(boxes.WhispersRequestsTab, "OnClick")
-  check(settings.requestsTab == false and mod.RequestsEnabled(rt) == false,
-    "S9: unticking the box turns the Requests tab back off")
-end
+-- The Requests tab is gone: no "Hold whispers from strangers in a Requests
+-- tab" row and no requestsTab setting anywhere on the page.
+check(boxes.WhispersRequestsTab == nil, "S9: the Requests tab setting row is gone (no WhispersRequestsTab box)")
+check(not findText("Hold whispers from strangers"), "S9: the Requests tab setting label is not painted")
+check(settings.requestsTab == nil, "S9: no requestsTab key is written into the settings table")
 -- Keyword rules: Add through the box + Add button, Remove through the row button.
 local kwEdit = boxes.WhispersKeywordEdit
 local kwAdd = boxes.WhispersKeywordAdd

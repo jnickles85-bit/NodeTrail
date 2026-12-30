@@ -50,9 +50,6 @@ function Store.New(config, nowFn)
     -- Card 4: the group/channel thread bucket (cap maxThreads), separate
     -- from the whisper conversations bucket (cap maxConversations).
     threads = {},
-    -- Moderation: the held stranger requests bucket (Core aliases it onto
-    -- MightiePackWhisperDB.requests, like conversations/threads).
-    requests = {},
     now = nowFn,
     messageRetentionAt = {},
   }
