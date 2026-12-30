@@ -77,6 +77,73 @@ end
 -- the text is returned as received. `accentHex` is the caller-resolved
 -- accent (T.R("accent")) rendered as an 8-digit hex — this module stays
 -- token-free so it can be spec'd headless.
+--
+-- The text is tokenised into escape/hyperlink segments (|H...|h...|h,
+-- |c...|r, |T...|t, ||) and plain segments; only plain segments are
+-- searched, so a match inside a link or a colour span never splices a
+-- |cff...|r pair inside an escape sequence and corrupts it.
+local function highlightPlainSegment(segment, loweredSegment, pattern, accentHex)
+  local out, pos = {}, 1
+  while pos <= #segment do
+    local ok, s, e = pcall(string.find, loweredSegment, pattern, pos)
+    if not ok or s == nil then
+      break
+    end
+    local from = s
+    if s > 1 and string.sub(segment, s - 1, s - 1) == "@" then
+      from = s - 1
+    end
+    out[#out + 1] = string.sub(segment, pos, from - 1)
+    out[#out + 1] = "|cff" .. accentHex .. string.sub(segment, from, e) .. "|r"
+    pos = e + 1
+  end
+  if #out == 0 then
+    return segment
+  end
+  out[#out + 1] = string.sub(segment, pos)
+  return table.concat(out)
+end
+
+-- The escape segment starting at `pos` (text:sub(pos, pos) == "|"), or nil
+-- when the pipe does not open a recognised escape: the segment is then
+-- plain text and the caller advances one character.
+local function escapeSegment(text, pos)
+  local c2 = string.sub(text, pos + 1, pos + 1)
+  if c2 == "|" then
+    return string.sub(text, pos, pos + 1), pos + 2
+  end
+  if c2 == "r" then
+    return string.sub(text, pos, pos + 1), pos + 2
+  end
+  if c2 == "H" then
+    -- |H<id>|h<display>|h — the whole link, display text included.
+    local close1 = string.find(text, "|h", pos + 2, true)
+    if close1 == nil then
+      return nil
+    end
+    local close2 = string.find(text, "|h", close1 + 2, true)
+    if close2 == nil then
+      return string.sub(text, pos, close1 + 1), close1 + 2
+    end
+    return string.sub(text, pos, close2 + 1), close2 + 2
+  end
+  if c2 == "c" then
+    local close = string.find(text, "|r", pos + 2, true)
+    if close == nil then
+      return nil
+    end
+    return string.sub(text, pos, close + 1), close + 2
+  end
+  if c2 == "T" then
+    local close = string.find(text, "|t", pos + 2, true)
+    if close == nil then
+      return nil
+    end
+    return string.sub(text, pos, close + 1), close + 2
+  end
+  return nil
+end
+
 function Mention.HighlightText(text, playerName, accentHex)
   if type(text) ~= "string" or text == "" then
     return text
@@ -91,28 +158,30 @@ function Mention.HighlightText(text, playerName, accentHex)
   if loweredName == nil then
     return text
   end
-  local loweredText = lowerOrNil(text)
-  if loweredText == nil then
-    return text
-  end
   local pattern = "%f[%w]" .. escapePattern(loweredName) .. "%f[%W]"
-  local out, pos = {}, 1
+  local out, changed, pos = {}, false, 1
   while pos <= #text do
-    local ok, s, e = pcall(string.find, loweredText, pattern, pos)
-    if not ok or s == nil then
-      break
+    if string.sub(text, pos, pos) == "|" then
+      local segment, nextPos = escapeSegment(text, pos)
+      if segment ~= nil then
+        out[#out + 1] = segment
+        pos = nextPos
+      else
+        pos = pos + 1
+      end
+    else
+      local nextPipe = string.find(text, "|", pos, true) or (#text + 1)
+      local segment = string.sub(text, pos, nextPipe - 1)
+      local highlighted = highlightPlainSegment(segment, string.lower(segment), pattern, accentHex)
+      if highlighted ~= segment then
+        changed = true
+      end
+      out[#out + 1] = highlighted
+      pos = nextPipe
     end
-    local from = s
-    if s > 1 and string.sub(text, s - 1, s - 1) == "@" then
-      from = s - 1
-    end
-    out[#out + 1] = string.sub(text, pos, from - 1)
-    out[#out + 1] = "|cff" .. accentHex .. string.sub(text, from, e) .. "|r"
-    pos = e + 1
   end
-  if #out == 0 then
+  if not changed then
     return text
   end
-  out[#out + 1] = string.sub(text, pos)
   return table.concat(out)
 end

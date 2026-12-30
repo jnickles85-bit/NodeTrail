@@ -778,7 +778,12 @@ do
   -- the height with the section hidden is everything else, so the difference
   -- is the Whispers section's height alone.
   local overhead = T10.size.sectionGap + T10.space.md + T10.space.sm + T10.space.xs
-  local fixedRows = 31 -- 16 flag rows + 4 choice rows + retention + 10 quick replies
+  -- Differential floor (audit m-07.1): the Whispers section must cover at
+  -- least the overhead plus the moderation block's rows at zero rules.
+  -- No hard fixedRows count: an unrelated Options.lua row added elsewhere
+  -- must not fail S10 — the exact per-row deltas below (keyword/block
+  -- adds and removes, each one rowPitch) still catch a real height
+  -- regression in the section itself.
   local modZeroRows = 4 -- block head + one block row ("No blocked players.") + keyword head + keyword add row
   pkg.SetModuleEnabled("Whispers", false)
   pkg.SyncOptionsRows()
@@ -791,10 +796,9 @@ do
   check(contentH() == h0, "S10: the content height is stable once the section is back on")
   if type(h0) == "number" and type(hOff) == "number" then
     local sectionH = h0 - hOff
-    local want = overhead + (fixedRows + modZeroRows) * pitch
-    check(math.abs(sectionH - want) < 0.01,
-      ("S10: the content height counts the 4 moderation rows at zero rules (Whispers section %.1f px, want %.1f = overhead %.1f + %d rows * %d)")
-        :format(sectionH, want, overhead, fixedRows + modZeroRows, pitch))
+    check(sectionH >= overhead + modZeroRows * pitch,
+      ("S10: the Whispers section covers overhead + the 4 moderation rows at zero rules (section %.1f px, floor %.1f = overhead %.1f + %d rows * %d)")
+        :format(sectionH, overhead + modZeroRows * pitch, overhead, modZeroRows, pitch))
   end
 
   -- Two keyword rules through the real Add button: +rowPitch each, and

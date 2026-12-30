@@ -1093,10 +1093,20 @@ function O.Enable()
     end
   end
 
-  SLASH_ONTHEGRIND1 = "/otg"
-  local list = rawget(_G, "SlashCmdList")
-  if type(list) == "table" then
-    list.ONTHEGRIND = O.Slash
+  -- Through pkg.ClaimSlashToken when the pack engine is loaded, so a
+  -- foreign /otg claim withdraws the alias with a chat line instead of
+  -- clobbering it; the raw write below is only the engine-loaded-alone
+  -- fallback (SLASH_ONTHEGRIND1 = "/otg" stays as the inventory literal
+  -- tests/slash_retirement_spec.lua scans for).
+  if type(pkg.ClaimSlashToken) == "function" then
+    pkg.ClaimSlashToken("ONTHEGRIND", "/otg", O.Slash,
+      "Re-enable On the Grind in Pack Settings to restore /otg.")
+  else
+    SLASH_ONTHEGRIND1 = "/otg"
+    local list = rawget(_G, "SlashCmdList")
+    if type(list) == "table" then
+      list.ONTHEGRIND = O.Slash
+    end
   end
 
   -- A /reload mid-farm must bring the session (and a shown window) back.

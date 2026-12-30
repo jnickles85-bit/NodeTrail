@@ -1085,6 +1085,22 @@ function C.Centre(f)
   return (r.left + r.right) / 2, (r.top + r.bottom) / 2
 end
 
+--- A real click at (x, y): the topmost visible mouse-enabled frame owns
+--- it (C.MouseStack order), then OnMouseDown, OnClick and OnMouseUp fire
+--- on the owner ONLY — so an occluding catcher swallows the click
+--- exactly as it would in the client. Returns the owner, or nil when
+--- the world would get the click.
+function C.Click(x, y)
+  local owner = C.MouseOwnerAt(x, y)
+  if owner == nil then
+    return nil
+  end
+  fire(owner, "OnMouseDown", "LeftButton")
+  fire(owner, "OnClick", "LeftButton")
+  fire(owner, "OnMouseUp", "LeftButton")
+  return owner
+end
+
 -- ── Installing the client into _G ───────────────────────────────────────────
 function C.Install(opts)
   opts = opts or {}

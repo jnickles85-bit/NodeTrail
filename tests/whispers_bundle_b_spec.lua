@@ -302,33 +302,53 @@ do
   check(Win.EmojiPaletteIsOpen() == false, "B2: Escape closes the palette")
   check(rt.isWindowVisible() == true, "B2: the palette's Escape leaves the window open")
 
-  -- Cell click, through the cell's own OnClick (not InsertEmoji direct):
-  -- the first cell inserts the first entry at the caret and closes.
-  -- This is the direction the DIALOG palette lost: the catcher above it
-  -- swallowed the click before the cell ever saw it.
+  -- Cell click, hit-tested through the client (KI-4b): the click at the
+  -- cell's centre must land on the CELL, not the full-screen catcher
+  -- underneath the palette — the direction the DIALOG palette lost.
+  -- Driving the cell's OnClick directly proved nothing about that.
   Win.ToggleEmojiPalette()
-  local cellClick = nil
+  local cell = nil
   for _, child in ipairs(W.emojiPalette.children or {}) do
     if type(child) == "table" and type(child.GetScript) == "function"
       and type(child:GetScript("OnClick")) == "function" then
-      cellClick = child:GetScript("OnClick")
+      cell = child
       break
     end
   end
-  check(type(cellClick) == "function", "B2: the palette has clickable emoji cells")
-  if type(cellClick) == "function" and type(W.Emoji) == "table"
+  check(type(cell) == "table", "B2: the palette has clickable emoji cells")
+  if type(cell) == "table" and type(W.Emoji) == "table"
     and type(W.Emoji.LIST[1]) == "table" then
     composer:SetText("hello")
     composer:SetCursorPosition(2)
     W.emojiBtn:GetScript("OnMouseDown")(W.emojiBtn)
     local expectedText, expectedCaret = W.Emoji.InsertAt("hello", 2, W.Emoji.LIST[1].text)
-    cellClick()
+    local cx, cy = C.Centre(cell)
+    local owner = C.Click(cx, cy)
+    check(owner == cell, "KI-4b. the cell owns the click at its centre (catcher below it)")
     check(composer:GetText() == expectedText,
       "B2: a cell click inserts the glyph at the caret")
     check(composer:GetCursorPosition() == expectedCaret,
       "B2: a cell click leaves the caret just past the glyph")
     check(Win.EmojiPaletteIsOpen() == false, "B2: a cell click closes the palette")
   end
+
+  -- KI-4c: a second toggle while the palette is OPEN closes it.
+  Win.ToggleEmojiPalette()
+  check(Win.EmojiPaletteIsOpen() == true, "KI-4c. precondition: the palette is open")
+  check(Win.ToggleEmojiPalette() == false and Win.EmojiPaletteIsOpen() == false,
+    "KI-4c. a second ToggleEmojiPalette while open closes the palette")
+  -- And the in-game path: with the palette open, clicking the emoji
+  -- button itself lands on the full-screen catcher first (above the
+  -- window, under the palette) and closes without inserting.
+  Win.ToggleEmojiPalette()
+  composer:SetText("hello")
+  composer:SetCursorPosition(2)
+  local bx, by = C.Centre(W.emojiBtn)
+  local owner = C.Click(bx, by)
+  check(owner == W.emojiCatcher,
+    "KI-4c. an emojiBtn click while open hits the catcher first (got " .. tostring(owner) .. ")")
+  check(Win.EmojiPaletteIsOpen() == false, "KI-4c. the catcher click closes the palette")
+  check(composer:GetText() == "hello", "KI-4c. the catcher click inserts nothing")
 
   -- Reopen, snapshot the caret via the button's OnMouseDown, then pick.
   Win.ToggleEmojiPalette()
@@ -490,6 +510,21 @@ do
   check(sub:find("Level 42", 1, true) == nil, "B5: showPlayerLevels OFF drops the level word")
   check(sub:find("Human", 1, true) ~= nil and sub:find("Mage", 1, true) ~= nil,
     "B5: showPlayerLevels OFF keeps race and class")
+  -- m-06: SetUserSetting itself requests the repaint (refreshWindow on
+  -- W.runtime); the OnUpdate Flush that follows paints it — no manual
+  -- PaintHeaderThread and no second setting call.
+  W._dirty = false
+  W.SetUserSetting("showPlayerLevels", true)
+  check(W._dirty == true, "m-06. SetUserSetting requests a window refresh (got _dirty=" .. tostring(W._dirty) .. ")")
+  Win.Flush()
+  check(type(W.headerSub) == "table" and (W.headerSub.text or ""):find("Level 42", 1, true) ~= nil,
+    "m-06. showPlayerLevels ON repaints the header live via the flush")
+  W._dirty = false
+  W.SetUserSetting("showPlayerLevels", false)
+  check(W._dirty == true, "m-06. SetUserSetting requests a refresh on the OFF flip too")
+  Win.Flush()
+  check((type(W.headerSub) == "table" and W.headerSub.text or ""):find("Level 42", 1, true) == nil,
+    "m-06. showPlayerLevels OFF repaints the header live via the flush")
   W.Who = savedWho
 end
 
