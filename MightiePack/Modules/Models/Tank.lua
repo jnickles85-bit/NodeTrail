@@ -1000,7 +1000,7 @@ local function evaluateContext(tk, prof, ctx, candD, zeroD, mitFn)
     local e = computeOutput(tk, prof, ctx, zeroD, item.p, mitFn)
     if c ~= nil and e ~= nil then
       local spread = math.abs((c - e) / e - margin)
-      if spread > band then band, worst = spread, item.name end
+      if spread > 1e-12 and spread > band then band, worst = spread, item.name end
     end
   end
 
@@ -1193,7 +1193,7 @@ function T.prepareScorer(spec, totals, mode)
         local m = (c - e) / e
         if num(m) then
           local spread = math.abs(m - margin)
-          if spread > band then band, bandSource = spread, item.name end
+          if spread > 1e-12 and spread > band then band, bandSource = spread, item.name end
           if m < minMargin then minMargin, minSource = m, item.name end
           if m > maxMargin then maxMargin, maxSource = m, item.name end
         end

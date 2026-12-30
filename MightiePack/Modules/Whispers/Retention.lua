@@ -23,6 +23,7 @@ local function resolveNow(now)
   if now ~= nil then
     return now
   end
+  if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   if type(_G.time) == "function" then
     return _G.time()
   end

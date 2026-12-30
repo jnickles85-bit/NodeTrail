@@ -575,11 +575,11 @@ do
   local world = freshWorld()
   local W, rt = world.W, world.rt
   check(W.SetNotificationSound("incoming", "bell") == "bell", "B7: an incoming sound pick stores")
-  check(world.account.settings.requestSound == "bell", "B7: the pick lands in requestSound")
+  check(world.account.settings.incomingSound == "bell", "B7: the pick lands in incomingSound")
   check(W.SetNotificationSound("sent", "ding") == "ding", "B7: a sent sound pick stores")
   check(W.SetNotificationSound("incoming", "not-a-sound") == nil, "B7: an unknown sound is refused")
   check(W.SetNotificationSound("sideways", "ping") == nil, "B7: an unknown which is refused")
-  check(world.account.settings.requestSound == "bell", "B7: a refused pick leaves the setting")
+  check(world.account.settings.incomingSound == "bell", "B7: a refused pick leaves the setting")
   check(W.PlaySoundKey("bell") == true, "B7: PlaySoundKey plays")
   check(sounds[#sounds] and sounds[#sounds].channel == "Master",
     "B7: the sound plays on the Master channel, not an SFX-category channel")

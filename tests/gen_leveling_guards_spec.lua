@@ -29,40 +29,92 @@ local function check(cond, msg)
   end
 end
 
-local function sh(cmd)
-  local p = io.popen(cmd .. " 2>&1; echo \"rc=$?\"")
-  local out = p and p:read("*a") or ""
-  if p then p:close() end
-  local rc = tonumber(out:match("rc=(%d+)%s*$"))
+-- IMP-04: cross-platform shell layer. File copies and scratch dirs are
+-- pure Lua; the generator/mutation runs go through os.execute (real exit
+-- codes on both shells) with output redirected to a log file. Python is
+-- probed as `python` first, then `python3`.
+local IS_WIN = package.config:sub(1, 1) == "\\"
+local function normRc(rc)
+  if type(rc) == "number" then
+    if rc > 255 then rc = math.floor(rc / 256) end
+    return rc
+  end
+  return rc == true and 0 or 1
+end
+local function qPath(s)
+  if IS_WIN then return '"' .. s .. '"' end
+  return ("%q"):format(s)
+end
+local function runCmd(cmd)
+  -- Absolute log: the command's own `cd` would otherwise move the
+  -- redirection target into the leg directory.
+  local log = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp") .. "/mp-gen-guard.log"
+  local rc = normRc(os.execute(cmd .. " >" .. qPath(log) .. " 2>&1"))
+  local f = io.open(log, "rb")
+  local out = f and f:read("*a") or ""
+  if f then f:close() end
+  os.remove(log)
   return rc, out
 end
+local function cdCmd(dir) return IS_WIN and ("cd /d " .. qPath(dir)) or ("cd " .. qPath(dir)) end
+local pyExe
+local function pythonExe()
+  if pyExe then return pyExe end
+  for _, cand in ipairs({ "python", "python3" }) do
+    if normRc(os.execute(cand .. " --version >" .. (IS_WIN and "NUL" or "/dev/null") .. " 2>&1")) == 0 then
+      pyExe = cand; return pyExe
+    end
+  end
+  pyExe = "python"; return pyExe
+end
+local function readBytes(path)
+  local f = io.open(path, "rb"); if not f then return nil end
+  local s = f:read("*a"); f:close(); return s
+end
+local function writeBytes(path, data)
+  local f = io.open(path, "wb"); if not f then return false end
+  f:write(data); f:close(); return true
+end
+local function copyFile(from, to)
+  local data = readBytes(from)
+  return data ~= nil and writeBytes(to, data)
+end
+local function mkdirs(path)
+  return normRc(os.execute((IS_WIN and "mkdir " or "mkdir -p ") .. qPath(path))) == 0
+end
 
-local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
-
-local _, tmpOut = sh("mktemp -d")
-local tmp = tmpOut:match("^(%S+)")
-check(tmp ~= nil and tmp ~= "", "a scratch directory")
+local tmp = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp")
+  .. "/mp-gen-guards-" .. tostring(os.time())
+check(mkdirs(tmp), "a scratch directory")
 
 local VERDICT = "MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua"
 local DOC = "docs/forever-l60-stat-priorities-2026-11-29.txt"
 
--- A fresh scratch tree, then `mutate` (python run in it), then --check.
+-- A fresh scratch tree, then `mutate` (python script in it), then --check.
 local function leg(name, mutatePy)
   local dir = tmp .. "/" .. name
-  local rc = sh(table.concat({
-    "mkdir -p " .. q(dir .. "/tools") .. " " .. q(dir .. "/data") .. " " .. q(dir .. "/docs") .. " "
-      .. q(dir .. "/MightiePack/Modules/Touchstone/ChestAdvisor"),
-    "cp " .. q(root .. "/tools/gen_wowhead_priorities.py") .. " " .. q(dir .. "/tools/"),
-    "cp " .. q(root .. "/data/") .. "*.json " .. q(dir .. "/data/"),
-    "cp " .. q(root .. "/" .. DOC) .. " " .. q(dir .. "/docs/"),
-    "cp " .. q(root .. "/" .. VERDICT) .. " " .. q(dir .. "/" .. VERDICT),
-  }, " && "))
-  if rc ~= 0 then return nil, "copy failed" end
+  for _, sub in ipairs({ "tools", "data", "docs", "MightiePack/Modules/Touchstone/ChestAdvisor" }) do
+    if not mkdirs(dir .. "/" .. sub) then return nil, "mkdir failed" end
+  end
+  local _, listing = runCmd(cdCmd(root) .. " && " .. (IS_WIN and "dir /b data" or "ls data"))
+  for fname in (listing or ""):gmatch("[^\r\n]+") do
+    if fname:match("%.json$") then
+      if not copyFile(root .. "/data/" .. fname, dir .. "/data/" .. fname) then
+        return nil, "copy failed"
+      end
+    end
+  end
+  if not copyFile(root .. "/tools/gen_wowhead_priorities.py", dir .. "/tools/gen_wowhead_priorities.py")
+    or not copyFile(root .. "/" .. DOC, dir .. "/" .. DOC)
+    or not copyFile(root .. "/" .. VERDICT, dir .. "/" .. VERDICT) then
+    return nil, "copy failed"
+  end
   if mutatePy then
-    local mrc, mout = sh("cd " .. q(dir) .. " && python3 -c " .. q(mutatePy))
+    if not writeBytes(dir .. "/_mutate.py", mutatePy) then return nil, "mutation failed" end
+    local mrc, mout = runCmd(cdCmd(dir) .. " && " .. pythonExe() .. " _mutate.py")
     if mrc ~= 0 then return nil, "mutation failed: " .. mout end
   end
-  return sh("cd " .. q(dir) .. " && python3 tools/gen_wowhead_priorities.py --check")
+  return runCmd(cdCmd(dir) .. " && " .. pythonExe() .. " tools/gen_wowhead_priorities.py --check")
 end
 
 local LOAD = "import json\nP='data/leveling_stat_priorities.json'\nd=json.load(open(P))\n"
@@ -104,7 +156,7 @@ expectFail("page-stat-undeclared",
   "leveling page stats not on the doc line")
 expectFail("page-len", "arms['pageTiers'].pop()", "leveling verbatim/pageTiers length mismatch")
 
-sh("rm -rf " .. q(tmp))
+runCmd(IS_WIN and ("rmdir /s /q " .. qPath(tmp)) or ("rm -rf " .. qPath(tmp)))
 
 if failed > 0 then
   io.stderr:write(("gen_leveling_guards_spec: %d of %d check(s) failed\n"):format(failed, count))

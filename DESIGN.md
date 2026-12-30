@@ -1091,7 +1091,7 @@ footer) — it is a `height` in the component table, never a spacing step.
 Whispers is no longer a 900 × 560 two-pane desktop. It is a **conversation
 column** (420 default, floor 360) with a **collapsible contacts rail** — the
 drawer: 220 open behind a 1px `cardLine` hairline, or closed; two states, never a
-drag or a width — capped at 660 wide and 60% of the screen tall. The old two-pane
+drag or a width — capped at 960 wide and 85% of the screen tall. The old two-pane
 constants (`WINDOW_MIN_WIDTH 640`, `CONTACTS_MIN_WIDTH 180`, `CONTACTS_RAIL_WIDTH
 46`, `RAIL_COLLAPSE_BELOW 110` / `RAIL_EXPAND_ABOVE 125`, `DIVIDER`,
 `DIVIDER_HANDLE_WIDTH`, and the header button widths `+ New 48` / `Pin 40` /
@@ -1099,7 +1099,7 @@ constants (`WINDOW_MIN_WIDTH 640`, `CONTACTS_MIN_WIDTH 180`, `CONTACTS_RAIL_WIDT
 
 | Surface | Value |
 |---|---|
-| Whispers default / minimum | 641 × 560 open (220 rail + 1 hairline + 420 column) · 420 × 560 closed; floor 581 × 320 open (360 column) · 360 × 320 closed; hard cap **660** wide (column 439 open) and **60% of `UIParent:GetHeight()`** tall (`WINDOW_MAX_HEIGHT_FRACTION` 0.60, UI units — the 560 default clamps to ~460 on a 1080p auto-scaled client), default height 560, floor 320 |
+| Whispers default / minimum | 641 × 560 open (220 rail + 1 hairline + 420 column) · 420 × 560 closed; floor 581 × 320 open (360 column) · 360 × 320 closed; hard cap **960** wide (column 739 open) and **85% of `UIParent:GetHeight()`** tall (`WINDOW_MAX_HEIGHT_FRACTION` 0.85, UI units — the 560 default is clamped down to 85% of the UI height on a small client), default height 560, floor 320 |
 | Contacts rail (the drawer) | 220 wide, `RAIL_DIVIDER` 1px `cardLine` hairline (a rule, not a handle); open by default for a fresh character; the closed drawer takes 0px (the column is the whole 420 window); `Tab` toggles it ONLY while a Whispers EditBox holds focus; it auto-opens on new unread on another thread, never in combat lockdown (deferred to `PLAYER_REGEN_ENABLED`); toggling holds the window's right edge; saved geometry gains `railOpen` + `layoutVersion` 2, and a pre-Layout-B table (width 900 / `contactsWidth` 300 / `contactsCollapsed` 46) resets its width to the default for its rail state (641 open / 420 closed) once |
 | Pack window | 960 × 640; sidebar 200 (brand, nav, settings at its foot) |
 | Header band | 32px full width on `windowBg`, `cardLine @1` rule along its foot. Left to right: rail toggle 24 × 24 at `HEADER_PAD_X` 12 (GhostButton, `>` closed / `<` open, unread pill at its top-right while the rail is closed — 16px tall `whisperRose`, `panelDeep` text, 1px `panelDeep` knockout rim, `Win.UnreadTotal()`, 99+ cap); rail caption "Contacts" 11px `textSecondary` at 44 while the rail is open; the thread cluster starting at the column's left edge — `ThreadLeft` 233 open (220 + 1 + 12) / 40 closed (12 + 24 + 4) — class icon 16 + `HEADER_TITLE_GAP` 8 + name (15px heading face, width cap 268 at 641) + the presence glyph 11px `textSecondary` in a reserved `HEADER_STATUS_SLOT` 32 (where /who goes later); right cluster: the "..." thread menu 24 × 24 with `HEADER_CLOSE_CLEARANCE` 12, then the close `x` 24 × 24 at −12 |
@@ -1114,10 +1114,10 @@ constants (`WINDOW_MIN_WIDTH 640`, `CONTACTS_MIN_WIDTH 180`, `CONTACTS_RAIL_WIDT
 
 - **The drawer is a state, not a width.** The old divider drag and its 110 / 125
   hysteresis are gone: the rail is open (220 + 1 hairline) or closed (0), and
-  `Win.CalculateLayout` clamps width into `[windowMinWidth(railOpen), 660]` and
-  height into `[320, 60% of the screen]` — so a hand-edited or half-migrated
+  `Win.CalculateLayout` clamps width into `[windowMinWidth(railOpen), 960]` and
+  height into `[320, 85% of the screen]` — so a hand-edited or half-migrated
   SavedVariables table can never lay out a 900px frame. Opening the rail grows
-  the window by 221 and clamps a wide column back to the 660 cap; closing it
+  the window by 221 and clamps a wide column back to the 960 cap; closing it
   shrinks the window by 221.
 - **The header is the thread header.** With no thread selected the title reads
   "Whispers" in `accent` gold; with a thread it reads the contact's name —
