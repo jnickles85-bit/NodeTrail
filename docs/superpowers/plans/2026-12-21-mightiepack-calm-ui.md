@@ -10,7 +10,7 @@
 
 **Tech Stack:** Lua 5.1.5 (WoW: Forever `Interface: 16001`), MightiePack `Theme.lua` / `Modules.lua` / `Window.lua`, OFL `.ttf` fonts (`Nunito`, `Comic Neue`, `Fredoka`, `Quicksand`, existing `EB Garamond`), optional `LibSharedMedia-3.0` detection, MightiePack `tests/` Lua 5.1.5 test suite + `tools/sync_touchstone.py --verify-shipped`.
 
-**Spec:** [mightiepack-calm-ui-design.md](file:///C:/Users/jnick/.gemini/antigravity/brain/15472541-73bf-48aa-ac32-10dc5e03d6ee/mightiepack-calm-ui-design.md) *(copy to `docs/superpowers/specs/2026-12-21-mightiepack-calm-ui-design.md` on the feature branch so executors read both).*
+**Spec:** [mightiepack-calm-ui-design.md](file:///C:/Users/Player/.gemini/antigravity/brain/15472541-73bf-48aa-ac32-10dc5e03d6ee/mightiepack-calm-ui-design.md) *(copy to `docs/superpowers/specs/2026-12-21-mightiepack-calm-ui-design.md` on the feature branch so executors read both).*
 
 ## Global Constraints
 
@@ -506,6 +506,6 @@ git commit -m "feat(calm-ui): add Calm Craft enemy nameplates with role-aware ag
 ## Hermes Agent Handoff Checklist
 
 When handing this to your Hermes team (Deepseek V4.1 Flash:1214 Cloud on Xhigh/max):
-1. Provide **both** files: [mightiepack-calm-ui-design.md](file:///C:/Users/jnick/.gemini/antigravity/brain/15472541-73bf-48aa-ac32-10dc5e03d6ee/mightiepack-calm-ui-design.md) and this plan.
+1. Provide **both** files: [mightiepack-calm-ui-design.md](file:///C:/Users/Player/.gemini/antigravity/brain/15472541-73bf-48aa-ac32-10dc5e03d6ee/mightiepack-calm-ui-design.md) and this plan.
 2. Have Hermes branch cleanly off `main` (`feat/calm-ui`) and execute **Tasks 1–7 (Wave 1 + Probe)** task-by-task with TDD + full `lua5.1` suite verification after each task.
 3. Pause at the **Gate** after Task 7: run `/mp uiprobe` in WoW: Forever (`16001`) in open world + a dungeon, paste `MightiePackDB.calmUIProbe` back to Hermes, and then run **Tasks 8–9 (Wave 2)**.

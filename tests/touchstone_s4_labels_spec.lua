@@ -3,7 +3,7 @@
 -- line), the bracket line in the Upgrades panel, notifications on Upgrade
 -- only, Trade-off / Downgrade / Sidegrade retired.
 --
--- Design: C:/Users/jnick/Jia/MightiePack/hermes-laptop/2026-12-16-s4-labels-ui-design.md
+-- Design: C:/Users/Player/Jia/MightiePack/hermes-laptop/2026-12-16-s4-labels-ui-design.md
 -- (lena, card t_9b7c092e), §10.1 S4-AC1 .. S4-AC10.
 --
 -- Run from the repo root:  lua5.1 tests/touchstone_s4_labels_spec.lua
@@ -49,7 +49,7 @@ function UnitClass(unit)
 end
 local PLAYER_LEVEL = 48
 function UnitLevel(unit) if unit == "player" then return PLAYER_LEVEL end end
-function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 C_Item = {
   GetItemInfoInstant = function(id) return id, "Item " .. tostring(id), nil, "INVTYPE_SHOULDER", 0, 14, 4 end,
   GetItemInfo = function() return nil end,

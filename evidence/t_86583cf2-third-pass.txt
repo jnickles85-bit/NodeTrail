@@ -52,7 +52,7 @@ commit: 98c3964 (wt/t_86583cf2, parent d2ccd4c)
    073e2af733c29cee deployed  MinimapPath.lua
    fd51720a58e26c4b commit    LineDraw.lua
    fd51720a58e26c4b deployed  LineDraw.lua
-   backup of the replaced file: C:/Users/jnick/touchstone-backups/mightiepack-t86583cf2/run3-1415/MapOverlay.lua
+   backup of the replaced file: C:/Users/Player/touchstone-backups/mightiepack-t86583cf2/run3-1415/MapOverlay.lua
 
 == 7. the live client, measured this run ==
    SavedVariables: 2026-11-08 13:57:35.234703900 -0500 — unchanged, i.e. the client has not been /reloaded onto this build

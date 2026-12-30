@@ -3,7 +3,7 @@
 -- profiles: scope, band, 44-word unmeasured class, S4 clauses, fallback, panel
 -- line, weapon guard rail).
 --
--- Design: C:/Users/jnick/Jia/MightiePack/hermes-laptop/2026-12-17-s3-physical-
+-- Design: C:/Users/Player/Jia/MightiePack/hermes-laptop/2026-12-17-s3-physical-
 -- authority-design.md (lena, card t_ea2b3162), §14 S3P-AC1 .. S3P-AC16, §15.1.
 -- Director rulings on the design's flags (Mira, 2026-12-17): F1 no owner anchor
 -- (corpus + declared L49 baseline), F2 A2 0.5% floor vs P.FLOOR (D4 stands),

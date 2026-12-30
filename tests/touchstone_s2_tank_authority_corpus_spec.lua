@@ -68,7 +68,7 @@ CreateColor = function(r, g, b) return { GetRGB = function() return r, g, b end 
 function GetInventoryItemID() return nil end
 function UnitClass(unit) if unit == "player" then return "Paladin", "PALADIN", 2 end end
 function UnitLevel(unit) if unit == "player" then return 48 end end
-function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 C_Item = { GetItemInfoInstant = function(id) return id, "Item " .. tostring(id), nil, "INVTYPE_SHOULDER", 0, 14, 4 end,
   GetItemInfo = function() return nil end, GetItemStats = function() return {} end }
 C_PlayerInfo = { CanUseItem = function() return true end }

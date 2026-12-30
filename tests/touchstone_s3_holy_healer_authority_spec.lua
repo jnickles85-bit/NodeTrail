@@ -2,7 +2,7 @@
 -- paladin healer authority (the Healer model as the verdict: band, 7/43/4 word
 -- classes, S4 clauses, fallback, panel line).
 --
--- Design: C:/Users/jnick/Jia/MightiePack/hermes-laptop/2026-12-16-s3-holy-healer-
+-- Design: C:/Users/Player/Jia/MightiePack/hermes-laptop/2026-12-16-s3-holy-healer-
 -- authority-design.md (lena, card t_80bb9ac9), §14 S3-AC1 .. S3-AC16, §15.1.
 -- Director rulings on the design's flags (Mira, 2026-12-16): F1 adopted (the
 -- about-even clause carries the band), F3 kept (no band_too_wide refusal), F4

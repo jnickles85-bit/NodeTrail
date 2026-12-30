@@ -1,6 +1,6 @@
 t_c2ce2c49 — verification evidence
 date: 2026-11-09 23:00:14 UTC
-tree: /home/jnick/.hermes/kanban/workspaces/t_c2ce2c49/tree (local branch t_c2ce2c49/merge; parents e2d1db1 358d9a4)
+tree: /home/player/.hermes/kanban/workspaces/t_c2ce2c49/tree (local branch t_c2ce2c49/merge; parents e2d1db1 358d9a4)
 lua: Lua 5.1.5  Copyright (C) 1994-2012 Lua.org, PUC-Rio
 
 == luac5.1 -p (files this card touches) ==

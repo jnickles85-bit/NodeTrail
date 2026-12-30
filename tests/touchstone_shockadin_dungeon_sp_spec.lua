@@ -1,7 +1,7 @@
 -- touchstone_shockadin_dungeon_sp_spec.lua — cards t_3086d661 (Dec 28 2026)
 -- and t_15d4929f (amendment: Jeremy's call (b), bounded dominance).
 --
--- THE LIVE FINDING (Jeremy, Mightie Stank, 54 Shockadin, Dungeon context):
+-- THE LIVE FINDING (Jeremy, Fixturechar, 54 Shockadin, Dungeon context):
 -- three real pairings read "Not an upgrade" and the Proof Inspector showed a
 -- priority ladder of Strength > Intellect > Stamina with no Spell Power rung.
 --
@@ -93,7 +93,7 @@ CreateColor = function(r, g, b) return { GetRGB = function() return r, g, b end 
 local LEVEL = 54
 function UnitClass(unit) if unit == "player" then return "Paladin", "PALADIN", 2 end end
 function UnitLevel(unit) if unit == "player" then return LEVEL end end
-function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 
 local WORN_LINKS, WORN_IDS = {}, {}
 function GetInventoryItemLink(unit, slot) if unit == "player" then return WORN_LINKS[slot] end end

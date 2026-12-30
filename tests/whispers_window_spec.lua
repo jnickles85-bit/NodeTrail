@@ -5932,7 +5932,7 @@ end
 -- reproducible failure in the module (verdict on the card:
 -- unconfirmed-first-load-state — no code change). These checks pin the replay
 -- so the tested states stay honest: the exact state shapes found on disk
--- (Mightie-Stank 17:32 / 17:40, Mark-Warlockberg 16:02, and a pre-Layout-B
+-- (Fixturechar 17:32 / 17:40, Otherchar-TestRealm 16:02, and a pre-Layout-B
 -- shape with no layoutVersion), scrubbed, must Enable, arm every ingest event,
 -- record a whisper and paint it.
 do
@@ -5974,7 +5974,7 @@ do
     }
   end
   local shapes = {
-    { "stank 17:32 (the state the /reload loaded)", {
+    { "fixturechar 17:32 (the state the /reload loaded)", {
       window = { minimized = false, railOpen = true, width = 660.0000610351562,
         anchorPoint = "CENTER", x = -104.8891067504883, relativePoint = "CENTER",
         height = 508.3335876464844, layoutVersion = 2, y = 96.38884735107422 },

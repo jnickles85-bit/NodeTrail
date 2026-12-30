@@ -685,7 +685,7 @@ ever disagree — a stale number in this file is a bug in this file.
 
 **Craft rules.** This file is the token half of the pack's UI craft rules; the
 rule half lives in the vault at
-`C:\Users\jnick\Documents\Agent's Vault\skills\wow-ui-craft\SKILL.md` (tonal
+`C:\Users\Player\Documents\Agent's Vault\skills\wow-ui-craft\SKILL.md` (tonal
 elevation, Carbon spacing, four button constructors, message/list polish, the
 five WoW Forever ergonomics states, the ban list), with the definition of done in
 that skill's **Verification** section (no separate DoD file sits beside it

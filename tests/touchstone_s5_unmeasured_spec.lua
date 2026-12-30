@@ -1,7 +1,7 @@
 -- touchstone_s5_unmeasured_spec.lua — card t_01d1eaec (S5): unmeasured tank
 -- words no longer block the Protection authority (ignore-and-name).
 --
--- Design: C:/Users/jnick/Jia/MightiePack/hermes-laptop/2026-12-16-s5-unmeasured-
+-- Design: C:/Users/Player/Jia/MightiePack/hermes-laptop/2026-12-16-s5-unmeasured-
 -- tank-words-design.md (lena, card t_d058ea64), §8 S5-AC1 .. S5-AC12, §9.1.
 -- Owner ruling (2026-12-16): (1) weapons stay refused; (2) every ignored word
 -- prints on the verdict line — no silent judging.
@@ -111,7 +111,7 @@ end
 function GetInventoryItemID() return nil end
 function UnitClass(unit) if unit == "player" then return "Paladin", "PALADIN", 2 end end
 function UnitLevel(unit) if unit == "player" then return 48 end end
-function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 C_Item = {
   GetItemInfoInstant = function(id) return id, "Item " .. tostring(id), nil, "INVTYPE_SHOULDER", 0, 14, 4 end,
   GetItemInfo = function() return nil end,

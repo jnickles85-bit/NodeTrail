@@ -63,13 +63,13 @@
 32 spec(s) run, 0 failure(s)
 
 == 3. Vendored Touchstone tree vs the current pin (patches re-cut for the list metrics)
-sync_touchstone: source C:\Users\jnick\AppData\Local\hermes\profiles\rowan\cache\scratch\statforge-pristine@80accdd
+sync_touchstone: source C:\Users\Player\AppData\Local\hermes\profiles\rowan\cache\scratch\statforge-pristine@80accdd
 sync_touchstone: 11 lua files matched shipped; toc ok
 
 == 4. luacheck (local, Lua 5.4 rocks driving luacheck 1.2.0 over the shipping tree)
-$ LUA_PATH="C:/Users/jnick/.luarocks/share/lua/5.4/?.lua;...;;" \
-  LUA_CPATH="C:/Users/jnick/.luarocks/lib/lua/5.4/?.dll;;" \
-  lua C:/Users/jnick/.luarocks/bin/luacheck MightiePack
+$ LUA_PATH="C:/Users/Player/.luarocks/share/lua/5.4/?.lua;...;;" \
+  LUA_CPATH="C:/Users/Player/.luarocks/lib/lua/5.4/?.dll;;" \
+  lua C:/Users/Player/.luarocks/bin/luacheck MightiePack
 Total: 0 warnings / 0 errors in 20 files
 (20 shipping files: the NodeTrail module's 27 left with the extraction, Theme.lua
 is the one added file, Window/Common.lua is gone.)

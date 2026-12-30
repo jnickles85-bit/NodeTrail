@@ -80,33 +80,33 @@ local S = pkg.Sanitize
 -- ── S5-04: spaced folder names leak nothing past the path ──────────
 do
   -- Hark's probes, verbatim shapes.
-  eq(S([[C:\Users\Jeremy Nickles\Documents\WoW\WTF\Account\X\SavedVariables\MightiePack.lua]]),
+  eq(S([[C:\Users\Test User\Documents\WoW\WTF\Account\X\SavedVariables\MightiePack.lua]]),
     "<path>", "S5-04: spaced profile path is one token")
-  eq(S([[/Users/Jeremy Nickles/Library/Logs/wow.log]]),
+  eq(S([[/Users/Test User/Library/Logs/wow.log]]),
     "<path>", "S5-04: spaced /Users path is one token")
-  eq(S([[Locals: path = "C:\Users\Jeremy Nickles\x.lua"]]),
+  eq(S([[Locals: path = "C:\Users\Test User\x.lua"]]),
     [[Locals: path = "<path>"]], "S5-04: quoted spaced path in a locals dump")
 
   -- Forward slashes and mixed separators scrub the same way.
-  local fwd = S("boom C:/Users/Jeremy Nickles/Documents/file.lua:9")
+  local fwd = S("boom C:/Users/Test User/Documents/file.lua:9")
   has(fwd, "<path>", "S5-04: forward-slash spaced path replaced")
-  lacks(fwd, "Nickles", "S5-04: forward-slash surname gone")
-  lacks(fwd, "Jeremy", "S5-04: forward-slash first name gone")
-  eq(S([[C:\Users/Jeremy Nickles\Documents\file.lua]]),
+  lacks(fwd, "User", "S5-04: forward-slash surname gone")
+  lacks(fwd, "Test", "S5-04: forward-slash first name gone")
+  eq(S([[C:\Users/Test User\Documents\file.lua]]),
     "<path>", "S5-04: mixed separators, spaced profile segment")
 
   -- Spaced folders outside the profile: install folders.
   eq(S([[D:\Program Files\World of Warcraft\WTF\file.lua]]),
     "<path>", "S5-04: spaced install folders are one token")
-  eq(S([[/home/jeremy nickles/games/file.lua]]),
+  eq(S([[/home/test user/games/file.lua]]),
     "<path>", "S5-04: spaced POSIX profile segment")
 
   -- The profile segment as the FINAL segment is consumed whole:
   -- trimming it is exactly how the surname survived.
-  local prof = S([[error in C:\Users\Jeremy Nickles]])
+  local prof = S([[error in C:\Users\Test User]])
   has(prof, "<path>", "S5-04: trailing profile segment replaced")
-  lacks(prof, "Nickles", "S5-04: trailing surname gone")
-  lacks(prof, "Jeremy", "S5-04: trailing first name gone")
+  lacks(prof, "User", "S5-04: trailing surname gone")
+  lacks(prof, "Test", "S5-04: trailing first name gone")
 
   -- A spaced FILE name at the end of a path: the name is scrubbed,
   -- the prose after it is not eaten.
@@ -117,16 +117,16 @@ do
 
   -- A spaced install prefix before Interface\AddOns: the prefix is
   -- stripped whole, surname included; the AddOns tail stays readable.
-  local addons = S([[C:\Users\Jeremy Nickles\Games\World of Warcraft\Interface\AddOns\MightiePack\Core.lua:42: broke]])
+  local addons = S([[C:\Users\Test User\Games\World of Warcraft\Interface\AddOns\MightiePack\Core.lua:42: broke]])
   eq(addons, [[Interface\AddOns\MightiePack\Core.lua:42: broke]],
     "S5-04: spaced prefix before AddOns stripped, tail kept")
-  lacks(addons, "Nickles", "S5-04: no surname in the AddOns prefix")
+  lacks(addons, "User", "S5-04: no surname in the AddOns prefix")
 
   -- End to end: a captured error carrying a spaced path.
-  pkg.ObserveLuaError([[Interface\AddOns\MightiePack\Core.lua:1: failed loading C:\Users\Jeremy Nickles\x.lua]])
+  pkg.ObserveLuaError([[Interface\AddOns\MightiePack\Core.lua:1: failed loading C:\Users\Test User\x.lua]])
   local captured = pkg.GetCapturedLuaError()
   has(captured, "<path>", "S5-04: captured error scrubbed")
-  lacks(captured, "Nickles", "S5-04: captured error has no surname")
+  lacks(captured, "User", "S5-04: captured error has no surname")
 end
 
 -- ── S5-03: the AddOns rule works per token, not per line ───────────
@@ -209,15 +209,15 @@ do
   eq(S([[see C:\Program Files (x86)\MightiePack\x.lua:3: boom]]),
     [[see <path>:3: boom]],
     "Ara: (x86) non-AddOns path is one token")
-  local parenName = S([[C:\Users\John (Nickles)\x.lua:4: b]])
+  local parenName = S([[C:\Users\John (User)\x.lua:4: b]])
   eq(parenName, [[<path>:4: b]], "Ara: surname in parens is one segment")
-  lacks(parenName, "Nickles", "Ara: parenthesised surname gone")
+  lacks(parenName, "User", "Ara: parenthesised surname gone")
 
   -- A spaced final segment that is NOT after Users/home is a folder
   -- name (no dot anywhere in it), so it is consumed whole when the
   -- token runs to the end of the text — trimming it shed its tail
   -- words, surname included.
-  eq(S([[\\fileserver\Team Share\John Nickles]]),
+  eq(S([[\\fileserver\Team Share\John User]]),
     "<path>", "Ara: spaced final folder on a UNC share consumed whole")
   eq(S([[C:\Users\John\OneDrive - Contoso Inc]]),
     "<path>", "Ara: spaced final folder consumed whole")

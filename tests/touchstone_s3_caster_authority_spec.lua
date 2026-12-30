@@ -2,7 +2,7 @@
 -- authority (the Caster model as the verdict for the 9 caster DPS profiles:
 -- scope, band, 44-word unmeasured class, S4 clauses, fallback, panel line).
 --
--- Design: C:/Users/jnick/Jia/MightiePack/hermes-laptop/2026-12-17-s3-caster-
+-- Design: C:/Users/Player/Jia/MightiePack/hermes-laptop/2026-12-17-s3-caster-
 -- authority-design.md (lena, card t_aa2d29f8), §14 S3C-AC1 .. S3C-AC17, §15.1.
 -- Director rulings on the design's flags (Mira, 2026-12-17): F1 no owner anchor
 -- (corpus + declared L49 baseline), F2 A2 0.5% floor vs C.FLOOR (D4 stands),

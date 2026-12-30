@@ -177,7 +177,7 @@ Assert:
 
 - [ ] **Step 3: Run verification checks & commit Task 4**
 
-- Run `C:\Users\jnick\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe tools/sync_touchstone.py --verify-shipped` and verify exit 0 (zero vendored Touchstone drift).
+- Run `C:\Users\Player\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe tools/sync_touchstone.py --verify-shipped` and verify exit 0 (zero vendored Touchstone drift).
 - Run static Lua verification checks across all created/modified files (`git diff --stat`, verify zero touched vendored files, zero touched Dec 24 live hotfix files, balanced blocks/parens, no unguarded globals).
 - Commit:
 ```bash
@@ -187,4 +187,4 @@ git commit -m "feat(ah): wire AuctionUpgrades into TOC, Pack Settings, and /mp a
 
 - [ ] **Step 4: Safe selective sync to live WoW AddOns folder (post-final-review)**
 
-Back up replaced files from `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\MightiePack` into `C:\Users\jnick\dev\_deploy_backups\MightiePack-pre-ah-<timestamp>\`, then copy ONLY the 5 new/modified addon files (`Modules/AuctionUpgrades/Core.lua`, `Modules/AuctionUpgrades/Panel.lua`, `MightiePack.toc`, `Core.lua`, `Options.lua`), explicitly verifying that all 7 newer Dec 24 live hotfix files remain byte-for-byte untouched.
+Back up replaced files from `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\MightiePack` into `C:\Users\Player\dev\_deploy_backups\MightiePack-pre-ah-<timestamp>\`, then copy ONLY the 5 new/modified addon files (`Modules/AuctionUpgrades/Core.lua`, `Modules/AuctionUpgrades/Panel.lua`, `MightiePack.toc`, `Core.lua`, `Options.lua`), explicitly verifying that all 7 newer Dec 24 live hotfix files remain byte-for-byte untouched.
