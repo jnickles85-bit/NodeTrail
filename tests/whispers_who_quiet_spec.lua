@@ -699,6 +699,12 @@ end
 -- line. Rounds 1-2 matched the rendered form and could never match live;
 -- Who.lua now normalises the raw form before matching. These pins drive
 -- the RAW strings and FAIL at e606ad53.
+-- Round 4 (Hark's HOLD of round 3): the RESULT line is raw too — measured
+-- live by the same probe (Dec 30 2026): "|Hplayer:Fixturechar|h[Mightie
+-- Fixturechar]|h: Level 55 Undead Paladin <The Silver Hand> - Felwood", a
+-- hyperlink string. Round 3's positive pin fed the RENDERED result line —
+-- the same blind spot, other branch. The positive pins below now deliver
+-- the measured hyperlink form and FAIL at e92e29fc.
 do
   -- Zero answer, live order: WHO_LIST_UPDATE(0) first, then the raw total.
   local rt, key = fresh()
@@ -728,8 +734,8 @@ do
   state.whoCount = 1
   Who.HandleEvent(rt2, "WHO_LIST_UPDATE")
   before = #chat
-  check(deliver("[Alice Smith]: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades") == true,
-    "S9/RAW. the result line is suppressed (positive raw flow)")
+  check(deliver("|Hplayer:Alice Smith|h[Alice Smith]|h: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades") == true,
+    "S9/RAW. the raw hyperlink result line is suppressed (positive raw flow)")
   check(deliver("1 |4player:players; total") == true,
     "S9/RAW. the raw positive total line is suppressed after our result line")
   check(#chat == before, "S9/RAW. neither positive-answer line reaches chat")
@@ -737,6 +743,24 @@ do
   Who.Tick(rt2)
   check(#filters == 0 and rt2.whoChatFilterFn == nil,
     "S9/RAW. the positive raw answer leaves no filter behind")
+
+  -- Guildless raw result line (no <Guild> part, same hyperlink form).
+  local rt5, key5 = fresh()
+  check(Who.MaybeLookup(rt5, key5) == true, "S9. fifth query sent")
+  state.who = { {
+    fullName = "Alice Smith", level = 55, race = "Undead", class = "Paladin",
+    zone = "Tirisfal Glades",
+  } }
+  state.whoCount = 1
+  Who.HandleEvent(rt5, "WHO_LIST_UPDATE")
+  before = #chat
+  check(deliver("|Hplayer:Alice Smith|h[Alice Smith]|h: Level 55 Undead Paladin - Tirisfal Glades") == true,
+    "S9/RAW. the guildless raw result line is suppressed")
+  check(deliver("1 |4player:players; total") == true,
+    "S9/RAW. the raw total after the guildless result is suppressed")
+  check(#chat == before, "S9/RAW. neither guildless-answer line reaches chat")
+  check(rt5.whoInFlight == nil, "S9/RAW. the guildless raw answer closes the query")
+  Who.Tick(rt5)
 
   -- Drain: a repeat of the raw zero line inside the answer's frame is eaten.
   local rt3, key3 = fresh()
@@ -758,11 +782,13 @@ do
   local rt4 = fresh()
   check(rt4.whoInFlight == nil, "S9. precondition: no query pending")
   before = #chat
+  check(deliver("|Hplayer:Alice Smith|h[Alice Smith]|h: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades") == false,
+    "S9/RAW. no pending query: the raw result line prints")
   check(deliver("0 |4player:players; total") == false,
     "S9/RAW. no pending query: the raw zero-total prints")
   check(deliver("1 |4player:players; total") == false,
     "S9/RAW. no pending query: the raw positive total prints")
-  check(#chat == before + 2, "S9/RAW. both raw lines reach chat with no query pending")
+  check(#chat == before + 3, "S9/RAW. all three raw lines reach chat with no query pending")
 end
 
 -- ── P8: strictmocks answer race/class and emit the probe-format line ────────
