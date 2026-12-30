@@ -958,6 +958,19 @@ do
             and math.abs(editR.bottom - panelR.bottom) < 0.01)
         check(covers,
           "S11: the keyword EditBox covers its panel (SetAllPoints to the panel, same rect)")
+        -- Draw order, not just geometry (Ruth, spot-check t_cb11c163): the box
+        -- and the plate are siblings of the same row at the same frame level,
+        -- so the client tie-breaks by creation order (later = on top). Created
+        -- after the box (42062f0), the opaque panelDeep plate covered 100% of
+        -- it and the typed word/caret sat behind it. The plate must be the
+        -- EARLIER sibling so the EditBox draws above its own background.
+        do
+          local editKey = table.concat({ C.DrawKey(edit) }, "/")
+          local panelKey = table.concat({ C.DrawKey(kwPanel) }, "/")
+          check(C.DrawsAbove(edit, kwPanel),
+            ("S11: the keyword EditBox draws ABOVE its plate so typed text and caret are in front (edit key %s, panel key %s, panel above edit: %s)")
+              :format(editKey, panelKey, tostring(C.DrawsAbove(kwPanel, edit))))
+        end
         local inset = T11.size.editInset
         local ins = type(edit.textInsets) == "table" and edit.textInsets or nil
         check(type(ins) == "table" and ins[1] == inset and ins[2] == inset
