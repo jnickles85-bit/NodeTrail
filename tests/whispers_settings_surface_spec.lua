@@ -910,15 +910,91 @@ do
       check(C.Rect(kwLbl).right <= headR.right + 0.5,
         ("S11: the heading label fits the content column on its own row (label right %.1f, column right %.1f)")
           :format(C.Rect(kwLbl).right, headR.right))
-      -- 2. The box is inside the column and Add hangs off the box's own right
-      --    edge (not a fixed x in the row) without overlapping it.
-      local ep, erel, erelPoint, eox = edit:GetPoint(1)
+      -- 2. Visible text-input treatment (in-client finding on d1b5b40): the
+      --    bare EditBox had no border or background plate, so the field was
+      --    invisible. It now matches the Whispers "Search chats" box — a
+      --    panelDeep plate with a cardLine hairline behind the box, the EditBox
+      --    covering that panel (SetAllPoints), text insets set, and the border
+      --    turning whisperRose on focus. What the harness can confirm is the
+      --    frame/backdrop read: the panel frame exists in the row, its backdrop
+      --    has both a bg fill and a hairline edge, its colours are the panelDeep
+      --    fill and cardLine border tokens, the EditBox covers the panel (same
+      --    rect / SetAllPoints), SetTextInsets was recorded, and the focus
+      --    scripts recolour the panel's backdrop border. What rests on the
+      --    client — actual pixel visibility of the plate/hairline — is Jeremy's
+      --    eyeball in game.
+      local kwPanel = nil
+      for _, child in ipairs(editRow:GetChildren()) do
+        if child ~= edit and child ~= add and type(child) == "table"
+          and type(child.GetBackdrop) == "function" then
+          local okBd, bd = pcall(child.GetBackdrop, child)
+          if okBd and type(bd) == "table" then kwPanel = child break end
+        end
+      end
+      check(kwPanel ~= nil,
+        "S11: the keyword EditBox has a backdrop panel behind it on its row")
+      if kwPanel ~= nil then
+        local bd = kwPanel:GetBackdrop()
+        check(type(bd) == "table" and type(bd.bgFile) == "string" and bd.bgFile ~= ""
+          and type(bd.edgeFile) == "string" and bd.edgeFile ~= "",
+          "S11: the keyword box's panel carries both a bg fill and a hairline edge (panelDeep + cardLine)")
+        local pr, pg, pb = T11.R("panelDeep")
+        local bc = kwPanel.backdropColor or {}
+        check(type(bc[1]) == "number" and math.abs(bc[1] - pr) < 0.01
+          and math.abs(bc[2] - pg) < 0.01 and math.abs(bc[3] - pb) < 0.01,
+          "S11: the keyword box's panel is filled with the panelDeep token")
+        local cr, cg, cb = T11.R("cardLine")
+        local bcol = kwPanel.backdropBorderColor or {}
+        check(type(bcol[1]) == "number" and math.abs(bcol[1] - cr) < 0.01
+          and math.abs(bcol[2] - cg) < 0.01 and math.abs(bcol[3] - cb) < 0.01
+          and math.abs((bcol[4] or 0) - 1) < 0.01,
+          "S11: the keyword box's panel border starts as the cardLine token at alpha 1")
+        local panelR = C.Rect(kwPanel)
+        local allPts = type(edit.GetAllPoints) == "function" and edit:GetAllPoints() or nil
+        local covers = (allPts == kwPanel)
+          or (math.abs(editR.left - panelR.left) < 0.01
+            and math.abs(editR.right - panelR.right) < 0.01
+            and math.abs(editR.top - panelR.top) < 0.01
+            and math.abs(editR.bottom - panelR.bottom) < 0.01)
+        check(covers,
+          "S11: the keyword EditBox covers its panel (SetAllPoints to the panel, same rect)")
+        local inset = T11.size.editInset
+        local ins = type(edit.textInsets) == "table" and edit.textInsets or nil
+        check(type(ins) == "table" and ins[1] == inset and ins[2] == inset
+          and ins[3] == inset and ins[4] == inset,
+          ("S11: the keyword EditBox carries the pack text insets (got %s, want %s)"):
+            format(type(ins) == "table" and table.concat(ins, ",") or "none", tostring(inset)))
+        check(C.FireScript(edit, "OnEditFocusGained"),
+          "S11: the keyword EditBox has an OnEditFocusGained focus border script")
+        local fb = kwPanel.backdropBorderColor or {}
+        local wr, wg, wb = T11.R("whisperRose")
+        check(type(fb[1]) == "number" and math.abs(fb[1] - wr) < 0.01
+          and math.abs(fb[2] - wg) < 0.01 and math.abs(fb[3] - wb) < 0.01
+          and math.abs((fb[4] or 0) - 0.65) < 0.01,
+          "S11: focusing the keyword box recolours its panel border to whisperRose at 0.65")
+        check(C.FireScript(edit, "OnEditFocusLost"),
+          "S11: the keyword EditBox has an OnEditFocusLost focus border script")
+        local lb = kwPanel.backdropBorderColor or {}
+        check(type(lb[1]) == "number" and math.abs(lb[1] - cr) < 0.01
+          and math.abs(lb[2] - cg) < 0.01 and math.abs(lb[3] - cb) < 0.01
+          and math.abs((lb[4] or 0) - 1) < 0.01,
+          "S11: losing focus restores the keyword panel border to cardLine at alpha 1")
+        check(addR.left >= panelR.right + 1 and not C.Overlaps(add, kwPanel),
+          ("S11: the Add button sits to the right of the panel without overlapping it (panel right %.1f, Add left %.1f)"):
+            format(panelR.right, addR.left))
+      end
+      -- 3. Geometry unchanged from d1b5b40: the panel (so the box over it) is
+      --    inside the column and anchors LEFT on its own row at the 24 px inset;
+      --    Add hangs off the box's own RIGHT edge without overlapping it.
+      local geoFrame = (kwPanel ~= nil) and kwPanel or edit
+      local ep, erel, erelPoint, eox = geoFrame:GetPoint(1)
       check(ep == "LEFT" and erel == editRow and erelPoint == "LEFT",
-        ("S11: the keyword EditBox anchors LEFT on its own row (got %s / %s at %s)")
-          :format(tostring(ep), tostring(erelPoint), tostring(eox)))
-      check(type(eox) == "number" and eox >= 0 and eox < rowR.width,
-        ("S11: the keyword EditBox's left offset is inside the content column (got %s, column %.1f)")
-          :format(tostring(eox), rowR.width))
+        ("S11: the keyword %s anchors LEFT on its own row (got %s / %s at %s)"):
+          format(kwPanel ~= nil and "panel" or "EditBox",
+            tostring(ep), tostring(erelPoint), tostring(eox)))
+      check(type(eox) == "number" and math.abs(eox - 24) < 0.01 and eox < rowR.width,
+        ("S11: the keyword %s keeps the 24 px row inset inside the content column (got %s, column %.1f)"):
+          format(kwPanel ~= nil and "panel" or "EditBox", tostring(eox), rowR.width))
       check(editR.left >= rowR.left - 0.5 and editR.right <= rowR.right + 0.5,
         ("S11: the keyword EditBox sits inside the content column (box %.1f..%.1f, row %.1f..%.1f)")
           :format(editR.left, editR.right, rowR.left, rowR.right))
