@@ -72,8 +72,8 @@ local Store = W.Store
 local Ingest = W.Ingest
 local Identity = W.Identity
 
-local WOW_KEY = "wow::WOW::Carol Crusher"
-local BN_KEY = "bnet::BN::Alice#1234"
+local WOW_KEY = "wow::WOW::carol crusher"
+local BN_KEY = "bnet::BN::alice#1234"
 local BOB_WOW_KEY = "wow::WOW::bob"
 local BOB_BN_KEY = "bnet::BN::otherfriend#9999"
 
@@ -87,30 +87,30 @@ end
 
 -- ── The client's Battle.net surface ─────────────────────────────────────────
 -- Alice#1234 (account 40): the account whose warrior Carol Crusher
--- (Player-1-40) whispered. A second character (Secondwind, Player-1-41) sits
+-- (Player-1-40) whispered. A second character (Eve, Player-1-41) sits
 -- on the same account. OtherFriend#9999 (account 55) is a different person.
-local function AliceInfo()
+local function aliceInfo()
   return {
     battleTag = "Alice#1234",
     bnetAccountID = 40,
     accountName = "Alice",
     isOnline = true,
     gameAccountInfo = {
-      characterName = "Carol Crusher", realmName = "Whitemane", realmDisplayName = "Whitemane",
+      characterName = "Carol Crusher", realmName = "TestRealm", realmDisplayName = "TestRealm",
       playerGuid = "Player-1-40", className = "Warrior", raceName = "Orc",
       factionName = "Horde", isOnline = true,
     },
   }
 end
 
-local function secondwindInfo()
+local function eveInfo()
   return {
     battleTag = "Alice#1234",
     bnetAccountID = 40,
     accountName = "Alice",
     isOnline = true,
     gameAccountInfo = {
-      characterName = "Secondwind", realmName = "Whitemane", realmDisplayName = "Whitemane",
+      characterName = "Eve", realmName = "TestRealm", realmDisplayName = "TestRealm",
       playerGuid = "Player-1-41", className = "Warrior", raceName = "Orc",
       factionName = "Horde", isOnline = true,
     },
@@ -124,7 +124,7 @@ local function otherFriendInfo()
     accountName = "OtherFriend",
     isOnline = true,
     gameAccountInfo = {
-      characterName = "Bob", realmName = "Whitemane", realmDisplayName = "Whitemane",
+      characterName = "Bob", realmName = "TestRealm", realmDisplayName = "TestRealm",
       playerGuid = "Player-1-55", className = "Mage", raceName = "Human",
       factionName = "Alliance", isOnline = true,
     },
@@ -153,10 +153,10 @@ local function friendGateway()
       return nil
     end
     if guid == "Player-1-40" then
-      return AliceInfo()
+      return aliceInfo()
     end
     if guid == "Player-1-41" then
-      return secondwindInfo()
+      return eveInfo()
     end
     if guid == "Player-1-55" then
       return otherFriendInfo()
@@ -171,7 +171,7 @@ local function friendGateway()
       return nil
     end
     if id == 40 then
-      return AliceInfo()
+      return aliceInfo()
     end
     if id == 55 then
       return otherFriendInfo()
@@ -234,7 +234,7 @@ local function seedSplit(runtime)
   })
   seed(runtime, BN_KEY, {
     channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
-    bnetAccountID = 40, gameAccountName = "Carol Crusher-Whitemane",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     unreadCount = 2, unreadActivityCount = 0, pinned = false,
     lastActivityAt = 999500, lastActivityLineID = 21, lastPreview = "on my way",
     lastIncomingAt = 999300, lastIncomingLineID = 20, lastIncomingPreview = "bnet hello",
@@ -259,7 +259,7 @@ local function seedSplitForBob(runtime)
   })
   seed(runtime, BOB_BN_KEY, {
     channel = "BN", displayName = "OtherFriend#9999", battleTag = "OtherFriend#9999",
-    bnetAccountID = 55, gameAccountName = "Bob-Whitemane",
+    bnetAccountID = 55, gameAccountName = "Bob-TestRealm",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999050, lastPreview = "bob bn",
   }, {
     { id = "31", direction = "in", kind = "user", lineID = 31, text = "bob bn",
@@ -341,7 +341,7 @@ local function assertMerged(conversation, unreadExpected, label)
   check(conversation.sortOrder == 7, label .. ": sortOrder carried, got " .. tostring(conversation.sortOrder))
   check(conversation.unreadCount == unreadExpected, label .. ": unread summed (" .. tostring(unreadExpected)
     .. "), got " .. tostring(conversation.unreadCount))
-  check(type(conversation.characterNames) == "table" and conversation.characterNames["Carol Crusher"] == true,
+  check(type(conversation.characterNames) == "table" and conversation.characterNames["carol crusher"] == true,
     label .. ": the thread remembers the character name that spoke in it")
 end
 
@@ -521,7 +521,7 @@ do
     local badApi = {
       GetAccountInfoByGUID = function(guid)
         if guid ~= "Player-1-40" then return nil end
-        local infoTable = AliceInfo()
+        local infoTable = aliceInfo()
         infoTable.battleTag = badTag
         return infoTable
       end,
@@ -543,7 +543,7 @@ do
   local secretApi = {
     GetAccountInfoByGUID = function(guid)
       if guid ~= "Player-1-40" then return nil end
-      local infoTable = AliceInfo()
+      local infoTable = aliceInfo()
       infoTable.battleTag = secretTag
       return infoTable
     end,
@@ -627,7 +627,7 @@ do
     GetNumFriends = function() return 1 end,
     GetFriendAccountInfo = function(index)
       if index == 1 then
-        return AliceInfo()
+        return aliceInfo()
       end
       return nil
     end,
@@ -726,7 +726,7 @@ do
 
   clock.now = clock.now + 10
   local _, secondCharInfo = Ingest.Dispatch(rt, "CHAT_MSG_WHISPER",
-    whisperArgs("second character line", "Secondwind", 70, "Player-1-41"))
+    whisperArgs("second character line", "Eve", 70, "Player-1-41"))
   check(secondCharInfo ~= nil and secondCharInfo.conversationKey == BN_KEY,
     "A6: another character of the same account lands in the same thread, got "
       .. tostring(secondCharInfo and secondCharInfo.conversationKey))
@@ -740,14 +740,14 @@ do
   check(messageIds(conversation) == "10,11,20,12,21,50,60,70",
     "A6: chronological order kept across both kinds, got " .. messageIds(conversation))
   local lastLine = conversation.messages[#conversation.messages]
-  check(lastLine ~= nil and lastLine.playerName == "Secondwind" and lastLine.classTag == "WARRIOR"
+  check(lastLine ~= nil and lastLine.playerName == "Eve" and lastLine.classTag == "WARRIOR"
     and lastLine.channel == "WOW",
     "A6: the second character's line keeps its name/class while the thread stays the account's")
   check(conversation.displayName == "Alice#1234" and conversation.channel == "BN",
     "A6: neither character line overwrote the account identity")
   check(type(conversation.characterNames) == "table"
-    and conversation.characterNames["Carol Crusher"] == true
-    and conversation.characterNames["secondwind"] == true,
+    and conversation.characterNames["carol crusher"] == true
+    and conversation.characterNames["eve"] == true,
     "A6: both character names are remembered on the thread")
 end
 
@@ -812,7 +812,7 @@ do
   check(handled == true, "A10: a chat addon message from the friend's character resolves to the merged thread")
   check(type(rt.commPresence) == "table" and rt.commPresence[BN_KEY] ~= nil,
     "A10: the side-channel presence landed on the account's thread key")
-  check(rt.commPresence["wow::WOW::Carol Crusher"] == nil,
+  check(rt.commPresence["wow::WOW::carol crusher"] == nil,
     "A10: nothing was filed under a retired character key")
   -- An unknown character name still does not resolve into the thread.
   local resolver = Identity.ResolveConversationByCharacterName
@@ -820,7 +820,7 @@ do
   if type(resolver) == "function" then
     local unknownKey = resolver(rt, "Nobody")
     check(unknownKey == nil, "A10: an unknown sender name resolves to nothing (fail closed)")
-    check(resolver(rt, "Carol Crusher-Whitemane") == BN_KEY,
+    check(resolver(rt, "Carol Crusher-TestRealm") == BN_KEY,
       "A10: a realm-qualified sender name resolves to the one thread too")
   end
 end
@@ -1000,7 +1000,7 @@ do
   world.clock.now = 1000000
   addConversation(world, BN_KEY, {
     channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
-    bnetAccountID = 40, gameAccountName = "Carol Crusher-Whitemane",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     unreadCount = 2, unreadActivityCount = 0, pinned = false,
     lastActivityAt = 999500, lastPreview = "on my way", lastIncomingAt = 999300,
   }, {
@@ -1072,7 +1072,7 @@ do
   check(#Win.BuildEntries(rt) == 1, "A9: still one rail row after the send")
 
   -- A8 clash rule: a second friend sharing the name part shows the full tags.
-  addConversation(world, "bnet::BN::Alice#5678", {
+  addConversation(world, "bnet::BN::alice#5678", {
     channel = "BN", displayName = "Alice#5678", battleTag = "Alice#5678",
     bnetAccountID = 56, lastActivityAt = 999000, lastPreview = "other",
   })
@@ -1176,7 +1176,7 @@ do
   })
   seed(rt, BN_KEY, {
     channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
-    bnetAccountID = 40, gameAccountName = "Carol Crusher-Whitemane",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999700, lastPreview = "bnet later",
   }, {
     { id = "10", direction = "in", kind = "user", lineID = 10, text = "bnet hello",
@@ -1271,7 +1271,7 @@ do
   end
   seed(rt, BN_KEY, {
     channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
-    bnetAccountID = 40, gameAccountName = "Carol Crusher-Whitemane",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999550, lastPreview = "bnet line 5",
   }, bnMessages)
   local merged = migrateLinked(rt)
@@ -1313,7 +1313,7 @@ do
   })
   addConversation(world, BN_KEY, {
     channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
-    bnetAccountID = 40, gameAccountName = "Carol Crusher-Whitemane",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     className = "Hunter", classTag = "HUNTER",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999600, lastPreview = "bnet hello",
   }, {
