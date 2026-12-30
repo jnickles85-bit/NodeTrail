@@ -846,6 +846,32 @@ local function whispersRetentionTip(self)
     "How long a whisper is kept: lines older than this go, and a conversation idle longer than this goes whole. One setting writes both of the engine's age fields; pinned conversations are kept. Changes take effect immediately.")
 end
 
+-- Moderation, its runtime and its clock, read FRESH at every call (M-01).
+-- Options.lua no longer builds its rows at file load, and even when it does
+-- build later the engine may publish or swap W.runtime afterwards — so the
+-- closures built in buildWhispersSection must resolve these at click time,
+-- never capture them at build time.
+local function moderationTable()
+  local W = whispersEngine()
+  return type(W) == "table" and type(W.Moderation) == "table" and W.Moderation or nil
+end
+
+local function moderationRuntime()
+  local W = whispersEngine()
+  return type(W) == "table" and W.runtime or nil
+end
+
+-- The block labels read the module's own clock (S5: never a bare os.time()
+-- in a shipping file; Moderation.Now prefers the runtime's rt.now and falls
+-- back to the client's time()).
+local function moderationClock()
+  local Mod = moderationTable()
+  if type(Mod) == "table" and type(Mod.Now) == "function" then
+    return Mod.Now(moderationRuntime())
+  end
+  return nil
+end
+
 local function buildWhispersSection()
   local shown = whispersShown()
   if type(whispersHeading) ~= "table" then
@@ -1218,15 +1244,14 @@ local function buildWhispersSection()
   if type(whispersRetentionRow) == "table" and quickSlots > 0 then
     anchor, anchorY = whispersRetentionRow, -(quickSlots * T.size.rowPitch)
   end
-  local Moderation = type(W) == "table" and W.Moderation or nil
-  local rtMod = type(W) == "table" and W.runtime or nil
-  -- The block labels read the module's own clock (S5: never a bare os.time()
-  -- in a shipping file; Moderation.Now prefers the runtime's rt.now and falls
-  -- back to the client's time()).
-  local modNow = nil
-  if type(Moderation) == "table" and type(Moderation.Now) == "function" then
-    modNow = Moderation.Now(rtMod)
-  end
+  -- This PASS's reads of the engine — re-resolved on every build/sync, and
+  -- never captured by the closures below: Add / Remove / Unblock call
+  -- moderationTable() / moderationRuntime() at click time (M-01). The block
+  -- labels read the module's own clock (S5: never a bare os.time() in a
+  -- shipping file; Moderation.Now prefers the runtime's rt.now and falls back
+  -- to the client's time()).
+  local Moderation = moderationTable()
+  local modNow = moderationClock()
   local function anchorRow(row)
     call(row, "ClearAllPoints")
     call(row, "SetPoint", "TOPLEFT", anchor, "BOTTOMLEFT", 0, anchorY)
@@ -1249,7 +1274,8 @@ local function buildWhispersSection()
     return row
   end
   local function keywordAdd()
-    if type(Moderation) ~= "table" or type(Moderation.AddKeyword) ~= "function" then
+    local Mod = moderationTable()
+    if type(Mod) ~= "table" or type(Mod.AddKeyword) ~= "function" then
       return
     end
     local okText, value = false, nil
@@ -1259,7 +1285,7 @@ local function buildWhispersSection()
     if not okText or type(value) ~= "string" or string.match(value, "^%s*$") ~= nil then
       return
     end
-    pcall(Moderation.AddKeyword, value, rtMod)
+    pcall(Mod.AddKeyword, value, moderationRuntime())
     call(whispersKeywordEdit, "SetText", "")
     pkg.SyncOptionsRows()
   end
@@ -1313,11 +1339,18 @@ local function buildWhispersSection()
           end)
           call(btn, "HookScript", "OnLeave", function() hideTip() end)
           call(btn, "SetScript", "OnClick", function(self)
-            if type(Moderation) ~= "table" or type(Moderation.Unblock) ~= "function" then
+            local Mod = moderationTable()
+            if type(Mod) ~= "table" or type(Mod.Unblock) ~= "function" then
               return
             end
             if type(self) == "table" and type(self._blockKey) == "string" then
-              pcall(Moderation.Unblock, rtMod, self._blockKey)
+              local rt = moderationRuntime()
+              pcall(Mod.Unblock, rt, self._blockKey)
+              -- Drop the Blocked banner on an open Whispers window NOW, not
+              -- at the next thread switch (M-01).
+              if type(rt) == "table" and type(rt.refreshWindow) == "function" then
+                pcall(rt.refreshWindow)
+              end
               pkg.SyncOptionsRows()
             end
           end)
@@ -1464,7 +1497,7 @@ local function buildWhispersSection()
 
   local keywordList = {}
   if type(Moderation) == "table" and type(Moderation.Keywords) == "function" then
-    local okKeywords, list = pcall(Moderation.Keywords, rtMod)
+    local okKeywords, list = pcall(Moderation.Keywords, moderationRuntime())
     if okKeywords and type(list) == "table" then
       keywordList = list
     end
@@ -1494,11 +1527,12 @@ local function buildWhispersSection()
           end)
           call(btn, "HookScript", "OnLeave", function() hideTip() end)
           call(btn, "SetScript", "OnClick", function(self)
-            if type(Moderation) ~= "table" or type(Moderation.RemoveKeyword) ~= "function" then
+            local Mod = moderationTable()
+            if type(Mod) ~= "table" or type(Mod.RemoveKeyword) ~= "function" then
               return
             end
             if type(self) == "table" and type(self._keyword) == "string" then
-              pcall(Moderation.RemoveKeyword, self._keyword, rtMod)
+              pcall(Mod.RemoveKeyword, self._keyword, moderationRuntime())
               pkg.SyncOptionsRows()
             end
           end)
@@ -2520,12 +2554,31 @@ if type(scrollList) == "table" and type(scrollList.frame) == "table"
   end)
 end
 
---- The Pack Settings build: the one named path (card t_ea66cd84, AC-N3).
---- Called from this panel's own OnShow AND from the window's tab activation.
---- The activation call is the one that matters: a frame is BORN SHOWN, so the
---- birth OnShow is spent before the tab can ever be opened, and `Show()` on an
---- already-shown frame fires nothing. OnShow alone could never build these rows.
-function pkg.SyncOptionsRows()
+--- The Pack Settings build, lazily (M-01). This file used to call
+--- pkg.SyncOptionsRows() at top-level FILE scope, so the whole page (150+
+--- frames) was built during the loading screen — before SavedVariables and
+--- ADDON_LOADED existed, which is the root of the #473 freeze. The rows are
+--- now built on FIRST OPEN, through the one idempotent gate below; every
+--- entry point lands on it:
+---
+---   * the panel's own OnShow (the Settings canvas, AddOns > MightiePack, and
+---     Window.AttachSettings's panel:Show()),
+---   * Window.AttachSettings -> W.BuildSettings -> pkg.SyncOptionsRows (the
+---     Whispers window's Pack Settings tab),
+---   * pkg.OpenOptions() (the /mp window route and the canvas fallback),
+---   * any pkg.SyncOptionsRows() / pkg.relayoutOptions() caller that arrives
+---     first — it builds the rows rather than indexing nil.
+---
+--- Every one of them is post-ADDON_LOADED by construction: the panel is born
+--- hidden (PART A3 at the top of this file) and only Blizzard or the window
+--- can show it, after login.
+local optionsBuilt = false
+
+--- The row pass: each builder creates a row only when it is missing and
+--- otherwise refreshes its state, so running it again is safe — and it is
+--- what keeps the page honest (module toggles, moderation lists, settings
+--- changes).
+local function syncOptionsRows()
   buildModuleCard()
   buildModuleRows()
   buildWhispersSection()
@@ -2534,6 +2587,29 @@ function pkg.SyncOptionsRows()
   buildFeedback()
   buildFooter()
   syncScrollLayout()
+end
+
+--- Idempotent build-once gate: the first call builds the page and returns
+--- true, every later call returns false. pkg.EnsureOptionsBuilt publishes the
+--- same function so Window.AttachSettings and specs can name the path.
+local function ensureBuilt()
+  if optionsBuilt then return false end
+  -- Flagged only AFTER a clean build: a builder that throws leaves the page
+  -- unbuilt so the next open retries, exactly as the load-time call did.
+  syncOptionsRows()
+  optionsBuilt = true
+  return true
+end
+pkg.EnsureOptionsBuilt = ensureBuilt
+
+--- The Pack Settings build/sync: the one named path (card t_ea66cd84, AC-N3).
+--- Called from this panel's own OnShow, from the window's tab activation, and
+--- from every caller that re-reads the page — it goes through ensureBuilt
+--- first, so a sync fired before the first open builds the rows, then re-runs
+--- the same row pass on every later call.
+function pkg.SyncOptionsRows()
+  if ensureBuilt() then return end
+  syncOptionsRows()
 end
 
 --- Re-lay the panel after something outside it changed (a module was turned on
@@ -2549,7 +2625,8 @@ if type(panel.SetScript) == "function" then
   end)
 end
 
-pkg.SyncOptionsRows()
+-- No file-scope build here: M-01 removed the top-level pkg.SyncOptionsRows()
+-- call. The page is built on first open through ensureBuilt above.
 
 StaticPopupDialogs["MIGHTIEPACK_DISABLE_MODULE"] = {
   text = "Turn off %s?\nThis needs a UI reload. OK reloads now; Cancel keeps it on.",
@@ -2596,6 +2673,10 @@ end)
 -- The old canvas path remains as the fallback for a client where the window
 -- could not be created at all, so /mp is never dead.
 function pkg.OpenOptions()
+  -- Entry point for the lazy build (M-01): the page is built here on first
+  -- open even when the window route (below) is unavailable. The window's own
+  -- route lands on the same gate through AttachSettings -> SyncOptionsRows.
+  ensureBuilt()
   local W = pkg.Window
   if type(W) == "table" and type(W.Open) == "function" then
     local ok = W.Open("settings")
