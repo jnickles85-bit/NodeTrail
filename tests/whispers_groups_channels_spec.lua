@@ -115,6 +115,31 @@ local coloured = Mention.HighlightText("|cff00ff00Alice Smith|r and Alice Smith"
 check(coloured ~= nil and coloured:find("|cff00ff00Alice Smith|r", 1, true) ~= nil
   and coloured:find("|cffdab05dAlice Smith|r", 1, true) ~= nil,
   "m-02. a colour span is not spliced; the plain occurrence highlights (got " .. tostring(coloured) .. ")")
+-- F1 (Ruth PR 488): a pipe that opens no recognised escape is plain text. A
+-- line that also carries a highlighted mention keeps it verbatim, exactly as
+-- the base formatter did — the tokeniser used to step over the "|" without
+-- emitting it. Recognised escapes (|H..|h..|h, |c..|r, |T..|t, ||, |r) still
+-- pass through whole.
+eq(Mention.HighlightText("Alice | lol", "Alice", "abcdef"), "|cffabcdefAlice|r | lol",
+  "F1. a stray pipe after a highlighted mention is kept verbatim")
+eq(Mention.HighlightText("Alice and | then Bob", "Alice", "abcdef"), "|cffabcdefAlice|r and | then Bob",
+  "F1. a stray pipe mid-line is kept verbatim")
+eq(Mention.HighlightText("hi | Alice", "Alice", "abcdef"), "hi | |cffabcdefAlice|r",
+  "F1. a stray pipe before a highlighted mention is kept verbatim")
+eq(Mention.HighlightText("| | Alice", "Alice", "abcdef"), "| | |cffabcdefAlice|r",
+  "F1. every stray pipe on the line is kept verbatim")
+eq(Mention.HighlightText("|cff0000 Alice", "Alice", "abcdef"), "|cff0000 |cffabcdefAlice|r",
+  "F1. an unclosed colour pipe is kept verbatim")
+eq(Mention.HighlightText("|Ticon:1 Alice", "Alice", "abcdef"), "|Ticon:1 |cffabcdefAlice|r",
+  "F1. an unclosed texture pipe is kept verbatim")
+eq(Mention.HighlightText("|Hbad Alice", "Alice", "abcdef"), "|Hbad |cffabcdefAlice|r",
+  "F1. an unclosed link pipe is kept verbatim")
+eq(Mention.HighlightText("Alice |h Bob", "Alice", "abcdef"), "|cffabcdefAlice|r |h Bob",
+  "F1. a stray |h is kept verbatim")
+eq(Mention.HighlightText("Alice || Bob", "Alice", "abcdef"), "|cffabcdefAlice|r || Bob",
+  "F1. a recognised || escape still passes through whole")
+eq(Mention.HighlightText("Alice |r Bob", "Alice", "abcdef"), "|cffabcdefAlice|r |r Bob",
+  "F1. a recognised |r escape still passes through whole")
 
 -- ── C3: Store threads bucket ────────────────────────────────────────────────
 local function freshStore(maxThreads)

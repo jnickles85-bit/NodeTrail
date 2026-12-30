@@ -167,6 +167,10 @@ function Mention.HighlightText(text, playerName, accentHex)
         out[#out + 1] = segment
         pos = nextPos
       else
+        -- Not an escape: the pipe is plain text and is kept verbatim (the
+        -- base formatter kept it too). Dropping it ate the character.
+        out[#out + 1] = "|"
+        changed = true
         pos = pos + 1
       end
     else

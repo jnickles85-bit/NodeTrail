@@ -102,6 +102,10 @@ local function qPath(s)
   return ("%q"):format(s)
 end
 local function cdCmd(dir) return IS_WIN and ("cd /d " .. qPath(dir)) or ("cd " .. qPath(dir)) end
+-- F2 (Ruth PR 488): the interpreter is quoted exactly like the leg paths
+-- already are — the installed Lua sits under "Program Files", so arg[-1]
+-- carries a space and an unquoted command name dies there before the leg runs.
+local LUA_EXE = qPath((arg and arg[-1]) or "lua5.1")
 local VERDICT_SRC = cliArg("verdict-src") or os.getenv("TS_VERDICT_SRC") or (TOUCH .. "ChestAdvisor/Verdict.lua")
 local ADVISOR_SRC = cliArg("advisor-src") or os.getenv("TS_ADVISOR_SRC") or (TOUCH .. "ChestAdvisor/ChestAdvisor.lua")
 local LEG_MODE = cliArg("verdict-src") ~= nil or cliArg("advisor-src") ~= nil
@@ -864,8 +868,7 @@ end
 -- One runner for the baseline and every mutant, and one reading of its result:
 -- the LAST "N check(s), K failed" line. No such line is a failure, never a kill.
 local function runLeg(vpath, apath)
-  local lua = (arg and arg[-1]) or "lua5.1"
-  local cmd = cdCmd(root) .. " && " .. lua
+  local cmd = cdCmd(root) .. " && " .. LUA_EXE
     .. " tests/touchstone_healer_weapon_spec.lua --verdict-src=" .. qPath(vpath)
     .. " --advisor-src=" .. qPath(apath) .. " 2>&1"
   local p = io.popen(cmd)
@@ -876,6 +879,7 @@ local function runLeg(vpath, apath)
   return n, k, out
 end
 if not LEG_MODE then
+  check(LUA_EXE:sub(1, 1) == '"', "F2. the leg interpreter command is quoted (got " .. LUA_EXE .. ")")
   local shipped = readFile(TOUCH .. "ChestAdvisor/Verdict.lua") or ""
   local shippedCA = readFile(TOUCH .. "ChestAdvisor/ChestAdvisor.lua") or ""
   local legCounter = 0

@@ -55,6 +55,10 @@ local function qPath(s)
   return ("%q"):format(s)
 end
 local function cdCmd(dir) return IS_WIN and ("cd /d " .. qPath(dir)) or ("cd " .. qPath(dir)) end
+-- F2 (Ruth PR 488): the interpreter is quoted exactly like the leg paths
+-- already are — the installed Lua sits under "Program Files", so arg[-1]
+-- carries a space and an unquoted command name dies there before the leg runs.
+local LUA_EXE = qPath((arg and arg[-1]) or "lua5.1")
 local ADVISOR_SRC = cliArg("advisor-src") or os.getenv("TS_ADVISOR_SRC") or (TOUCH .. "ChestAdvisor/ChestAdvisor.lua")
 local OPTIONS_SRC = cliArg("options-src") or os.getenv("TS_OPTIONS_SRC") or (TOUCH .. "OptionsTab.lua")
 local IN_LEG = cliArg("advisor-src") ~= nil or os.getenv("TS_ADVISOR_SRC") ~= nil
@@ -783,8 +787,7 @@ setDB(nil, nil)
 
 -- ---- M. mutations ----------------------------------------------------------
 local function runLeg(caPath, optPath)
-  local lua = (arg and arg[-1]) or "lua5.1"
-  local cmd = cdCmd(root) .. " && " .. lua
+  local cmd = cdCmd(root) .. " && " .. LUA_EXE
     .. " tests/touchstone_talent_role_spec.lua --advisor-src=" .. qPath(caPath)
     .. " --options-src=" .. qPath(optPath) .. " 2>&1"
   local p = io.popen(cmd)
@@ -795,6 +798,7 @@ local function runLeg(caPath, optPath)
   return n, k, out
 end
 if not IN_LEG then
+  check(LUA_EXE:sub(1, 1) == '"', "F2. the leg interpreter command is quoted (got " .. LUA_EXE .. ")")
   local shippedCA = readFile(TOUCH .. "ChestAdvisor/ChestAdvisor.lua") or ""
   local shippedOpt = readFile(TOUCH .. "OptionsTab.lua") or ""
   local legCounter = 0
