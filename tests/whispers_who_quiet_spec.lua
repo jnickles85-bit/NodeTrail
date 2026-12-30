@@ -700,8 +700,8 @@ end
 -- Who.lua now normalises the raw form before matching. These pins drive
 -- the RAW strings and FAIL at e606ad53.
 -- Round 4 (Hark's HOLD of round 3): the RESULT line is raw too — measured
--- live by the same probe (Dec 30 2026): "|Hplayer:Fixturechar|h[Mightie
--- Fixturechar]|h: Level 55 Undead Paladin <The Silver Hand> - Felwood", a
+-- live by the same probe (Dec 30 2026): "|Hplayer:Alice Smith|h[Alice
+-- Smith]|h: Level 55 Undead Paladin <The Silver Hand> - Felwood", a
 -- hyperlink string. Round 3's positive pin fed the RENDERED result line —
 -- the same blind spot, other branch. The positive pins below now deliver
 -- the measured hyperlink form and FAIL at e92e29fc.
