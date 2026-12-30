@@ -1389,6 +1389,28 @@ local function buildWhispersSection()
       -- use, and the Add button hangs off the box's own RIGHT edge (never a
       -- fixed x in the row), so it sits beside the box and cannot overlap it
       -- whatever the content column measures.
+      -- Visible text-input treatment (in-client finding on d1b5b40): a bare
+      -- T.EditBox has no backdrop of its own, so the field had no border or
+      -- plate on screen. Same shape as the Whispers "Search chats" box: a
+      -- recessed panelDeep plate with a cardLine hairline BEHIND the box, the
+      -- box covering the panel exactly at the old 24 px / 190 px / lg geometry,
+      -- and the border turning whisperRose on focus. T.Panel nil falls back
+      -- to the bare box so a stripped client can never error here.
+      --
+      -- The plate is created BEFORE the EditBox (the "Search chats" order):
+      -- both are siblings of `row` at the same frame level, and the client
+      -- tie-breaks equal levels by creation order (later = on top). Created
+      -- after the box, the opaque panelDeep plate drew OVER it and hid the
+      -- typed word and caret (Ruth, spot-check t_cb11c163). Plate first keeps
+      -- the box the later sibling, so the text sits in front of the plate.
+      local kwBg = nil
+      if type(T.EditBox) == "function" and type(T.Panel) == "function" then
+        kwBg = T.Panel(row, { bg = "panelDeep", edge = "cardLine" })
+        if type(kwBg) == "table" then
+          call(kwBg, "SetSize", 190, T.space.lg)
+          call(kwBg, "SetPoint", "LEFT", row, "LEFT", 24, 0)
+        end
+      end
       local edit = (type(T.EditBox) == "function")
         and T.EditBox(row, { name = "MightiePackWhispersKeyword" }) or nil
       if type(edit) == "table" then
@@ -1396,20 +1418,7 @@ local function buildWhispersSection()
         call(edit, "SetMultiLine", false)
         call(edit, "SetHeight", T.space.lg)
         call(edit, "SetWidth", 190)
-        -- Visible text-input treatment (in-client finding on d1b5b40): a bare
-        -- T.EditBox has no backdrop of its own, so the field had no border or
-        -- plate on screen. Same shape as the Whispers "Search chats" box: a
-        -- recessed panelDeep plate with a cardLine hairline behind it, the box
-        -- covering the panel exactly at the old 24 px / 190 px / lg geometry,
-        -- and the border turning whisperRose on focus. T.Panel nil falls back
-        -- to the bare box so a stripped client can never error here.
-        local kwBg = nil
-        if type(T.Panel) == "function" then
-          kwBg = T.Panel(row, { bg = "panelDeep", edge = "cardLine" })
-        end
         if type(kwBg) == "table" then
-          call(kwBg, "SetSize", 190, T.space.lg)
-          call(kwBg, "SetPoint", "LEFT", row, "LEFT", 24, 0)
           call(edit, "SetAllPoints", kwBg)
         else
           call(edit, "SetPoint", "LEFT", row, "LEFT", 24, 0)
