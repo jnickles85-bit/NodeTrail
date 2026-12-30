@@ -5462,7 +5462,12 @@ do
   _G.CanGuildInvite = function() return canGuild end
   _G.InviteUnit = function(name) api.invited[#api.invited + 1] = name end
   _G.GuildInvite = function(name) api.guildInvited[#api.guildInvited + 1] = name end
-  _G.TargetUnit = function(name) api.targeted[#api.targeted + 1] = name end
+  -- No _G.TargetUnit stub: the B-03 affordance is the secure macro row, so
+  -- nothing may call TargetUnit. The stub that used to live here was dead
+  -- (api.targeted was never asserted) and would have blessed a protected
+  -- call if one reappeared.
+  check(_G.TargetUnit == nil,
+    "W37. B-03: no dead _G.TargetUnit stub is installed (the secure row is the only Target path)")
   _G.UnitName = function(unit) if unit == "player" then return "Tester" end return nil end
   _G.UnitFactionGroup = function(unit) if unit == "player" then return "Alliance" end return nil end
   -- Blizzard's own chat-name read: Dan is not a friend but answers online.
@@ -6002,6 +6007,76 @@ do
   check(#C.protectedCalls == 0,
     "W37c. the flush runs out of lockdown — zero protected calls recorded (got "
       .. tostring(#C.protectedCalls) .. ")")
+  W.contextMenu:Close()
+  Win.Hide()
+end
+
+-- ── W37d: B-03 regen re-show + hide-pending honesty (smalls batch) ─────────
+-- (1) A menu opened IN combat gets no secure Target row (ShowSecureTarget
+-- refuses while locked down). When combat ends and the menu is still open,
+-- PLAYER_REGEN_ENABLED must build the row out of combat — not leave the
+-- menu Target-less until it is reopened.
+-- (2) _secureTargetHidePending clears only when the Hide actually lands:
+-- a failed Hide leaves the flag set so a later flush retries.
+do
+  local world = freshWorld({ clock = { now = 7000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local dan = addConversation(world, "wow::WOW::dan", {
+    channel = "WOW", displayName = "Dan", contactDisplayName = "Dan", factionName = "Alliance",
+  })
+  dan.messages = { { id = "d1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Dan" } }
+  _G.C_FriendList = Strict.friendList({ friends = { Dan = { connected = true } }, ignored = {} })
+  _G.UnitName = function(unit) if unit == "player" then return "Tester" end return nil end
+  _G.UnitFactionGroup = function(unit) if unit == "player" then return "Alliance" end return nil end
+  _G.UnitIsConnected = function(name) if name == "Dan" then return true end return nil end
+  _G.IsInGroup = function() return false end
+  _G.IsInRaid = function() return false end
+  _G.GetNumGroupMembers = function() return 0 end
+  _G.UnitInParty = function() return false end
+  _G.UnitInRaid = function() return false end
+  _G.GetNumGuildMembers = function() return 1 end
+  _G.GetGuildRosterInfo = function(index) if index == 1 then return "Tester" end return nil end
+  local combat = true
+  _G.InCombatLockdown = function() return combat end
+  Win.Show()
+  check(Win.OpenContextMenu("wow::WOW::dan", "rail", 600, 500) == true,
+    "W37d. precondition: the contact menu opens in combat")
+  check(W.contextMenu:IsOpen() == true
+      and (W.secureTarget == nil or W.secureTarget:IsShown() == false),
+    "W37d. in combat the menu opens with no secure Target row")
+  local combatFrame = W._combatFrame
+  check(type(combatFrame) == "table" and type(combatFrame.GetScript) == "function",
+    "W37d. the combat watcher frame exists")
+  combat = false
+  combatFrame:GetScript("OnEvent")(combatFrame, "PLAYER_REGEN_ENABLED")
+  local btn = W.secureTarget
+  check(type(btn) == "table" and btn:IsShown() == true,
+    "W37d. PLAYER_REGEN_ENABLED shows the secure Target row for the still-open menu")
+  check(type(btn) == "table" and type(btn.GetAttribute) == "function"
+      and btn:GetAttribute("macrotext") == "/targetexact Dan",
+    "W37d. the regen-shown row is attributed /targetexact Dan")
+  -- (2) A failed Hide must not clear the pending flag. Independent of (1):
+  -- build the row out of combat first when the regen re-show did not.
+  if type(btn) ~= "table" or btn:IsShown() ~= true then
+    combat = false
+    Win.OpenContextMenu("wow::WOW::dan", "rail", 600, 500)
+    btn = W.secureTarget
+  end
+  if type(btn) ~= "table" then
+    check(false, "W37d. the hide-pending pin needs a shown secure row (see above)")
+  else
+    local origHide = btn.Hide
+    btn.Hide = function() error("hide refused") end
+    check(Win.CloseSecureTarget() == false,
+      "W37d. CloseSecureTarget reports failure when the Hide throws")
+    check(W._secureTargetHidePending == true and btn:IsShown() == true,
+      "W37d. a failed Hide leaves _secureTargetHidePending set and the row shown")
+    btn.Hide = origHide
+    check(Win.CloseSecureTarget() == true and W._secureTargetHidePending == nil
+        and btn:IsShown() == false,
+      "W37d. a successful Hide clears the pending flag and hides the row")
+  end
   W.contextMenu:Close()
   Win.Hide()
 end
