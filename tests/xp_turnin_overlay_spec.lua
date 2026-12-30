@@ -322,6 +322,9 @@ do
 end
 check(type(MightiePackDB.xpOverlay) == "table" and MightiePackDB.xpOverlay.enabled == false,
   "P6: off persists in MightiePackDB")
+-- The Pack Settings rows build lazily on first open (M-01): go through the one
+-- named build path so the XpOverlay row exists before it is read.
+pkg.SyncOptionsRows()
 local cb = pkg.optionsBoxes and pkg.optionsBoxes.XpOverlay
 check(type(cb) == "table", "P6: the Pack Settings row exists")
 if type(cb) == "table" then
