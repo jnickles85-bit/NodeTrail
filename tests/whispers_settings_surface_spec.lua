@@ -687,10 +687,10 @@ check(findText("Blocked players — block or unblock from a contact's right-clic
 -- and never advance `anchor`, so a block anchored on the stale `anchor` (the
 -- last choice row) drew "Blocked players — …" exactly over "Keep whisper
 -- history" and its own rows over quick-reply slots 1-3.
--- (N2) The scroll content height counts the moderation rows too — 3 at zero
--- rules (block head, one block row, keyword head) plus one per keyword rule
--- and per extra blocked player — so the page's bottom is reachable and adding
--- or removing a rule moves the height and maxScroll.
+-- (N2) The scroll content height counts the moderation rows too — 4 at zero
+-- rules (block head, one block row, keyword head, keyword add row) plus one
+-- per keyword rule and per extra blocked player — so the page's bottom is
+-- reachable and adding or removing a rule moves the height and maxScroll.
 do
   local T10 = pkg.Theme
   local pitch = T10.size.rowPitch
@@ -779,7 +779,7 @@ do
   -- is the Whispers section's height alone.
   local overhead = T10.size.sectionGap + T10.space.md + T10.space.sm + T10.space.xs
   local fixedRows = 31 -- 16 flag rows + 4 choice rows + retention + 10 quick replies
-  local modZeroRows = 3 -- block head + one block row ("No blocked players.") + keyword head
+  local modZeroRows = 4 -- block head + one block row ("No blocked players.") + keyword head + keyword add row
   pkg.SetModuleEnabled("Whispers", false)
   pkg.SyncOptionsRows()
   local hOff = contentH()
@@ -793,7 +793,7 @@ do
     local sectionH = h0 - hOff
     local want = overhead + (fixedRows + modZeroRows) * pitch
     check(math.abs(sectionH - want) < 0.01,
-      ("S10: the content height counts the 3 moderation rows at zero rules (Whispers section %.1f px, want %.1f = overhead %.1f + %d rows * %d)")
+      ("S10: the content height counts the 4 moderation rows at zero rules (Whispers section %.1f px, want %.1f = overhead %.1f + %d rows * %d)")
         :format(sectionH, want, overhead, fixedRows + modZeroRows, pitch))
   end
 
@@ -863,6 +863,114 @@ do
   pkg.SyncOptionsRows()
   check(#mod.Blocks(rt) == 0 and contentH() == h0,
     "S10: unblocking both players restores the empty list and the original content height")
+end
+
+-- ── S11: the keyword box has its own row under its heading ──────────────────
+-- In-client finding on 33010c4: the keyword EditBox shared the heading's single
+-- row at a fixed x=232 while the label's rendered text runs to ~389 px, so the
+-- typed word was drawn on top of "paused". The heading now stands alone on its
+-- pitch and the box + Add button sit on the pitch under it: the box's anchor
+-- frame is not the label's frame and its top is at or below the heading's
+-- bottom edge, so no content width or font size can put label text under the
+-- typed word. The extra pitch is counted in the scroll height (N2).
+do
+  local T11 = pkg.Theme
+  local pitch = T11.size.rowPitch
+  local SL = pkg.optionsScrollList
+  local function contentH11()
+    if type(SL) ~= "table" or type(SL.child) ~= "table" then return nil end
+    local ok, h = pcall(SL.child.GetHeight, SL.child)
+    return ok and tonumber(h) or nil
+  end
+  local kwLbl = findFrameByText("Keyword filter (channel chat only — paused in fights/PvP)")
+  check(type(kwLbl) == "table", "S11: precondition — the keyword-filter label is on the page")
+  local kwHead = type(kwLbl) == "table" and kwLbl:GetParent() or nil
+  local edit = boxes.WhispersKeywordEdit
+  local add = boxes.WhispersKeywordAdd
+  check(type(edit) == "table" and type(add) == "table",
+    "S11: precondition — the keyword EditBox and its Add button exist")
+  if type(kwLbl) == "table" and type(kwHead) == "table"
+    and type(edit) == "table" and type(add) == "table" then
+    local editRow, addRow = edit:GetParent(), add:GetParent()
+    -- 1. The box is not in the label's row.
+    check(type(editRow) == "table" and editRow ~= kwHead,
+      "S11: the keyword EditBox sits on a row of its own, not on the heading frame the label lives in")
+    check(type(addRow) == "table" and addRow == editRow,
+      "S11: the keyword EditBox and its Add button share that row")
+    if type(editRow) == "table" then
+      local headR, editR, addR = C.Rect(kwHead), C.Rect(edit), C.Rect(add)
+      local rowR = C.Rect(editRow)
+      check(editR.top <= headR.bottom + 0.5,
+        ("S11: the keyword EditBox starts at or below the heading frame's bottom edge (box top %.1f, heading bottom %.1f)")
+          :format(editR.top, headR.bottom))
+      check(not C.Overlaps(edit, kwHead),
+        "S11: the keyword EditBox does not overlap the heading frame")
+      check(not C.Overlaps(edit, kwLbl),
+        "S11: the keyword EditBox does not overlap the heading label text")
+      check(C.Rect(kwLbl).right <= headR.right + 0.5,
+        ("S11: the heading label fits the content column on its own row (label right %.1f, column right %.1f)")
+          :format(C.Rect(kwLbl).right, headR.right))
+      -- 2. The box is inside the column and Add hangs off the box's own right
+      --    edge (not a fixed x in the row) without overlapping it.
+      local ep, erel, erelPoint, eox = edit:GetPoint(1)
+      check(ep == "LEFT" and erel == editRow and erelPoint == "LEFT",
+        ("S11: the keyword EditBox anchors LEFT on its own row (got %s / %s at %s)")
+          :format(tostring(ep), tostring(erelPoint), tostring(eox)))
+      check(type(eox) == "number" and eox >= 0 and eox < rowR.width,
+        ("S11: the keyword EditBox's left offset is inside the content column (got %s, column %.1f)")
+          :format(tostring(eox), rowR.width))
+      check(editR.left >= rowR.left - 0.5 and editR.right <= rowR.right + 0.5,
+        ("S11: the keyword EditBox sits inside the content column (box %.1f..%.1f, row %.1f..%.1f)")
+          :format(editR.left, editR.right, rowR.left, rowR.right))
+      local ap, arel, arelPoint, aox = add:GetPoint(1)
+      check(ap == "LEFT" and arel == edit and arelPoint == "RIGHT"
+        and type(aox) == "number" and aox > 0,
+        ("S11: the Add button hangs off the box's own RIGHT edge, not a fixed offset in the row (got %s / %s / %s at %s)")
+          :format(tostring(ap), tostring(arel == edit and "the keyword EditBox" or "another frame"),
+            tostring(arelPoint), tostring(aox)))
+      check(addR.left >= editR.right + 1 and not C.Overlaps(add, edit),
+        ("S11: the Add button sits to the right of the box without overlapping it (box right %.1f, Add left %.1f)")
+          :format(editR.right, addR.left))
+      check(addR.right <= rowR.right + 0.5 and addR.left >= rowR.left - 0.5,
+        ("S11: the Add button sits inside the content column (Add %.1f..%.1f, row %.1f..%.1f)")
+          :format(addR.left, addR.right, rowR.left, rowR.right))
+      -- 3. The heading block is two pitches (heading + add row), the add row is
+      --    one rowPitch tall, a rule lands directly under it, and both pitches
+      --    are counted in the scroll height.
+      check(math.abs(rowR.height - pitch) < 0.01,
+        ("S11: the keyword add row is one rowPitch tall (got %.1f, want %.1f)"):format(rowR.height, pitch))
+      check(math.abs(rowR.top - headR.bottom) < 0.01,
+        ("S11: the keyword add row starts at the heading frame's bottom edge (row top %.1f, heading bottom %.1f)")
+          :format(rowR.top, headR.bottom))
+      check(math.abs((headR.top - rowR.bottom) - 2 * pitch) < 0.01,
+        ("S11: the heading + add row occupy two rowPitches (got %.1f, want %.1f)"):format(headR.top - rowR.bottom, 2 * pitch))
+      local h0 = contentH11()
+      check(type(h0) == "number",
+        "S11: precondition — the scroll content height is readable")
+      check(add:IsShown() == true and edit:IsShown() == true,
+        "S11: the keyword box and its Add button are shown on the add row")
+      edit:SetText("gold")
+      C.FireScript(add, "OnClick")
+      local rule1 = boxes.WhispersKeywordRemove1
+      local ruleRow = type(rule1) == "table" and rule1:GetParent() or nil
+      check(type(ruleRow) == "table",
+        "S11: precondition — a keyword rule added through Add has a row")
+      if type(ruleRow) == "table" then
+        check(math.abs(C.Rect(ruleRow).top - C.Rect(editRow).bottom) < 0.01,
+          ("S11: the first keyword rule row starts directly under the add row (rule top %.1f, add row bottom %.1f)")
+            :format(C.Rect(ruleRow).top, C.Rect(editRow).bottom))
+        check(not C.Overlaps(ruleRow, editRow) and not C.Overlaps(ruleRow, kwLbl),
+          "S11: the rule row overlaps neither the add row nor the heading label")
+      end
+      local h1 = contentH11()
+      check(type(h0) == "number" and type(h1) == "number" and math.abs((h1 - h0) - pitch) < 0.01,
+        ("S11: the rule added under the add row adds exactly one rowPitch to the content height (got delta %s, want %s)")
+          :format(tostring(type(h0) == "number" and type(h1) == "number" and (h1 - h0) or nil), tostring(pitch)))
+      if type(rule1) == "table" then C.FireScript(rule1, "OnClick") end
+      check(#mod.Keywords(rt) == 0 and contentH11() == h0,
+        "S11: removing the rule restores the empty list and the content height")
+    end
+  end
 end
 
 if failed == 0 then
