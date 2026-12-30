@@ -691,6 +691,80 @@ do
     "S8/N2. chat line first: the later WHO_LIST_UPDATE leaves it closed and offline")
 end
 
+-- ── S9 (LIVE round 3): the client delivers RAW GlobalStrings text ──────────
+-- Measured live by MPWhoProbe (Dec 30 2026, client 1.60.1 build 71619): the
+-- CHAT_MSG_SYSTEM arg1 of a total line is the RAW grammar form
+-- "0 |4player:players; total", NOT the rendered "0 players total" — the
+-- |4singular:plural; token resolves only when the chat frame draws the
+-- line. Rounds 1-2 matched the rendered form and could never match live;
+-- Who.lua now normalises the raw form before matching. These pins drive
+-- the RAW strings and FAIL at e606ad53.
+do
+  -- Zero answer, live order: WHO_LIST_UPDATE(0) first, then the raw total.
+  local rt, key = fresh()
+  check(Who.MaybeLookup(rt, key) == true, "S9. MaybeLookup sends a query")
+  state.who = {}
+  state.whoCount = 0
+  Who.HandleEvent(rt, "WHO_LIST_UPDATE")
+  local before = #chat
+  check(deliver("0 |4player:players; total") == true,
+    "S9/RAW. the raw zero-total line is suppressed while pending")
+  check(#chat == before, "S9/RAW. the raw zero-total line does not reach chat")
+  check(rt.whoInFlight == nil, "S9/RAW. the raw zero-total line closes the query")
+  local presence = rt.presence and rt.presence[key]
+  check(type(presence) == "table" and presence.online == false,
+    "S9/RAW. presence resolves offline on the raw zero answer")
+  Who.Tick(rt)
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "S9/RAW. no filter is left after the frame tick")
+
+  -- Positive answer in raw form: result line + raw total both suppressed.
+  local rt2, key2 = fresh()
+  check(Who.MaybeLookup(rt2, key2) == true, "S9. second query sent")
+  state.who = { {
+    fullName = "Alice Smith", level = 55, race = "Undead", class = "Paladin",
+    guild = "The Silver Hand", zone = "Tirisfal Glades",
+  } }
+  state.whoCount = 1
+  Who.HandleEvent(rt2, "WHO_LIST_UPDATE")
+  before = #chat
+  check(deliver("[Alice Smith]: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades") == true,
+    "S9/RAW. the result line is suppressed (positive raw flow)")
+  check(deliver("1 |4player:players; total") == true,
+    "S9/RAW. the raw positive total line is suppressed after our result line")
+  check(#chat == before, "S9/RAW. neither positive-answer line reaches chat")
+  check(rt2.whoInFlight == nil, "S9/RAW. the raw positive total closes the query")
+  Who.Tick(rt2)
+  check(#filters == 0 and rt2.whoChatFilterFn == nil,
+    "S9/RAW. the positive raw answer leaves no filter behind")
+
+  -- Drain: a repeat of the raw zero line inside the answer's frame is eaten.
+  local rt3, key3 = fresh()
+  check(Who.MaybeLookup(rt3, key3) == true, "S9. third query sent")
+  state.who = {}
+  state.whoCount = 0
+  Who.HandleEvent(rt3, "WHO_LIST_UPDATE")
+  check(deliver("0 |4player:players; total") == true,
+    "S9/RAW. first raw zero-total suppressed (drain setup)")
+  before = #chat
+  check(deliver("0 |4player:players; total") == true,
+    "S9/RAW. the trailing raw zero-total line is suppressed by the drain")
+  check(#chat == before, "S9/RAW. the trailing raw line does not reach chat")
+  Who.Tick(rt3)
+  check(#filters == 0 and rt3.whoChatFilterFn == nil,
+    "S9/RAW. the drain drops its filter on the next tick")
+
+  -- Nothing pending: the player's own raw lines print untouched.
+  local rt4 = fresh()
+  check(rt4.whoInFlight == nil, "S9. precondition: no query pending")
+  before = #chat
+  check(deliver("0 |4player:players; total") == false,
+    "S9/RAW. no pending query: the raw zero-total prints")
+  check(deliver("1 |4player:players; total") == false,
+    "S9/RAW. no pending query: the raw positive total prints")
+  check(#chat == before + 2, "S9/RAW. both raw lines reach chat with no query pending")
+end
+
 -- ── P8: strictmocks answer race/class and emit the probe-format line ────────
 do
   local rt, key = fresh()
