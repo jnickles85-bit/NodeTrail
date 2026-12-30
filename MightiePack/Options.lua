@@ -1396,7 +1396,38 @@ local function buildWhispersSection()
         call(edit, "SetMultiLine", false)
         call(edit, "SetHeight", T.space.lg)
         call(edit, "SetWidth", 190)
-        call(edit, "SetPoint", "LEFT", row, "LEFT", 24, 0)
+        -- Visible text-input treatment (in-client finding on d1b5b40): a bare
+        -- T.EditBox has no backdrop of its own, so the field had no border or
+        -- plate on screen. Same shape as the Whispers "Search chats" box: a
+        -- recessed panelDeep plate with a cardLine hairline behind it, the box
+        -- covering the panel exactly at the old 24 px / 190 px / lg geometry,
+        -- and the border turning whisperRose on focus. T.Panel nil falls back
+        -- to the bare box so a stripped client can never error here.
+        local kwBg = nil
+        if type(T.Panel) == "function" then
+          kwBg = T.Panel(row, { bg = "panelDeep", edge = "cardLine" })
+        end
+        if type(kwBg) == "table" then
+          call(kwBg, "SetSize", 190, T.space.lg)
+          call(kwBg, "SetPoint", "LEFT", row, "LEFT", 24, 0)
+          call(edit, "SetAllPoints", kwBg)
+        else
+          call(edit, "SetPoint", "LEFT", row, "LEFT", 24, 0)
+        end
+        call(edit, "SetTextInsets", T.size.editInset, T.size.editInset,
+          T.size.editInset, T.size.editInset)
+        call(edit, "SetScript", "OnEditFocusGained", function()
+          if type(kwBg) == "table" and type(T.R) == "function" then
+            local er, eg, eb = T.R("whisperRose")
+            call(kwBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
+          end
+        end)
+        call(edit, "SetScript", "OnEditFocusLost", function()
+          if type(kwBg) == "table" and type(T.R) == "function" then
+            local er, eg, eb = T.R("cardLine")
+            call(kwBg, "SetBackdropBorderColor", er, eg, eb, 1)
+          end
+        end)
         call(edit, "SetScript", "OnEnterPressed", function() keywordAdd() end)
         boxes.WhispersKeywordEdit = edit
       end
