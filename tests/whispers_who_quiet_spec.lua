@@ -9,7 +9,7 @@
 --     arrives as the chat line
 --         [Name]: Level 55 Undead Paladin <Guild> - Zone
 --     plus a "1 player total" line.
---   * Names are First Surname: UnitName("player") = "Merciful", /who fullName
+--   * Names are First Surname: UnitName("player") = "Alice", /who fullName
 --     = "Alice Smith".
 --
 -- Pins (all FAIL at 74994be where they apply):
@@ -130,7 +130,7 @@ h.fl.SendWho = function(query)
 end
 
 local function fresh()
-  local rt = H.NewRuntime(W, { localPlayerName = "Merciful" })
+  local rt = H.NewRuntime(W, { localPlayerName = "Alice" })
   local key = "wow::WOW::alice"
   local conv = Store.NewRecord.New(key, {
     channel = "WOW", displayName = "Alice", contactDisplayName = "Alice",
