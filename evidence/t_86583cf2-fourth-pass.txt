@@ -22,7 +22,7 @@ commit: 9441e46 (wt/t_86583cf2, parent d855247)
    a8b1e02ff52d1b34 deployed  MapOverlay.lua
    543722fc4deec3c1 commit    MinimapPath.lua
    543722fc4deec3c1 deployed  MinimapPath.lua
-   backup of the replaced files: C:/Users/jnick/touchstone-backups/mightiepack-t86583cf2/run4-1455/
+   backup of the replaced files: C:/Users/Player/touchstone-backups/mightiepack-t86583cf2/run4-1455/
 
 == 4. the live client, measured this run ==
    SavedVariables mtime: Nov 8 14:38

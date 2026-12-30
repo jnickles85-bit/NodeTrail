@@ -35,7 +35,7 @@ sync_touchstone_patch_spec: ok
 touchstone_shipped_seam_spec: ok
 touchstone_silence_resist_line_spec: 53 checks ok
 
---- full suite (Windows, Lua 5.1.5 at C:/Users/jnick/tools/lua51/lua5.1.exe):
+--- full suite (Windows, Lua 5.1.5 at C:/Users/Player/tools/lua51/lua5.1.exe):
 313 spec(s) run, 7 failure(s)
 The 7 failures are PRE-EXISTING environment failures — identical on clean
 origin/main 22ac649 (verified in a fresh worktree):

@@ -66,7 +66,7 @@ _G.MightiePack = pkg
 local CLASS = { "Paladin", "PALADIN" }
 function UnitClass(unit) if unit == "player" then return CLASS[1], CLASS[2], 2 end end
 function UnitLevel(unit) if unit == "player" then return 34 end end
-function UnitName(unit) if unit == "player" then return "Stank" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 function GetInventoryItemLink() return nil end
 
 local chat = {}

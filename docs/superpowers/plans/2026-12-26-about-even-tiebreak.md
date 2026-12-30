@@ -69,7 +69,7 @@
   - **Required Invariant 1 (Flip Symmetry)**: Parameterized sweep across `modeled_lean`, `off_track_lean`, `weapon_metric` (DPS + slow-MH top-end), `priority_stat` (including capped-stat skip), `stamina`, and `order tiebreak_stamina` verifying `fwd.winnerItem == rev.winnerItem` and `fwd.symmetric == true and rev.symmetric == true` on every pair; and verifying `incumbent` has `symmetric == false`.
   - **Required Invariant 2 (No Sign Inversion)**: Parameterized sweep across single-track modeled pairs with `|delta| >= 0.25%` (including cases where the losing item has higher top priority stat and higher Stamina!) asserting `winner == (delta > 0 and "candidate" or "worn")` and `rung == "modeled_lean"`.
   - Negative-zero rounding check: `-0.0002` formats as `+0.0%` (never `−0.0%`).
-- [ ] **Step 2:** Run `C:\Users\jnick\tools\lua51\lua5.1.exe tests\about_even_tiebreak_core_spec.lua` to verify FAIL before implementation.
+- [ ] **Step 2:** Run `C:\Users\Player\tools\lua51\lua5.1.exe tests\about_even_tiebreak_core_spec.lua` to verify FAIL before implementation.
 - [ ] **Step 3:** Implement `MightiePack/Modules/Models/TieBreak.lua` and register it in `MightiePack/MightiePack.toc` right before `Modules/Models/TankAuthority.lua`.
 - [ ] **Step 4:** Run `lua5.1.exe tests\about_even_tiebreak_core_spec.lua` and `luac5.1.exe -p MightiePack\Modules\Models\TieBreak.lua` to verify PASS; commit.
 

@@ -101,7 +101,7 @@ local playerInfo = { name = "Paladin", token = "PALADIN", id = 2 }
 local playerLevel = 48
 function UnitClass(unit) if unit == "player" then return playerInfo.name, playerInfo.token, playerInfo.id end end
 function UnitLevel(unit) if unit == "player" then return playerLevel end end
-function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 C_Item = {
   GetItemInfoInstant = function(id) return id, "Item " .. tostring(id), nil, "INVTYPE_SHOULDER", 0, 14, 4 end,
   GetItemInfo = function() return nil end,

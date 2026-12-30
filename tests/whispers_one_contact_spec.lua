@@ -2,7 +2,7 @@
 --
 -- Jeremy's live catch (Dec 28 2026, 19:53 ET): a Battle.net friend and their
 -- characters were split into separate rail entries and separate threads
--- (Hellswarden the account vs Crushin Waves the warrior). The original
+-- (Alice the account vs Carol Crusher the warrior). The original
 -- WhisperMessenger keeps character whispers and Battle.net friend whispers in
 -- ONE list entry and ONE thread per person.
 --
@@ -72,8 +72,8 @@ local Store = W.Store
 local Ingest = W.Ingest
 local Identity = W.Identity
 
-local WOW_KEY = "wow::WOW::crushin waves"
-local BN_KEY = "bnet::BN::hellswarden#1234"
+local WOW_KEY = "wow::WOW::carol crusher"
+local BN_KEY = "bnet::BN::alice#1234"
 local BOB_WOW_KEY = "wow::WOW::bob"
 local BOB_BN_KEY = "bnet::BN::otherfriend#9999"
 
@@ -86,31 +86,31 @@ local function bnArgs(text, name, lineID, guid, bnetAccountID)
 end
 
 -- ── The client's Battle.net surface ─────────────────────────────────────────
--- Hellswarden#1234 (account 40): the account whose warrior Crushin Waves
--- (Player-1-40) whispered. A second character (Secondwind, Player-1-41) sits
+-- Alice#1234 (account 40): the account whose warrior Carol Crusher
+-- (Player-1-40) whispered. A second character (Eve, Player-1-41) sits
 -- on the same account. OtherFriend#9999 (account 55) is a different person.
-local function hellswardenInfo()
+local function aliceInfo()
   return {
-    battleTag = "Hellswarden#1234",
+    battleTag = "Alice#1234",
     bnetAccountID = 40,
-    accountName = "Hellswarden",
+    accountName = "Alice",
     isOnline = true,
     gameAccountInfo = {
-      characterName = "Crushin Waves", realmName = "Whitemane", realmDisplayName = "Whitemane",
+      characterName = "Carol Crusher", realmName = "TestRealm", realmDisplayName = "TestRealm",
       playerGuid = "Player-1-40", className = "Warrior", raceName = "Orc",
       factionName = "Horde", isOnline = true,
     },
   }
 end
 
-local function secondwindInfo()
+local function eveInfo()
   return {
-    battleTag = "Hellswarden#1234",
+    battleTag = "Alice#1234",
     bnetAccountID = 40,
-    accountName = "Hellswarden",
+    accountName = "Alice",
     isOnline = true,
     gameAccountInfo = {
-      characterName = "Secondwind", realmName = "Whitemane", realmDisplayName = "Whitemane",
+      characterName = "Eve", realmName = "TestRealm", realmDisplayName = "TestRealm",
       playerGuid = "Player-1-41", className = "Warrior", raceName = "Orc",
       factionName = "Horde", isOnline = true,
     },
@@ -124,7 +124,7 @@ local function otherFriendInfo()
     accountName = "OtherFriend",
     isOnline = true,
     gameAccountInfo = {
-      characterName = "Bob", realmName = "Whitemane", realmDisplayName = "Whitemane",
+      characterName = "Bob", realmName = "TestRealm", realmDisplayName = "TestRealm",
       playerGuid = "Player-1-55", className = "Mage", raceName = "Human",
       factionName = "Alliance", isOnline = true,
     },
@@ -153,10 +153,10 @@ local function friendGateway()
       return nil
     end
     if guid == "Player-1-40" then
-      return hellswardenInfo()
+      return aliceInfo()
     end
     if guid == "Player-1-41" then
-      return secondwindInfo()
+      return eveInfo()
     end
     if guid == "Player-1-55" then
       return otherFriendInfo()
@@ -171,7 +171,7 @@ local function friendGateway()
       return nil
     end
     if id == 40 then
-      return hellswardenInfo()
+      return aliceInfo()
     end
     if id == 55 then
       return otherFriendInfo()
@@ -216,32 +216,32 @@ end
 -- thread and the account's Battle.net thread, both holding history.
 local function seedSplit(runtime)
   seed(runtime, WOW_KEY, {
-    channel = "WOW", displayName = "Crushin Waves", contactDisplayName = "Crushin Waves",
+    channel = "WOW", displayName = "Carol Crusher", contactDisplayName = "Carol Crusher",
     guid = "Player-1-40", className = "Warrior", classTag = "WARRIOR",
     raceName = "Orc", raceTag = "Orc", factionName = "Horde",
     unreadCount = 1, unreadActivityCount = 0, pinned = true,
     note = "Brother", nickname = "Crush", sortOrder = 7,
     lastActivityAt = 999400, lastActivityLineID = 12, lastPreview = "are you around",
     lastIncomingAt = 999400, lastIncomingLineID = 12, lastIncomingPreview = "are you around",
-    lastIncomingSender = "Crushin Waves",
+    lastIncomingSender = "Carol Crusher",
   }, {
     { id = "10", direction = "in", kind = "user", lineID = 10, text = "hey from my warrior",
-      sentAt = 999100, channel = "WOW", playerName = "Crushin Waves", classTag = "WARRIOR" },
+      sentAt = 999100, channel = "WOW", playerName = "Carol Crusher", classTag = "WARRIOR" },
     { id = "11", direction = "out", kind = "user", lineID = 11, text = "yo",
       sentAt = 999200, senderName = "Tester", senderClassTag = "MAGE" },
     { id = "12", direction = "in", kind = "user", lineID = 12, text = "are you around",
-      sentAt = 999400, channel = "WOW", playerName = "Crushin Waves" },
+      sentAt = 999400, channel = "WOW", playerName = "Carol Crusher" },
   })
   seed(runtime, BN_KEY, {
-    channel = "BN", displayName = "Hellswarden#1234", battleTag = "Hellswarden#1234",
-    bnetAccountID = 40, gameAccountName = "Crushin Waves-Whitemane",
+    channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     unreadCount = 2, unreadActivityCount = 0, pinned = false,
     lastActivityAt = 999500, lastActivityLineID = 21, lastPreview = "on my way",
     lastIncomingAt = 999300, lastIncomingLineID = 20, lastIncomingPreview = "bnet hello",
-    lastIncomingSender = "Hellswarden#1234",
+    lastIncomingSender = "Alice#1234",
   }, {
     { id = "20", direction = "in", kind = "user", lineID = 20, text = "bnet hello",
-      sentAt = 999300, channel = "BN", playerName = "Hellswarden#1234", classTag = "WARRIOR" },
+      sentAt = 999300, channel = "BN", playerName = "Alice#1234", classTag = "WARRIOR" },
     { id = "21", direction = "out", kind = "user", lineID = 21, text = "on my way",
       sentAt = 999500, senderName = "Tester", senderClassTag = "MAGE" },
   })
@@ -259,7 +259,7 @@ local function seedSplitForBob(runtime)
   })
   seed(runtime, BOB_BN_KEY, {
     channel = "BN", displayName = "OtherFriend#9999", battleTag = "OtherFriend#9999",
-    bnetAccountID = 55, gameAccountName = "Bob-Whitemane",
+    bnetAccountID = 55, gameAccountName = "Bob-TestRealm",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999050, lastPreview = "bob bn",
   }, {
     { id = "31", direction = "in", kind = "user", lineID = 31, text = "bob bn",
@@ -329,9 +329,9 @@ local function assertMerged(conversation, unreadExpected, label)
     return
   end
   check(conversation.channel == "BN", label .. ": the merged thread is the Battle.net thread (channel BN)")
-  check(conversation.displayName == "Hellswarden#1234", label .. ": displayName is the BattleTag, got "
+  check(conversation.displayName == "Alice#1234", label .. ": displayName is the BattleTag, got "
     .. tostring(conversation.displayName))
-  check(conversation.battleTag == "Hellswarden#1234", label .. ": battleTag is the account's")
+  check(conversation.battleTag == "Alice#1234", label .. ": battleTag is the account's")
   check(conversation.bnetAccountID == 40, label .. ": bnetAccountID is the account's")
   check(conversation.classTag == "WARRIOR", label .. ": the character's class is kept, got "
     .. tostring(conversation.classTag))
@@ -341,7 +341,7 @@ local function assertMerged(conversation, unreadExpected, label)
   check(conversation.sortOrder == 7, label .. ": sortOrder carried, got " .. tostring(conversation.sortOrder))
   check(conversation.unreadCount == unreadExpected, label .. ": unread summed (" .. tostring(unreadExpected)
     .. "), got " .. tostring(conversation.unreadCount))
-  check(type(conversation.characterNames) == "table" and conversation.characterNames["crushin waves"] == true,
+  check(type(conversation.characterNames) == "table" and conversation.characterNames["carol crusher"] == true,
     label .. ": the thread remembers the character name that spoke in it")
 end
 
@@ -355,7 +355,7 @@ do
   rt.characterState.activeConversationKey = WOW_KEY
 
   local stored, info = Ingest.Dispatch(rt, "CHAT_MSG_WHISPER",
-    whisperArgs("still here?", "Crushin Waves", 50, "Player-1-40"))
+    whisperArgs("still here?", "Carol Crusher", 50, "Player-1-40"))
   check(info ~= nil and info.conversationKey == BN_KEY,
     "A1: a linked character whisper resolves to the account's conversation key, got "
       .. tostring(info and info.conversationKey))
@@ -375,14 +375,14 @@ do
   local newLine = conversation.messages[#conversation.messages]
   check(newLine ~= nil and newLine.text == "still here?", "A1: the new whisper is the newest line")
   check(newLine ~= nil and newLine.channel == "WOW", "A1: the character line stays a character line (channel WOW)")
-  check(newLine ~= nil and newLine.playerName == "Crushin Waves",
+  check(newLine ~= nil and newLine.playerName == "Carol Crusher",
     "A1: the line keeps the character's name, got " .. tostring(newLine and newLine.playerName))
   check(newLine ~= nil and newLine.classTag == "WARRIOR", "A1: the line keeps the character's class")
   check(newLine ~= nil and newLine.linkedBattleNet == nil, "A1: the ingest marker is never saved on the line")
   check(newLine ~= nil and newLine.battleTag == nil, "A1: the account fields are compacted off the character line")
   check(conversation.lastPreview == "still here?", "A1: the preview follows the newest line")
   check(conversation.lastActivityAt == clock.now, "A1: activity follows the newest line")
-  check(W.Transport.LookupBnetID(rt.bnetIDByBattleTag, "Hellswarden#1234") == 40,
+  check(W.Transport.LookupBnetID(rt.bnetIDByBattleTag, "Alice#1234") == 40,
     "A1: the session map BattleTag -> account id is remembered for BNSendWhisper")
 
   -- ── A2: a second load changes nothing (same saved store) ──────────────────
@@ -509,7 +509,7 @@ do
   local rt = H.NewRuntime(W, { bnetApi = {}, playerInfoByGUID = playerInfoFor })
   seedSplit(rt)
   local _, info = Ingest.Dispatch(rt, "CHAT_MSG_WHISPER",
-    whisperArgs("no link here", "Crushin Waves", 50, "Player-1-40"))
+    whisperArgs("no link here", "Carol Crusher", 50, "Player-1-40"))
   check(info ~= nil and info.conversationKey == WOW_KEY,
     "A4a: with no client link the character stays its own thread, got " .. tostring(info and info.conversationKey))
   check(Store.Find(rt.store, WOW_KEY) ~= nil and Store.Find(rt.store, BN_KEY) ~= nil and conversationCount(rt) == 2,
@@ -521,7 +521,7 @@ do
     local badApi = {
       GetAccountInfoByGUID = function(guid)
         if guid ~= "Player-1-40" then return nil end
-        local infoTable = hellswardenInfo()
+        local infoTable = aliceInfo()
         infoTable.battleTag = badTag
         return infoTable
       end,
@@ -529,7 +529,7 @@ do
     local badRt = H.NewRuntime(W, { bnetApi = badApi, playerInfoByGUID = playerInfoFor })
     seedSplit(badRt)
     local _, badInfo = Ingest.Dispatch(badRt, "CHAT_MSG_WHISPER",
-      whisperArgs("no tag", "Crushin Waves", 50, "Player-1-40"))
+      whisperArgs("no tag", "Carol Crusher", 50, "Player-1-40"))
     check(badInfo ~= nil and badInfo.conversationKey == WOW_KEY and conversationCount(badRt) == 2,
       "A4b: an account with no resolved BattleTag is no link (tag=" .. tostring(badTag) .. ")")
   end
@@ -543,7 +543,7 @@ do
   local secretApi = {
     GetAccountInfoByGUID = function(guid)
       if guid ~= "Player-1-40" then return nil end
-      local infoTable = hellswardenInfo()
+      local infoTable = aliceInfo()
       infoTable.battleTag = secretTag
       return infoTable
     end,
@@ -551,7 +551,7 @@ do
   local secretRt = H.NewRuntime(W, { bnetApi = secretApi, playerInfoByGUID = playerInfoFor })
   seedSplit(secretRt)
   local okSecret, secretInfo = pcall(Ingest.Dispatch, secretRt, "CHAT_MSG_WHISPER",
-    whisperArgs("secret tag", "Crushin Waves", 50, "Player-1-40"))
+    whisperArgs("secret tag", "Carol Crusher", 50, "Player-1-40"))
   _G.issecretvalue = realSecret
   check(okSecret, "A4c: a secret BattleTag never raises into ingest")
   check(okSecret and secretInfo ~= nil and secretInfo.conversationKey == WOW_KEY,
@@ -595,18 +595,18 @@ do
     { id = "40", direction = "in", kind = "user", lineID = 40, text = "stranger line",
       sentAt = 999010, channel = "WOW", playerName = "Stranger" },
   })
-  Ingest.Dispatch(twoRt, "CHAT_MSG_WHISPER", whisperArgs("from the warrior", "Crushin Waves", 50, "Player-1-40"))
+  Ingest.Dispatch(twoRt, "CHAT_MSG_WHISPER", whisperArgs("from the warrior", "Carol Crusher", 50, "Player-1-40"))
   check(Store.Find(twoRt.store, BN_KEY) ~= nil and Store.Find(twoRt.store, WOW_KEY) == nil,
-    "A4e: Hellswarden's split merged to the account thread")
+    "A4e: Alice's split merged to the account thread")
   check(Store.Find(twoRt.store, BOB_WOW_KEY) ~= nil and Store.Find(twoRt.store, BOB_BN_KEY) ~= nil,
-    "A4e: OtherFriend's threads are untouched by Hellswarden's merge")
+    "A4e: OtherFriend's threads are untouched by Alice's merge")
   check(Store.Find(twoRt.store, "wow::WOW::stranger") ~= nil,
     "A4e: a character with no client link stays its own contact")
-  check(conversationCount(twoRt) == 4, "A4e: 4 conversations (Hellswarden, Bob x2, Stranger), got "
+  check(conversationCount(twoRt) == 4, "A4e: 4 conversations (Alice, Bob x2, Stranger), got "
     .. conversationCount(twoRt))
   local hells = Store.Find(twoRt.store, BN_KEY)
-  check(not messageTexts(hells):find("bob", 1, true), "A4e: no Bob line leaked into Hellswarden's thread")
-  check(not messageTexts(hells):find("stranger", 1, true), "A4e: no stranger line leaked into Hellswarden's thread")
+  check(not messageTexts(hells):find("bob", 1, true), "A4e: no Bob line leaked into Alice's thread")
+  check(not messageTexts(hells):find("stranger", 1, true), "A4e: no stranger line leaked into Alice's thread")
 
   Ingest.Dispatch(twoRt, "CHAT_MSG_WHISPER", whisperArgs("from bob", "Bob", 70, "Player-1-55"))
   check(Store.Find(twoRt.store, BOB_WOW_KEY) == nil and Store.Find(twoRt.store, BOB_BN_KEY) ~= nil,
@@ -619,7 +619,7 @@ do
     "A4e: Bob's thread kept OtherFriend's identity")
   check(not messageTexts(bobConversation):find("Crushin", 1, true)
     and not messageTexts(bobConversation):find("from the warrior", 1, true),
-    "A4e: Hellswarden's lines are not in Bob's thread")
+    "A4e: Alice's lines are not in Bob's thread")
 
   -- (f) the friend-list fallback (no GetAccountInfoByGUID): a friend whose
   -- gameAccountInfo.playerGuid is the whisperer's GUID asserts the link.
@@ -627,7 +627,7 @@ do
     GetNumFriends = function() return 1 end,
     GetFriendAccountInfo = function(index)
       if index == 1 then
-        return hellswardenInfo()
+        return aliceInfo()
       end
       return nil
     end,
@@ -635,7 +635,7 @@ do
   local listRt = H.NewRuntime(W, { bnetApi = friendListApi, playerInfoByGUID = playerInfoFor })
   seedSplit(listRt)
   local _, listInfo = Ingest.Dispatch(listRt, "CHAT_MSG_WHISPER",
-    whisperArgs("via the friend list", "Crushin Waves", 50, "Player-1-40"))
+    whisperArgs("via the friend list", "Carol Crusher", 50, "Player-1-40"))
   check(listInfo ~= nil and listInfo.conversationKey == BN_KEY and conversationCount(listRt) == 1,
     "A4f: the friend-list gameAccountInfo.playerGuid link merges the split, got "
       .. tostring(listInfo and listInfo.conversationKey))
@@ -647,7 +647,7 @@ do
   local otherListRt = H.NewRuntime(W, { bnetApi = otherListApi, playerInfoByGUID = playerInfoFor })
   seedSplit(otherListRt)
   local _, otherListInfo = Ingest.Dispatch(otherListRt, "CHAT_MSG_WHISPER",
-    whisperArgs("not that friend", "Crushin Waves", 50, "Player-1-40"))
+    whisperArgs("not that friend", "Carol Crusher", 50, "Player-1-40"))
   check(otherListInfo ~= nil and otherListInfo.conversationKey == WOW_KEY and conversationCount(otherListRt) == 2,
     "A4f: a friend list entry for another character is not a link (fail closed)")
 end
@@ -658,16 +658,16 @@ do
   -- thread is created with the account's identity and the history moves in.
   local rt = H.NewRuntime(W, { bnetApi = friendGateway(), playerInfoByGUID = playerInfoFor })
   seed(rt, WOW_KEY, {
-    channel = "WOW", displayName = "Crushin Waves", guid = "Player-1-40",
+    channel = "WOW", displayName = "Carol Crusher", guid = "Player-1-40",
     className = "Warrior", classTag = "WARRIOR", raceName = "Orc", raceTag = "Orc",
     factionName = "Horde", unreadCount = 1, unreadActivityCount = 0,
     lastActivityAt = 999400, lastPreview = "are you around",
   }, {
     { id = "10", direction = "in", kind = "user", lineID = 10, text = "hey from my warrior",
-      sentAt = 999100, channel = "WOW", playerName = "Crushin Waves", classTag = "WARRIOR" },
+      sentAt = 999100, channel = "WOW", playerName = "Carol Crusher", classTag = "WARRIOR" },
   })
   local _, info = Ingest.Dispatch(rt, "CHAT_MSG_WHISPER",
-    whisperArgs("new line", "Crushin Waves", 50, "Player-1-40"))
+    whisperArgs("new line", "Carol Crusher", 50, "Player-1-40"))
   check(info ~= nil and info.conversationKey == BN_KEY,
     "A5: a linked character whisper keys the account thread even with no BN history, got "
       .. tostring(info and info.conversationKey))
@@ -675,8 +675,8 @@ do
     "A5: the character thread moved onto the account's key")
   local conversation = Store.Find(rt.store, BN_KEY)
   check(conversation ~= nil and conversation.channel == "BN", "A5: the created thread is a Battle.net thread")
-  check(conversation ~= nil and conversation.displayName == "Hellswarden#1234"
-    and conversation.battleTag == "Hellswarden#1234" and conversation.bnetAccountID == 40,
+  check(conversation ~= nil and conversation.displayName == "Alice#1234"
+    and conversation.battleTag == "Alice#1234" and conversation.bnetAccountID == 40,
     "A5: the created thread carries the account identity")
   check(conversation ~= nil and conversation.classTag == "WARRIOR",
     "A5: the character's class is kept on the created thread")
@@ -689,15 +689,15 @@ do
   -- thread the client links to it (same character GUID) moves in at first sight.
   local bnRt = H.NewRuntime(W, { bnetApi = friendGateway(), playerInfoByGUID = playerInfoFor })
   seed(bnRt, WOW_KEY, {
-    channel = "WOW", displayName = "Crushin Waves", guid = "Player-1-40",
+    channel = "WOW", displayName = "Carol Crusher", guid = "Player-1-40",
     className = "Warrior", classTag = "WARRIOR", unreadCount = 1, unreadActivityCount = 0,
     lastActivityAt = 999400, lastPreview = "are you around",
   }, {
     { id = "10", direction = "in", kind = "user", lineID = 10, text = "hey from my warrior",
-      sentAt = 999100, channel = "WOW", playerName = "Crushin Waves", classTag = "WARRIOR" },
+      sentAt = 999100, channel = "WOW", playerName = "Carol Crusher", classTag = "WARRIOR" },
   })
   local _, bnInfo = Ingest.Dispatch(bnRt, "CHAT_MSG_BN_WHISPER",
-    bnArgs("bnet first", "Hellswarden#1234", 20, "Player-1-40", 40))
+    bnArgs("bnet first", "Alice#1234", 20, "Player-1-40", 40))
   check(bnInfo ~= nil and bnInfo.conversationKey == BN_KEY,
     "A5: the BN whisper resolves to the account key, got " .. tostring(bnInfo and bnInfo.conversationKey))
   check(Store.Find(bnRt.store, WOW_KEY) == nil and conversationCount(bnRt) == 1,
@@ -705,7 +705,7 @@ do
   local bnThread = Store.Find(bnRt.store, BN_KEY)
   check(bnThread ~= nil and messageIds(bnThread) == "10,20",
     "A5: the old character line precedes the BN line, got " .. messageIds(bnThread))
-  check(bnThread ~= nil and bnThread.channel == "BN" and bnThread.battleTag == "Hellswarden#1234",
+  check(bnThread ~= nil and bnThread.channel == "BN" and bnThread.battleTag == "Alice#1234",
     "A5: the account thread keeps the account identity")
 end
 
@@ -715,18 +715,18 @@ do
   local rt, clock = H.NewRuntime(W, { bnetApi = gateway, playerInfoByGUID = playerInfoFor })
   seedSplit(rt)
   local _, charInfo = Ingest.Dispatch(rt, "CHAT_MSG_WHISPER",
-    whisperArgs("warrior line", "Crushin Waves", 50, "Player-1-40"))
+    whisperArgs("warrior line", "Carol Crusher", 50, "Player-1-40"))
   check(charInfo ~= nil and charInfo.conversationKey == BN_KEY, "A6: the character whisper merged into the account thread")
 
   clock.now = clock.now + 10
   local _, bnInfo = Ingest.Dispatch(rt, "CHAT_MSG_BN_WHISPER",
-    bnArgs("account line", "Hellswarden#1234", 60, "Player-1-40", 40))
+    bnArgs("account line", "Alice#1234", 60, "Player-1-40", 40))
   check(bnInfo ~= nil and bnInfo.conversationKey == BN_KEY,
     "A6: a Battle.net whisper lands in the same thread, got " .. tostring(bnInfo and bnInfo.conversationKey))
 
   clock.now = clock.now + 10
   local _, secondCharInfo = Ingest.Dispatch(rt, "CHAT_MSG_WHISPER",
-    whisperArgs("second character line", "Secondwind", 70, "Player-1-41"))
+    whisperArgs("second character line", "Eve", 70, "Player-1-41"))
   check(secondCharInfo ~= nil and secondCharInfo.conversationKey == BN_KEY,
     "A6: another character of the same account lands in the same thread, got "
       .. tostring(secondCharInfo and secondCharInfo.conversationKey))
@@ -740,14 +740,14 @@ do
   check(messageIds(conversation) == "10,11,20,12,21,50,60,70",
     "A6: chronological order kept across both kinds, got " .. messageIds(conversation))
   local lastLine = conversation.messages[#conversation.messages]
-  check(lastLine ~= nil and lastLine.playerName == "Secondwind" and lastLine.classTag == "WARRIOR"
+  check(lastLine ~= nil and lastLine.playerName == "Eve" and lastLine.classTag == "WARRIOR"
     and lastLine.channel == "WOW",
     "A6: the second character's line keeps its name/class while the thread stays the account's")
-  check(conversation.displayName == "Hellswarden#1234" and conversation.channel == "BN",
+  check(conversation.displayName == "Alice#1234" and conversation.channel == "BN",
     "A6: neither character line overwrote the account identity")
   check(type(conversation.characterNames) == "table"
-    and conversation.characterNames["crushin waves"] == true
-    and conversation.characterNames["secondwind"] == true,
+    and conversation.characterNames["carol crusher"] == true
+    and conversation.characterNames["eve"] == true,
     "A6: both character names are remembered on the thread")
 end
 
@@ -761,9 +761,9 @@ do
   end
   rt.chatApi = chatApi
   seedSplit(rt)
-  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("hello", "Crushin Waves", 50, "Player-1-40"))
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("hello", "Carol Crusher", 50, "Player-1-40"))
   local conversation = Store.Find(rt.store, BN_KEY)
-  check(conversation.channel == "BN" and conversation.battleTag == "Hellswarden#1234",
+  check(conversation.channel == "BN" and conversation.battleTag == "Alice#1234",
     "A9: the merged thread is a Battle.net target (channel BN + BattleTag)")
 
   -- A send from the merged thread: the same Send.Handle payload the window
@@ -807,12 +807,12 @@ end
 do
   local rt = H.NewRuntime(W, { bnetApi = friendGateway(), playerInfoByGUID = playerInfoFor })
   seedSplit(rt)
-  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("hello", "Crushin Waves", 50, "Player-1-40"))
-  local handled = W.Comm.HandleAddonEvent(rt, "CHAT_MSG_ADDON", "MPWH", "1|T|1", "WHISPER", "Crushin Waves")
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("hello", "Carol Crusher", 50, "Player-1-40"))
+  local handled = W.Comm.HandleAddonEvent(rt, "CHAT_MSG_ADDON", "MPWH", "1|T|1", "WHISPER", "Carol Crusher")
   check(handled == true, "A10: a chat addon message from the friend's character resolves to the merged thread")
   check(type(rt.commPresence) == "table" and rt.commPresence[BN_KEY] ~= nil,
     "A10: the side-channel presence landed on the account's thread key")
-  check(rt.commPresence["wow::WOW::crushin waves"] == nil,
+  check(rt.commPresence["wow::WOW::carol crusher"] == nil,
     "A10: nothing was filed under a retired character key")
   -- An unknown character name still does not resolve into the thread.
   local resolver = Identity.ResolveConversationByCharacterName
@@ -820,7 +820,7 @@ do
   if type(resolver) == "function" then
     local unknownKey = resolver(rt, "Nobody")
     check(unknownKey == nil, "A10: an unknown sender name resolves to nothing (fail closed)")
-    check(resolver(rt, "Crushin Waves-Whitemane") == BN_KEY,
+    check(resolver(rt, "Carol Crusher-TestRealm") == BN_KEY,
       "A10: a realm-qualified sender name resolves to the one thread too")
   end
 end
@@ -984,33 +984,33 @@ do
   Win.Bind(rt)
   Win.Show()
   local wowThread = addConversation(world, WOW_KEY, {
-    channel = "WOW", displayName = "Crushin Waves", guid = "Player-1-40",
+    channel = "WOW", displayName = "Carol Crusher", guid = "Player-1-40",
     className = "Warrior", classTag = "WARRIOR", raceName = "Orc", raceTag = "Orc",
     factionName = "Horde", unreadCount = 1, unreadActivityCount = 0, pinned = true,
     note = "Brother", nickname = "Crush", lastActivityAt = 999400,
     lastPreview = "are you around", lastIncomingAt = 999400,
   }, {
     { id = "10", direction = "in", kind = "user", lineID = 10, text = "hey from my warrior",
-      sentAt = 999100, channel = "WOW", playerName = "Crushin Waves", classTag = "WARRIOR" },
+      sentAt = 999100, channel = "WOW", playerName = "Carol Crusher", classTag = "WARRIOR" },
     { id = "11", direction = "out", kind = "user", lineID = 11, text = "yo",
       sentAt = 999200, senderName = "Tester", senderClassTag = "MAGE" },
     { id = "12", direction = "in", kind = "user", lineID = 12, text = "are you around",
-      sentAt = 999400, channel = "WOW", playerName = "Crushin Waves" },
+      sentAt = 999400, channel = "WOW", playerName = "Carol Crusher" },
   })
   world.clock.now = 1000000
   addConversation(world, BN_KEY, {
-    channel = "BN", displayName = "Hellswarden#1234", battleTag = "Hellswarden#1234",
-    bnetAccountID = 40, gameAccountName = "Crushin Waves-Whitemane",
+    channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     unreadCount = 2, unreadActivityCount = 0, pinned = false,
     lastActivityAt = 999500, lastPreview = "on my way", lastIncomingAt = 999300,
   }, {
     { id = "20", direction = "in", kind = "user", lineID = 20, text = "bnet hello",
-      sentAt = 999300, channel = "BN", playerName = "Hellswarden#1234", classTag = "WARRIOR" },
+      sentAt = 999300, channel = "BN", playerName = "Alice#1234", classTag = "WARRIOR" },
     { id = "21", direction = "out", kind = "user", lineID = 21, text = "on my way",
       sentAt = 999500, senderName = "Tester", senderClassTag = "MAGE" },
   })
   local _, info = Ingest.Dispatch(rt, "CHAT_MSG_WHISPER",
-    whisperArgs("still here?", "Crushin Waves", 50, "Player-1-40"))
+    whisperArgs("still here?", "Carol Crusher", 50, "Player-1-40"))
   check(info ~= nil and info.conversationKey == BN_KEY, "A8: the live whisper merged into the account thread")
 
   local entries = Win.BuildEntries(rt)
@@ -1020,7 +1020,7 @@ do
   -- Bundle A-2: the thread carries the A-1 fixture's nickname "Crush", so the
   -- row shows the NICKNAME (the display override) while the real name — the
   -- BattleTag with #number hidden — stays reachable (entry.realName).
-  check(entry ~= nil and entry.displayName == "Crush" and entry.realName == "Hellswarden"
+  check(entry ~= nil and entry.displayName == "Crush" and entry.realName == "Alice"
     and entry.nickname == "Crush",
     "A8: the row shows the nickname and keeps the real BattleTag name, got "
       .. tostring(entry and entry.displayName) .. " / " .. tostring(entry and entry.realName))
@@ -1036,13 +1036,13 @@ do
   local clashes = Win.CollectClashingBattleTags(rt.store)
   local rows = Win.TranscriptRows(conversation, clashes)
   local characterRow = findRow(rows, "still here?")
-  check(characterRow ~= nil and characterRow.sender == "Crushin Waves",
+  check(characterRow ~= nil and characterRow.sender == "Carol Crusher",
     "A8: the character's bubble shows the character's name, got " .. tostring(characterRow and characterRow.sender))
   check(characterRow ~= nil and characterRow.classTag == "WARRIOR"
     and characterRow.bubbleClassTag == "WARRIOR",
     "A8: the character's bubble keeps the class colour")
   local accountRow = findRow(rows, "bnet hello")
-  check(accountRow ~= nil and accountRow.sender == "Hellswarden",
+  check(accountRow ~= nil and accountRow.sender == "Alice",
     "A8: the account's bubble shows the BattleTag through the DisplayName rule, got "
       .. tostring(accountRow and accountRow.sender))
   local outRow = findRow(rows, "yo")
@@ -1051,7 +1051,7 @@ do
   -- A9: the window's payload for the merged thread is a Battle.net send.
   local payload = Win.BuildPayload(rt, conversation, "reply from the merged thread")
   check(payload.channel == "BN", "A9: the merged thread's payload is channel BN, got " .. tostring(payload.channel))
-  check(payload.battleTag == "Hellswarden#1234" and payload.bnetAccountID == 40,
+  check(payload.battleTag == "Alice#1234" and payload.bnetAccountID == 40,
     "A9: the payload carries the account's BattleTag + account id")
   check(payload.guid == "Player-1-40", "A9: the payload carries the character guid")
   check(Send.Handle(rt, payload) == true, "A9: the composer send left the gateway")
@@ -1059,7 +1059,7 @@ do
   check(#chatApi.calls == 0, "A9: nothing went out as a character whisper")
   world.clock.now = world.clock.now + 1
   Ingest.Dispatch(rt, "CHAT_MSG_BN_WHISPER_INFORM",
-    bnArgs("reply from the merged thread", "Hellswarden#1234", 60, "Player-1-40", 40))
+    bnArgs("reply from the merged thread", "Alice#1234", 60, "Player-1-40", 40))
   local afterEcho = Store.Find(rt.store, BN_KEY)
   local echoed
   for _, message in ipairs(afterEcho.messages) do
@@ -1072,14 +1072,14 @@ do
   check(#Win.BuildEntries(rt) == 1, "A9: still one rail row after the send")
 
   -- A8 clash rule: a second friend sharing the name part shows the full tags.
-  addConversation(world, "bnet::BN::hellswarden#5678", {
-    channel = "BN", displayName = "Hellswarden#5678", battleTag = "Hellswarden#5678",
+  addConversation(world, "bnet::BN::alice#5678", {
+    channel = "BN", displayName = "Alice#5678", battleTag = "Alice#5678",
     bnetAccountID = 56, lastActivityAt = 999000, lastPreview = "other",
   })
   local clashed = Win.BuildEntries(rt)
   local mergedEntry = findEntry(clashed, BN_KEY)
   check(mergedEntry ~= nil and mergedEntry.displayName == "Crush"
-    and mergedEntry.realName == "Hellswarden#1234",
+    and mergedEntry.realName == "Alice#1234",
     "A8: with a clashing friend the nickname still shows and the real name carries the whole tag, got "
       .. tostring(mergedEntry and mergedEntry.displayName) .. " / "
       .. tostring(mergedEntry and mergedEntry.realName))
@@ -1103,18 +1103,18 @@ do
   Win.Bind(rt)
   Win.Show()
   world.clock.now = 1000000
-  local key = Win.StartConversationWith("Crushin Waves")
+  local key = Win.StartConversationWith("Carol Crusher")
   check(key == WOW_KEY, "A11: the typed character name keys the character thread first, got " .. tostring(key))
   local composer = W.composer
   composer:SetText("first line to the warrior")
   composer.cursor = #composer.text
   composer:GetScript("OnEnterPressed")(composer)
-  check(#chatApi.calls == 1 and chatApi.calls[1].target == "Crushin Waves",
+  check(#chatApi.calls == 1 and chatApi.calls[1].target == "Carol Crusher",
     "A11: the first line went out as a character whisper")
 
   world.clock.now = world.clock.now + 1
   local _, echoInfo = Ingest.Dispatch(rt, "CHAT_MSG_WHISPER_INFORM",
-    whisperArgs("first line to the warrior", "Crushin Waves", 15, "Player-1-40"))
+    whisperArgs("first line to the warrior", "Carol Crusher", 15, "Player-1-40"))
   check(echoInfo ~= nil and echoInfo.conversationKey == BN_KEY and echoInfo.outgoingFromPendingSend == true,
     "A11: the echo pairs and lands on the account's thread, got " .. tostring(echoInfo and echoInfo.conversationKey))
   check(Store.Find(rt.store, WOW_KEY) == nil and Store.Find(rt.store, BN_KEY) ~= nil,
@@ -1124,8 +1124,8 @@ do
   local conversation = Store.Find(rt.store, BN_KEY)
   check(conversation ~= nil, "A11: the account thread exists after the echo")
   if conversation ~= nil then
-    check(conversation.channel == "BN" and conversation.displayName == "Hellswarden#1234"
-      and conversation.battleTag == "Hellswarden#1234",
+    check(conversation.channel == "BN" and conversation.displayName == "Alice#1234"
+      and conversation.battleTag == "Alice#1234",
       "A11: the thread carries the account identity")
     local outgoing
     for _, message in ipairs(conversation.messages) do
@@ -1140,7 +1140,7 @@ do
   check(#Win.BuildEntries(rt) == 1, "A11: one rail row for the person")
 
   world.clock.now = world.clock.now + 1
-  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("haha yeah", "Crushin Waves", 16, "Player-1-40"))
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("haha yeah", "Carol Crusher", 16, "Player-1-40"))
   local afterReply = Store.Find(rt.store, BN_KEY)
   check(afterReply ~= nil and #afterReply.messages == 2, "A11: the reply lands in the same thread")
   check(#Win.BuildEntries(rt) == 1, "A11: still one rail row after the reply")
@@ -1165,26 +1165,26 @@ end
 do
   local rt = H.NewRuntime(W, { bnetApi = friendGateway(), playerInfoByGUID = playerInfoFor })
   seed(rt, WOW_KEY, {
-    channel = "WOW", displayName = "Crushin Waves", contactDisplayName = "Crushin Waves",
+    channel = "WOW", displayName = "Carol Crusher", contactDisplayName = "Carol Crusher",
     guid = "Player-1-40", className = "Warrior", classTag = "WARRIOR",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999200, lastPreview = "yo",
   }, {
     { id = "10", direction = "in", kind = "user", lineID = 10, text = "hey from my warrior",
-      sentAt = 999100, channel = "WOW", playerName = "Crushin Waves", classTag = "WARRIOR" },
+      sentAt = 999100, channel = "WOW", playerName = "Carol Crusher", classTag = "WARRIOR" },
     { id = "11", direction = "out", kind = "user", lineID = 11, text = "yo",
       sentAt = 999200, senderName = "Tester", senderClassTag = "MAGE", wireId = "w-source-11" },
   })
   seed(rt, BN_KEY, {
-    channel = "BN", displayName = "Hellswarden#1234", battleTag = "Hellswarden#1234",
-    bnetAccountID = 40, gameAccountName = "Crushin Waves-Whitemane",
+    channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999700, lastPreview = "bnet later",
   }, {
     { id = "10", direction = "in", kind = "user", lineID = 10, text = "bnet hello",
-      sentAt = 999300, channel = "BN", playerName = "Hellswarden#1234" },
+      sentAt = 999300, channel = "BN", playerName = "Alice#1234" },
     { id = "11", direction = "out", kind = "user", lineID = 11, text = "on my way",
       sentAt = 999500, senderName = "Tester", senderClassTag = "MAGE", wireId = "w-target-11" },
     { id = "12", direction = "in", kind = "user", lineID = 12, text = "bnet later",
-      sentAt = 999700, channel = "BN", playerName = "Hellswarden#1234" },
+      sentAt = 999700, channel = "BN", playerName = "Alice#1234" },
   })
   local merged = migrateLinked(rt)
   check(merged == 1, "A12 (F1): the saved split's WOW thread merged (1), got " .. tostring(merged))
@@ -1254,11 +1254,11 @@ do
     wowMessages[#wowMessages + 1] = {
       id = tostring(10 + i - 1), direction = "in", kind = "user", lineID = 10 + i - 1,
       text = "wow line " .. i, sentAt = 999100 + i * 10, channel = "WOW",
-      playerName = "Crushin Waves", classTag = "WARRIOR",
+      playerName = "Carol Crusher", classTag = "WARRIOR",
     }
   end
   seed(rt, WOW_KEY, {
-    channel = "WOW", displayName = "Crushin Waves", guid = "Player-1-40",
+    channel = "WOW", displayName = "Carol Crusher", guid = "Player-1-40",
     className = "Warrior", classTag = "WARRIOR", unreadCount = 0, unreadActivityCount = 0,
     lastActivityAt = 999170, lastPreview = "wow line 7",
   }, wowMessages)
@@ -1266,12 +1266,12 @@ do
     bnMessages[#bnMessages + 1] = {
       id = tostring(20 + i - 1), direction = "in", kind = "user", lineID = 20 + i - 1,
       text = "bnet line " .. i, sentAt = 999500 + i * 10, channel = "BN",
-      playerName = "Hellswarden#1234", classTag = "WARRIOR",
+      playerName = "Alice#1234", classTag = "WARRIOR",
     }
   end
   seed(rt, BN_KEY, {
-    channel = "BN", displayName = "Hellswarden#1234", battleTag = "Hellswarden#1234",
-    bnetAccountID = 40, gameAccountName = "Crushin Waves-Whitemane",
+    channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999550, lastPreview = "bnet line 5",
   }, bnMessages)
   local merged = migrateLinked(rt)
@@ -1288,7 +1288,7 @@ end
 -- ── A13 (F2): merged character history keeps its own class colour ───────────
 -- Ruth's audit t_ef7b0e11, F2: the old WOW lines were compacted with no
 -- line-level classTag, so after merging into the BN thread (classTag HUNTER
--- from Ghost Hordes) Crushin Waves' warrior lines rendered bubbleClassTag =
+-- from Erin Hunter) Carol Crusher' warrior lines rendered bubbleClassTag =
 -- HUNTER. Every merged character line renders in its own character's class;
 -- the friend's class is untouched.
 do
@@ -1298,27 +1298,27 @@ do
   Win.Bind(rt)
   Win.Show()
   addConversation(world, WOW_KEY, {
-    channel = "WOW", displayName = "Crushin Waves", contactDisplayName = "Crushin Waves",
+    channel = "WOW", displayName = "Carol Crusher", contactDisplayName = "Carol Crusher",
     guid = "Player-1-40", className = "Warrior", classTag = "WARRIOR",
     raceName = "Orc", raceTag = "Orc", factionName = "Horde",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999400,
     lastPreview = "are you around",
   }, {
     { id = "10", direction = "in", kind = "user", lineID = 10, text = "hey from my warrior",
-      sentAt = 999100, channel = "WOW", playerName = "Crushin Waves" },
+      sentAt = 999100, channel = "WOW", playerName = "Carol Crusher" },
     { id = "12", direction = "in", kind = "user", lineID = 12, text = "are you around",
-      sentAt = 999400, channel = "WOW", playerName = "Crushin Waves" },
+      sentAt = 999400, channel = "WOW", playerName = "Carol Crusher" },
     { id = "13", direction = "in", kind = "user", lineID = 13, text = "explicit class line",
-      sentAt = 999450, channel = "WOW", playerName = "Crushin Waves", classTag = "WARRIOR" },
+      sentAt = 999450, channel = "WOW", playerName = "Carol Crusher", classTag = "WARRIOR" },
   })
   addConversation(world, BN_KEY, {
-    channel = "BN", displayName = "Hellswarden#1234", battleTag = "Hellswarden#1234",
-    bnetAccountID = 40, gameAccountName = "Crushin Waves-Whitemane",
+    channel = "BN", displayName = "Alice#1234", battleTag = "Alice#1234",
+    bnetAccountID = 40, gameAccountName = "Carol Crusher-TestRealm",
     className = "Hunter", classTag = "HUNTER",
     unreadCount = 0, unreadActivityCount = 0, lastActivityAt = 999600, lastPreview = "bnet hello",
   }, {
     { id = "20", direction = "in", kind = "user", lineID = 20, text = "bnet hello",
-      sentAt = 999600, channel = "BN", playerName = "Hellswarden#1234" },
+      sentAt = 999600, channel = "BN", playerName = "Alice#1234" },
   })
   local merged = type(MigrateIngest.MigrateLinkedThreads) == "function"
     and MigrateIngest.MigrateLinkedThreads(rt) or -1

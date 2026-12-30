@@ -6,7 +6,7 @@
 
 **Architecture:** Extend `Tank.prepareScorer` and `Threat.prepareScorer` with an opt-in `mode.baseOhIsShield` flag and per-candidate `netStatDelta._weaponCfg.ohIsShield` state so shield-only survival/threat channels (Block, Seal of Fury absorb, Holy Shield, Reckoning, Shield Slam, Revenge block procs) turn off on the 2H incumbent and turn on for `1H + shield` bundles. Wire a tightly scope-guarded `useTank2HBundle` path in `BestSet.lua` (reusing `makeWeaponBundleStage`, beam search, downside gate, and atomic cross-config pruning) plus rider disclosure in `BestSet.lua` and `BestSetView.lua`.
 
-**Tech Stack:** Lua 5.1.5 (`C:\Users\jnick\tools\lua51\lua5.1.exe`), luac 5.1 (`C:\Users\jnick\tools\lua51\luac5.1.exe`), standalone Lua spec harness under `tests/`.
+**Tech Stack:** Lua 5.1.5 (`C:\Users\Player\tools\lua51\lua5.1.exe`), luac 5.1 (`C:\Users\Player\tools\lua51\luac5.1.exe`), standalone Lua spec harness under `tests/`.
 
 **Spec:** `docs/superpowers/specs/2026-12-26-tank-2h-shield-swap-design.md`
 
@@ -17,7 +17,7 @@
 - Verbatim empty-bags rider string: `"Weapons weren't judged: you're wearing a two-hander and have no one-hander or shield in your bags"` (stored as `BS.TANK_2H_NO_WEAPONS_NOTE`).
 - Shield-only (no 1H) rider string: `"Weapons weren't judged: you're wearing a two-hander and have no one-hander in your bags"` (stored as `BS.TANK_2H_NO_1H_NOTE`). Never produce a silent about-even when weapons couldn't be judged.
 - Existing `best_set_engine_spec.lua` Spec #12 (`wornBySlot[16]` 2H without DPS/speed lines, shield-only bags -> `lockedSlots[16] == "weapon_locked"`, `lockedSlots[17] == "weapon_locked"`, no shield proposed) must continue passing without weakening its assertions.
-- Run tests with `C:\Users\jnick\tools\lua51\lua5.1.exe <spec>`.
+- Run tests with `C:\Users\Player\tools\lua51\lua5.1.exe <spec>`.
 
 ## Review Focus
 
@@ -64,7 +64,7 @@ Append a new test section at the end of `tests/best_set_prepare_scorer_tank_spec
 
 - [ ] **Step 2: Run test to verify RED**
 
-Run: `C:\Users\jnick\tools\lua51\lua5.1.exe tests/best_set_prepare_scorer_tank_spec.lua`
+Run: `C:\Users\Player\tools\lua51\lua5.1.exe tests/best_set_prepare_scorer_tank_spec.lua`
 Expected: FAIL on the new `baseOhIsShield = false` assertions (existing 276 checks pass; new assertions fail because `Tank.lua` and `Threat.lua` do not gate on `ohIsShield` yet).
 
 - [ ] **Step 3: Implement `ohIsShield` gating in `MightiePack/Modules/Models/Tank.lua`**
@@ -107,10 +107,10 @@ In `Threat.lua`:
 - [ ] **Step 5: Run tests to verify GREEN and syntax check**
 
 Run:
-`C:\Users\jnick\tools\lua51\luac5.1.exe -p MightiePack/Modules/Models/Tank.lua MightiePack/Modules/Models/Threat.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/best_set_prepare_scorer_tank_spec.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase1a_weapons_spec.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase1b_paladin_weapons_spec.lua`
+`C:\Users\Player\tools\lua51\luac5.1.exe -p MightiePack/Modules/Models/Tank.lua MightiePack/Modules/Models/Threat.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/best_set_prepare_scorer_tank_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase1a_weapons_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase1b_paladin_weapons_spec.lua`
 Expected: 0 failures across all three specs, pristine output.
 
 - [ ] **Step 6: Commit Task 1**
@@ -166,8 +166,8 @@ In `tests/best_set_view_spec.lua`, add a section verifying:
 - [ ] **Step 2: Run new specs to verify RED**
 
 Run:
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/best_set_tank_2h_swap_spec.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/best_set_view_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/best_set_tank_2h_swap_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/best_set_view_spec.lua`
 Expected: FAIL (Core RED: `best_set_tank_2h_swap_spec.lua` fails because slots 16 & 17 are `weapon_locked` and riders don't exist; `best_set_view_spec.lua` fails because `weaponNoteLabel` / `state.weaponNote` don't exist).
 
 - [ ] **Step 3: Implement `useTank2HBundle` and blocker riders in `MightiePack/Modules/Models/BestSet.lua`**
@@ -236,13 +236,13 @@ In `CHANGELOG.md`:
 - [ ] **Step 5: Run tests and syntax check**
 
 Run:
-`C:\Users\jnick\tools\lua51\luac5.1.exe -p MightiePack/Modules/Models/BestSet.lua MightiePack/Modules/Window/BestSetView.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/best_set_tank_2h_swap_spec.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/best_set_engine_spec.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/best_set_view_spec.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase1a_weapons_spec.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase1b_paladin_weapons_spec.lua`
-`C:\Users\jnick\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase2_weapons_spec.lua`
+`C:\Users\Player\tools\lua51\luac5.1.exe -p MightiePack/Modules/Models/BestSet.lua MightiePack/Modules/Window/BestSetView.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/best_set_tank_2h_swap_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/best_set_engine_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/best_set_view_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase1a_weapons_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase1b_paladin_weapons_spec.lua`
+`C:\Users\Player\tools\lua51\lua5.1.exe tests/touchstone_a7d_phase2_weapons_spec.lua`
 Expected: 0 failures across all specs, pristine output.
 
 - [ ] **Step 6: Commit Task 2**

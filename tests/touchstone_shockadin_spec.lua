@@ -1,7 +1,7 @@
 -- touchstone_shockadin_spec.lua — card t_42499400 (Dec 27, 2026):
 -- A SHOCKADIN SPEC SELECTION WITH ITS OWN JUDGING KIT.
 --
--- Jeremy's paladin (Mightie Stank) plays a Shockadin: a Ret-tree damage build
+-- Jeremy's paladin (Fixturechar) plays a Shockadin: a Ret-tree damage build
 -- (Holy Shock + deep Retribution, 23/0/28, W9). The picker had no entry for
 -- it: Auto resolved him to Retribution, Retribution judges as a melee list
 -- that ranks Spell Damage BELOW Strength, and Holy is the healer kit.

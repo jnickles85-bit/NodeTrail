@@ -1,7 +1,7 @@
 -- physical_ret_spell_spec.lua — the Retribution spell channel on armour pairs
 -- (Jeremy's Dec 24, 2026 defect card: "Def. needs a fix").
 --
--- THE DEFECT. On Mightie Stank (L51 Ret) Deep Woodlands Cloak (+37 Armor,
+-- THE DEFECT. On Fixturechar (L51 Ret) Deep Woodlands Cloak (+37 Armor,
 -- +6 Sta, +9 Int, +12 SP) strictly dominated the worn Engraved Cape of the
 -- Sorcerer (+36 Armor, +5 Sta, +9 Int, +5 SP) and Touchstone printed
 -- "Not an upgrade — about even (physical DPS +0.0% · band ±0.0%)", naming

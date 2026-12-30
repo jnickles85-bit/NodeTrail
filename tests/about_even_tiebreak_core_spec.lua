@@ -1,7 +1,7 @@
 -- about_even_tiebreak_core_spec.lua — Task 1 specs for MightiePack/Modules/Models/TieBreak.lua.
 --
 -- Run from the repo root:
---   C:\Users\jnick\tools\lua51\lua5.1.exe tests\about_even_tiebreak_core_spec.lua
+--   C:\Users\Player\tools\lua51\lua5.1.exe tests\about_even_tiebreak_core_spec.lua
 
 local here = (arg and arg[0] or "tests/about_even_tiebreak_core_spec.lua"):match("^(.*)[/\\][^/\\]*$") or "."
 local root = here:gsub("[/\\]tests$", "")

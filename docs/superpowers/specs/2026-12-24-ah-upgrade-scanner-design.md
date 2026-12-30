@@ -195,6 +195,6 @@ Built lazily on first `AUCTION_HOUSE_SHOW` (never before `ADDON_LOADED`, never i
 ## 7. Verification & Deployment Plan (High Level)
 
 1. Run Python/Lua syntax & static checks and execute `tests/auction_upgrades_spec.lua` (plus `python tools/sync_touchstone.py --verify-shipped`).
-2. Commit cleanly on `feat/ah-upgrade-scanner` in `C:\Users\jnick\.gemini\antigravity\scratch\NodeTrail`.
+2. Commit cleanly on `feat/ah-upgrade-scanner` in `C:\Users\Player\.gemini\antigravity\scratch\NodeTrail`.
 3. Sync **only** the new/modified files (`Modules/AuctionUpgrades/*`, `MightiePack.toc`, `Core.lua`, `Options.lua`) into `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\MightiePack`, backing up replaced files first and leaving all 7 newer Dec 24 live hotfix files untouched.
 4. Provide a quick in-game verification checklist for the user at the Auction House (`/reload`, open AH, scan, toggle Weak slots / spec, hover tooltip, click row to open in AH).

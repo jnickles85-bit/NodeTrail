@@ -3,7 +3,7 @@
 -- PRIEST holy, PRIEST disc (one table of owned class -> weights key pairs; the
 -- Holy gate, band, word classes, clauses and fallback unchanged).
 --
--- Design: C:/Users/jnick/Jia/MightiePack/hermes-laptop/2026-12-17-s3-healer-rest-design.md
+-- Design: C:/Users/Player/Jia/MightiePack/hermes-laptop/2026-12-17-s3-healer-rest-design.md
 -- (lena, card t_48831355), §14 S3H-AC1 .. S3H-AC14, §15.1 sections A-M.
 -- Director rulings on the design's flags (Mira, 2026-12-17): F1 the band stays
 -- on the about-even clause; F2 `spPerSpirit` stays gated behind a measured

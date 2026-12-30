@@ -49,7 +49,7 @@ exit=1
 == 2b. RESTORED — the tree is the committed file again (re-derived from the
 ==     pin plus the patch, not from a saved copy)
 $ python tools/sync_touchstone.py --src <checkout at eebfba4>
-sync_touchstone: source C:\c\Users\jnick\AppData\Local\hermes\profiles\rowan\cache\scratch\pin-eebfba4@eebfba4
+sync_touchstone: source C:\c\Users\Player\AppData\Local\hermes\profiles\rowan\cache\scratch\pin-eebfba4@eebfba4
 sync_touchstone: 16 lua files written (8 pristine, 8 patched); toc ok
 $ cmp LogTab.commit.lua MightiePack/Modules/Touchstone/LogTab.lua
 identical

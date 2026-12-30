@@ -786,7 +786,7 @@ Report header
 | Severity scale | critical / medium / low (handoff scale). IDs: V31-## new this round; carried items cite their prior ID. |
 | Findings log | Not appended — report-only per standing rule 2. The section below is fileable verbatim if you approve. |
 
-Gates reproduced at the pin (detached worktree, Lua 5.1.5 C:/Users/jnick/tools/lua51/):
+Gates reproduced at the pin (detached worktree, Lua 5.1.5 C:/Users/Player/tools/lua51/):
 
 - python3 tools/sync_touchstone.py --verify-shipped → COPY 4 / PATCH 12, exit 0 — matches the stated baseline.
 - luac5.1 -p on all 66 MightiePack/**/*.lua → clean.
@@ -1097,9 +1097,9 @@ What I could not verify (in-game / client-only). Crest/plaque clipping, Forager 
 
 ### Verification Gates Reproduced at `606f52a8`
 
-Audited on an isolated local clone at exact SHA `606f52a8698a9be37f3e46d9d3ad847ca0ec7477`; the local checkout `C:\Users\jnick\dev\NodeTrail-release` was never modified or switched.
+Audited on an isolated local clone at exact SHA `606f52a8698a9be37f3e46d9d3ad847ca0ec7477`; the local checkout `C:\Users\Player\dev\NodeTrail-release` was never modified or switched.
 
-- **`luac5.1 -p`** (`C:\Users\jnick\tools\lua51\luac5.1.exe`) across all **66** `MightiePack/**/*.lua` files: **66/66 clean, 0 errors**.
+- **`luac5.1 -p`** (`C:\Users\Player\tools\lua51\luac5.1.exe`) across all **66** `MightiePack/**/*.lua` files: **66/66 clean, 0 errors**.
 - **TOC manifest parity**: **66** `.lua` entries in `MightiePack/MightiePack.toc` = **66** on disk (0 missing, 0 unlisted); **30** declared assets in `## Assets:`, **0 missing**.
 - **Vendored pin check (`COPY 4 / PATCH 12`)**: `python3` was not installed in this Windows shell (`exit 9009`), so the exact SHA-256 reverse-patch verification algorithm from `tools/sync_touchstone.py` was executed against `tools/touchstone-patches/pin.txt` (`ref 20419a041fb366fec78c419be0e9dac13cbcb927`) via Node.js (`v24.20.0`): **`COPY=4/4 PATCH=12/12 ERRS=0`**.
 - **Spec suite (Lua 5.1.5, Windows desktop, one process per file)**: **311** specs run, **301 PASS**, **10 FAIL** — the 7 known Windows desktop environmental failures (6 POSIX-child specs + `am1_tank_survival_spec.lua` paladin-grid snapshot) plus 3 Python-subshell specs (`sync_touchstone_patch_spec.lua`, `touchstone_gen_postcap_parse_spec.lua`, `touchstone_pin_checks_spec.lua`) that failed solely because `python3` is absent on PATH (`status 9009`). New `tests/physical_ret_spell_spec.lua` ran **79/79 checks, 0 failed**.

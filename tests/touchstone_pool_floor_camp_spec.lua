@@ -100,7 +100,7 @@ end
 function GetInventoryItemID() return nil end
 function UnitClass(unit) if unit == "player" then return "Paladin", "PALADIN", 2 end end
 function UnitLevel(unit) if unit == "player" then return 40 end end
-function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 
 -- The worn side: slot 16 the hammer, slot 9 the bracers, slot 5
 -- the chest. SWAPPED puts the stronger healing piece in hand;

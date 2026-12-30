@@ -1,7 +1,7 @@
 -- whispers_composer_echo_spec.lua — the composer-send → `_INFORM` echo
 -- round trip (live defect on 6af4e22, proven in game by Jeremy with
 -- screenshots: a whisper sent from the Whispers window composer was delivered
--- — the default chat printed `To [GibZombie]` and GibZombie answered — but no
+-- — the default chat printed `To [Dave]` and Dave answered — but no
 -- outgoing bubble ever entered the thread, and the Seen marker advanced past
 -- where the line should have been).
 --
@@ -212,16 +212,16 @@ local function characterGateway(world)
   return api
 end
 
--- A Battle.net friend: GibZombie#1629, account 19, on the warlock's realm.
-local function gibzombieInfo()
+-- A Battle.net friend: Dave#1629, account 19, on the warlock's realm.
+local function daveInfo()
   return {
-    battleTag = "GibZombie#1629",
+    battleTag = "Dave#1629",
     bnetAccountID = 19,
     isOnline = true,
-    accountName = "GibZombie",
+    accountName = "Dave",
     gameAccountInfo = {
-      characterName = "GibZombie",
-      realmName = "Whitemane",
+      characterName = "Dave",
+      realmName = "TestRealm",
       playerGuid = "Player-6796-0180E9BC",
       className = "Paladin",
       raceName = "Dwarf",
@@ -239,7 +239,7 @@ local function otherFriendInfo()
     accountName = "OtherFriend",
     gameAccountInfo = {
       characterName = "Otherfriend",
-      realmName = "Whitemane",
+      realmName = "TestRealm",
       playerGuid = "Player-6796-0000AAAA",
       className = "Mage",
       raceName = "Human",
@@ -257,17 +257,17 @@ local function battleNetGateway()
   api.GetNumFriends = function() return 1 end
   api.GetFriendAccountInfo = function()
     if api.wrongFriend then return otherFriendInfo() end
-    return gibzombieInfo()
+    return daveInfo()
   end
   api.GetAccountInfoByID = function(id)
     if id ~= 19 then return nil end
     if api.wrongFriend then return otherFriendInfo() end
-    if api.accountUp then return gibzombieInfo() end
+    if api.accountUp then return daveInfo() end
     return nil
   end
   api.GetAccountInfoByGUID = function(guid)
     if api.wrongFriend and guid == "Player-6796-0000AAAA" then return otherFriendInfo() end
-    if api.accountUp and guid == "Player-6796-0180E9BC" then return gibzombieInfo() end
+    if api.accountUp and guid == "Player-6796-0180E9BC" then return daveInfo() end
     return nil
   end
   api.SendWhisper = function(id, text)
@@ -277,15 +277,15 @@ local function battleNetGateway()
   return api
 end
 
-local BN_KEY = "bnet::BN::gibzombie#1629"
+local BN_KEY = "bnet::BN::dave#1629"
 
--- The Battle.net thread as it stands on the warlock (Mark Warlockberg) at the
+-- The Battle.net thread as it stands on the warlock (Fixturechar) at the
 -- moment of the live defect: history from the paladin's sessions plus the
--- warlock's own lines, the last one GibZombie's `okay`.
+-- warlock's own lines, the last one Dave's `okay`.
 local function seedBattleNetThread(world)
   local conversation = addConversation(world, BN_KEY, {
-    channel = "BN", displayName = "GibZombie#1629", battleTag = "GibZombie#1629",
-    bnetAccountID = 19, gameAccountName = "Johnny Jerkins",
+    channel = "BN", displayName = "Dave#1629", battleTag = "Dave#1629",
+    bnetAccountID = 19, gameAccountName = "Otherchar-TestRealm",
     className = "Paladin", classTag = "PALADIN", raceName = "Dwarf", raceTag = "Dwarf",
     factionName = "Alliance",
   })
@@ -293,11 +293,11 @@ local function seedBattleNetThread(world)
   table.insert(conversation.messages, {
     id = "13", direction = "out", kind = "user", lineID = 13, wireId = "tqqnb6-2",
     text = "Yeah he still has it, ill probably run him to stormwind to sit out side of the AH",
-    sentAt = 1798432387, senderName = "Mark", senderClassTag = "WARLOCK",
+    sentAt = 1798432387, senderName = "Fixturechar", senderClassTag = "WARLOCK",
   })
   table.insert(conversation.messages, {
     id = "14", direction = "in", kind = "user", lineID = 14, channel = "BN",
-    playerName = "GibZombie#1629", text = "okay", sentAt = 1798432400, classTag = "PALADIN",
+    playerName = "Dave#1629", text = "okay", sentAt = 1798432400, classTag = "PALADIN",
   })
   conversation.lastActivityAt = 1798432400
   conversation.lastActivityLineID = 14
@@ -408,7 +408,7 @@ end
 
 -- ── C2: the fresh-character variant (first composer send on that character) ─
 do
-  local world = freshWorld({ localProfileId = "markwarlockberg-whitemane", localPlayerName = "Mark",
+  local world = freshWorld({ localProfileId = "fixturechar-testrealm", localPlayerName = "Fixturechar",
     localPlayerClassTag = "WARLOCK" })
   local Win, rt, Store, Ingest, W = world.Win, world.rt, world.Store, world.Ingest, world.W
   local chatApi = characterGateway(world)
@@ -416,19 +416,19 @@ do
   check(world.character.activeConversationKey == nil,
     "C2: a fresh character starts with no selected conversation")
   -- the player types a new whisper target and hits Enter (the + New flow)
-  local key = Win.StartConversationWith("GibZombie")
-  check(key == "wow::WOW::gibzombie", "C2: the new recipient keys the thread ingest will use, got " .. tostring(key))
+  local key = Win.StartConversationWith("Dave")
+  check(key == "wow::WOW::dave", "C2: the new recipient keys the thread ingest will use, got " .. tostring(key))
   Win.Show()
   local composer = W.composer
   composer:SetText(LOST_TEXT)
   composer.cursor = #LOST_TEXT
   composer:GetScript("OnEnterPressed")(composer)
-  check(#chatApi.calls == 1 and chatApi.calls[1].target == "GibZombie",
+  check(#chatApi.calls == 1 and chatApi.calls[1].target == "Dave",
     "C2: Enter on the composer sends one whisper to the target")
 
   world.clock.now = world.clock.now + 1
-  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER_INFORM", whisperArgs(LOST_TEXT, "GibZombie", 15, "Player-6796-0180E9BC"))
-  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("haha yeah", "GibZombie", 16, "Player-6796-0180E9BC"))
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER_INFORM", whisperArgs(LOST_TEXT, "Dave", 15, "Player-6796-0180E9BC"))
+  Ingest.Dispatch(rt, "CHAT_MSG_WHISPER", whisperArgs("haha yeah", "Dave", 16, "Player-6796-0180E9BC"))
 
   local conversation = Store.Find(rt.store, Win.ActiveKey())
   check(conversation ~= nil, "C2: the window is showing a conversation")
@@ -447,7 +447,7 @@ end
 
 -- ── C3: composer → echo, Battle.net thread, the account resolves ────────────
 do
-  local world = freshWorld({ localProfileId = "markwarlockberg-whitemane", localPlayerName = "Mark",
+  local world = freshWorld({ localProfileId = "fixturechar-testrealm", localPlayerName = "Fixturechar",
     localPlayerClassTag = "WARLOCK", characterState = {} })
   local bnetApi = battleNetGateway()
   world.rt.bnetApi = bnetApi
@@ -463,7 +463,7 @@ do
 
   world.clock.now = world.clock.now + 1
   Ingest.Dispatch(rt, "CHAT_MSG_BN_WHISPER_INFORM",
-    bnArgs(LOST_TEXT, "GibZombie", 15, "Player-6796-0180E9BC", 19))
+    bnArgs(LOST_TEXT, "Dave", 15, "Player-6796-0180E9BC", 19))
 
   local after = Store.Find(rt.store, BN_KEY)
   local outgoing = storedOutLines(after)
@@ -483,7 +483,7 @@ end
 -- used to be filed into the session-only `unresolved::bn:<id>` thread: never
 -- in the thread the window shows, and gone at logout.
 do
-  local world = freshWorld({ localProfileId = "markwarlockberg-whitemane", localPlayerName = "Mark",
+  local world = freshWorld({ localProfileId = "fixturechar-testrealm", localPlayerName = "Fixturechar",
     localPlayerClassTag = "WARLOCK", characterState = {} })
   local bnetApi = battleNetGateway()
   world.rt.bnetApi = bnetApi
@@ -499,7 +499,7 @@ do
   bnetApi.accountUp = false
   world.clock.now = world.clock.now + 1
   local _, echoInfo = Ingest.Dispatch(rt, "CHAT_MSG_BN_WHISPER_INFORM",
-    bnArgs(LOST_TEXT, "GibZombie", 15, "Player-6796-0180E9BC", 19))
+    bnArgs(LOST_TEXT, "Dave", 15, "Player-6796-0180E9BC", 19))
   check(echoInfo ~= nil and echoInfo.outgoingFromPendingSend == true,
     "C4: the echo paired with the pending send")
   check(echoInfo ~= nil and echoInfo.conversationKey == BN_KEY,
@@ -519,7 +519,7 @@ end
 
 -- ── C5: RED on 6af4e22 — the echo's account id points at a DIFFERENT friend ─
 do
-  local world = freshWorld({ localProfileId = "markwarlockberg-whitemane", localPlayerName = "Mark",
+  local world = freshWorld({ localProfileId = "fixturechar-testrealm", localPlayerName = "Fixturechar",
     localPlayerClassTag = "WARLOCK", characterState = {} })
   local bnetApi = battleNetGateway()
   world.rt.bnetApi = bnetApi
@@ -535,7 +535,7 @@ do
   bnetApi.wrongFriend = true
   world.clock.now = world.clock.now + 1
   Ingest.Dispatch(rt, "CHAT_MSG_BN_WHISPER_INFORM",
-    bnArgs(LOST_TEXT, "GibZombie", 15, "Player-6796-0000AAAA", 19))
+    bnArgs(LOST_TEXT, "Dave", 15, "Player-6796-0000AAAA", 19))
 
   local after = Store.Find(rt.store, BN_KEY)
   check(#storedOutLines(after) == 2,
@@ -548,7 +548,7 @@ end
 
 -- ── C6: stock-chat regression pin — inform with no pending entry ────────────
 do
-  local world = freshWorld({ localProfileId = "markwarlockberg-whitemane", localPlayerName = "Mark" })
+  local world = freshWorld({ localProfileId = "fixturechar-testrealm", localPlayerName = "Fixturechar" })
   local Win, rt, Store, Ingest = world.Win, world.rt, world.Store, world.Ingest
   local bnetApi = battleNetGateway()
   rt.bnetApi = bnetApi
@@ -568,7 +568,7 @@ do
     "C6: and the rendered thread shows it once")
 
   Ingest.Dispatch(rt, "CHAT_MSG_BN_WHISPER_INFORM",
-    bnArgs("typed a BN whisper in the chat box", "GibZombie", 16, "Player-6796-0180E9BC", 19))
+    bnArgs("typed a BN whisper in the chat box", "Dave", 16, "Player-6796-0180E9BC", 19))
   local bnAfter = Store.Find(rt.store, BN_KEY)
   check(#storedOutLines(bnAfter) == 2 and storedOutLines(bnAfter)[2].text == "typed a BN whisper in the chat box",
     "C6: the stock-chat Battle.net echo stores exactly one line in the BN thread")

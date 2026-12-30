@@ -57,7 +57,7 @@ _G.MightiePack = pkg
 
 function UnitClass(unit) if unit == "player" then return "Paladin", "PALADIN", 2 end end
 function UnitLevel(unit) if unit == "player" then return 39 end end
-function UnitName(unit) if unit == "player" then return "Mightie Stank" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 function GetInventoryItemLink() return nil end
 C_Item = {
   GetItemInfo = function() return nil end,
