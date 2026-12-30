@@ -301,15 +301,22 @@ do
   check(#setWhoToUiCalls == 0, "P2. no SetWhoToUi call on answer (got "
     .. formatCalls(setWhoToUiCalls) .. ")")
 
-  -- The total line closes the query (still suppressed) and drops the filter.
+  -- The total line closes the query (still suppressed). The filter stays
+  -- registered for the rest of this answer's frame (the zero-answer drain in
+  -- HandleChatSystemLine) and the next frame tick drops it.
   before = #chat
   check(deliver("1 player total") == true,
     "P2. our result's '1 player total' line is suppressed")
   check(#chat == before, "P2. the total line does not reach chat")
-  check(rt.whoInFlight == nil and rt.whoChatFilterFn == nil,
+  check(rt.whoInFlight == nil,
     "P2. the total line clears the pending query")
-  check(#filters == 0, "P2. the filter is removed when the result completes (got "
-    .. tostring(#filters) .. ")")
+  check(rt.whoChatFilterFn ~= nil and #filters == 1,
+    "P2/DRAIN. the filter stays registered through the answer's frame (got "
+      .. tostring(#filters) .. ")")
+  Who.Tick(rt) -- next frame
+  check(rt.whoChatFilterFn == nil and #filters == 0,
+    "P2. the next frame tick removes the filter when the result completes (got "
+      .. tostring(#filters) .. ")")
   check(removeCount >= 1, "P2. ChatFrame_RemoveMessageEventFilter was called")
 
   -- P4: the player's own /who afterwards still prints (no pending query).
@@ -332,9 +339,12 @@ do
   check(#chat == 0, "P3. nothing reaches chat — the client's who line + total are swallowed (got "
     .. tostring(chat[1]) .. ")")
   check(#pkg.printed == 0, "P3. nothing is printed by the addon")
-  check(#filters == 0 and rt.whoChatFilterFn == nil,
-    "P3. the filter is removed once the answer completes")
   check(rt.whoInFlight == nil, "P3. the query is no longer pending")
+  check(rt.whoChatFilterFn ~= nil and #filters == 1,
+    "P3/DRAIN. the filter stays registered through the answer's frame")
+  Who.Tick(rt) -- next frame: the drain ends and the filter is dropped
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "P3. the filter is removed once the answer completes (next frame tick)")
   check(#setWhoToUiCalls == 0, "P3. no SetWhoToUi call on send or answer (got "
     .. formatCalls(setWhoToUiCalls) .. ")")
   local entry = cacheEntryFor(rt, "Alice")
@@ -466,8 +476,10 @@ do
   check(deliver("1 player total") == true,
     "S1/N1. the total line is still suppressed after WHO_LIST_UPDATE")
   check(#chat == before, "S1/N1. neither answer line reaches chat")
-  check(rt.whoInFlight == nil and #filters == 0,
-    "S1/N1. the query closes cleanly on the total line")
+  check(rt.whoInFlight == nil, "S1/N1. the query closes cleanly on the total line")
+  Who.Tick(rt) -- next frame: the drained filter is dropped
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "S1/N1. the filtered answer leaves no filter behind after the frame tick")
 end
 
 -- ── S2 (N2): zero-result / offline chat answers ─────────────────────────────
@@ -476,8 +488,11 @@ do
   check(Who.MaybeLookup(rt, key) == true, "S2. MaybeLookup sends a query")
   check(deliver("No players found") == true,
     "S2/N2. a 'No players found' answer is suppressed while pending")
-  check(rt.whoInFlight == nil and #filters == 0 and rt.whoChatFilterFn == nil,
-    "S2/N2. the zero-result line closes the query and drops the filter")
+  check(rt.whoInFlight == nil,
+    "S2/N2. the zero-result line closes the query")
+  Who.Tick(rt) -- next frame: the drained filter is dropped
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "S2/N2. the zero-result answer drops its filter after the frame tick")
   local presence = rt.presence and rt.presence[key]
   check(type(presence) == "table" and presence.online == false,
     "S2/N2. the zero-result answer resolves the contact offline")
@@ -486,15 +501,19 @@ do
   check(Who.MaybeLookup(rt2, key2) == true, "S2. second query sent")
   check(deliver("0 players total") == true,
     "S2/N2. a '0 players total' answer is suppressed while pending")
-  check(rt2.whoInFlight == nil and #filters == 0,
+  check(rt2.whoInFlight == nil,
     "S2/N2. the zero-total line closes the query")
+  Who.Tick(rt2)
+  check(#filters == 0, "S2/N2. the zero-total line drops its filter after the frame tick")
 
   local rt3, key3 = fresh()
   check(Who.MaybeLookup(rt3, key3) == true, "S2. third query sent")
   check(deliver("Alice is offline") == true,
     "S2/N2. an '<name> is offline' answer is suppressed while pending")
-  check(rt3.whoInFlight == nil and #filters == 0,
+  check(rt3.whoInFlight == nil,
     "S2/N2. the offline line closes the query")
+  Who.Tick(rt3)
+  check(#filters == 0, "S2/N2. the offline line drops its filter after the frame tick")
 
   -- With nothing pending the player's own empty /who prints untouched.
   local rt4 = fresh()
@@ -571,6 +590,105 @@ do
     check(rt.whoInFlight == nil and #filters == 0 and rt.whoChatFilterFn == nil,
       "S5/N4. the timeout clears the pending query and filter via the module frame alone")
   end
+end
+
+-- ── S6 (LIVE N2): the zero-result answer arrives as more than one line ──────
+-- Jeremy's in-game check at 94636c2 (Dec 30): clicking an OFFLINE character
+-- contact printed "0 players total" into chat. The client sends the
+-- WHO_LIST_UPDATE with zero rows first and then the zero answer in chat; a
+-- zero answer can reach the filter as more than one line ("No players found"
+-- then "0 players total"). At 94636c2 the first consumed line closed the
+-- query and DROPPED THE FILTER, so the trailing total line printed. The
+-- answer's frame keeps its filter (the drain) and the next tick drops it.
+do
+  local rt, key = fresh()
+  check(Who.MaybeLookup(rt, key) == true, "S6. MaybeLookup sends a query")
+  state.who = {}
+  state.whoCount = 0
+  Who.HandleEvent(rt, "WHO_LIST_UPDATE")
+  check(rt.whoInFlight ~= nil and #filters == 1 and rt.whoChatFilterFn ~= nil,
+    "S6/N1. the zero-result WHO_LIST_UPDATE keeps the pending query and its filter")
+  local before = #chat
+  check(deliver("No players found") == true,
+    "S6. the first zero-answer line is suppressed while pending")
+  check(deliver("0 players total") == true,
+    "S6/LIVE. the trailing '0 players total' line of the same answer is suppressed too")
+  check(#chat == before, "S6/LIVE. neither zero-answer line reaches chat (got "
+    .. tostring(chat[#chat]) .. ")")
+  check(rt.whoInFlight == nil, "S6/LIVE. the query closed on its answer")
+  check(rt.whoChatFilterFn ~= nil and #filters == 1,
+    "S6/LIVE. the filter is still registered for the rest of the answer's frame")
+  local presence = rt.presence and rt.presence[key]
+  check(type(presence) == "table" and presence.online == false,
+    "S6/LIVE. presence resolves offline")
+  -- Next frame: the drain is over, the filter is gone, and the player's own
+  -- empty /who prints untouched (no over-suppression).
+  Who.Tick(rt)
+  check(rt.whoChatFilterFn == nil and #filters == 0,
+    "S6/LIVE. the next frame tick drops the drained filter")
+  before = #chat
+  check(deliver("0 players total") == false,
+    "S6. next frame: the player's own zero-total is NOT suppressed")
+  check(#chat == before + 1, "S6. the player's own zero-total line reaches chat")
+end
+
+-- ── S7 (LIVE N2): the same zero-total line delivered twice in one frame ────
+-- A repeat delivery of the answer message (another chat frame, a repeated
+-- line) must be swallowed too: at 94636c2 the first delivery closed the query
+-- and removed the filter, so the repeat printed.
+do
+  local rt, key = fresh()
+  check(Who.MaybeLookup(rt, key) == true, "S7. MaybeLookup sends a query")
+  state.whoCount = 0
+  Who.HandleEvent(rt, "WHO_LIST_UPDATE")
+  check(deliver("0 players total") == true, "S7. the zero-total answer is suppressed")
+  local before = #chat
+  check(deliver("0 players total") == true,
+    "S7/LIVE. a repeat of the same zero-total line in the same frame is suppressed")
+  check(#chat == before, "S7/LIVE. the repeat does not reach chat (got "
+    .. tostring(chat[#chat]) .. ")")
+  check(rt.whoInFlight == nil, "S7. the query stays closed")
+  Who.Tick(rt)
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "S7. one frame later the filter is gone")
+  check(deliver("0 players total") == false,
+    "S7. one frame later the player's own zero-total prints")
+end
+
+-- ── S8 (N2, card's stated order): WHO_LIST_UPDATE(0) then the total line ────
+-- The single-line zero answer in both orders: already suppressed at 94636c2
+-- (N1 keeps the pending state while the filter is registered); kept as the
+-- regression pin for the order the fix card named.
+do
+  local rt, key = fresh()
+  check(Who.MaybeLookup(rt, key) == true, "S8. MaybeLookup sends a query")
+  state.who = {}
+  state.whoCount = 0
+  Who.HandleEvent(rt, "WHO_LIST_UPDATE")
+  local before = #chat
+  check(deliver("0 players total") == true,
+    "S8/N2. WHO_LIST_UPDATE(0) first: the zero-total line is suppressed")
+  check(#chat == before, "S8/N2. nothing reaches chat")
+  check(rt.whoInFlight == nil, "S8/N2. the query closed on its answer")
+  local presence = rt.presence and rt.presence[key]
+  check(type(presence) == "table" and presence.online == false,
+    "S8/N2. presence resolves offline")
+  Who.Tick(rt)
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "S8/N2. no filter is left after the frame tick")
+
+  local rt2, key2 = fresh()
+  check(Who.MaybeLookup(rt2, key2) == true, "S8. second query sent")
+  before = #chat
+  check(deliver("0 players total") == true,
+    "S8/N2. chat line first: the zero-total line is suppressed")
+  check(#chat == before, "S8/N2. nothing reaches chat (chat-first order)")
+  state.who = {}
+  state.whoCount = 0
+  Who.HandleEvent(rt2, "WHO_LIST_UPDATE")
+  local presence2 = rt2.presence and rt2.presence[key2]
+  check(rt2.whoInFlight == nil and type(presence2) == "table" and presence2.online == false,
+    "S8/N2. chat line first: the later WHO_LIST_UPDATE leaves it closed and offline")
 end
 
 -- ── P8: strictmocks answer race/class and emit the probe-format line ────────
