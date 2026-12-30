@@ -3351,7 +3351,13 @@ function Win.OpenContextMenu(key, source, x, y)
   if type(x) ~= "number" or type(y) ~= "number" then
     x, y = T.CursorPosition()
   end
-  return menu:OpenAt(x, y) == true
+  local opened = menu:OpenAt(x, y) == true
+  if opened then
+    -- B-03: the separate secure Target row rides under the open contact menu
+    -- (out of combat only; absent in combat).
+    Win.ShowSecureTarget(key)
+  end
+  return opened
 end
 
 function Win.CloseContextMenu()
@@ -3360,6 +3366,166 @@ function Win.CloseContextMenu()
     menu:Close()
   end
   W._contextMenuKey = nil
+  Win.CloseSecureTarget()
+end
+
+-- ── B-03: the SECURE Target row (out of combat only) ───────────────────────
+-- TargetUnit / TargetByName are PROTECTED calls: an unprotected OnClick
+-- handler that calls them is refused in combat and taints the click. The
+-- unprotected contact menu (Actions.MenuOptions) therefore carries NO Target
+-- row. The game action itself is a separate SecureActionButtonTemplate button
+-- carrying a `/targetexact <name>` macro, shown under the open contact menu:
+--   * built and attributed OUT OF COMBAT only — in combat ShowSecureTarget
+--     returns nil, never creates the button, never calls SetAttribute;
+--   * clearly separated from the unprotected menu (its own frame, anchored
+--     under the menu, its own full-screen-dialog strata);
+--   * a protected frame may not be hidden in combat, so CloseSecureTarget
+--     defers the Hide to PLAYER_REGEN_ENABLED when the player is in combat
+--     (a queue flag, flushed by the combat watcher), and combat entry
+--     closes the contact menu + Target row in the PLAYER_REGEN_DISABLED
+--     handler (which fires just before lockdown) so nothing protected is
+--     ever left to hide once the lockdown is live.
+local function inCombatLockdown()
+  local lockdown = rawget(_G, "InCombatLockdown")
+  if type(lockdown) == "function" then
+    local ok, locked = pcall(lockdown)
+    if ok and locked == true then return true end
+  end
+  if type(pkg.InCombat) == "function" then
+    local ok, locked = pcall(pkg.InCombat)
+    if ok and locked == true then return true end
+  end
+  return false
+end
+
+function Win.SecureTargetButton()
+  if type(W.secureTarget) == "table" then
+    return W.secureTarget
+  end
+  if inCombatLockdown() or type(W.frame) ~= "table" then
+    return nil
+  end
+  local cf = rawget(_G, "CreateFrame")
+  if type(cf) ~= "function" then
+    return nil
+  end
+  local ok, btn = pcall(cf, "Button", "MightiePackWhispersSecureTarget", W.frame,
+    "SecureActionButtonTemplate")
+  if not ok or type(btn) ~= "table" then
+    return nil
+  end
+  call(btn, "SetSize", 140, 22)
+  call(btn, "SetFrameStrata", "FULLSCREEN_DIALOG")
+  if type(btn.RegisterForClicks) == "function" then
+    pcall(btn.RegisterForClicks, btn, "LeftButtonUp")
+  end
+  if type(btn.SetAttribute) ~= "function" then
+    return nil
+  end
+  pcall(btn.SetAttribute, btn, "type", "macro")
+  local face = T.Fill(btn, "cardBg", { kind = "Frame", edge = "cardLine" })
+  if type(face) == "table" then
+    call(face, "SetAllPoints", btn)
+    call(face, "EnableMouse", false)
+  end
+  local label = T.Text(btn, "small", "textPrimary", "Target")
+  if type(label) == "table" then
+    call(label, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
+  end
+  -- A click on the secure row fires the macro on LeftButtonUp and then closes
+  -- the contact menu (and with it the catcher and this row). HookScript, never
+  -- SetScript: the SecureActionButtonTemplate owns the button's own OnClick.
+  if type(btn.HookScript) == "function" then
+    pcall(btn.HookScript, btn, "OnClick", function()
+      local menuHandle = W.contextMenu
+      if type(menuHandle) == "table" and type(menuHandle.IsOpen) == "function"
+        and menuHandle:IsOpen() then
+        Win.CloseContextMenu()
+      end
+    end)
+  end
+  -- Close the secure row with the menu however the menu goes away (row pick,
+  -- outside click, Escape, window hide).
+  local menu = type(W.contextMenu) == "table" and W.contextMenu.menu or nil
+  if type(menu) == "table" and type(menu.SetScript) == "function" then
+    local priorHide = nil
+    if type(menu.GetScript) == "function" then
+      local okH, fn = pcall(menu.GetScript, menu, "OnHide")
+      if okH and type(fn) == "function" then priorHide = fn end
+    end
+    pcall(menu.SetScript, menu, "OnHide", function(self)
+      if type(priorHide) == "function" then pcall(priorHide, self) end
+      Win.CloseSecureTarget()
+    end)
+  end
+  call(btn, "Hide")
+  W.secureTarget = btn
+  return btn
+end
+
+--- Show the secure Target row for `key` under the open contact menu. Returns
+--- the button, or nil when there is nothing to target, the menu is closed, or
+--- the player is in combat (in combat no secure row is built or updated).
+function Win.ShowSecureTarget(key)
+  local rt = W.rt
+  local Actions = W.Actions
+  if type(rt) ~= "table" or type(Actions) ~= "table" then return nil end
+  if type(key) ~= "string" or type(Actions.ContactOf) ~= "function" then return nil end
+  local menu = type(W.contextMenu) == "table" and W.contextMenu.menu or nil
+  if type(menu) ~= "table" or type(menu.IsShown) ~= "function" or menu:IsShown() ~= true then
+    return nil
+  end
+  if inCombatLockdown() then return nil end
+  local contact = Actions.ContactOf(rt, key)
+  if type(contact) ~= "table" or not contact.isCharacter then return nil end
+  if type(Actions.TargetRule) == "function" and Actions.TargetRule(rt, contact) ~= true then
+    return nil
+  end
+  local name = contact.name
+  if type(name) ~= "string" or name == "" then return nil end
+  local btn = Win.SecureTargetButton()
+  if type(btn) ~= "table" then return nil end
+  if not pcall(btn.SetAttribute, btn, "macrotext", "/targetexact " .. name) then
+    return nil
+  end
+  -- B-03 (Ruth blocker on efa0886): the row must draw ABOVE the open menu and
+  -- its full-screen outside-click catcher, or the click lands on the catcher —
+  -- its OnMouseDown closes the menu, OnHide runs CloseSecureTarget and the
+  -- LeftButtonUp macro never fires. The kit puts the menu on the face level
+  -- + 10 and the catcher one level under it, so ride the menu's own strata one
+  -- frame level above it — computed from the live menu, never a flat number.
+  if type(menu.GetFrameStrata) == "function" then
+    local okS, strata = pcall(menu.GetFrameStrata, menu)
+    if okS and type(strata) == "string" and strata ~= "" then
+      call(btn, "SetFrameStrata", strata)
+    end
+  end
+  if type(menu.GetFrameLevel) == "function" then
+    local okL, menuLvl = pcall(menu.GetFrameLevel, menu)
+    if okL and type(menuLvl) == "number" then
+      call(btn, "SetFrameLevel", menuLvl + 1)
+    end
+  end
+  call(btn, "ClearAllPoints")
+  call(btn, "SetPoint", "TOPLEFT", menu, "BOTTOMLEFT", 0, -4)
+  call(btn, "Show")
+  W._secureTargetKey = key
+  return btn
+end
+
+--- Hide the secure Target row. In combat the Hide is queued (a protected frame
+--- may not be hidden while locked down) and flushed on PLAYER_REGEN_ENABLED.
+function Win.CloseSecureTarget()
+  W._secureTargetKey = nil
+  local btn = W.secureTarget
+  if type(btn) ~= "table" then return false end
+  if inCombatLockdown() then
+    W._secureTargetHidePending = true
+    return false
+  end
+  W._secureTargetHidePending = nil
+  call(btn, "Hide")
+  return true
 end
 
 -- Is a point over the thread-header name cluster (class icon + name + status
@@ -7310,12 +7476,11 @@ local function ensureEmojiPalette()
   -- Same strata as the catcher, one level above it (see
   -- layerEmojiPalette) — set before the cells so they are born above it.
   layerEmojiPalette(palette, footer)
-  call(palette, "EnableKeyboard", true)
-  call(palette, "SetScript", "OnKeyDown", function(_, key)
-    if key == "ESCAPE" then
-      Win.CloseEmojiPalette()
-    end
-  end)
+  -- M-07 (Dec 29 2026): the palette carries NO EnableKeyboard — a
+  -- keyboard-enabled frame captures the keyboard, so typing while the palette
+  -- was open swallowed movement keys (W/A/S/D, arrows). ESC is handled by the
+  -- WINDOW frame (onKeyDown closes the palette first and consumes the press),
+  -- and the outside-click catcher closes the palette on any other click.
   local header = T.Text(palette, "small", "textMeta", "Emoji")
   if type(header) == "table" then
     sizeText(header, M.LABEL_SIZE)
@@ -8099,6 +8264,17 @@ function Win.AttachCombatWatcher()
   if type(frame.SetScript) == "function" then
     pcall(frame.SetScript, frame, "OnEvent", function(_, event)
       if event == "PLAYER_REGEN_DISABLED" then
+        -- B-03 (combat-entry hide): a protected secure button cannot be
+        -- hidden once combat lockdown is live, and PLAYER_REGEN_DISABLED
+        -- fires just BEFORE lockdown begins. Close the contact menu — and
+        -- with it the secure Target row (CloseContextMenu closes the menu,
+        -- whose OnHide runs CloseSecureTarget, then hides the row itself) —
+        -- NOW, while the Hide is still permitted, so a menu left open into
+        -- combat can never strand the protected Target button on screen. If
+        -- lockdown is somehow already true here, CloseSecureTarget queues
+        -- the Hide and the PLAYER_REGEN_ENABLED branch flushes it (no
+        -- double hide, no protected call inside lockdown).
+        Win.CloseContextMenu()
         -- Bundle B: hideOnCombat closes the window on combat start,
         -- alongside (not replacing) the auto-open queue rule — the
         -- unread stays in the store and re-opens the rail on regen.
@@ -8108,6 +8284,10 @@ function Win.AttachCombatWatcher()
           Win.ClearComposerFocus()
         end
       elseif event == "PLAYER_REGEN_ENABLED" then
+        -- B-03: a secure Target row's Hide requested in combat is flushed here.
+        if W._secureTargetHidePending == true then
+          Win.CloseSecureTarget()
+        end
         Win.RequestRefresh("combat")
       end
     end)
@@ -8121,47 +8301,19 @@ end
 -- Bindings under MightiePack — bindings are enumerated at startup, so a
 -- declaration is what lists it, not this Lua. The handler body in
 -- Bindings.xml calls Win.Toggle; this function installs the same global
--- handler and, only when the client has no binding for the id yet,
--- binds CTRL-O and saves it. The already-bound guard reads the real
--- lookup-by-command API, GetBindingKey(command); SaveBindings takes
--- the numeric binding set from GetCurrentBindingSet(), never a string.
--- Every call is guarded/fail-open: a missing or erroring API leaves
--- the declared default in place.
+-- handler.
+-- M-05 (Dec 29 2026): RegisterBinding writes NO binding. The old code called
+-- SetBinding("CTRL-O", id) + SaveBindings whenever GetBindingKey answered nil
+-- — which is also what a user-unbound key answers — so a player who had
+-- unbound CTRL-O, or claimed it for another command, got it silently rewritten
+-- on every load. The Bindings.xml default is the only source of the default
+-- key now; the client applies it on a first run and never overrides a
+-- player's choice.
 Win.BINDING_ID = "MIGHTIEPACK_WHISPERS_TOGGLE"
 
 function Win.RegisterBinding()
   _G[Win.BINDING_ID] = function()
     Win.Toggle()
-  end
-  local lockdown = rawget(_G, "InCombatLockdown")
-  if type(lockdown) == "function" then
-    local ok, locked = pcall(lockdown)
-    if ok and locked then
-      return false
-    end
-  end
-  local getBindingKey = rawget(_G, "GetBindingKey")
-  if type(getBindingKey) == "function" then
-    local ok, bound = pcall(getBindingKey, Win.BINDING_ID)
-    if ok and type(bound) == "string" and bound ~= "" then
-      W._bindingRegistered = true
-      return true
-    end
-  end
-  local setBinding = rawget(_G, "SetBinding")
-  if type(setBinding) ~= "function" then
-    return false
-  end
-  if not pcall(setBinding, "CTRL-O", Win.BINDING_ID) then
-    return false
-  end
-  local save = rawget(_G, "SaveBindings")
-  local currentSet = rawget(_G, "GetCurrentBindingSet")
-  if type(save) == "function" and type(currentSet) == "function" then
-    local ok, bindingSet = pcall(currentSet)
-    if ok and type(bindingSet) == "number" then
-      pcall(save, bindingSet)
-    end
   end
   W._bindingRegistered = true
   return true

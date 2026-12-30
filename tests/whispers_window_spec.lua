@@ -150,6 +150,7 @@ end
 
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
+local Strict = dofile(root .. "/tests/support/strictmocks.lua")
 tinsert, tremove, tsort, format = table.insert, table.remove, table.sort, string.format
 format = string.format
 
@@ -916,27 +917,27 @@ do
   -- Moderation adds the block rows after Ignore (for 1 day / 1 week /
   -- Forever) in the same first section.
   check(table.concat(labels, "|")
-    == "Invite to Party|Invite to Guild|Target|Add Friend|Ignore|Block for 1 day|Block for 1 week|Block forever|Mark as unread|Unpin|Mute|[ ] Notify when online|Set nickname…|Edit note…|Export conversation|Delete",
+    == "Invite to Party|Invite to Guild|Add Friend|Ignore|Block for 1 day|Block for 1 week|Block forever|Mark as unread|Unpin|Mute|[ ] Notify when online|Set nickname…|Edit note…|Export conversation|Delete",
     "the full menu order by state — got " .. table.concat(labels, "|"))
-  check(rows[9]:GetText() == "Mark as unread",
+  check(rows[8]:GetText() == "Mark as unread",
     "the open (selected) thread is read, so the row offers Mark as unread")
   alice.unreadCount = 4
   menu:Close()
   row:GetScript("OnMouseDown")(row, "RightButton")
   rows = menu.rows
-  check(rows[9]:GetText() == "Mark read", "an unread thread offers Mark read")
-  check(rows[10]:GetText() == "Unpin", "a pinned thread offers Unpin")
-  check(rows[9]._entry.section == true, "the conversation section opens with a rule")
-  check(rows[16] and rows[16]._entry ~= nil and rows[16]._entry.value == "delete"
-    and rows[16]._entry.danger == true,
+  check(rows[8]:GetText() == "Mark read", "an unread thread offers Mark read")
+  check(rows[9]:GetText() == "Unpin", "a pinned thread offers Unpin")
+  check(rows[8]._entry.section == true, "the conversation section opens with a rule")
+  check(rows[15] and rows[15]._entry ~= nil and rows[15]._entry.value == "delete"
+    and rows[15]._entry.danger == true,
     "the Delete row is the danger row (a rule above it)")
   -- Every game row is DISABLED in the mock: no client predicates answer.
-  for i = 1, 5 do
+  for i = 1, 4 do
     check(rows[i]:IsEnabled() == false,
       "fail closed: row " .. i .. " (" .. tostring(labels[i]) .. ") is disabled with no client answer")
   end
   -- The block rows need no client API (they write the module's own list).
-  for i = 6, 8 do
+  for i = 5, 7 do
     check(rows[i]:IsEnabled() == true,
       "the block rows are available with no client API (row " .. i .. ")")
   end
@@ -3577,8 +3578,8 @@ do
     and math.abs(delBtn.backdropColor[4] - 0.14) < 0.002,
     "W-02. the danger stays on the hover wash (dangerWash = dangerMuted @0.14)")
   delBtn:GetScript("OnLeave")(delBtn)
-  check(mrows[10]:GetText() == "Unpin" and mrows[10]._label.color ~= nil
-    and math.abs(mrows[10]._label.color[1] - token("text")[1]) < 0.002,
+  check(mrows[9]:GetText() == "Unpin" and mrows[9]._label.color ~= nil
+    and math.abs(mrows[9]._label.color[1] - token("text")[1]) < 0.002,
     "W-02. the pinned row offers Unpin in the plain text tier (gold stays on washes)")
   -- A disabled row (the mock has no client predicates) paints the kit's
   -- textMuted @ T.alpha.disabled face — never a dead click that still reads lit.
@@ -4873,9 +4874,9 @@ do
   row:GetScript("OnMouseDown")(row, "RightButton")
   check(W5.contextMenu:IsOpen() == true, "W34. right-clicking the row opens the context menu")
   local rowMenu = W5.contextMenu.rows
-  -- Moderation adds three block rows after Ignore, so Mark read is row 9 and
-  -- Pin to top is row 10.
-  local pinRow5, readRow5 = rowMenu[10], rowMenu[9]
+  -- Moderation adds three block rows after Ignore, so Mark read is row 8 and
+  -- Pin to top is row 9 (B-03: there is no Target row).
+  local pinRow5, readRow5 = rowMenu[9], rowMenu[8]
   check(pinRow5 ~= nil and pinRow5:GetText() == "Pin to top" and readRow5:GetText() == "Mark read",
     "W34. an unpinned, unread thread offers Pin to top + Mark read")
   pinRow5:GetScript("OnClick")(pinRow5)
@@ -4883,14 +4884,14 @@ do
   check(W5.contextMenu:IsOpen() == false, "W34. choosing a row closes the menu")
   row:GetScript("OnMouseDown")(row, "RightButton")
   rowMenu = W5.contextMenu.rows
-  check(rowMenu[10]:GetText() == "Unpin", "W34. the pinned thread's row now reads Unpin")
-  rowMenu[9]:GetScript("OnClick")(rowMenu[9])
+  check(rowMenu[9]:GetText() == "Unpin", "W34. the pinned thread's row now reads Unpin")
+  rowMenu[8]:GetScript("OnClick")(rowMenu[8])
   check(e1.unreadCount == 0, "W34. the menu's Mark read marks that row's thread read")
   -- Mark as unread flips the label and the state back.
   row:GetScript("OnMouseDown")(row, "RightButton")
   rowMenu = W5.contextMenu.rows
-  check(rowMenu[9]:GetText() == "Mark as unread", "W34. a read thread offers Mark as unread")
-  rowMenu[9]:GetScript("OnClick")(rowMenu[9])
+  check(rowMenu[8]:GetText() == "Mark as unread", "W34. a read thread offers Mark as unread")
+  rowMenu[8]:GetScript("OnClick")(rowMenu[8])
   check(e1.unreadCount == 1, "W34. Mark as unread sets the unread count")
   -- A held "+ New" draft: the menu offers only "Discard draft" (danger).
   local draftKey = Win5.StartConversationWith("Newguy")
@@ -5196,34 +5197,35 @@ do
     "W35. the context menu opens at a point (cursor-anchored)")
   local mrows = W.contextMenu.rows
   -- Bundle A-2 adds five conversation rows and Moderation adds three block
-  -- rows, so the danger row is the last one (row 16); the section rule still
-  -- opens the conversation section at row 9.
-  check(type(mrows[16]) == "table" and mrows[16]._entry.value == "delete",
+  -- rows, so the danger row is the last one (row 15 — B-03 removed the
+  -- unprotected Target row); the section rule still opens the conversation
+  -- section at row 8.
+  check(type(mrows[15]) == "table" and mrows[15]._entry.value == "delete",
     "precondition: the Delete row is built")
+  local _, _, _, _, r4y = mrows[4]:GetPoint(1)
   local _, _, _, _, r5y = mrows[5]:GetPoint(1)
   local _, _, _, _, r6y = mrows[6]:GetPoint(1)
   local _, _, _, _, r7y = mrows[7]:GetPoint(1)
-  local _, _, _, _, r9y = mrows[9]:GetPoint(1)
-  local _, _, _, _, r15y = mrows[15]:GetPoint(1)
-  local _, _, _, _, r16y = mrows[16]:GetPoint(1)
-  check(r5y == -(T.space.xs + 4 * T.space.lg),
-    "precondition: the game-action rows sit at the plain stack pitch (xs + (i-1)*lg)")
   local _, _, _, _, r8y = mrows[8]:GetPoint(1)
-  check(r6y == r5y - T.space.lg and r7y == r6y - T.space.lg and r8y == r7y - T.space.lg,
-    "W35. the block rows sit in the game-action section at the 24px pitch")
-  check(r9y == -(T.space.xs + 8 * T.space.lg + T.space.xs + T.space.hair + T.space.xs),
+  local _, _, _, _, r14y = mrows[14]:GetPoint(1)
+  local _, _, _, _, r15y = mrows[15]:GetPoint(1)
+  check(r4y == -(T.space.xs + 3 * T.space.lg),
+    "precondition: the game-action rows sit at the plain stack pitch (xs + (i-1)*lg)")
+  check(r5y == r4y - T.space.lg and r6y == r5y - T.space.lg and r7y == r6y - T.space.lg,
+    "W35. the game-action rows continue at the 24px pitch (block rows at 5-7)")
+  check(r8y == -(T.space.xs + 7 * T.space.lg + T.space.xs + T.space.hair + T.space.xs),
     "W35. the conversation section's rule pushes its first row down by 4 + 1 + 4 = 9px — got "
-      .. tostring(r9y))
-  check(r9y == r8y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
+      .. tostring(r8y))
+  check(r8y == r7y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
     "W35. the conversation section rule sits one 24px row under Block forever")
-  for index = 10, 15 do
+  for index = 9, 14 do
     local prevY = select(5, mrows[index - 1]:GetPoint(1))
     local _, _, _, _, rowY = mrows[index]:GetPoint(1)
     check(rowY == prevY - T.space.lg,
       "W35. the conversation rows " .. index .. " keep the 24px pitch")
   end
-  check(r16y == r15y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
-    "W35. the Delete row's own danger rule pushes it down by 9px — got " .. tostring(r16y))
+  check(r15y == r14y - T.space.lg - T.space.xs - T.space.hair - T.space.xs,
+    "W35. the Delete row's own danger rule pushes it down by 9px — got " .. tostring(r15y))
   check(W.contextMenu.menu:GetWidth() == M.MENU_WIDTH,
     "W35. the context menu is MENU_WIDTH (160) wide")
   -- The menu closes through Escape (consuming the press), a click elsewhere,
@@ -5406,9 +5408,11 @@ do
   -- conversation rows still work. Nothing throws.
   local rows, order = menuRowsFor("wow::WOW::alice")
   check(table.concat(order, ",")
-    == "invite_party,invite_guild,target,add_friend,ignore,block_day,block_week,block_forever,toggle_read,pin,mute,notify_online,set_nickname,edit_note,export,delete",
-    "W37. the menu model is sectioned in order — got " .. table.concat(order, ","))
-  for _, v in ipairs({ "invite_party", "invite_guild", "target", "add_friend", "ignore" }) do
+    == "invite_party,invite_guild,add_friend,ignore,block_day,block_week,block_forever,toggle_read,pin,mute,notify_online,set_nickname,edit_note,export,delete",
+    "W37. the menu model is sectioned in order, with NO Target row — got " .. table.concat(order, ","))
+  check(rows.target == nil,
+    "W37. B-03: the unprotected contact menu carries no Target row (TargetUnit is protected)")
+  for _, v in ipairs({ "invite_party", "invite_guild", "add_friend", "ignore" }) do
     check(enabled(rows, v) == false, "W37. fail closed: " .. v .. " is disabled with no client predicates")
     check(Actions.SelectGame(rt, "wow::WOW::alice", v) == false,
       "W37. fail closed: running " .. v .. " with no client API returns false without throwing")
@@ -5444,20 +5448,17 @@ do
   W.contextMenu:Close()
 
   -- ── Inject the client's own surfaces.
-  local api = { invited = {}, guildInvited = {}, targeted = {}, addedFriends = {}, ignoredAdds = {}, ignoredDels = {} }
+  -- IMP-02 (Dec 29 2026): the friend list is the STRICT mock — a table first
+  -- argument throws the way the 1.60.1 client refuses it (B-01).
+  local api = { invited = {}, guildInvited = {}, addedFriends = {}, ignoredAdds = {}, ignoredDels = {} }
   local friends = {
     Alice = { connected = true },
     Bob = { connected = false },
   }
   local ignored = { Carol = true }
   local canGuild = true
-  _G.C_FriendList = {
-    GetFriendInfo = function(_, name) return friends[name] end,
-    IsIgnored = function(_, name) return ignored[name] == true end,
-    AddFriend = function(_, name) api.addedFriends[#api.addedFriends + 1] = name; return true end,
-    AddIgnore = function(_, name) api.ignoredAdds[#api.ignoredAdds + 1] = name; return true end,
-    DelIgnore = function(_, name) api.ignoredDels[#api.ignoredDels + 1] = name; return true end,
-  }
+  local friendState = { friends = friends, ignored = ignored }
+  _G.C_FriendList = Strict.friendList(friendState)
   _G.CanGuildInvite = function() return canGuild end
   _G.InviteUnit = function(name) api.invited[#api.invited + 1] = name end
   _G.GuildInvite = function(name) api.guildInvited[#api.guildInvited + 1] = name end
@@ -5485,7 +5486,7 @@ do
   rows = menuRowsFor("wow::WOW::alice")
   check(enabled(rows.invite_party) == true, "W37. Invite to Party is enabled for an online same-faction friend")
   check(enabled(rows.invite_guild) == true, "W37. Invite to Guild is enabled with CanGuildInvite + character + online + same faction")
-  check(enabled(rows.target) == true, "W37. Target is enabled for an online character contact")
+  check(rows.target == nil, "W37. B-03: no Target row even for an online character contact")
   check(enabled(rows.add_friend) == false, "W37. Add Friend is disabled when the contact is already a friend")
   check(enabled(rows.ignore) == true and rows.ignore:GetText() == "Ignore",
     "W37. Ignore is offered (not yet ignored) once the friend list answers")
@@ -5496,32 +5497,83 @@ do
   check(#api.guildInvited == 1 and api.guildInvited[1] == "Alice", "W37. Invite to Guild calls GuildInvite(name)")
   rows = menuRowsFor("wow::WOW::alice")
   rows.ignore:GetScript("OnClick")(rows.ignore)
-  check(#api.ignoredAdds == 1 and api.ignoredAdds[1] == "Alice", "W37. Ignore calls C_FriendList.AddIgnore(name)")
+  check(#friendState.addedIgnores == 1 and friendState.addedIgnores[1] == "Alice",
+    "W37. Ignore calls C_FriendList.AddIgnore(name)")
 
-  -- ── Bob: a friend who is OFFLINE — the invites and Target stay disabled.
+  -- ── Bob: a friend who is OFFLINE — the invites stay disabled.
   rows = menuRowsFor("wow::WOW::bob")
   check(enabled(rows.invite_party) == false, "W37. Invite to Party is disabled for an offline contact")
   check(enabled(rows.invite_guild) == false, "W37. Invite to Guild is disabled for an offline contact")
-  check(enabled(rows.target) == false, "W37. Target is disabled for an offline contact")
+  check(rows.target == nil, "W37. B-03: no Target row for an offline contact either")
 
   -- ── Carol: Horde (other faction) and ignored → Unignore label, faction rule.
   rows = menuRowsFor("wow::WOW::carol")
   check(rows.ignore:GetText() == "Unignore" and enabled(rows.ignore) == true,
     "W37. the Ignore row reads Unignore when the contact is ignored")
   rows.ignore:GetScript("OnClick")(rows.ignore)
-  check(#api.ignoredDels == 1 and api.ignoredDels[1] == "Carol", "W37. Unignore calls C_FriendList.DelIgnore(name)")
+  check(#friendState.removedIgnores == 1 and friendState.removedIgnores[1] == "Carol",
+    "W37. Unignore calls C_FriendList.DelIgnore(name)")
   check(enabled(rows.invite_party) == false, "W37. a different-faction contact cannot be invited to the party")
 
-  -- ── Dan: a non-friend character who answers online → Add Friend offered.
+  -- ── Dan: a non-friend character who answers online → Add Friend offered,
+  -- and the SEPARATE secure Target row appears under the open menu (B-03).
   rows = menuRowsFor("wow::WOW::dan")
   check(enabled(rows.add_friend) == true, "W37. Add Friend is offered for a contact who is not already a friend")
   check(enabled(rows.invite_party) == true, "W37. Invite to Party works for a non-friend online same-faction character")
-  check(enabled(rows.target) == true, "W37. Target works for a non-friend online character")
+  check(rows.target == nil, "W37. B-03: no unprotected Target row for the online character")
+  local secureTarget = W.secureTarget
+  check(type(secureTarget) == "table",
+    "W37. B-03: a separate SecureActionButton row is built out of combat for an online character")
+  if type(secureTarget) == "table" and type(secureTarget.GetAttribute) == "function" then
+    check(secureTarget:GetAttribute("type") == "macro",
+      "W37. B-03: the secure row is a macro SecureActionButton")
+    check(secureTarget:GetAttribute("macrotext") == "/targetexact Dan",
+      "W37. B-03: the secure row runs /targetexact <name> (got "
+        .. tostring(secureTarget:GetAttribute("macrotext")) .. ")")
+    check(secureTarget:IsShown() == true, "W37. B-03: the secure row is shown while the menu is open")
+    check(secureTarget:GetParent() == W.frame and W.contextMenu.menu ~= secureTarget,
+      "W37. B-03: the secure row is its own frame, separate from the unprotected menu")
+  end
   rows.add_friend:GetScript("OnClick")(rows.add_friend)
-  check(#api.addedFriends == 1 and api.addedFriends[1] == "Dan", "W37. Add Friend calls C_FriendList.AddFriend(name)")
+  check(#friendState.addedFriends == 1 and friendState.addedFriends[1] == "Dan",
+    "W37. Add Friend calls C_FriendList.AddFriend(name)")
+
+  -- B-03: in combat the secure Target row is ABSENT (skip/omit — no secure row
+  -- is built, shown or re-attributed while locked down).
+  W.contextMenu:Close()
+  _G.InCombatLockdown = function() return true end
   rows = menuRowsFor("wow::WOW::dan")
-  rows.target:GetScript("OnClick")(rows.target)
-  check(#api.targeted == 1 and api.targeted[1] == "Dan", "W37. Target calls TargetUnit(name)")
+  check(rows.target == nil, "W37. B-03: no Target row in the unprotected menu in combat")
+  check(type(W.secureTarget) == "table" and W.secureTarget:IsShown() == false,
+    "W37. B-03: the secure Target row is absent in combat")
+  check(Win.ShowSecureTarget("wow::WOW::dan") == nil,
+    "W37. B-03: ShowSecureTarget refuses in combat (no secure row built or updated)")
+  W.contextMenu:Close()
+  _G.InCombatLockdown = function() return false end
+
+  -- ── B-03 source scan: NO unprotected handler anywhere calls the protected
+  -- TargetUnit / TargetByName; the Target affordance is the secure macro row.
+  local function readWhisperFile(name)
+    local f = io.open(root .. "/MightiePack/Modules/Whispers/" .. name, "r")
+    local text = f and f:read("*a") or ""
+    if f then f:close() end
+    return text
+  end
+  for _, name in ipairs({ "Actions.lua", "Window.lua", "Core.lua", "Who.lua" }) do
+    local text = readWhisperFile(name)
+    check(text ~= "", "W37. B-03: read " .. name)
+    check(text:find("TargetUnit(", 1, true) == nil,
+      "W37. B-03: " .. name .. " never calls TargetUnit()")
+    check(text:find("TargetByName(", 1, true) == nil,
+      "W37. B-03: " .. name .. " never calls TargetByName()")
+  end
+  local actionsSrc = readWhisperFile("Actions.lua")
+  check(actionsSrc:find("function Actions.Target(", 1, true) == nil,
+    "W37. B-03: Actions.lua carries no unprotected Target action")
+  local windowSrc = readWhisperFile("Window.lua")
+  check(windowSrc:find("SecureActionButtonTemplate", 1, true) ~= nil
+    and windowSrc:find("/targetexact ", 1, true) ~= nil,
+    "W37. B-03: Window.lua builds the secure /targetexact row")
 
   -- ── Guild rights: CanGuildInvite false → Invite to Guild disabled.
   canGuild = false
@@ -5763,6 +5815,195 @@ do
 
   _G.GetCursorPosition = nil
   end
+end
+
+-- ── W37b: B-03 secure Target row CLICK-THROUGH (Ruth blocker on efa0886) ────
+-- The secure Target row must draw ABOVE the open contact menu AND the kit's
+-- full-screen outside-click catcher, and a click at the row's centre must
+-- resolve to the row — not the catcher. At efa0886 the row was born one level
+-- over W.frame (level 3) while the menu sat at faceLvl+10 (level 13) and the
+-- catcher at menuLvl-1 (level 12) in the same FULLSCREEN_DIALOG strata, so the
+-- click landed on the catcher: its OnMouseDown runs closeMenu -> OnHide ->
+-- CloseSecureTarget and the LeftButtonUp /targetexact macro never fires.
+do
+  local world = freshWorld({ clock = { now = 5000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local dan = addConversation(world, "wow::WOW::dan", {
+    channel = "WOW", displayName = "Dan", contactDisplayName = "Dan", factionName = "Alliance",
+  })
+  dan.messages = { { id = "d1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Dan" } }
+  -- Dan: a character contact the client reports online (the friend list is
+  -- the STRICT mock — a table first argument throws, B-01/IMP-02).
+  _G.C_FriendList = Strict.friendList({ friends = { Dan = { connected = true } }, ignored = {} })
+  _G.UnitName = function(unit) if unit == "player" then return "Tester" end return nil end
+  _G.UnitFactionGroup = function(unit) if unit == "player" then return "Alliance" end return nil end
+  _G.UnitIsConnected = function(name) if name == "Dan" then return true end return nil end
+  _G.IsInGroup = function() return false end
+  _G.IsInRaid = function() return false end
+  _G.GetNumGroupMembers = function() return 0 end
+  _G.UnitInParty = function() return false end
+  _G.UnitInRaid = function() return false end
+  _G.GetNumGuildMembers = function() return 1 end
+  _G.GetGuildRosterInfo = function(index) if index == 1 then return "Tester" end return nil end
+  _G.InCombatLockdown = function() return false end
+  Win.Show()
+  check(Win.OpenContextMenu("wow::WOW::dan", "rail", 600, 500) == true,
+    "W37b. precondition: the contact menu opens for Dan")
+  local menu = W.contextMenu and W.contextMenu.menu
+  local btn = W.secureTarget
+  check(type(menu) == "table" and type(btn) == "table" and btn:IsShown() == true,
+    "W37b. precondition: the secure Target row is shown under the open menu")
+  -- The kit's pooled full-screen outside-click catcher (the same scan the W37
+  -- block above uses): a Button on UIParent, all points on UIParent, OnMouseDown.
+  local catcher = nil
+  for _, fr in ipairs(C.allFrames or {}) do
+    if type(fr) == "table" and fr.kind == "Button" and fr:GetParent() == UIParent
+      and fr:GetAllPoints() == UIParent and type(fr.GetScript) == "function"
+      and fr:GetScript("OnMouseDown") ~= nil then
+      catcher = fr
+    end
+  end
+  check(catcher ~= nil and catcher:IsShown() == true,
+    "W37b. precondition: the outside-click catcher is shown over the whole screen")
+  if type(menu) == "table" and type(btn) == "table" and type(catcher) == "table" then
+    -- Draw order: the row's frame level is computed from the live menu (menu
+    -- level + 1), never a flat number, and it is above BOTH the menu and the
+    -- catcher — same strata family, higher level.
+    check(btn:GetFrameStrata() == menu:GetFrameStrata(),
+      "W37b. the secure Target row rides the menu's own strata (row "
+        .. tostring(btn:GetFrameStrata()) .. ", menu " .. tostring(menu:GetFrameStrata()) .. ")")
+    check(btn:GetFrameLevel() == menu:GetFrameLevel() + 1,
+      "W37b. the secure Target row is one frame level above the menu — computed, not hard-coded (row "
+        .. tostring(btn:GetFrameLevel()) .. ", menu " .. tostring(menu:GetFrameLevel()) .. ")")
+    check(C.DrawsAbove(btn, catcher),
+      "W37b. the secure Target row draws ABOVE the outside-click catcher (row "
+        .. tostring(btn:GetFrameStrata()) .. " L" .. tostring(btn:GetFrameLevel()) .. ", catcher "
+        .. tostring(catcher:GetFrameStrata()) .. " L" .. tostring(catcher:GetFrameLevel()) .. ")")
+    check(C.DrawsAbove(btn, menu),
+      "W37b. the secure Target row draws above the contact menu itself")
+    check(C.DrawsAbove(catcher, btn) == false,
+      "W37b. the outside-click catcher does NOT draw above the secure Target row")
+    -- Mouse-hit resolution at the row's centre (C.MouseOwnerAt is the client's
+    -- GetMouseFocus at that point — the same probe Ruth ran on efa0886).
+    local cx, cy = C.Centre(btn)
+    local owner = C.MouseOwnerAt(cx, cy)
+    check(owner == btn,
+      "W37b. a click at the secure Target row's centre belongs to the ROW, not the catcher — owner "
+        .. tostring(owner and owner.Name) .. "/" .. tostring(owner and owner.kind)
+        .. " (row " .. tostring(btn:GetFrameStrata()) .. " L" .. tostring(btn:GetFrameLevel())
+        .. ", menu " .. tostring(menu:GetFrameStrata()) .. " L" .. tostring(menu:GetFrameLevel())
+        .. ", catcher " .. tostring(catcher:GetFrameStrata()) .. " L" .. tostring(catcher:GetFrameLevel()) .. ")")
+    check(owner ~= catcher, "W37b. the outside-click catcher is NOT the mouse owner at the Target row")
+    check(btn:GetAttribute("macrotext") == "/targetexact Dan",
+      "W37b. the row carries /targetexact Dan (got " .. tostring(btn:GetAttribute("macrotext")) .. ")")
+    check(type(btn.clicks) == "table" and btn.clicks[1] == "LeftButtonUp",
+      "W37b. the row fires on LeftButtonUp (got " .. tostring(btn.clicks and btn.clicks[1]) .. ")")
+    if owner == btn then
+      -- A click through the resolved owner: the SecureActionButtonTemplate runs
+      -- the macro on LeftButtonUp, then the button's OnClick (the addon's
+      -- HookScript post-hook) closes the menu. The catcher never fires.
+      C.FireScript(owner, "OnClick", "LeftButtonUp")
+      check(W.contextMenu:IsOpen() == false,
+        "W37b. clicking the Target row closes the contact menu cleanly")
+      check(catcher:IsShown() == false, "W37b. the catcher hides with the menu")
+      check(btn:IsShown() == false,
+        "W37b. the secure Target row hides after the click (CloseSecureTarget via OnHide)")
+      check(W._secureTargetKey == nil and W._contextMenuKey == nil,
+        "W37b. the menu and secure-row state clear on the click")
+    end
+  end
+  W.contextMenu:Close()
+  Win.Hide()
+end
+
+-- ── W37c: B-03 combat-entry hide (card t_c35ce91e) ──────────────────────────
+-- PLAYER_REGEN_DISABLED fires just BEFORE combat lockdown, so it is the last
+-- moment a protected SecureActionButtonTemplate row can be hidden. With the
+-- contact menu open and the Target row showing, combat entry must close the
+-- menu AND hide the Target row right there — a protected button must never be
+-- left on screen to be hidden once InCombatLockdown() is true.
+-- At efa0886 (and 54f707d) the disabled branch ran only hideOnCombat /
+-- ClearComposerFocus: the menu stayed open, the Target row stayed shown, and
+-- the protected button was stranded through the whole fight.
+do
+  local world = freshWorld({ clock = { now = 6000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local dan = addConversation(world, "wow::WOW::dan", {
+    channel = "WOW", displayName = "Dan", contactDisplayName = "Dan", factionName = "Alliance",
+  })
+  dan.messages = { { id = "d1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Dan" } }
+  _G.C_FriendList = Strict.friendList({ friends = { Dan = { connected = true } }, ignored = {} })
+  _G.UnitName = function(unit) if unit == "player" then return "Tester" end return nil end
+  _G.UnitFactionGroup = function(unit) if unit == "player" then return "Alliance" end return nil end
+  _G.UnitIsConnected = function(name) if name == "Dan" then return true end return nil end
+  _G.IsInGroup = function() return false end
+  _G.IsInRaid = function() return false end
+  _G.GetNumGroupMembers = function() return 0 end
+  _G.UnitInParty = function() return false end
+  _G.UnitInRaid = function() return false end
+  _G.GetNumGuildMembers = function() return 1 end
+  _G.GetGuildRosterInfo = function(index) if index == 1 then return "Tester" end return nil end
+  local combat = false
+  _G.InCombatLockdown = function() return combat end
+  Win.Show()
+  check(Win.OpenContextMenu("wow::WOW::dan", "rail", 600, 500) == true,
+    "W37c. precondition: the contact menu opens for Dan")
+  local menu = W.contextMenu and W.contextMenu.menu
+  local btn = W.secureTarget
+  check(type(menu) == "table" and type(btn) == "table" and btn:IsShown() == true,
+    "W37c. precondition: the secure Target row is shown under the open menu")
+  check(btn.secure == true,
+    "W37c. precondition: the Target row is a PROTECTED frame (SecureActionButtonTemplate)")
+  local combatFrame = W._combatFrame
+  check(type(combatFrame) == "table" and type(combatFrame.GetScript) == "function",
+    "W37c. the combat watcher frame exists")
+  -- (1) Combat entry. PLAYER_REGEN_DISABLED fires first, while the client's
+  -- lockdown flag is still false (the event precedes the lockdown); then the
+  -- lockdown goes live for the rest of the fight.
+  C.protectedCalls = {}
+  combat = false
+  combatFrame:GetScript("OnEvent")(combatFrame, "PLAYER_REGEN_DISABLED")
+  combat = true
+  check(btn:IsShown() == false,
+    "W37c. combat entry HIDES the secure Target row (IsShown false) — a protected button left shown here is stranded for the whole fight")
+  check(W.contextMenu:IsOpen() == false and menu:IsShown() == false,
+    "W37c. combat entry closes the contact menu (IsOpen false, menu hidden)")
+  check(W._secureTargetKey == nil and W._contextMenuKey == nil,
+    "W37c. combat entry clears the menu and secure-row state")
+  check(#C.protectedCalls == 0,
+    "W37c. no Show/Hide was called on a protected frame while lockdown is true (got "
+      .. tostring(#C.protectedCalls) .. ": " .. tostring(C.protectedCalls[1] and C.protectedCalls[1].action) .. ")")
+  -- (2) The deferred path still works: re-open the menu out of combat, then a
+  -- hide requested while lockdown IS live must queue (zero protected calls in
+  -- lockdown) and PLAYER_REGEN_ENABLED must flush it once.
+  combat = false
+  Win.OpenContextMenu("wow::WOW::dan", "rail", 600, 500)
+  check(btn:IsShown() == true and W.contextMenu:IsOpen() == true,
+    "W37c. precondition: re-opening the menu out of combat shows the row again")
+  combat = true
+  Win.CloseSecureTarget()
+  check(btn:IsShown() == true and W._secureTargetHidePending == true,
+    "W37c. a hide requested in lockdown is QUEUED (row still shown, pending set)")
+  check(#C.protectedCalls == 0,
+    "W37c. CloseSecureTarget makes no protected Hide call while lockdown is true (got "
+      .. tostring(#C.protectedCalls) .. ")")
+  Win.CloseContextMenu()
+  check(W._secureTargetKey == nil and W._contextMenuKey == nil,
+    "W37c. closing the menu in lockdown clears its state without touching the protected frame")
+  check(#C.protectedCalls == 0,
+    "W37c. closing the menu in lockdown makes no protected Show/Hide call (got "
+      .. tostring(#C.protectedCalls) .. ")")
+  combat = false
+  combatFrame:GetScript("OnEvent")(combatFrame, "PLAYER_REGEN_ENABLED")
+  check(btn:IsShown() == false and W._secureTargetHidePending == nil,
+    "W37c. PLAYER_REGEN_ENABLED flushes the queued hide (row hidden, pending cleared)")
+  check(#C.protectedCalls == 0,
+    "W37c. the flush runs out of lockdown — zero protected calls recorded (got "
+      .. tostring(#C.protectedCalls) .. ")")
+  W.contextMenu:Close()
+  Win.Hide()
 end
 
 -- ── W38: Layout B Defect 2 — the phantom right panel / exact width geometry ──

@@ -39,10 +39,11 @@
 --     through C_FriendList.GetFriendInfo(name).connected) and
 --     BN_FRIEND_ACCOUNT_ONLINE / BN_FRIEND_ACCOUNT_OFFLINE (a Battle.net
 --     account id, matched against conversation.bnetAccountID);
---   * a /who answer for a name we asked about (WHO_LIST_UPDATE, read through
---     C_FriendList.GetNumWhoResults / GetWhoInfo): the name in the answer is
---     online; a name query that ANSWERS without the name is offline. A query
---     that never answers leaves presence unknown.
+--   * a /who answer for a name we asked about — read through
+--     C_FriendList.GetNumWhoResults / GetWhoInfo on WHO_LIST_UPDATE, or parsed
+--     from the client's chat line while our query is pending (M-02): the name
+--     in the answer is online; a name query that ANSWERS without the name is
+--     offline. A query that never answers leaves presence unknown.
 -- "Notify when online" listens to both — the same transition rule the original
 -- uses (OnlineWatch): session-only, the first observation of a contact only
 -- records its state, and only an observed offline -> online change announces.
@@ -260,8 +261,321 @@ function Who.LevelColor(level)
 end
 
 -- ── Asking ───────────────────────────────────────────────────────────────────
+-- M-02 (reworked Dec 29 2026 from Jeremy's 1.60.1 probes): a quiet /who.
+--   * NEVER toggle the client's who-to-UI switch (the 1.60.1 setter opens
+--     the Looking For Group panel; every thread click would pop it).
+--   * With the Who frame hidden the client answers in chat:
+--       [Merciful Mightie]: Level 55 Undead Paladin <Guild> - Tirisfal Glades
+--       1 player total
+--     (guildless: [Merciful Mightie]: Level 55 Undead Paladin - Zone; names
+--     are First Surname — UnitName("player") is "Merciful", the who line
+--     carries the full "Merciful Mightie").
+--   * So while OUR query is pending, a CHAT_MSG_SYSTEM message filter parses
+--     that answer line into the same answer path WHO_LIST_UPDATE uses
+--     (presence, level, race, class, guild, zone) and returns true to
+--     suppress the line and its "N player(s) total" line. The filter is
+--     removed on the result or the timeout, and never suppresses anything
+--     when no query of ours is pending or the line is not our query's (the
+--     player's own /who prints to chat untouched).
+
+local function trimText(value)
+  if type(value) ~= "string" then
+    return nil
+  end
+  local trimmed = string.match(value, "^%s*(.-)%s*$")
+  if trimmed == nil or trimmed == "" then
+    return nil
+  end
+  return trimmed
+end
+
+local function cleanText(value)
+  return trimText(withoutSecret(value))
+end
+
+-- ChatFrame filter API (nil-guarded: the harness may lack it).
+local function chatFilterApi(kind)
+  local fn = rawget(_G, "ChatFrame_" .. kind .. "MessageEventFilter")
+  if type(fn) == "function" then
+    return fn
+  end
+  local util = rawget(_G, "ChatFrameUtil")
+  if type(util) == "table" and type(util[kind .. "MessageEventFilter"]) == "function" then
+    return util[kind .. "MessageEventFilter"]
+  end
+  return nil
+end
+
+-- Register the pending query's CHAT_MSG_SYSTEM filter. Returns whether a
+-- filter is registered for the query.
+function Who.AddChatFilter(rt)
+  if type(rt) ~= "table" or rt.whoInFlight == nil then
+    return false
+  end
+  if type(rt.whoChatFilterFn) == "function" then
+    return true
+  end
+  local add = chatFilterApi("Add")
+  if add == nil then
+    return false
+  end
+  local fn = function(_, event, ...)
+    if event ~= "CHAT_MSG_SYSTEM" then
+      return false
+    end
+    return Who.HandleChatSystemLine(rt, ...)
+  end
+  local ok = pcall(add, "CHAT_MSG_SYSTEM", fn)
+  if not ok then
+    return false
+  end
+  rt.whoChatFilterFn = fn
+  return true
+end
+
+-- Remove the pending query's filter (idempotent, nil-guarded API).
+function Who.RemoveChatFilter(rt)
+  if type(rt) ~= "table" or type(rt.whoChatFilterFn) ~= "function" then
+    return false
+  end
+  local fn = rt.whoChatFilterFn
+  rt.whoChatFilterFn = nil
+  local remove = chatFilterApi("Remove")
+  if remove == nil then
+    return false
+  end
+  pcall(remove, "CHAT_MSG_SYSTEM", fn)
+  return true
+end
+
+-- Two-word races in the who line ("Night Elf", "Blood Elf"); a two-word class
+-- ("Death Knight") is naturally the remainder after the race.
+local TWO_WORD_RACES = {
+  ["night elf"] = true,
+  ["blood elf"] = true,
+}
+
+local function splitRaceClass(text)
+  local cleaned = trimText(text)
+  if cleaned == nil then
+    return nil, nil
+  end
+  local first, second = string.match(string.lower(cleaned), "^(%S+)%s+(%S+)")
+  if first ~= nil and second ~= nil and TWO_WORD_RACES[first .. " " .. second] then
+    local r1, r2, class = string.match(cleaned, "^(%S+)%s+(%S+)%s+(.+)$")
+    if r1 ~= nil and class ~= nil then
+      return r1 .. " " .. r2, trimText(class)
+    end
+  end
+  local race, class = string.match(cleaned, "^(%S+)%s+(.+)$")
+  if race == nil then
+    return nil, nil
+  end
+  return race, trimText(class)
+end
+
+-- Parse the client's chat-line /who answer:
+--   "[Name]: Level 55 Undead Paladin <Guild> - Zone"   (guild optional)
+-- Returns { name, level, raceName, className, guild, zone } or nil.
+function Who.ParseWhoLine(text)
+  local clean = withoutSecret(text)
+  if type(clean) ~= "string" then
+    return nil
+  end
+  local name, levelText, rest = string.match(clean, "^%[(.-)%]:%s*Level%s+(%d+)%s+(.+)$")
+  if name == nil then
+    return nil
+  end
+  name = trimText(name)
+  if name == nil then
+    return nil
+  end
+  local body = rest
+  local zone = nil
+  local head, tail = string.match(rest, "^(.-)%s+%-%s+(.+)$")
+  if head ~= nil then
+    body = head
+    zone = trimText(tail)
+  end
+  local guild = nil
+  local raceClass = body
+  local racePart, guildText = string.match(body, "^(.-)%s+<(.-)>%s*$")
+  if racePart ~= nil then
+    raceClass = racePart
+    guild = trimText(guildText)
+  end
+  local raceName, className = splitRaceClass(raceClass)
+  local level = tonumber(levelText)
+  if level == nil then
+    return nil
+  end
+  return {
+    name = name,
+    level = level,
+    raceName = raceName,
+    className = className,
+    guild = guild,
+    zone = zone,
+  }
+end
+
+-- "1 player total" / "3 players total" / "N player(s) total".
+local function isWhoTotalLine(text)
+  if type(text) ~= "string" then
+    return false
+  end
+  return string.match(text, "^%d+%s+player%s+total") ~= nil
+    or string.match(text, "^%d+%s+players%s+total") ~= nil
+    or string.match(text, "^%d+%s+player%(s%)%s+total") ~= nil
+end
+
+-- The shared answer-row cache write (WHO_LIST_UPDATE rows and parsed chat
+-- lines): fills the cache entry for a name we asked about.
+local function cacheWhoAnswer(rt, key, fields, now)
+  if key == nil or type(rt.whoAsked) ~= "table" or rt.whoAsked[key] == nil then
+    return false
+  end
+  local level = tonumber(withoutSecret(fields.level))
+  rt.whoCache[key] = {
+    askedAt = tonumber(rt.whoAsked[key]) or now,
+    gotAt = now,
+    level = (level ~= nil and level > 0) and math.floor(level) or nil,
+    raceName = cleanText(fields.raceName),
+    className = cleanText(fields.className),
+    guild = cleanText(fields.guild),
+    zone = cleanText(fields.zone),
+    onlineAt = now,
+  }
+  return true
+end
+
+local function firstWord(name)
+  if type(name) ~= "string" then
+    return nil
+  end
+  local word = string.match(name, "^([^%s]+)")
+  if word == nil then
+    return nil
+  end
+  return string.lower(word)
+end
+
+-- Does a parsed who line belong to OUR pending query? The query is
+-- n-"<base>" (the contact's short name); the answer carries the full name
+-- (First + Surname), so match the full-name key or the first word.
+local function parsedNameMatchesPending(rt, parsedName)
+  local pendingKey = rt.whoInFlight
+  local parsedKey = Who.NameKey(parsedName)
+  if pendingKey ~= nil and parsedKey ~= nil and parsedKey == pendingKey then
+    return true
+  end
+  local pendingBase = rt.whoInFlightBase
+  if type(pendingBase) ~= "string" or pendingBase == "" then
+    return false
+  end
+  local word = firstWord(parsedName)
+  return word ~= nil and word == string.lower(pendingBase)
+end
+
+local function scheduleWhoRefresh(rt, changed)
+  if changed and type(rt) == "table" and type(rt.scheduleRefresh) == "function" then
+    pcall(rt.scheduleRefresh, "who")
+  end
+end
+
+-- The answer is complete (its "N player(s) total" line arrived): resolve
+-- presence for the pending contact (online when their row was seen, offline
+-- when the answer named someone else), clear the query and drop the filter.
+local function finishChatQuery(rt)
+  local pendingKey = rt.whoInFlight
+  local found = type(rt.whoFound) == "table" and rt.whoFound or {}
+  rt.whoInFlight = nil
+  rt.whoInFlightAt = nil
+  rt.whoInFlightBase = nil
+  rt.whoResultSeen = nil
+  rt.whoFound = nil
+  Who.RemoveChatFilter(rt)
+  if pendingKey == nil or found[pendingKey] == true or type(rt.store) ~= "table" then
+    return false
+  end
+  local changed = false
+  Store.ForEachConversation(rt.store, function(key, conversation)
+    if type(conversation) == "table" and (conversation.channel or "WOW") == "WOW"
+      and Who.NameKey(conversationName(conversation)) == pendingKey then
+      local moved = Who.Observe(rt, key, conversation, false)
+      if moved then changed = true end
+    end
+  end)
+  return changed
+end
+
+-- The CHAT_MSG_SYSTEM filter body. Returns true to suppress the line, false
+-- to let it through. Only OUR pending query's answer is suppressed:
+--   * no query in flight                 -> false (the player's own /who prints);
+--   * a who line for another name        -> false (not our answer);
+--   * our who line                       -> true (parsed into the answer path);
+--   * "N player(s) total" after our line -> true (answer done: presence
+--                                           resolves, filter is removed).
+function Who.HandleChatSystemLine(rt, text)
+  if type(rt) ~= "table" or rt.whoInFlight == nil then
+    return false
+  end
+  local line = withoutSecret(text)
+  if type(line) ~= "string" then
+    return false
+  end
+  local parsed = Who.ParseWhoLine(line)
+  if parsed ~= nil then
+    if not parsedNameMatchesPending(rt, parsed.name) then
+      return false
+    end
+    prepare(rt)
+    local now = nowOf(rt)
+    local pendingKey = rt.whoInFlight
+    local parsedKey = Who.NameKey(parsed.name)
+    -- The contact is keyed by the name we asked for ("Merciful") while the
+    -- who line carries the full name ("Merciful Mightie"): attribute the row
+    -- to the pending query when the parsed full name is not itself stored.
+    local targetKey = parsedKey
+    if targetKey == nil or rt.whoAsked[targetKey] == nil then
+      targetKey = pendingKey
+    end
+    local wrote = cacheWhoAnswer(rt, targetKey, parsed, now)
+    if type(rt.whoFound) ~= "table" then
+      rt.whoFound = {}
+    end
+    if targetKey ~= nil then
+      rt.whoFound[targetKey] = true
+    end
+    rt.whoResultSeen = true
+    local changed = wrote
+    if targetKey == pendingKey and type(rt.store) == "table" then
+      Store.ForEachConversation(rt.store, function(key, conversation)
+        if type(conversation) == "table" and (conversation.channel or "WOW") == "WOW"
+          and Who.NameKey(conversationName(conversation)) == pendingKey then
+          local moved = Who.Observe(rt, key, conversation, true)
+          if moved then changed = true end
+        end
+      end)
+    end
+    scheduleWhoRefresh(rt, changed)
+    return true
+  end
+  if isWhoTotalLine(line) then
+    if rt.whoResultSeen ~= true then
+      -- No line of ours was seen: this total belongs to someone else's /who
+      -- (the player's own) — let it through.
+      return false
+    end
+    local changed = finishChatQuery(rt)
+    scheduleWhoRefresh(rt, changed)
+    return true
+  end
+  return false
+end
+
 -- The /who query string for one character: a name filter. C_FriendList.SendWho
--- is the client's quiet-send surface (the original sends the same string).
+-- is the client's send surface (the original sends the same string).
 local function sendWhoQuery(rt, name)
   local fl = friendList()
   if fl == nil or type(fl.SendWho) ~= "function" then
@@ -278,8 +592,26 @@ local function sendWhoQuery(rt, name)
   if base == nil or base == "" then
     return false
   end
-  local ok = pcall(fl.SendWho, 'n-"' .. base .. '"')
-  return ok
+  -- B-01: SendWho(query) — never the table as argument #1.
+  -- M-02: quiet the answer with a CHAT_MSG_SYSTEM filter (never the client's
+  -- who-to-UI switch — on 1.60.1 its setter opens the Looking For Group panel).
+  if type(rt) == "table" and rt.whoInFlight ~= nil then
+    rt.whoInFlightBase = base
+    rt.whoResultSeen = nil
+    rt.whoFound = nil
+    Who.AddChatFilter(rt)
+  end
+  local ok, result = pcall(fl.SendWho, 'n-"' .. base .. '"')
+  if not ok or result == false then
+    if type(rt) == "table" then
+      rt.whoInFlightBase = nil
+      rt.whoResultSeen = nil
+      rt.whoFound = nil
+      Who.RemoveChatFilter(rt)
+    end
+    return false
+  end
+  return true
 end
 Who.SendWhoQuery = sendWhoQuery
 
@@ -362,6 +694,10 @@ function Who.MaybeLookup(rt, key)
   if not sent then
     rt.whoInFlight = nil
     rt.whoInFlightAt = nil
+    rt.whoInFlightBase = nil
+    rt.whoResultSeen = nil
+    rt.whoFound = nil
+    Who.RemoveChatFilter(rt)
     return false
   end
   return true
@@ -516,9 +852,10 @@ function Who.ReadCharacterOnline(rt, name)
       short = value
     end
   end
-  local ok, info = pcall(fl.GetFriendInfo, fl, short)
+  local ok, info = pcall(fl.GetFriendInfo, short)
   if not ok or type(info) ~= "table" then
-    local okBase, base = pcall(fl.GetFriendInfo, fl, string.match(short, "^([^%-]+)") or short)
+    -- B-01: C_FriendList.GetFriendInfo(name) — no table as argument #1.
+    local okBase, base = pcall(fl.GetFriendInfo, string.match(short, "^([^%-]+)") or short)
     if not okBase or type(base) ~= "table" then
       return nil
     end
@@ -613,15 +950,22 @@ end
 --   * the name we had in flight is absent -> offline (the query answered
 --     without them);
 --   * a query that never answers (see Tick) changes nothing.
+-- The chat-line answer (HandleChatSystemLine) writes the same cache entry.
 -- Returns true when something visibly changed (the caller repaints).
 function Who.HandleWhoListUpdate(rt)
   if type(rt) ~= "table" then
     return false
   end
   prepare(rt)
+  -- M-02: the answer arrived — drop the pending chat filter before anything
+  -- else (also when the rows are unreadable: the query is over).
   local pendingKey = rt.whoInFlight
   rt.whoInFlight = nil
   rt.whoInFlightAt = nil
+  rt.whoInFlightBase = nil
+  rt.whoResultSeen = nil
+  rt.whoFound = nil
+  Who.RemoveChatFilter(rt)
   local fl = friendList()
   if fl == nil or type(fl.GetNumWhoResults) ~= "function" or type(fl.GetWhoInfo) ~= "function" then
     return false
@@ -645,18 +989,26 @@ function Who.HandleWhoListUpdate(rt)
   local changed = false
   for key, info in pairs(found) do
     if rt.whoAsked[key] ~= nil then
-      local level = tonumber(withoutSecret(info.level))
+      -- M-02 probe (1.60.1): GetWhoInfo's fields are race / class (e.g.
+      -- "Tauren" / "Hunter"); raceStr / classStr are nil there. Read
+      -- race/class first, keep the other spelling only as a fallback.
       local raceName = withoutSecret(info.race)
+      if type(raceName) ~= "string" or raceName == "" then
+        raceName = withoutSecret(info.raceStr)
+      end
       local className = withoutSecret(info.class)
-      rt.whoCache[key] = {
-        askedAt = tonumber(rt.whoAsked[key]) or now,
-        gotAt = now,
-        level = (level ~= nil and level > 0) and math.floor(level) or nil,
-        raceName = (type(raceName) == "string" and raceName ~= "") and raceName or nil,
-        className = (type(className) == "string" and className ~= "") and className or nil,
-        onlineAt = now,
-      }
-      changed = true
+      if type(className) ~= "string" or className == "" then
+        className = withoutSecret(info.classStr)
+      end
+      if cacheWhoAnswer(rt, key, {
+        level = info.level,
+        raceName = raceName,
+        className = className,
+        guild = info.guild,
+        zone = info.zone,
+      }, now) then
+        changed = true
+      end
     end
   end
   if pendingKey ~= nil and type(rt.store) == "table" then
@@ -690,6 +1042,11 @@ function Who.Tick(rt)
     end
     rt.whoInFlight = nil
     rt.whoInFlightAt = nil
+    rt.whoInFlightBase = nil
+    rt.whoResultSeen = nil
+    rt.whoFound = nil
+    -- M-02: a query that never answered still drops its chat filter.
+    Who.RemoveChatFilter(rt)
     return true
   end
   return false

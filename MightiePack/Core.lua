@@ -983,9 +983,16 @@ SlashCmdList.MIGHTIEPACK = function(msg)
           line = line .. " (coming soon)"
         end
         if def.inert then
-          -- EnableModules marks a refusing module as loaded; without this the
-          -- status line would claim a module is running while it is inert.
-          line = line .. " (inert - standalone Touchstone installed)"
+          -- M-03: the module refused to run — say so in its OWN word
+          -- (def.inertWord, the same word Pack Settings shows), never the
+          -- bare saved state.
+          line = line .. " (" .. tostring(def.inertWord or "inactive") .. ")"
+        elseif type(def.loadError) == "string" and def.loadError ~= "" then
+          -- Enable threw: show the error text — a crash is not a quiet "off".
+          line = line .. " (failed: " .. def.loadError .. ")"
+        elseif def.refused then
+          -- Enable returned false without raising (and set no inertWord).
+          line = line .. " (not loaded)"
         elseif def.loaded then
           line = line .. " (loaded)"
         end

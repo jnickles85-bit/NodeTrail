@@ -79,6 +79,13 @@ C.createCount = 0
 -- ancestor's fill, recorded at the moment of the move (see C.StrataCover).
 C.reparentHazards = {}
 
+-- B-03 combat-entry model (card t_c35ce91e): a frame born with a secure
+-- template (SecureActionButtonTemplate) is PROTECTED — the client refuses
+-- Show()/Hide() on it once InCombatLockdown() is true. Every such call made
+-- while lockdown holds is recorded here so a spec can require zero:
+--   { frame = <frame>, name = <frame name>, action = "Show" | "Hide" }.
+C.protectedCalls = {}
+
 -- UIParent taint trap: specs that assert "we never touch UIParent" turn this on.
 C.trackUIParent = false
 C.uiParentCalls = {}
@@ -358,13 +365,29 @@ end
 
 local function fire(f, script, ...)
   local fn = type(f.scripts) == "table" and f.scripts[script]
-  if type(fn) ~= "function" then return false end
-  -- Extra arguments reach the handler: a wheel event's delta is part of the
-  -- behaviour under test (card t_4e5ad8a4), and a handler that only ever saw the
-  -- script name could not be exercised at all.
-  local ok, err = pcall(fn, f, ...)
-  if not ok then C.lastScriptError = tostring(err) end
-  return ok
+  local hooks = type(f.hooks) == "table" and f.hooks[script] or nil
+  local any = false
+  if type(fn) == "function" then
+    any = true
+    -- Extra arguments reach the handler: a wheel event's delta is part of the
+    -- behaviour under test (card t_4e5ad8a4), and a handler that only ever saw
+    -- the script name could not be exercised at all.
+    local ok, err = pcall(fn, f, ...)
+    if not ok then C.lastScriptError = tostring(err) end
+  end
+  -- Frame:HookScript hooks run AFTER the frame's own script, in registration
+  -- order, exactly as the client runs them (a HookScript post-hook composes
+  -- with the template's handler instead of replacing it).
+  if type(hooks) == "table" then
+    for _, hook in ipairs(hooks) do
+      if type(hook) == "function" then
+        any = true
+        local ok, err = pcall(hook, f, ...)
+        if not ok then C.lastScriptError = tostring(err) end
+      end
+    end
+  end
+  return any
 end
 C.FireScript = fire
 
@@ -374,6 +397,22 @@ C.FireScript = fire
 local CLICK_SCRIPTS = { OnClick = true, OnDoubleClick = true,
   PreClick = true, PostClick = true }
 local BUTTON_KINDS = { Button = true, CheckButton = true }
+
+-- Record a Show/Hide on a PROTECTED frame while the client's combat lockdown
+-- is live (B-03 combat-entry pin). The client refuses the call; the model
+-- keeps the frame's state unchanged in the caller's eyes but keeps the
+-- evidence: C.protectedCalls grows one entry per refused call.
+local function noteProtectedCall(f, action)
+  if type(f) ~= "table" or f.secure ~= true then return end
+  local lockdown = rawget(_G, "InCombatLockdown")
+  if type(lockdown) ~= "function" then return end
+  local ok, locked = pcall(lockdown)
+  if ok and locked == true then
+    C.protectedCalls[#C.protectedCalls + 1] = {
+      frame = f, name = f.Name, action = action,
+    }
+  end
+end
 
 local function newFrame(kind, name, parent, template)
   C.createCount = C.createCount + 1
@@ -405,6 +444,25 @@ local function newFrame(kind, name, parent, template)
     self.scripts[n] = fn
   end
   function f:GetScript(n) return self.scripts[n] end
+  -- Frame:HookScript — a post-hook that runs after the frame's own handler
+  -- (SetScript replaces it; HookScript composes with it). The click family is
+  -- Button-only here too, like SetScript. A SecureActionButtonTemplate button
+  -- (B-03) must be hooked with this, never SetScript, or the template's own
+  -- OnClick — the secure action — is clobbered.
+  function f:HookScript(n, fn)
+    if CLICK_SCRIPTS[n] and not BUTTON_KINDS[self.kind] then
+      error((("'%s' script is not available on a %s (Button scripts only)")):format(
+        tostring(n), tostring(self.kind)), 2)
+    end
+    if type(fn) ~= "function" then return end
+    self.hooks = self.hooks or {}
+    self.hooks[n] = self.hooks[n] or {}
+    self.hooks[n][#self.hooks[n] + 1] = fn
+  end
+  function f:GetHooks(n)
+    local list = type(self.hooks) == "table" and self.hooks[n] or nil
+    return list or {}
+  end
   function f:HasScript(n) return self.scripts[n] ~= nil end
   function f:SetPoint(...) self.points[#self.points + 1] = { ... }; invalidateRect(self) end
   function f:ClearAllPoints() self.points = {}; self._allPoints = nil; invalidateRect(self) end
@@ -424,11 +482,13 @@ local function newFrame(kind, name, parent, template)
   function f:SetScale(sc) self.scale = sc; invalidateScale(self); invalidateRect(self) end
   function f:GetScale() return C.Scale(self) end
   function f:Show()
+    noteProtectedCall(self, "Show")
     if self.shown == true then return end   -- already shown: no event fires
     self.shown = true
     fire(self, "OnShow")
   end
   function f:Hide()
+    noteProtectedCall(self, "Hide")
     if self.shown ~= true then return end   -- already hidden: no event fires
     self.shown = false
     fire(self, "OnHide")
@@ -473,6 +533,14 @@ local function newFrame(kind, name, parent, template)
     self.propagateCalls = (self.propagateCalls or 0) + 1
   end
   function f:GetPropagateKeyboardInput() return self.propagate == true end
+  -- SecureActionButtonTemplate surface (B-03 / M-06 specs): a secure button
+  -- carries its action in attributes (`type` = "macro", `macrotext`). The
+  -- model records them so a spec can read the action back and can prove a
+  -- button was built only out of combat.
+  f.attributes = {}
+  function f:SetAttribute(k, v) self.attributes[k] = v end
+  function f:GetAttribute(k) return self.attributes[k] end
+  function f:RegisterForClicks(...) self.clicks = { ... } end
   -- Card t_4e5ad8a4: clipping is the only thing that stops a scrolled content
   -- frame's tail from painting outside its viewport (nothing clips a child to its
   -- parent by default). The model records the flag so a spec can require it,
@@ -789,6 +857,9 @@ local function newFrame(kind, name, parent, template)
 
   -- Template surface: what the client's template would have given the frame.
   local tmpl = tostring(template or ""):lower()
+  -- B-03: a SecureActionButtonTemplate button is a PROTECTED frame — the
+  -- client refuses Show()/Hide() on it while InCombatLockdown() is true.
+  if tmpl:find("secureactionbutton", 1, true) then f.secure = true end
   if tmpl:find("backdroptemplate", 1, true) then f.hasBackdrop = true end
   if tmpl:find("uipanelclosbutton", 1, true) or tmpl:find("uipanelclosebutton", 1, true) then
     f.width, f.height = 32, 32
@@ -1023,6 +1094,7 @@ function C.Install(opts)
   C.createCount = 0
   C.chat = {}
   C.reparentHazards = {}
+  C.protectedCalls = {}
 
   CreateFrame = function(kind, name, parent, template)
     return newFrame(kind, name, parent, template)
@@ -1123,6 +1195,37 @@ function C.Install(opts)
   hooksecurefunc = function() end
 
   return C
+end
+
+--- M-06 / B-03 seam: replace the default no-op with the client-HONEST
+--- hooksecurefunc POST-HOOK model. The original runs first with the caller's
+--- arguments and its return values come back unchanged; the hook runs after
+--- it and can neither swallow nor replace the original. Accepts
+--- hooksecurefunc("Global", fn) and hooksecurefunc(table, "Method", fn); a
+--- target that is not a function right now raises (as the client does), so
+--- callers must guard as the addon does. Opt-in because older specs rely on
+--- the no-op never touching their stubs.
+function C.InstallPostHooks()
+  hooksecurefunc = function(a, b, c)
+    local holder, key, fn
+    if type(a) == "table" then
+      holder, key, fn = a, b, c
+    else
+      holder, key, fn = _G, a, b
+    end
+    if type(holder) ~= "table" or type(key) ~= "string" then
+      error("hooksecurefunc: bad target", 2)
+    end
+    local orig = holder[key]
+    if type(orig) ~= "function" or type(fn) ~= "function" then
+      error("hooksecurefunc: '" .. tostring(key) .. "' is not a function", 2)
+    end
+    holder[key] = function(...)
+      local r1, r2, r3, r4 = orig(...)
+      fn(...)
+      return r1, r2, r3, r4
+    end
+  end
 end
 
 return C

@@ -1,0 +1,501 @@
+-- whispers_who_quiet_spec.lua — M-02 rework + IMP-02 (Dec 29 2026).
+--
+-- Jeremy's in-client probes on 1.60.1 (build 74994be):
+--   * C_FriendList.SetWhoToUi(true) + SendWho opens the Looking For Group
+--     panel — every thread click would pop it. Never call SetWhoToUi.
+--   * GetWhoInfo's fields are race / class ("Tauren", "Hunter"); raceStr /
+--     classStr are nil.
+--   * With SetWhoToUi(false) GetWhoInfo(1) answered nothing: the result only
+--     arrives as the chat line
+--         [Name]: Level 55 Undead Paladin <Guild> - Zone
+--     plus a "1 player total" line.
+--   * Names are First Surname: UnitName("player") = "Merciful", /who fullName
+--     = "Merciful Mightie".
+--
+-- Pins (all FAIL at 74994be where they apply):
+--   P0  no SetWhoToUi call anywhere: source scan over every TOC-listed
+--       MightiePack file, plus no runtime call (global or C_FriendList) on
+--       send or answer;
+--   P1  parser: name / level / race / class / guild / zone from the who line,
+--       including a guildless line and a two-word name;
+--   P2  the CHAT_MSG_SYSTEM filter is registered BEFORE SendWho, swallows
+--       ONLY our pending result (the who line + its "N player(s) total"
+--       line), feeds Who's answer data (presence/level/race/class/guild/zone)
+--       and is removed when the total line arrives; unrelated system lines and
+--       another player's who line pass through;
+--   P3  synchronous client emission during SendWho (the whole answer arrives
+--       inside SendWho, as the client's quiet path does) — nothing reaches
+--       chat, the cache + presence are filled, the filter is gone;
+--   P4  the player's own /who still prints: with no pending query nothing is
+--       suppressed;
+--   P5  timeout (Who.Tick) removes the filter and forgets the query;
+--   P6  SendWho failed: no filter is left behind;
+--   P7  WHO_LIST_UPDATE reads race/class FIRST (raceStr/classStr only as a
+--       fallback), fills guild/zone, and drops a pending chat filter;
+--   P8  strictmocks: GetWhoInfo answers race/class (never raceStr/classStr)
+--       and SendWho emits the probe-format chat line + total line.
+--
+-- Run from the repo root:  lua5.1 tests/whispers_who_quiet_spec.lua
+
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)[/\\]tests[/\\][^/\\]+$") or "."
+
+local failed, checks = 0, 0
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+local H = dofile(root .. "/tests/support/whispers.lua")
+local Strict = dofile(root .. "/tests/support/strictmocks.lua")
+
+local pkg, W = H.Load(root)
+local Who, Store = W.Who, W.Store
+
+local function readAll(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local text = f:read("*a")
+  f:close()
+  return text
+end
+
+-- ── The fake chat surface + CHAT_MSG_SYSTEM filter registry ─────────────────
+local chat = {}
+local chatFrame = {
+  AddMessage = function(_, msg) chat[#chat + 1] = tostring(msg) end,
+  GetName = function() return "ChatFrame1" end,
+}
+_G.DEFAULT_CHAT_FRAME = chatFrame
+
+local filters = {}
+local addCount, removeCount = 0, 0
+local filterEvents = {}
+local order = {}
+
+_G.ChatFrame_AddMessageEventFilter = function(eventName, fn)
+  filters[#filters + 1] = { event = eventName, fn = fn }
+  addCount = addCount + 1
+  filterEvents[eventName] = (filterEvents[eventName] or 0) + 1
+  order[#order + 1] = "add:" .. tostring(eventName)
+end
+_G.ChatFrame_RemoveMessageEventFilter = function(eventName, fn)
+  removeCount = removeCount + 1
+  for index = #filters, 1, -1 do
+    if filters[index].event == eventName and filters[index].fn == fn then
+      table.remove(filters, index)
+    end
+  end
+end
+
+-- One CHAT_MSG_SYSTEM line arrives: every registered filter decides. A filter
+-- returning true suppresses the line; false lets it into chat. Returns
+-- whether the line was suppressed.
+local function deliver(text)
+  local suppressed = false
+  for index = #filters, 1, -1 do
+    local entry = filters[index]
+    if entry.event == "CHAT_MSG_SYSTEM" then
+      local ok, result = pcall(entry.fn, {}, "CHAT_MSG_SYSTEM", text,
+        "Player", "Player", nil, nil, "")
+      if ok and result == true then
+        suppressed = true
+      end
+    end
+  end
+  if not suppressed then
+    chat[#chat + 1] = tostring(text)
+  end
+  return suppressed
+end
+
+-- SetWhoToUi recorders: the global AND C_FriendList.SetWhoToUi. Neither may
+-- ever be called.
+local setWhoToUiCalls = {}
+local function recordSetWhoToUi(flag)
+  setWhoToUiCalls[#setWhoToUiCalls + 1] = flag
+end
+_G.SetWhoToUi = recordSetWhoToUi
+
+local state = { friends = { Alice = { connected = true } }, who = {} }
+local h = Strict.install(state)
+h.fl.SetWhoToUi = recordSetWhoToUi
+local origSendWho = h.fl.SendWho
+h.fl.SendWho = function(query)
+  order[#order + 1] = "send:" .. tostring(query)
+  return origSendWho(query)
+end
+
+local function fresh()
+  local rt = H.NewRuntime(W, { localPlayerName = "Merciful" })
+  local key = "wow::WOW::alice"
+  local conv = Store.NewRecord.New(key, {
+    channel = "WOW", displayName = "Alice", contactDisplayName = "Alice",
+  })
+  conv.messages = {}
+  rt.store.conversations[key] = conv
+  order = {}
+  filters = {}
+  filterEvents = {}
+  addCount, removeCount = 0, 0
+  chat = {}
+  setWhoToUiCalls = {}
+  state.who = {}
+  state.whoCount = nil
+  state.sendWhoResult = nil
+  state.whoFrameShown = false
+  state.whoToUi = nil
+  state.chatFrame = chatFrame
+  state.deliverSystem = deliver
+  return rt, key, conv
+end
+
+local function formatCalls(list)
+  local parts = {}
+  for index, value in ipairs(list) do
+    parts[index] = tostring(value)
+  end
+  return table.concat(parts, ",")
+end
+
+local function cacheEntryFor(rt, name)
+  return type(rt.whoCache) == "table" and rt.whoCache[Who.NameKey(name)] or nil
+end
+
+-- ── P0: no SetWhoToUi call anywhere ─────────────────────────────────────────
+do
+  local f = io.open(root .. "/MightiePack/MightiePack.toc", "r")
+  local toc = f and f:read("*a") or ""
+  if f then f:close() end
+  check(toc ~= "", "P0. read the TOC")
+  local scanned, offenders = 0, {}
+  for line in toc:gmatch("[^\r\n]+") do
+    local rel = line:match("^(.-%.lua)%s*$")
+    if rel ~= nil and rel:sub(1, 1) ~= "#" then
+      local text = readAll(root .. "/MightiePack/" .. rel)
+      if text ~= nil then
+        scanned = scanned + 1
+        if text:find("SetWhoToUi", 1, true) ~= nil then
+          offenders[#offenders + 1] = rel
+        end
+      end
+    end
+  end
+  check(scanned >= 90, "P0. scanned every TOC-listed MightiePack Lua file (got "
+    .. tostring(scanned) .. ")")
+  check(#offenders == 0, "P0. no MightiePack file mentions SetWhoToUi (offenders: "
+    .. table.concat(offenders, ", ") .. ")")
+  local whoText = readAll(root .. "/MightiePack/Modules/Whispers/Who.lua") or ""
+  check(whoText ~= "", "P0. read Who.lua")
+  check(whoText:find("SetWhoToUi", 1, true) == nil,
+    "P0. Who.lua never calls/toggles SetWhoToUi")
+  check(whoText:find("pcall(fl.SendWho, fl", 1, true) == nil,
+    "P0. SendWho is never called with the table first")
+end
+
+-- ── P1: the chat-line parser ────────────────────────────────────────────────
+do
+  check(type(Who.ParseWhoLine) == "function", "P1. Who.ParseWhoLine exists")
+  if type(Who.ParseWhoLine) == "function" then
+    local parsed = Who.ParseWhoLine(
+      "[Merciful Mightie]: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades")
+    check(type(parsed) == "table", "P1. parses the probe's who line")
+    check(parsed ~= nil and parsed.name == "Merciful Mightie",
+      "P1. two-word (First Surname) name parsed (got "
+        .. tostring(parsed and parsed.name) .. ")")
+    check(parsed ~= nil and parsed.level == 55,
+      "P1. level parsed (got " .. tostring(parsed and parsed.level) .. ")")
+    check(parsed ~= nil and parsed.raceName == "Undead" and parsed.className == "Paladin",
+      "P1. race/class parsed (got " .. tostring(parsed and parsed.raceName) .. "/"
+        .. tostring(parsed and parsed.className) .. ")")
+    check(parsed ~= nil and parsed.guild == "The Silver Hand",
+      "P1. guild parsed (got " .. tostring(parsed and parsed.guild) .. ")")
+    check(parsed ~= nil and parsed.zone == "Tirisfal Glades",
+      "P1. zone parsed (got " .. tostring(parsed and parsed.zone) .. ")")
+
+    local guildless = Who.ParseWhoLine(
+      "[Alice Smith]: Level 12 Night Elf Druid - Darkshore")
+    check(type(guildless) == "table" and guildless.guild == nil,
+      "P1. guildless line parses with no guild (got "
+        .. tostring(guildless and guildless.guild) .. ")")
+    check(guildless ~= nil and guildless.name == "Alice Smith"
+      and guildless.raceName == "Night Elf" and guildless.className == "Druid"
+      and guildless.zone == "Darkshore",
+      "P1. guildless two-word-name line: name/race/class/zone (got "
+        .. tostring(guildless and guildless.name) .. " / "
+        .. tostring(guildless and guildless.raceName) .. " / "
+        .. tostring(guildless and guildless.className) .. " / "
+        .. tostring(guildless and guildless.zone) .. ")")
+
+    check(Who.ParseWhoLine("You receive loot: Linen Cloth.") == nil,
+      "P1. an unrelated system line is not a who line")
+  end
+end
+
+-- ── P2: the filter swallows ONLY our pending result ─────────────────────────
+do
+  local rt, key, conv = fresh()
+  check(Who.MaybeLookup(rt, key) == true, "P2. MaybeLookup sends a query")
+  local addIdx, sendIdx
+  for i, entry in ipairs(order) do
+    if entry == "add:CHAT_MSG_SYSTEM" and addIdx == nil then addIdx = i end
+    if entry:sub(1, 5) == "send:" and sendIdx == nil then sendIdx = i end
+  end
+  check(addIdx ~= nil, "P2. a CHAT_MSG_SYSTEM filter is registered on send (order: "
+    .. table.concat(order, ", ") .. ")")
+  check(sendIdx ~= nil and addIdx ~= nil and addIdx < sendIdx,
+    "P2. the filter is registered BEFORE SendWho (order: "
+      .. table.concat(order, ", ") .. ")")
+  check(#filters == 1 and filters[1] and filters[1].event == "CHAT_MSG_SYSTEM",
+    "P2. exactly one CHAT_MSG_SYSTEM filter is registered while pending (got "
+      .. tostring(#filters) .. ")")
+  check(rt.whoInFlight ~= nil and rt.whoInFlightBase == "Alice",
+    "P2. the query is pending with base 'Alice' (got "
+      .. tostring(rt.whoInFlightBase) .. ")")
+  check(#setWhoToUiCalls == 0, "P2. no SetWhoToUi call on send (got "
+    .. formatCalls(setWhoToUiCalls) .. ")")
+
+  -- Unrelated system text passes through while our query is pending.
+  local before = #chat
+  check(deliver("You are now AFK.") == false, "P2. an unrelated system line is not suppressed")
+  check(#chat == before + 1, "P2. the unrelated line reaches chat")
+
+  -- Another player's who line (the player ran /who) is not our answer.
+  before = #chat
+  check(deliver("[Bob Jones]: Level 10 Human Mage - Stormwind") == false,
+    "P2. another player's who line is not suppressed while our query is pending")
+  check(deliver("1 player total") == false,
+    "P2. the total line of someone else's /who is not suppressed")
+  check(#chat == before + 2, "P2. both of the other /who's lines reach chat")
+  check(rt.whoInFlight ~= nil and #filters == 1,
+    "P2. the other /who neither answers nor clears our pending query")
+
+  -- Our own answer line: parsed into the answer path and suppressed.
+  before = #chat
+  check(deliver("[Alice Smith]: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades") == true,
+    "P2. our pending who line is suppressed")
+  check(#chat == before, "P2. our who line does not reach chat")
+  local entry = cacheEntryFor(rt, "Alice")
+  check(type(entry) == "table", "P2. the chat-line result fills the cache for the asked name")
+  check(type(entry) == "table" and entry.level == 55,
+    "P2. cache level from the chat line (got " .. tostring(entry and entry.level) .. ")")
+  check(type(entry) == "table" and entry.raceName == "Undead" and entry.className == "Paladin",
+    "P2. cache race/class from the chat line (got " .. tostring(entry and entry.raceName)
+      .. "/" .. tostring(entry and entry.className) .. ")")
+  check(type(entry) == "table" and entry.guild == "The Silver Hand" and entry.zone == "Tirisfal Glades",
+    "P2. cache guild/zone from the chat line (got " .. tostring(entry and entry.guild)
+      .. " / " .. tostring(entry and entry.zone) .. ")")
+  local line = Who.CachedLine(rt, conv)
+  check(type(line) == "table" and line.level == 55 and line.raceName == "Undead"
+    and line.className == "Paladin",
+    "P2. CachedLine exposes level/race/class from the chat-line answer")
+  local presence = rt.presence and rt.presence[key]
+  check(type(presence) == "table" and presence.online == true,
+    "P2. presence moves online from the chat-line answer")
+  check(Who.PresenceText(rt, conv) == "Online",
+    "P2. PresenceText reads Online (got " .. tostring(Who.PresenceText(rt, conv)) .. ")")
+  check(#pkg.printed == 0, "P2. nothing is printed by the addon")
+  check(#setWhoToUiCalls == 0, "P2. no SetWhoToUi call on answer (got "
+    .. formatCalls(setWhoToUiCalls) .. ")")
+
+  -- The total line closes the query (still suppressed) and drops the filter.
+  before = #chat
+  check(deliver("1 player total") == true,
+    "P2. our result's '1 player total' line is suppressed")
+  check(#chat == before, "P2. the total line does not reach chat")
+  check(rt.whoInFlight == nil and rt.whoChatFilterFn == nil,
+    "P2. the total line clears the pending query")
+  check(#filters == 0, "P2. the filter is removed when the result completes (got "
+    .. tostring(#filters) .. ")")
+  check(removeCount >= 1, "P2. ChatFrame_RemoveMessageEventFilter was called")
+
+  -- P4: the player's own /who afterwards still prints (no pending query).
+  before = #chat
+  check(deliver("[Alice Smith]: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades") == false,
+    "P4. the player's own /who line is not suppressed with no query pending")
+  check(deliver("1 player total") == false,
+    "P4. the player's own total line is not suppressed with no query pending")
+  check(#chat == before + 2, "P4. the player's own /who prints in full")
+end
+
+-- ── P3: synchronous client emission during SendWho ──────────────────────────
+do
+  local rt, key, conv = fresh()
+  state.who = { {
+    fullName = "Alice Smith", level = 55, race = "Undead", class = "Paladin",
+    guild = "The Silver Hand", zone = "Tirisfal Glades",
+  } }
+  check(Who.MaybeLookup(rt, key) == true, "P3. MaybeLookup sends a query")
+  check(#chat == 0, "P3. nothing reaches chat — the client's who line + total are swallowed (got "
+    .. tostring(chat[1]) .. ")")
+  check(#pkg.printed == 0, "P3. nothing is printed by the addon")
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "P3. the filter is removed once the answer completes")
+  check(rt.whoInFlight == nil, "P3. the query is no longer pending")
+  check(#setWhoToUiCalls == 0, "P3. no SetWhoToUi call on send or answer (got "
+    .. formatCalls(setWhoToUiCalls) .. ")")
+  local entry = cacheEntryFor(rt, "Alice")
+  check(type(entry) == "table" and entry.level == 55 and entry.raceName == "Undead"
+    and entry.className == "Paladin" and entry.guild == "The Silver Hand"
+    and entry.zone == "Tirisfal Glades",
+    "P3. the quiet answer fills level/race/class/guild/zone")
+  local presence = rt.presence and rt.presence[key]
+  check(type(presence) == "table" and presence.online == true,
+    "P3. the quiet answer moves presence online")
+  check(Who.PresenceText(rt, conv) == "Online", "P3. PresenceText reads Online")
+end
+
+-- ── P5: the timeout removes the filter ──────────────────────────────────────
+do
+  local rt, key = fresh()
+  check(Who.MaybeLookup(rt, key) == true, "P5. MaybeLookup sends a query")
+  check(#filters == 1 and filters[1].event == "CHAT_MSG_SYSTEM",
+    "P5. the filter is registered while the query is pending (got "
+      .. tostring(#filters) .. ")")
+  check(rt.whoInFlight ~= nil and type(rt.whoInFlightAt) == "number",
+    "P5. the query is in flight")
+  rt.now = function() return 1000000 + Who.WINDOW_SECONDS + 1 end
+  check(Who.Tick(rt) == true, "P5. the query expires after WINDOW_SECONDS")
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "P5. the timeout removes the filter (got " .. tostring(#filters) .. " left)")
+  check(removeCount >= 1, "P5. ChatFrame_RemoveMessageEventFilter was called on timeout")
+  check(rt.whoInFlight == nil and rt.whoInFlightBase == nil,
+    "P5. the timeout forgets the pending query")
+  check(rt.whoAsked["alice"] == nil, "P5. the forgotten name may be asked again")
+end
+
+-- ── P6: SendWho failed — no filter left behind ──────────────────────────────
+do
+  local rt, key = fresh()
+  state.sendWhoResult = false
+  check(Who.MaybeLookup(rt, key) == false, "P6. a refused SendWho reports false")
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "P6. no filter is left registered when SendWho did not go out (got "
+      .. tostring(#filters) .. ")")
+  check(rt.whoInFlight == nil, "P6. the query is not left in flight")
+  state.sendWhoResult = nil
+end
+
+-- ── P7: WHO_LIST_UPDATE reads race/class first, fallbacks second ────────────
+do
+  local rt, key, conv = fresh()
+  check(Who.MaybeLookup(rt, key) == true, "P7. MaybeLookup sends a query")
+  state.who = { { fullName = "Alice", level = 60, race = "Orc", class = "Shaman",
+    guild = "Thrall's Might", zone = "Orgrimmar" } }
+  state.whoCount = 1
+  Who.HandleEvent(rt, "WHO_LIST_UPDATE")
+  local line = Who.CachedLine(rt, conv)
+  check(type(line) == "table" and line.level == 60 and line.raceName == "Orc"
+    and line.className == "Shaman",
+    "P7. strict race/class rows fill level/race/class (got "
+      .. tostring(line and line.raceName) .. "/" .. tostring(line and line.className) .. ")")
+  local entry = cacheEntryFor(rt, "Alice")
+  check(type(entry) == "table" and entry.guild == "Thrall's Might" and entry.zone == "Orgrimmar",
+    "P7. WHO_LIST_UPDATE also fills guild/zone (got " .. tostring(entry and entry.guild)
+      .. " / " .. tostring(entry and entry.zone) .. ")")
+  check(#filters == 0 and rt.whoChatFilterFn == nil,
+    "P7. WHO_LIST_UPDATE drops the pending chat filter")
+  local presence = rt.presence and rt.presence[key]
+  check(type(presence) == "table" and presence.online == true,
+    "P7. WHO_LIST_UPDATE moves presence online")
+
+  -- race/class win when a row carries BOTH spellings (raw client table, not
+  -- the normalized strict mock).
+  local savedFriendList = _G.C_FriendList
+  local sentQuery = nil
+  local rawClient = {
+    SendWho = function(query) sentQuery = query; return true end,
+    GetNumWhoResults = function() return 1 end,
+    GetWhoInfo = function() return {
+      fullName = "Alice", level = 60, race = "Tauren", class = "Hunter",
+      raceStr = "Human", classStr = "Mage",
+    } end,
+  }
+  _G.C_FriendList = rawClient
+  local rt2, _, conv2 = fresh()
+  _G.C_FriendList = rawClient
+  check(Who.MaybeLookup(rt2, "wow::WOW::alice") == true, "P7b. query sent to the raw client")
+  check(sentQuery == 'n-"Alice"', "P7b. SendWho got the name query (got "
+    .. tostring(sentQuery) .. ")")
+  Who.HandleEvent(rt2, "WHO_LIST_UPDATE")
+  local line2 = Who.CachedLine(rt2, conv2)
+  check(type(line2) == "table" and line2.raceName == "Tauren" and line2.className == "Hunter",
+    "P7. race/class take precedence over raceStr/classStr (got "
+      .. tostring(line2 and line2.raceName) .. "/" .. tostring(line2 and line2.className) .. ")")
+
+  -- the fallback still answers when a client only carries raceStr/classStr
+  local fallbackClient = {
+    SendWho = function() return true end,
+    GetNumWhoResults = function() return 1 end,
+    GetWhoInfo = function() return {
+      fullName = "Alice", level = 60, raceStr = "Human", classStr = "Mage",
+    } end,
+  }
+  local rt3, _, conv3 = fresh()
+  _G.C_FriendList = fallbackClient
+  check(Who.MaybeLookup(rt3, "wow::WOW::alice") == true, "P7c. query sent to the fallback client")
+  Who.HandleEvent(rt3, "WHO_LIST_UPDATE")
+  local line3 = Who.CachedLine(rt3, conv3)
+  check(type(line3) == "table" and line3.raceName == "Human" and line3.className == "Mage",
+    "P7. raceStr/classStr still answer as the fallback (got "
+      .. tostring(line3 and line3.raceName) .. "/" .. tostring(line3 and line3.className) .. ")")
+  _G.C_FriendList = savedFriendList
+end
+
+-- ── P8: strictmocks answer race/class and emit the probe-format line ────────
+do
+  local rt, key = fresh()
+  _G.DEFAULT_CHAT_FRAME = chatFrame
+
+  -- GetWhoInfo: race/class only; the legacy raceStr/classStr never come back.
+  state.who = { { fullName = "Zed Zedson", level = 20, race = "Tauren", class = "Hunter",
+    raceStr = "Human", classStr = "Mage" } }
+  local row = h.fl.GetWhoInfo(1)
+  check(type(row) == "table" and row.race == "Tauren" and row.class == "Hunter",
+    "P8. strict GetWhoInfo answers race/class (got " .. tostring(row and row.race)
+      .. "/" .. tostring(row and row.class) .. ")")
+  check(type(row) == "table" and row.raceStr == nil and row.classStr == nil,
+    "P8. strict GetWhoInfo carries no raceStr/classStr (got "
+      .. tostring(row and row.raceStr) .. "/" .. tostring(row and row.classStr) .. ")")
+  local legacy = _G.GetWhoInfo(1)
+  check(type(legacy) == "table" and legacy.race == "Tauren" and legacy.class == "Hunter"
+    and legacy.raceStr == nil,
+    "P8. strict global GetWhoInfo answers race/class too")
+
+  -- SendWho emits the client's chat lines when a chat surface is wired.
+  local emitted = {}
+  state.who = { { fullName = "Zed Zedson", level = 20, race = "Tauren", class = "Hunter",
+    guild = "Guild", zone = "Mulgore" } }
+  state.deliverSystem = function(line) emitted[#emitted + 1] = line end
+  h.fl.SendWho('n-"Zed"')
+  check(emitted[1] == "[Zed Zedson]: Level 20 Tauren Hunter <Guild> - Mulgore",
+    "P8. SendWho emits the probe-format guilded line (got " .. tostring(emitted[1]) .. ")")
+  check(emitted[2] == "1 player total",
+    "P8. SendWho emits the '1 player total' line (got " .. tostring(emitted[2]) .. ")")
+
+  emitted = {}
+  state.who = {
+    { fullName = "Ann Lee", level = 1, race = "Orc", class = "Warrior", zone = "Durotar" },
+    { fullName = "Cid Dee", level = 2, race = "Undead", class = "Mage", zone = "Tirisfal Glades" },
+  }
+  h.fl.SendWho('n-"Ann"')
+  check(emitted[1] == "[Ann Lee]: Level 1 Orc Warrior - Durotar",
+    "P8. SendWho emits a guildless line (got " .. tostring(emitted[1]) .. ")")
+  check(emitted[2] == "[Cid Dee]: Level 2 Undead Mage - Tirisfal Glades",
+    "P8. SendWho emits the second result line (got " .. tostring(emitted[2]) .. ")")
+  check(emitted[3] == "2 players total",
+    "P8. SendWho emits the '2 players total' line (got " .. tostring(emitted[3]) .. ")")
+  state.deliverSystem = deliver
+  state.who = {}
+end
+
+h.restore()
+if failed == 0 then
+  print("whispers_who_quiet_spec: ok (" .. checks .. " checks)")
+else
+  print("whispers_who_quiet_spec: " .. failed .. " FAIL / " .. checks)
+  os.exit(1)
+end

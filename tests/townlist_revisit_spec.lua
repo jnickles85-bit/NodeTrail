@@ -58,6 +58,10 @@ end
 
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
+-- M-06 (Dec 29 2026): the adapter installs hooksecurefunc POST-HOOKS — the
+-- spec runs the client-honest hooksecurefunc model (original first, hook
+-- after, return values preserved).
+C.InstallPostHooks()
 tinsert, tremove, tsort = table.insert, table.remove, table.sort
 format = string.format
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
@@ -239,6 +243,12 @@ local function fresh(opts)
   ChatEdit_GetActiveWindow = chatGetActive
   chatFocus(chatBox, false)
   chatBox:SetText("")
+  -- M-06: the focus-armed InsertLink post-hook stands down at every fresh
+  -- session, and the client's own provider is what the next focus hooks.
+  if type(A) == "table" and type(A.UnhookInsertLink) == "function" then
+    A.UnhookInsertLink()
+  end
+  _G.ChatEdit_InsertLink = chatSpy
   for i = #chatInserts, 1, -1 do chatInserts[i] = nil end
   TL.Enable()
   TL.HandleEvent("PLAYER_ENTERING_WORLD", false, false)
@@ -353,11 +363,14 @@ check(_G.ChatEdit_InsertLink == chatSpy,
 check(A.InsertHookActive() == false, "R2: no focused-box InsertLink hook until the box gains focus")
 check(W.IsShown() == false, "R2: the window starts closed")
 
--- SHIFT+LEFT on the backpack's Linen Cloth slot: the window opens, prefilled
+-- SHIFT+LEFT on the backpack's Linen Cloth slot: the window opens, prefilled.
+-- M-06 (Dec 29 2026): the hook is a hooksecurefunc POST-hook — the client's
+-- own handler always runs first; the TownList side effect is what the pin
+-- watches now.
 shiftDown = true
 bagHandlerCalls = 0
 bagShiftClick(backpackItem1)
-check(bagHandlerCalls == 0, "R2: the bag hit is handled — the client's own handler never runs")
+check(bagHandlerCalls == 1, "R2: the client's own handler still runs (post-hook — never replaced)")
 check(W.IsShown() == true, "R2: a bag shift-click opens the closed window")
 check(boxText() == linkFor(2589),
   "R2: the quick-add box is prefilled with the item link (got " .. tostring(boxText()) .. ")")
@@ -405,15 +418,24 @@ check(boxText() == "5 " .. linkFor(2589),
 boxSet("")
 boxFocus(false)
 
--- the focused-box InsertLink hook is still the only InsertLink wrapper
+-- the focused-box InsertLink post-hook is the only InsertLink seam
 boxFire("OnEditFocusGained")
 check(A.InsertHookActive() == true and _G.ChatEdit_InsertLink ~= chatSpy,
-  "R2: focusing the box still installs the focus-only InsertLink hook (unchanged)")
-check(_G.ChatEdit_InsertLink(linkFor(2589)) == true,
-  "R2: the focus-only hook still routes a link into the box")
+  "R2: focusing the box arms the focus-only InsertLink post-hook (hooksecurefunc)")
+local chatFocusBefore = #chatInserts
+local insRet = _G.ChatEdit_InsertLink(linkFor(2589))
+check(insRet == false, "R2: the provider's own return value passes straight back (post-hook)")
+check(#chatInserts == chatFocusBefore + 1,
+  "R2: the client's own InsertLink spy still ran underneath (post-hook)")
+check(boxText() == linkFor(2589),
+  "R2: the focus-armed post-hook routes a link into the box (got " .. tostring(boxText()) .. ")")
 boxFire("OnEditFocusLost")
-check(A.InsertHookActive() == false and _G.ChatEdit_InsertLink == chatSpy,
-  "R2: blur restores the client's InsertLink exactly")
+check(A.InsertHookActive() == false,
+  "R2: blur stands the InsertLink post-hook down (the wrapper stays; nothing is restored)")
+local chatBlurBefore = #chatInserts
+_G.ChatEdit_InsertLink("blurred")
+check(#chatInserts == chatBlurBefore + 1 and boxText() == linkFor(2589),
+  "R2: after blur the provider still runs and nothing more lands in the unfocused box")
 
 -- non-shift chords, bank slots and other frames all fall through to the client
 shiftDown, ctrlDown, altDown = false, false, false
@@ -460,18 +482,19 @@ check(W.IsShown() == false and #pkg.printed == printsCombat,
   "R2: in combat nothing opens and nothing prints")
 inCombat = false
 
--- unhook restores the client's handler byte for byte
+-- unhook stands the callback down; nothing is overwritten or restored (a
+-- hooksecurefunc wrapper is permanent)
 fresh()
-check(unhookBag() == true, "R2: UnhookBagShift restores")
-check(_G.ContainerFrameItemButton_OnModifiedClick == bagHandlerOrig,
-  "R2: the client's container handler is back exactly as it was")
+check(unhookBag() == true, "R2: UnhookBagShift stands the hook down")
+check(_G.ContainerFrameItemButton_OnModifiedClick ~= bagHandlerOrig,
+  "R2: the client's handler is NOT overwritten or restored (the hooksecurefunc wrapper stays)")
 check(bagHookActive() == false, "R2: the bag shift hook reads inactive")
 check(unhookBag() == false, "R2: unhooking twice is a no-op")
 shiftDown = true
 bagHandlerCalls = 0
 bagShiftClick(backpackItem1)
 check(bagHandlerCalls == 1 and W.IsShown() == false,
-  "R2: with the hook off a bag shift-click is the client's own business again")
+  "R2: with the hook stood down a bag shift-click is the client's own business again")
 -- a client without the container handler: nothing installs, no error
 _G.ContainerFrameItemButton_OnModifiedClick = nil
 if type(A.HookBagShift) == "function" then
@@ -492,8 +515,12 @@ for _, file in ipairs({ "TownList_Window.lua", "TownList_Core.lua", "TownList_En
     "R2: " .. file .. " never hooks the global HandleModifiedItemClick")
 end
 local adapterSrc = readFile(root .. "/MightiePack/Modules/TownList/TownList_Adapter.lua") or ""
-check(adapterSrc:find("_G.ContainerFrameItemButton_OnModifiedClick = function", 1, true) ~= nil,
-  "R2: the adapter's only always-on hook is the bag item-button modified-click leaf")
+check(adapterSrc:find("_G.ContainerFrameItemButton_OnModifiedClick =", 1, true) == nil,
+  "R2: M-06: the adapter NEVER assigns ContainerFrameItemButton_OnModifiedClick")
+check(adapterSrc:find("_G.ChatEdit_InsertLink =", 1, true) == nil,
+  "R2: M-06: the adapter NEVER assigns ChatEdit_InsertLink")
+check(adapterSrc:find("hooksecurefunc", 1, true) ~= nil,
+  "R2: M-06: the adapter installs its hooks through hooksecurefunc post-hooks")
 check(adapterSrc:find("HandleModifiedItemClick", 1, true) == nil,
   "R2: the adapter never wraps HandleModifiedItemClick (a global, all-UI hook)")
 
@@ -551,7 +578,7 @@ check(bagHandlerCalls == 1 and W.IsShown() == false,
 chatActiveWindow = nil
 bagHandlerCalls = 0
 bagShiftClick(backpackItem1)
-check(bagHandlerCalls == 0 and W.IsShown() == true and boxText() == linkFor(2589)
+check(bagHandlerCalls == 1 and W.IsShown() == true and boxText() == linkFor(2589)
   and boxFocused() == true and boxCursor() == 0,
   "N2: without chat focus the same bag shift-click opens the window prefilled, focused, caret at 0 (unchanged)")
 
@@ -590,7 +617,7 @@ check(bagHandlerCalls == 1 and W.IsShown() == false,
 chatFocus(box2, false)
 bagHandlerCalls = 0
 bagShiftClick(backpackItem1)
-check(bagHandlerCalls == 0 and W.IsShown() == true and boxText() == linkFor(2589) and boxFocused() == true,
+check(bagHandlerCalls == 1 and W.IsShown() == true and boxText() == linkFor(2589) and boxFocused() == true,
   "N2: without the accessor and no chat box focused the bag shift-click opens the window as before")
 ChatFrame2EditBox = nil
 NUM_CHAT_WINDOWS = savedNumChatWindows
@@ -607,7 +634,7 @@ check(type(A.ChatEditFocused) == "function" and A.ChatEditFocused() == false,
   "N2: the quick-add box holding focus does not read as chat focus")
 bagHandlerCalls = 0
 bagShiftClick(backpackItem2)
-check(bagHandlerCalls == 0 and boxText() == "5 " .. linkFor(2447),
+check(bagHandlerCalls == 1 and boxText() == "5 " .. linkFor(2447),
   "N2: with the quick-add box focused the bag shift-click still appends to it (unchanged)")
 boxSet("")
 boxFocus(false)
