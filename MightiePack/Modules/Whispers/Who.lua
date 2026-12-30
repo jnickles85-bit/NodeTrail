@@ -100,7 +100,7 @@ end
 -- 71619: raw CHAT_MSG_SYSTEM arg1 = "0 |4player:players; total",
 -- secret=false — rounds 1-2 matched the rendered form and could never
 -- match the live line. Round 4, Hark's catch, measured the same way: the
--- RESULT line is raw too — "|Hplayer:Mightie Stank|h[Mightie Stank]|h:
+-- RESULT line is raw too — "|Hplayer:Alice Smith|h[Alice Smith]|h:
 -- Level 55 ..." — a hyperlink string the rendered-form parser could
 -- never match, so strip |H...|h links FIRST, before the other rewrites.)
 local function normaliseWhoText(value)
