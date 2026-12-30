@@ -159,6 +159,26 @@ Store.AppendIncoming(pinEvict, "wow::WOW::b", msg({ id = "pe-b", sentAt = NOW - 
 check(Store.Find(pinEvict, "wow::WOW::pinned") ~= nil, "a pinned conversation is never evicted (oldest but pinned)")
 check(Store.Find(pinEvict, "wow::WOW::a") == nil, "the least-recently-active unpinned conversation was evicted")
 
+-- N-01: Unpin honours state.now for the ExpireAll leg, and drains an
+-- over-cap store in one call (EvictOldest evicts one per call).
+local unpinState = newStore()
+Store.AppendIncoming(unpinState, "wow::WOW::stale", msg({ id = "u1", sentAt = NOW - 60 * DAY }), true)
+Store.Pin(unpinState, "wow::WOW::stale")
+Store.Unpin(unpinState, "wow::WOW::stale")
+check(Store.Find(unpinState, "wow::WOW::stale") == nil,
+  "N-01. Unpin expires the unpinned conversation against state.now")
+local capState = newStore({ maxMessagesPerConversation = 200, maxConversations = 2, messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+for i, suffix in ipairs({ "one", "two", "three", "four" }) do
+  local conv = Store.EnsureConversation(capState, "wow::WOW::" .. suffix, {})
+  conv.messages = { { id = "cap-" .. suffix } }
+  conv.lastActivityAt = NOW - (5 - i) * 100
+end
+Store.Pin(capState, "wow::WOW::one")
+Store.Unpin(capState, "wow::WOW::one")
+local live = 0
+for _, conv in pairs(capState.conversations) do if type(conv) == "table" then live = live + 1 end end
+check(live == 2, "N-01. unpinning an over-cap store lands within cap in one call (got " .. live .. " live, cap 2)")
+
 -- ── S3: A7 dedupe by message id ─────────────────────────────────────────────
 local dupState = newStore()
 local dkey = "wow::WOW::bob"

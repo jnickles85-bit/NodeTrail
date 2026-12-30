@@ -279,6 +279,36 @@ for key in pairs(SlashCmdList or {}) do
 end
 check(not ntRegistered, "no NodeTrail handler hides under another key either")
 
+-- ── m-04: /shop and /otg go through pkg.ClaimSlashToken ──────────────────
+-- Free aliases resolve; a foreign SLASH_* global makes the claim refuse
+-- with a chat line and no clobber (the old raw writes overwrote it).
+check(_G.SLASH_TOWNLIST1 == "/shop", "m-04. /shop resolves when free")
+check(type(SlashCmdList.TOWNLIST) == "function", "m-04. /shop handler registered when free")
+check(_G.SLASH_ONTHEGRIND1 == "/otg", "m-04. /otg resolves when free")
+check(type(SlashCmdList.ONTHEGRIND) == "function", "m-04. /otg handler registered when free")
+if type(pkg.TownList) == "table" and type(pkg.TownList.Adapter) == "table"
+  and type(pkg.TownList.Adapter.RegisterSlash) == "function" then
+  _G.SLASH_FOREIGN_SHOP1 = "/shop"
+  C.ClearChat()
+  local claimed = pkg.TownList.Adapter.RegisterSlash(function() end)
+  check(claimed == false, "m-04. a foreign /shop global makes ClaimSlashToken refuse")
+  check(_G.SLASH_FOREIGN_SHOP1 == "/shop", "m-04. the foreign /shop global is not clobbered")
+  check(C.ChatHas("already registered"), "m-04. the refusal prints a chat line (chat: " .. table.concat(C.chat, " | ") .. ")")
+  _G.SLASH_FOREIGN_SHOP1 = nil
+  check(pkg.TownList.Adapter.RegisterSlash(function() end) == true, "m-04. /shop claims again once free")
+end
+if type(pkg.OnTheGrind) == "table" and type(pkg.OnTheGrind.Enable) == "function" then
+  _G.SLASH_FOREIGN_OTG1 = "/otg"
+  C.ClearChat()
+  pcall(pkg.OnTheGrind.Enable)
+  check(_G.SLASH_FOREIGN_OTG1 == "/otg", "m-04. a foreign /otg global is not clobbered")
+  check(C.ChatHas("already registered"), "m-04. the /otg refusal prints a chat line")
+  _G.SLASH_FOREIGN_OTG1 = nil
+  pcall(pkg.OnTheGrind.Enable)
+  check(_G.SLASH_ONTHEGRIND1 == "/otg" and type(SlashCmdList.ONTHEGRIND) == "function",
+    "m-04. /otg claims again once free")
+end
+
 if failed == 0 then
   print("slash_retirement_spec: ok")
 else

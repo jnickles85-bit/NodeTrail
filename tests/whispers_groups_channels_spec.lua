@@ -102,6 +102,19 @@ check(painted ~= nil and painted:find("|cffabcdefTESTER|r", 1, true) ~= nil
   "C2. HighlightText paints every mention in its original case")
 eq(Mention.HighlightText("no mention here", "Tester", "abcdef"), "no mention here", "C2. no mention paints unchanged")
 eq(Mention.HighlightText("Testers", "Tester", "abcdef"), "Testers", "C2. boundary miss paints unchanged")
+-- m-02: a mention inside a hyperlink / colour span is never spliced; a
+-- plain occurrence in the same line still highlights.
+local linked = "|cff0070dd|Hitem:1|h[Alice Smith's Helm]|h|r"
+eq(Mention.HighlightText(linked, "Alice Smith", "dab05d"), linked,
+  "m-02. HighlightText leaves a hyperlink containing the name byte-identical")
+local mixed = Mention.HighlightText(linked .. " hi Alice Smith!", "Alice Smith", "dab05d")
+check(mixed ~= nil and mixed:find(linked, 1, true) ~= nil
+  and mixed:find("|cffdab05dAlice Smith|r", 1, true) ~= nil,
+  "m-02. the link survives intact while the plain occurrence highlights (got " .. tostring(mixed) .. ")")
+local coloured = Mention.HighlightText("|cff00ff00Alice Smith|r and Alice Smith", "Alice Smith", "dab05d")
+check(coloured ~= nil and coloured:find("|cff00ff00Alice Smith|r", 1, true) ~= nil
+  and coloured:find("|cffdab05dAlice Smith|r", 1, true) ~= nil,
+  "m-02. a colour span is not spliced; the plain occurrence highlights (got " .. tostring(coloured) .. ")")
 
 -- ── C3: Store threads bucket ────────────────────────────────────────────────
 local function freshStore(maxThreads)

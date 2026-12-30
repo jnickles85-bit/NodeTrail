@@ -654,6 +654,11 @@ function Comm.SendBattleNetPayload(rt, gameAccountID, payload)
     bump(rt, "sendErrors")
     return false
   end
+  if err == false then
+    -- SendGameData answered a clean refusal: not a send, not an error.
+    bump(rt, "sendRefused")
+    return false
+  end
   bump(rt, "sent")
   return true
 end

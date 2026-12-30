@@ -1460,8 +1460,8 @@ local function buildWhispersSection()
           T.size.editInset, T.size.editInset)
         call(edit, "SetScript", "OnEditFocusGained", function()
           if type(kwBg) == "table" and type(T.R) == "function" then
-            local er, eg, eb = T.R("whisperRose")
-            call(kwBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
+            local er, eg, eb, ea = T.R("whisperRoseEdge")
+            call(kwBg, "SetBackdropBorderColor", er, eg, eb, ea)
           end
         end)
         call(edit, "SetScript", "OnEditFocusLost", function()

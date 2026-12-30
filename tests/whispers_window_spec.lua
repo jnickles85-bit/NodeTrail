@@ -1362,6 +1362,25 @@ do
   check(W.railCaption:IsShown() == true and W.railCaption:GetText() == "Contacts",
     "the rail caption names the active tab (\"Contacts\" on Whispers, §2.1) while the rail is open")
 
+  -- Challenge #2: the tab band anchors at the column's left edge
+  -- (railPart), not railPart + HEADER_PAD_X — TabLeft already adds
+  -- TAB_PAD_X, so the old anchor double-padded the first tab to 24px.
+  local tbAnchorX = select(4, W.tabBar:GetPoint(1))
+  check(tbAnchorX == W.layout.railPart,
+    "Challenge #2. the tab band anchors at railPart (got x=" .. tostring(tbAnchorX)
+      .. ", railPart=" .. tostring(W.layout.railPart) .. ")")
+  local firstButton = nil
+  for _, entry in pairs(W.tabs or {}) do
+    if type(entry) == "table" and entry.index == 1 then firstButton = entry.button end
+  end
+  if type(firstButton) == "table" then
+    local btnX = select(4, firstButton:GetPoint(1))
+    check(btnX == Win.TabLeft(1, W.layout.columnWidth, 0),
+      "Challenge #2. the first tab sits at TabLeft(1) = TAB_PAD_X from the band edge (got x=" .. tostring(btnX) .. ")")
+  else
+    check(false, "Challenge #2. precondition: the first tab button exists")
+  end
+
   -- B1 (Q6): the tab band is the window's bottom 32px, UNDER the composer:
   -- band bottom flush with the window's bottom edge, composer footer
   -- directly on top of the band (no gap, no overlap), well height shrunk
@@ -2017,6 +2036,19 @@ do
   check(W.toastName:GetText() == "Alice", "the toast names the sender")
   check(W.toastPreview:GetText() == "well thank you", "the toast previews the message")
   check(W._toastKey == "wow::WOW::alice", "the toast remembers its conversation")
+
+  -- C1: the context prefix appears only when the thread title adds
+  -- information. A group title equal to the speaker's name must not
+  -- repeat it on the preview line; a distinct title still prefixes.
+  local groupKey = "group::guild::sunset knights"
+  world.Store.EnsureConversation(rt.store, groupKey, { family = "group", title = "Guild" })
+  Win.Toast(groupKey, { kind = "user", direction = "in", playerName = "Alice", text = "hello guild", mention = true }, false)
+  check(W.toastPreview:GetText() == "Guild: hello guild",
+    "C1. a distinct thread title prefixes the toast preview (got " .. tostring(W.toastPreview:GetText()) .. ")")
+  world.Store.Find(rt.store, groupKey).title = "Alice"
+  Win.Toast(groupKey, { kind = "user", direction = "in", playerName = "Alice", text = "hello guild", mention = true }, false)
+  check(W.toastPreview:GetText() == "hello guild",
+    "C1. a thread title equal to the speaker does not repeat the name (got " .. tostring(W.toastPreview:GetText()) .. ")")
   local tPoint, tRel, tRelPoint, tx = toast:GetPoint(1)
   check(tPoint == "RIGHT" and tRel == W.icon and tRelPoint == "LEFT" and tx == -Win.METRICS.TOAST_GAP,
     "the toast sits to the left of a right-edge icon (the reference)")

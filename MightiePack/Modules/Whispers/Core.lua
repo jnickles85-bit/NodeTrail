@@ -221,6 +221,18 @@ function W.SetUserSetting(key, on)
   -- default", and a choice made on the page is a choice, not a default.
   settings[key] = on and true or false
   W.NotifySettingsChanged()
+  -- Repaint an open window live (e.g. showPlayerLevels on the header):
+  -- the options-page write must not need a second call. Window.lua binds
+  -- refreshWindow / scheduleRefresh onto W.runtime at build; guard nil
+  -- for the headless harness, where neither exists yet.
+  local runtime = W.runtime
+  if type(runtime) == "table" then
+    if type(runtime.refreshWindow) == "function" then
+      runtime.refreshWindow()
+    elseif type(runtime.scheduleRefresh) == "function" then
+      runtime.scheduleRefresh("settings")
+    end
+  end
   return settings[key]
 end
 
