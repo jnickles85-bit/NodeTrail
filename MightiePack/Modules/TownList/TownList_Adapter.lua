@@ -628,7 +628,7 @@ function Adapter.RegisterSlash(handler)
   if type(handler) ~= "function" then return false end
   if type(pkg.ClaimSlashToken) == "function" then
     return pkg.ClaimSlashToken("TOWNLIST", "/shop", handler,
-      "Open the shopping list with /mp shop, or toggle Forager in Pack Settings.")
+      "Open the shopping list with /mp shop, or toggle Town List in Pack Settings.")
   end
   SLASH_TOWNLIST1 = "/shop"
   local list = rawget(_G, "SlashCmdList")

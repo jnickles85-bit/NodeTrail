@@ -56,6 +56,10 @@ local function qPath(s)
   return ("%q"):format(s)
 end
 local function cdCmd(dir) return IS_WIN and ("cd /d " .. qPath(dir)) or ("cd " .. qPath(dir)) end
+-- F2 (Ruth PR 488): the interpreter is quoted exactly like the leg paths
+-- already are — the installed Lua sits under "Program Files", so arg[-1]
+-- carries a space and an unquoted command name dies there before the leg runs.
+local LUA_EXE = qPath((arg and arg[-1]) or "lua5.1")
 
 local failed, checks = 0, 0
 local function check(cond, msg)
@@ -431,8 +435,7 @@ local function readAll(path)
   local s = f:read("*a"); f:close(); return s
 end
 local function runLeg(path)
-  local lua = (arg and arg[-1]) or "lua5.1"
-  local cmd = cdCmd(root) .. " && " .. lua
+  local cmd = cdCmd(root) .. " && " .. LUA_EXE
     .. " tests/touchstone_tooltip_shift_spec.lua --advisor-src=" .. qPath(path) .. " 2>&1"
   local p = io.popen(cmd)
   local out = p and p:read("*a") or ""
@@ -442,6 +445,7 @@ local function runLeg(path)
   return n, k, out
 end
 if ADVISOR_SRC == nil then
+  check(LUA_EXE:sub(1, 1) == '"', "F2. the leg interpreter command is quoted (got " .. LUA_EXE .. ")")
   local shipped = readAll(TOUCH .. "ChestAdvisor/ChestAdvisor.lua") or ""
   local legCounter = 0
   local function legFile(text)
