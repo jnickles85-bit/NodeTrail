@@ -9,10 +9,10 @@
 -- the headless harness has `os`, so nothing caught it.
 --
 -- Pins:
---   S1  W.Enable with _G.os = nil, NO opts.sessionStamp, and Jeremy's real
---       SavedVariables (tests/fixtures/whispers-sv-account-fixture.lua +
---       whispers-sv-char-fixture.lua — copies of
---       C:\Users\Player\dev\saved-vars-export\live-sv-20261229-120627-*.lua) returns
+--   S1  W.Enable with _G.os = nil, NO opts.sessionStamp, and the small
+--       synthetic SavedVariables fixtures
+--       (tests/fixtures/whispers-sv-account-fixture.lua +
+--       whispers-sv-char-fixture.lua — fictional data only) returns
 --       true and publishes W.runtime. FAILS on 004f6cf with
 --       "Core.lua:1091: attempt to index a nil value".
 --   S2  opts.sessionStamp is still the test seam (wins verbatim).
@@ -109,16 +109,16 @@ _G.MightiePackWhisperDB = nil
 _G.MightiePackWhisperCharDB = nil
 local okAccount, accountErr = loadChunk(root .. "/tests/fixtures/whispers-sv-account-fixture.lua")
 local okChar, charErr = loadChunk(root .. "/tests/fixtures/whispers-sv-char-fixture.lua")
-check(okAccount, "S1: precondition — the live account SV fixture loads: " .. tostring(accountErr))
-check(okChar, "S1: precondition — the live Fixturechar character SV fixture loads: " .. tostring(charErr))
+check(okAccount, "S1: precondition — the synthetic account SV fixture loads: " .. tostring(accountErr))
+check(okChar, "S1: precondition — the synthetic character SV fixture loads: " .. tostring(charErr))
 check(type(_G.MightiePackWhisperDB) == "table"
   and type(_G.MightiePackWhisperDB.conversations) == "table"
   and type(_G.MightiePackWhisperDB.threads) == "table"
   and type(_G.MightiePackWhisperDB.settings) == "table",
-  "S1: precondition — MightiePackWhisperDB is the live account store")
+  "S1: precondition — MightiePackWhisperDB is the synthetic account store")
 check(type(_G.MightiePackWhisperCharDB) == "table"
   and type(_G.MightiePackWhisperCharDB.window) == "table",
-  "S1: precondition — MightiePackWhisperCharDB is the live Fixturechar character store")
+  "S1: precondition — MightiePackWhisperCharDB is the synthetic character store")
 
 local _, W = H.Load(root)
 local def = {}
@@ -127,7 +127,7 @@ _G.os = nil
 local okEnable, enableResult = pcall(W.Enable, def)
 _G.os = savedOs
 check(okEnable and enableResult == true,
-  "S1: W.Enable returns true with _G.os = nil, no opts.sessionStamp and the real SV "
+  "S1: W.Enable returns true with _G.os = nil, no opts.sessionStamp and the synthetic SV fixtures "
     .. "(got ok=" .. tostring(okEnable) .. ", result=" .. tostring(enableResult) .. ")")
 local rt = W.runtime
 check(rt ~= nil, "S1: W.runtime is published by Enable (it is nil after a failed Enable)")

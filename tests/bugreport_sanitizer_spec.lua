@@ -91,14 +91,14 @@ do
   local fwd = S("boom C:/Users/Test User/Documents/file.lua:9")
   has(fwd, "<path>", "S5-04: forward-slash spaced path replaced")
   lacks(fwd, "User", "S5-04: forward-slash surname gone")
-  lacks(fwd, "Jeremy", "S5-04: forward-slash first name gone")
+  lacks(fwd, "Test", "S5-04: forward-slash first name gone")
   eq(S([[C:\Users/Test User\Documents\file.lua]]),
     "<path>", "S5-04: mixed separators, spaced profile segment")
 
   -- Spaced folders outside the profile: install folders.
   eq(S([[D:\Program Files\World of Warcraft\WTF\file.lua]]),
     "<path>", "S5-04: spaced install folders are one token")
-  eq(S([[/home/Test User/games/file.lua]]),
+  eq(S([[/home/test user/games/file.lua]]),
     "<path>", "S5-04: spaced POSIX profile segment")
 
   -- The profile segment as the FINAL segment is consumed whole:
@@ -106,7 +106,7 @@ do
   local prof = S([[error in C:\Users\Test User]])
   has(prof, "<path>", "S5-04: trailing profile segment replaced")
   lacks(prof, "User", "S5-04: trailing surname gone")
-  lacks(prof, "Jeremy", "S5-04: trailing first name gone")
+  lacks(prof, "Test", "S5-04: trailing first name gone")
 
   -- A spaced FILE name at the end of a path: the name is scrubbed,
   -- the prose after it is not eaten.
