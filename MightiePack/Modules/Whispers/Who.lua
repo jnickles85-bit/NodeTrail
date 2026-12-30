@@ -526,7 +526,10 @@ end
 
 -- The answer is complete (its "N player(s) total" line arrived): resolve
 -- presence for the pending contact (online when their row was seen, offline
--- when the answer named someone else), clear the query and drop the filter.
+-- when the answer named someone else), clear the query. The CHAT_MSG_SYSTEM
+-- filter stays registered until the next frame tick (Who.Tick): the answer
+-- may still deliver a trailing line in this frame and the filter is the only
+-- thing that can swallow it (the drain in HandleChatSystemLine).
 local function finishChatQuery(rt)
   local pendingKey = rt.whoInFlight
   local found = type(rt.whoFound) == "table" and rt.whoFound or {}
@@ -535,7 +538,6 @@ local function finishChatQuery(rt)
   rt.whoInFlightBase = nil
   rt.whoResultSeen = nil
   rt.whoFound = nil
-  Who.RemoveChatFilter(rt)
   if pendingKey == nil or found[pendingKey] == true or type(rt.store) ~= "table" then
     return false
   end
@@ -550,15 +552,45 @@ local function finishChatQuery(rt)
   return changed
 end
 
+-- One chat answer line finished OUR query: close it (presence resolves; the
+-- filter is kept for the rest of this frame and dropped by the next tick)
+-- and mark the answer drained so trailing zero-answer lines are swallowed.
+local function completeChatAnswer(rt)
+  local changed = finishChatQuery(rt)
+  rt.whoChatDrained = true
+  scheduleWhoRefresh(rt, changed)
+  return true
+end
+
 -- The CHAT_MSG_SYSTEM filter body. Returns true to suppress the line, false
 -- to let it through. Only OUR pending query's answer is suppressed:
 --   * no query in flight                 -> false (the player's own /who prints);
 --   * a who line for another name        -> false (not our answer);
 --   * our who line                       -> true (parsed into the answer path);
 --   * "N player(s) total" after our line -> true (answer done: presence
---                                           resolves, filter is removed).
+--                                           resolves, filter dropped next tick).
+--   * a trailing zero-answer line of the answer this frame just closed -> true
+--     (the drain below — LIVE N2: the client can deliver a zero-result answer
+--     as more than one line / more than one dispatch, and consuming the first
+--     line closes the query and drops the filter before the rest arrives).
 function Who.HandleChatSystemLine(rt, text)
-  if type(rt) ~= "table" or rt.whoInFlight == nil then
+  if type(rt) ~= "table" then
+    return false
+  end
+  if rt.whoInFlight == nil then
+    -- The post-answer drain: the query closed in THIS frame on one of its own
+    -- chat answer lines; the rest of that same reply (a second zero line, a
+    -- repeat, another chat frame's dispatch of the same message) must not
+    -- print. Only zero-answer lines are matched and only until the next tick
+    -- — a who line, or a positive total, with nothing pending is the player's
+    -- own /who and prints.
+    if rt.whoChatDrained == true then
+      local trailing = withoutSecret(text)
+      if type(trailing) == "string"
+        and (isWhoNoResultsLine(trailing) or isWhoZeroTotalLine(trailing)) then
+        return true
+      end
+    end
     return false
   end
   local line = withoutSecret(text)
@@ -605,15 +637,13 @@ function Who.HandleChatSystemLine(rt, text)
     -- N2: the answer names nobody — a zero-result / offline reply to OUR
     -- pending query. Suppress our line and close the query as answered
     -- without the target (presence resolves offline via finishChatQuery);
-    -- never leave the pending state or the filter behind.
-    local changed = finishChatQuery(rt)
-    scheduleWhoRefresh(rt, changed)
-    return true
+    -- never leave the pending state or the filter behind. The answer may
+    -- still deliver another zero line in this frame: completeChatAnswer sets
+    -- the drain so it is swallowed too.
+    return completeChatAnswer(rt)
   end
   if isWhoOfflineLine(rt, line) then
-    local changed = finishChatQuery(rt)
-    scheduleWhoRefresh(rt, changed)
-    return true
+    return completeChatAnswer(rt)
   end
   if isWhoTotalLine(line) then
     if rt.whoResultSeen ~= true then
@@ -621,9 +651,7 @@ function Who.HandleChatSystemLine(rt, text)
       -- (the player's own) — let it through.
       return false
     end
-    local changed = finishChatQuery(rt)
-    scheduleWhoRefresh(rt, changed)
-    return true
+    return completeChatAnswer(rt)
   end
   return false
 end
@@ -742,6 +770,7 @@ function Who.MaybeLookup(rt, key)
   end
   rememberAsked(rt, nameKey, now)
   rt.whoLastSentAt = now
+  rt.whoChatDrained = nil
   rt.whoInFlight = nameKey
   rt.whoInFlightAt = now
   local sent = sendWhoQuery(rt, name)
@@ -1117,6 +1146,18 @@ end
 function Who.Tick(rt)
   if type(rt) ~= "table" then
     return false
+  end
+  -- The post-answer drain lasts one frame: the trailing lines of a chat
+  -- answer are delivered in the frame that consumed the answer, before this
+  -- tick runs on the next frame. Anything after is a later, unrelated line
+  -- (the player's own /who) and must print. A chat answer that closed the
+  -- query this frame kept its filter for that drain — drop it now. (A query
+  -- still in flight owns its filter: it is left registered.)
+  if rt.whoChatDrained == true then
+    rt.whoChatDrained = nil
+    if rt.whoInFlight == nil then
+      Who.RemoveChatFilter(rt)
+    end
   end
   if rt.whoInFlight ~= nil and type(rt.whoInFlightAt) == "number"
     and nowOf(rt) - rt.whoInFlightAt >= Who.WINDOW_SECONDS then
