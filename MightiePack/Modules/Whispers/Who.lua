@@ -99,12 +99,16 @@ end
 -- codes. (Measured live by MPWhoProbe, Dec 30 2026, client 1.60.1 build
 -- 71619: raw CHAT_MSG_SYSTEM arg1 = "0 |4player:players; total",
 -- secret=false — rounds 1-2 matched the rendered form and could never
--- match the live line.)
+-- match the live line. Round 4, Hark's catch, measured the same way: the
+-- RESULT line is raw too — "|Hplayer:Mightie Stank|h[Mightie Stank]|h:
+-- Level 55 ..." — a hyperlink string the rendered-form parser could
+-- never match, so strip |H...|h links FIRST, before the other rewrites.)
 local function normaliseWhoText(value)
   local clean = withoutSecret(value)
   if type(clean) ~= "string" then
     return nil
   end
+  clean = string.gsub(clean, "|H[^|]*|h(.-)|h", "%1")
   clean = string.gsub(clean, "|4[^:;|]+:([^:;|]+);", "%1")
   clean = string.gsub(clean, "|c%x%x%x%x%x%x%x%x", "")
   clean = string.gsub(clean, "|r", "")
