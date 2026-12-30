@@ -442,8 +442,9 @@ local function buildFooter(f)
       end
     end)
     call(W.addEdit, "SetScript", "OnReceiveDrag", function() W.AcceptCursorDrop() end)
-    -- Shift-click an item: the InsertLink hook lives only while this box has
-    -- focus (added here, removed on blur — never a global always-on hook).
+    -- Shift-click an item: the InsertLink post-hook (hooksecurefunc, M-06) is
+    -- ARMED only while this box has focus — armed here on focus, stood down
+    -- on blur — never an always-on link seizer.
     call(W.addEdit, "SetScript", "OnEditFocusGained", function(self)
       local a = adapter()
       if type(a) == "table" and type(a.HookInsertLink) == "function" then

@@ -19,7 +19,13 @@
 --   Invite to Guild   CanGuildInvite() AND a character (never a Battle.net
 --                     account) AND online + same faction AND NOT already in
 --                     the player's guild (live guild read; fail closed)
---   Target            a character, online
+--   Target            NOT an unprotected menu row (B-03, Dec 29 2026):
+--                     TargetUnit/TargetByName are PROTECTED, so the menu
+--                     carries no Target row and no unprotected OnClick handler
+--                     calls them. The action is a separate SecureActionButton
+--                     `/targetexact <name>` row built out of combat only
+--                     (Window.ShowSecureTarget); Actions.TargetRule is its
+--                     availability rule.
 --   Add Friend        offered only when the contact is NOT already a friend
 --   Ignore/Unignore   the label follows the ignore state; C_FriendList
 --                     AddIgnore / DelIgnore through the client's friend-list API
@@ -443,7 +449,10 @@ function Actions.CharacterOnline(name)
   end
   local fl = friendList()
   if fl ~= nil and type(fl.GetFriendInfo) == "function" then
-    local ok, info = pcall(fl.GetFriendInfo, fl, name)
+    -- B-01 (Dec 29 2026): C_FriendList functions take the name/arg FIRST —
+    -- passing the table as argument #1 is refused by the client
+    -- (`bad argument #1 (Usage: C_FriendList.IsIgnored(token))`).
+    local ok, info = pcall(fl.GetFriendInfo, name)
     if ok and type(info) == "table" then
       if info.connected == true then
         return true
@@ -532,13 +541,13 @@ function Actions.FriendState(contact)
     return nil
   end
   if type(fl.GetFriendInfo) == "function" then
-    local ok, info = pcall(fl.GetFriendInfo, fl, contact.name)
+    local ok, info = pcall(fl.GetFriendInfo, contact.name)
     if ok then
       return info ~= nil and true or false
     end
   end
   if type(fl.IsFriend) == "function" and contact.guid ~= nil then
-    local ok, v = pcall(fl.IsFriend, fl, contact.guid)
+    local ok, v = pcall(fl.IsFriend, contact.guid)
     if ok and type(v) == "boolean" then
       return v
     end
@@ -558,7 +567,7 @@ function Actions.IgnoreState(contact)
   for _, name in ipairs({ "IsIgnored", "IsIgnoredOrMuted" }) do
     local fn = fl[name]
     if type(fn) == "function" then
-      local ok, v = pcall(fn, fl, contact.name)
+      local ok, v = pcall(fn, contact.name)
       if ok and type(v) == "boolean" then
         return v
       end
@@ -855,6 +864,10 @@ function Actions.HasExportableMessages(contact)
 end
 
 -- ── The actions ──────────────────────────────────────────────────────────────
+-- B-03: there is NO unprotected Target action here. TargetUnit/TargetByName
+-- are protected calls (refused in combat and tainting the click); the Target
+-- affordance lives on a SecureActionButton `/targetexact` row built out of
+-- combat only (Window.ShowSecureTarget), gated on Actions.TargetRule.
 local function run(name, ...)
   local fn = globalFn(name)
   if fn == nil then
@@ -882,20 +895,6 @@ function Actions.InviteToGuild(rt, contact)
   return run("GuildInvite", contact.name)
 end
 
-function Actions.Target(rt, contact)
-  if not Actions.TargetRule(rt, contact) then
-    return false
-  end
-  local name = contact.name
-  if globalFn("TargetUnit") ~= nil then
-    return run("TargetUnit", name)
-  end
-  if globalFn("TargetByName") ~= nil then
-    return run("TargetByName", name)
-  end
-  return false
-end
-
 function Actions.AddFriend(rt, contact)
   if not Actions.AddFriendRule(rt, contact) then
     return false
@@ -904,7 +903,7 @@ function Actions.AddFriend(rt, contact)
   if fl == nil or type(fl.AddFriend) ~= "function" then
     return false
   end
-  local ok, v = pcall(fl.AddFriend, fl, contact.name)
+  local ok, v = pcall(fl.AddFriend, contact.name)
   return ok and v ~= false
 end
 
@@ -924,15 +923,16 @@ function Actions.SetIgnored(rt, contact, ignore)
   if type(fn) ~= "function" then
     return false
   end
-  local ok = pcall(fn, fl, contact.name)
+  local ok = pcall(fn, contact.name)
   return ok
 end
 
 -- ── The context menu model (Parity Card 1; Bundle A-2 rows) ──────────────────
 -- Sectioned, in this order; rebuilt on every open so each label and disabled
 -- state follows the live client + thread state:
---   1 GAME ACTIONS   Invite to Party · Invite to Guild · Target · Add Friend ·
---                    Ignore / Unignore
+--   1 GAME ACTIONS   Invite to Party · Invite to Guild · Add Friend ·
+--                    Ignore / Unignore   (no Target row — B-03: it is a
+--                    protected action and lives on the secure row instead)
 --   2 CONVERSATION   Mark as unread / Mark read (one row) · Pin to top / Unpin ·
 --                    Mute / Unmute · Notify when online (checkbox) ·
 --                    Set nickname… · Edit note… · Export conversation
@@ -973,8 +973,10 @@ function Actions.MenuOptions(rt, contact, state)
       disabled = not Actions.InviteToPartyRule(rt, contact) },
     { value = "invite_guild", label = "Invite to Guild",
       disabled = not Actions.InviteToGuildRule(rt, contact) },
-    { value = "target", label = "Target",
-      disabled = not Actions.TargetRule(rt, contact) },
+    -- B-03: NO Target row here. TargetUnit/TargetByName are protected; the
+    -- Target affordance is the separate SecureActionButton row the Window
+    -- builds out of combat (Win.ShowSecureTarget), never an unprotected
+    -- OnClick handler.
     { value = "add_friend", label = "Add Friend",
       disabled = not Actions.AddFriendRule(rt, contact) },
     { value = "ignore", label = ignored == true and "Unignore" or "Ignore",
@@ -991,9 +993,10 @@ function Actions.MenuOptions(rt, contact, state)
       disabled = not Actions.HasExportableMessages(contact) },
     { value = "delete", danger = true, label = "Delete" },
   }
-  -- The block rows join the first section, right after Ignore / Unignore.
+  -- The block rows join the first section, right after Ignore / Unignore
+  -- (index 5 once B-03 removed the unprotected Target row).
   for index = #blockRows, 1, -1 do
-    table.insert(rows, 6, blockRows[index])
+    table.insert(rows, 5, blockRows[index])
   end
   return rows
 end
@@ -1013,8 +1016,6 @@ function Actions.SelectGame(rt, key, value)
     return Actions.InviteToParty(rt, contact)
   elseif value == "invite_guild" then
     return Actions.InviteToGuild(rt, contact)
-  elseif value == "target" then
-    return Actions.Target(rt, contact)
   elseif value == "add_friend" then
     return Actions.AddFriend(rt, contact)
   elseif value == "ignore" then

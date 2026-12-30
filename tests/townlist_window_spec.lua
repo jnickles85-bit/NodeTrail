@@ -105,6 +105,12 @@ GetCursorInfo = function()
   return nil
 end
 ClearCursor = function() cursorCleared = cursorCleared + 1 cursorItem = nil end
+-- M-06 (Dec 29 2026): the adapter uses hooksecurefunc POST-HOOKS. The client's
+-- own ChatEdit_InsertLink spy is the provider the hook wraps.
+C.InstallPostHooks()
+local clientInsertCalls = 0
+ChatEdit_InsertLink = function(link) clientInsertCalls = clientInsertCalls + 1 return false end
+local clientInsertRef = ChatEdit_InsertLink
 
 -- ── Load the pack's theme and the five TownList files ───────────────────────
 local pkg = { addonName = "MightiePack", printed = {} }
@@ -278,19 +284,28 @@ W.addEdit:SetText("")
 C.FireScript(W.addEdit, "OnTextChanged")
 check(W.hint:IsShown(), "W5: the hint returns when the box is empty again")
 
--- ── W6: InsertLink hooked only while focused ───────────────────────────────
+-- ── W6: InsertLink post-hook armed only while focused (M-06) ───────────────
 check(TL.Adapter.InsertHookActive() == false, "W6: no InsertLink hook while the box is unfocused")
-check(rawget(_G, "ChatEdit_InsertLink") == nil, "W6: no InsertLink global was installed at load")
+check(rawget(_G, "ChatEdit_InsertLink") == clientInsertRef,
+  "W6: the client's InsertLink provider is untouched at load")
 C.FireScript(W.addEdit, "OnEditFocusGained")
-check(TL.Adapter.InsertHookActive() == true, "W6: focusing the box hooks InsertLink")
-check(type(rawget(_G, "ChatEdit_InsertLink")) == "function", "W6: the client InsertLink is wrapped")
+check(TL.Adapter.InsertHookActive() == true, "W6: focusing the box arms the InsertLink post-hook")
+check(type(rawget(_G, "ChatEdit_InsertLink")) == "function"
+  and rawget(_G, "ChatEdit_InsertLink") ~= clientInsertRef,
+  "W6: the client InsertLink is wrapped through hooksecurefunc")
 local shiftLink = "|cffffffff|Hitem:2447:0:0:0|h[Peacebloom]|h|r"
-check(ChatEdit_InsertLink(shiftLink) == true, "W6: shift-click is handled by the box")
-check(txt(W.addEdit) == shiftLink, "W6: the link lands in the quick-add box")
+local insertBefore = clientInsertCalls
+local insertRet = ChatEdit_InsertLink(shiftLink)
+check(insertRet == false, "W6: the provider's own return value passes straight back (post-hook)")
+check(clientInsertCalls == insertBefore + 1, "W6: the client's own provider still ran")
+check(txt(W.addEdit) == shiftLink, "W6: the link lands in the quick-add box (post-hook)")
 C.FireScript(W.addEdit, "OnEditFocusLost")
-check(TL.Adapter.InsertHookActive() == false, "W6: blur unhooks InsertLink")
-check(rawget(_G, "ChatEdit_InsertLink") == nil, "W6: the global is restored to what it was")
+check(TL.Adapter.InsertHookActive() == false, "W6: blur stands the InsertLink post-hook down")
 W.addEdit:SetText("")
+local afterBlur = clientInsertCalls
+ChatEdit_InsertLink(shiftLink)
+check(clientInsertCalls == afterBlur + 1 and txt(W.addEdit) == "",
+  "W6: after blur the provider still runs and nothing lands in the unfocused box")
 
 -- ── W7: drag-and-drop adds ─────────────────────────────────────────────────
 cursorItem = { itemID = 2589 }

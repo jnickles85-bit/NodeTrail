@@ -52,6 +52,7 @@ end
 
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
+local Strict = dofile(root .. "/tests/support/strictmocks.lua")
 tinsert, tremove, tsort, format = table.insert, table.remove, table.sort, string.format
 format = string.format
 
@@ -203,20 +204,15 @@ local function fireWho(world, event, ...)
   return frame.scripts.OnEvent(frame, event, ...)
 end
 
--- A fake client friend-list + /who surface.
+-- A fake client friend-list + /who surface — the STRICT mock (IMP-02, Dec 29
+-- 2026): every call throws on a table first argument, the 1.60.1 convention
+-- (C_FriendList.SendWho(query), GetFriendInfo(name), GetWhoInfo(index)). The
+-- old stub said `function(_, name)` and blessed the table-first B-01 defect.
 local function installClient(state)
   state.friends = state.friends or {}
   state.who = state.who or {}
   state.sentWho = state.sentWho or {}
-  _G.C_FriendList = {
-    GetFriendInfo = function(_, name) return state.friends[name] end,
-    SendWho = function(query)
-      state.sentWho[#state.sentWho + 1] = query
-      return true
-    end,
-    GetNumWhoResults = function() return #state.who end,
-    GetWhoInfo = function(index) return state.who[index] end,
-  }
+  _G.C_FriendList = Strict.friendList(state)
   return state
 end
 
