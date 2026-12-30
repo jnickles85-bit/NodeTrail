@@ -105,6 +105,10 @@ Ingest.EVENTS = {
   "CHAT_MSG_CHANNEL_NOTICE_USER",
   "CHANNEL_UI_UPDATE",
   "CHANNEL_COUNT_UPDATED",
+  -- M-04a: the Battle.net friend list changed — the cached guid ->
+  -- accountInfo map is stale and must be rebuilt on next lookup.
+  "BN_FRIEND_INFO_CHANGED",
+  "BN_FRIEND_ACCOUNT_ONLINE",
 }
 
 -- Event name -> (family, send type, line channel). INSTANCE_CHAT joins the
@@ -445,6 +449,82 @@ end
 -- character/account; nil otherwise. Fail closed: an unknown link (missing
 -- API, nil answer, no BattleTag, a secret value) leaves the two threads apart
 -- — never guess, never merge across different people.
+--
+-- M-04a: the guid -> accountInfo map is built ONCE per session (one full
+-- friend-list walk, keyed by gameAccountInfo.playerGuid) and cached on the
+-- runtime (rt.bnetGuidMap, tied to the bnetApi table it was built from). A
+-- map miss falls back to a single GetAccountInfoByGUID(guid) call whose
+-- answer is cached too. BN_FRIEND_INFO_CHANGED / BN_FRIEND_ACCOUNT_ONLINE
+-- invalidate the cache (HandlePayload), so a friend added later resolves on
+-- the next lookup. Migration and the live whisper path both go through
+-- ResolveLinkedBattleNetAccount, so neither rescans the friend list per
+-- whisper.
+
+-- Friend-list length, mirroring Transport's numFriends resolution (the
+-- C_BattleNet method first, the BNGetNumFriends global second). Returns nil
+-- when no friend-list surface exists.
+local function bnetFriendCount(bnetApi)
+  local getNumFriends = nil
+  if type(bnetApi) == "table" and type(bnetApi.GetNumFriends) == "function" then
+    getNumFriends = bnetApi.GetNumFriends
+  else
+    local global = rawget(_G, "BNGetNumFriends")
+    if type(global) == "function" then
+      getNumFriends = global
+    end
+  end
+  if type(getNumFriends) ~= "function" or type(bnetApi.GetFriendAccountInfo) ~= "function" then
+    return nil
+  end
+  local ok, count = pcall(getNumFriends)
+  if not ok or type(count) ~= "number" then
+    return nil
+  end
+  return count
+end
+
+local function buildBnetGuidMap(bnetApi)
+  local map = {}
+  local count = bnetFriendCount(bnetApi)
+  if count == nil then
+    return map
+  end
+  for index = 1, count do
+    local ok, info = pcall(bnetApi.GetFriendAccountInfo, index)
+    if ok and type(info) == "table" and Transport.ResolvedBattleTag(info) ~= nil then
+      local okMatch, guid = pcall(function()
+        local gameInfo = info.gameAccountInfo
+        if type(gameInfo) ~= "table" then
+          return nil
+        end
+        return Transport.SanitizeAccountID(gameInfo.playerGuid)
+      end)
+      if okMatch and guid ~= nil then
+        map[guid] = info
+      end
+    end
+  end
+  return map
+end
+
+local function bnetGuidMapFor(rt, bnetApi)
+  if type(rt.bnetGuidMap) ~= "table" or rt.bnetGuidMapApi ~= bnetApi then
+    rt.bnetGuidMap = buildBnetGuidMap(bnetApi)
+    rt.bnetGuidMapApi = bnetApi
+  end
+  return rt.bnetGuidMap
+end
+
+-- Drops the cached guid -> accountInfo map; the next lookup re-walks the
+-- friend list once. Unknown-event tolerant by construction (called only
+-- from the event handler, never from a registration).
+function Ingest.InvalidateBnetGuidMap(rt)
+  if type(rt) == "table" then
+    rt.bnetGuidMap = nil
+    rt.bnetGuidMapApi = nil
+  end
+end
+
 function Ingest.ResolveLinkedBattleNetAccount(rt, guid)
   if type(rt) ~= "table" or guid == nil then
     return nil
@@ -456,7 +536,19 @@ function Ingest.ResolveLinkedBattleNetAccount(rt, guid)
   if rt.localPlayerGuid ~= nil and Transport.ValuesEqual(rt.localPlayerGuid, guid) then
     return nil
   end
-  local accountInfo = Transport.ResolveAccountInfoByGUID(bnetApi, guid)
+  local cleanGuid = Transport.SanitizeAccountID(guid)
+  if cleanGuid == nil then
+    return nil
+  end
+  local map = bnetGuidMapFor(rt, bnetApi)
+  local accountInfo = map[cleanGuid]
+  if accountInfo == nil and type(bnetApi.GetAccountInfoByGUID) == "function" then
+    local ok, info = pcall(bnetApi.GetAccountInfoByGUID, cleanGuid)
+    if ok and type(info) == "table" and Transport.ResolvedBattleTag(info) ~= nil then
+      accountInfo = info
+      map[cleanGuid] = info
+    end
+  end
   if type(accountInfo) ~= "table" then
     return nil
   end
@@ -1151,6 +1243,11 @@ function Ingest.HandleOutgoing(rt, eventName, payload)
   local outgoing = Ingest.BuildMessage(rt, informPayload, contact, "out", "user", sentAt)
   if entry ~= nil then
     outgoing.wireId = entry.wireId
+    -- Keep Send's used-wireId set warm: an id minted by NewWireId is
+    -- already in it, but a caller-supplied id must not be re-issued.
+    if type(W.Send) == "table" and type(W.Send.RememberWireId) == "function" then
+      pcall(W.Send.RememberWireId, rt, outgoing.wireId)
+    end
     outgoing.replyTo = entry.replyTo
     setIfPresent(outgoing, "partIndex", entry.partIndex)
     setIfPresent(outgoing, "partCount", entry.partCount)
@@ -1348,6 +1445,13 @@ function Ingest.HandlePayload(rt, eventName, payload)
   end
   payload = sanitizePayload(payload)
   if payload == nil then
+    return nil, nil
+  end
+
+  -- M-04a: the friend list changed — drop the cached guid -> accountInfo
+  -- map so the next lookup re-walks it once and sees new friends.
+  if eventName == "BN_FRIEND_INFO_CHANGED" or eventName == "BN_FRIEND_ACCOUNT_ONLINE" then
+    Ingest.InvalidateBnetGuidMap(rt)
     return nil, nil
   end
 

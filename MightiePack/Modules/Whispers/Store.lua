@@ -484,6 +484,16 @@ StoreRetention.SWEEP_INTERVAL = 60
 -- Fail-safe ceiling on the eviction passes one append may run (the bucket-
 -- mismatch loop hardening): bad data can never freeze the client again.
 StoreRetention.MAX_EVICT_PASSES = 200
+-- M-04d: pinned conversations are exempt from age expiry and eviction, but
+-- not from unbounded growth — a generous safety cap trims the oldest lines
+-- past this many messages. Overridable per store via
+-- state.config.pinnedMaxMessages.
+StoreRetention.PINNED_MAX_MESSAGES = 2000
+-- M-04b: absolute fail-safe on how many records one Apply pass may remove.
+-- The collect+sort pass removes at most the computed excess, so this only
+-- binds a corrupt state whose excess cannot be trusted; it is far above any
+-- plausible store (a 500-conversation store over the 100 cap evicts 400).
+StoreRetention.MAX_APPLY_EVICTIONS = 10000
 
 -- The bucket a key ACTUALLY sits in, not only the one bucketFor routes it to.
 -- A misplaced key (a group:: / channel:: thread key saved in `conversations`,
@@ -547,6 +557,30 @@ local function isUnused(conversation)
   return (type(messages) ~= "table" or #messages == 0) and (tonumber(conversation.lastActivityAt) or 0) == 0
 end
 
+-- The capacity cap for a bucket: maxThreads for the thread bucket,
+-- maxConversations for every other bucket (the saved whisper bucket and the
+-- session-only transient bucket, exactly as EvictOldest always read them).
+local function capForBucket(state, bucket)
+  if bucket == state.threads then
+    return state.config and state.config.maxThreads
+  end
+  return state.config and state.config.maxConversations
+end
+
+-- The message-count cap for a conversation: the generous pinned safety cap
+-- (state.config.pinnedMaxMessages, else StoreRetention.PINNED_MAX_MESSAGES)
+-- for pinned conversations, maxMessagesPerConversation otherwise.
+local function messageCapFor(state, conversation)
+  if type(conversation) == "table" and conversation.pinned then
+    local configured = state.config and state.config.pinnedMaxMessages
+    if type(configured) == "number" and configured >= 1 then
+      return configured
+    end
+    return StoreRetention.PINNED_MAX_MESSAGES
+  end
+  return state.config and state.config.maxMessagesPerConversation
+end
+
 -- Removes the least recently active non-retained conversation while over
 -- capacity. isNew: protectedKey was just created for a line, so it counts
 -- while unused. Returns the removed key, or nil when nothing was evicted.
@@ -556,14 +590,8 @@ end
 -- considered; without one (Apply / Unpin) every over-cap bucket is drained
 -- in one pass.
 function StoreRetention.EvictOldest(state, protectedKey, isNew)
-  local function capFor(bucket)
-    if bucket == state.threads then
-      return state.config and state.config.maxThreads
-    end
-    return state.config and state.config.maxConversations
-  end
   local function evictFrom(bucket)
-    local cap = capFor(bucket)
+    local cap = capForBucket(state, bucket)
     if type(cap) ~= "number" or cap < 1 then
       return nil
     end
@@ -603,6 +631,55 @@ function StoreRetention.EvictOldest(state, protectedKey, isNew)
   local first = evictFrom(state.threads)
   local second = evictFrom(state.conversations)
   return first or second
+end
+
+-- M-04b: the one-pass form of the EvictOldest drain for a full Apply pass.
+-- One collect + one sort (O(N log N)) per bucket instead of re-counting and
+-- re-scanning the bucket once per evicted record (O(N^2)). Semantics are
+-- EvictOldest's exactly: the count is the non-unused records (retained and
+-- protected records still count toward the cap), candidates are the
+-- non-unused, non-retained, non-protected records ordered by oldest
+-- lastActivityAt (tie: lower key), and at most the excess over the cap is
+-- removed — bounded by StoreRetention.MAX_APPLY_EVICTIONS as a fail-safe.
+-- Returns the removed keys in eviction order.
+local function evictBucketOverCap(state, bucket, protectedKey)
+  local evicted = {}
+  local cap = capForBucket(state, bucket)
+  if type(cap) ~= "number" or cap < 1 or type(bucket) ~= "table" then
+    return evicted
+  end
+  local count = 0
+  local candidates = {}
+  for key, conversation in pairs(bucket) do
+    if not isUnused(conversation) then
+      count = count + 1
+    end
+    if key ~= protectedKey and not isUnused(conversation) and not isRetained(conversation) then
+      candidates[#candidates + 1] = {
+        key = key,
+        activity = tonumber(conversation.lastActivityAt) or 0,
+      }
+    end
+  end
+  local excess = count - cap
+  if excess <= 0 then
+    return evicted
+  end
+  table.sort(candidates, function(left, right)
+    if left.activity ~= right.activity then
+      return left.activity < right.activity
+    end
+    return left.key < right.key
+  end)
+  local budget = math.min(excess, StoreRetention.MAX_APPLY_EVICTIONS)
+  for index = 1, math.min(budget, #candidates) do
+    local removed = StoreRetention.Remove(state, candidates[index].key, StoreRetention.REASON_CAPACITY)
+    if removed == nil then
+      break
+    end
+    evicted[#evicted + 1] = candidates[index].key
+  end
+  return evicted
 end
 
 local function earlierBoundary(current, timestamp, maxAge)
@@ -646,11 +723,10 @@ end
 -- Runs after every append to conversation `key`.
 function StoreRetention.AfterAppend(state, key, conversation, message)
   local now = type(state.now) == "function" and state.now() or message.sentAt
-  -- Pinned conversations are exempt from EVERY limit (isRetained) — the line
-  -- count trim included, not only expiry and eviction (spec §8.5 / §17).
-  if not conversation.pinned then
-    Retention.TrimMessages(conversation.messages, state.config.maxMessagesPerConversation)
-  end
+  -- Pinned conversations are exempt from age expiry and eviction, but the
+  -- message-count trim still applies: the generous pinned safety cap
+  -- (M-04d) instead of maxMessagesPerConversation.
+  Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
 
   state.messageRetentionAt = type(state.messageRetentionAt) == "table" and state.messageRetentionAt or {}
   local trackedBoundary = state.messageRetentionAt[key]
@@ -718,10 +794,7 @@ function StoreRetention.Apply(state, now, protectedKey)
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
-      local messages = conversation.messages
-      if not conversation.pinned then
-        Retention.TrimMessages(messages, state.config.maxMessagesPerConversation)
-      end
+      Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
       expireConversationMessages(state, key, conversation, now, true)
     end
   end)
@@ -729,12 +802,13 @@ function StoreRetention.Apply(state, now, protectedKey)
     StoreRetention.Remove(state, key, StoreRetention.REASON_RETENTION)
     removed[key] = true
   end
-  while true do
-    local key = StoreRetention.EvictOldest(state, protectedKey)
-    if key == nil then
-      break
+  -- M-04b: one collect + one sort per bucket (threads first, then
+  -- conversations — the order EvictOldest's drain used), never the
+  -- while-EvictOldest re-scan loop.
+  for _, bucket in ipairs({ state.threads, state.conversations }) do
+    for _, key in ipairs(evictBucketOverCap(state, bucket, protectedKey)) do
+      removed[key] = true
     end
-    removed[key] = true
   end
   return removed
 end
@@ -753,9 +827,7 @@ function StoreRetention.ExpireAll(state, now)
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
-      if not conversation.pinned then
-        Retention.TrimMessages(conversation.messages, state.config.maxMessagesPerConversation)
-      end
+      Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
       expireConversationMessages(state, key, conversation, now, true)
     end
   end)

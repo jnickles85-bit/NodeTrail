@@ -194,35 +194,62 @@ local function base36(value)
   return string.reverse(table.concat(digits))
 end
 
-local function wireIdInUse(state, wireId)
-  local used = false
-  if type(state) ~= "table" then
-    return false
+-- M-04c: used wireIds live in a session hash set on the runtime
+-- (rt.usedWireIds, built from the store once and keyed by the store table
+-- it was built from, so swapping rt.store rebuilds it). NewWireId bumps
+-- against the set instead of scanning every conversation and message on
+-- every send. Malformed records (non-table conversations / messages) are
+-- guarded out of the build scan and never raise.
+local function ensureUsedWireIds(rt)
+  if type(rt) ~= "table" then
+    return nil
   end
-  Store.ForEachConversation(state, function(_, conversation)
-    if used then
-      return
-    end
-    for _, message in ipairs(conversation.messages or {}) do
-      if message.wireId == wireId then
-        used = true
-        return
+  if type(rt.usedWireIds) == "table" and rt.usedWireIdsStore == rt.store then
+    return rt.usedWireIds
+  end
+  local used = {}
+  if type(Store) == "table" and type(Store.ForEachConversation) == "function" and type(rt.store) == "table" then
+    Store.ForEachConversation(rt.store, function(_, conversation)
+      if type(conversation) == "table" and type(conversation.messages) == "table" then
+        for _, message in ipairs(conversation.messages) do
+          if type(message) == "table" and type(message.wireId) == "string" then
+            used[message.wireId] = true
+          end
+        end
       end
-    end
-  end)
+    end)
+  end
+  rt.usedWireIds = used
+  rt.usedWireIdsStore = rt.store
   return used
 end
 
--- base36(now) + base36(sequence), bumped until unique across stored messages.
+-- Records a wireId in the warm set (no-op while the set is cold — the next
+-- build scans the store and sees it there).
+function Send.RememberWireId(rt, wireId)
+  if type(rt) ~= "table" or type(wireId) ~= "string" then
+    return
+  end
+  if type(rt.usedWireIds) == "table" and rt.usedWireIdsStore == rt.store then
+    rt.usedWireIds[wireId] = true
+  end
+end
+
+-- base36(now) + base36(sequence), bumped until unique against the session
+-- used-wireId set.
 function Send.NewWireId(rt)
+  local used = ensureUsedWireIds(rt)
   local now = type(rt.now) == "function" and rt.now() or 0
   local sequence = (tonumber(rt.messageReactionWireSequence) or 0) + 1
   rt.messageReactionWireSequence = sequence
   local id = base36(now) .. "-" .. base36(sequence)
-  while wireIdInUse(rt.store, id) do
+  while used ~= nil and used[id] do
     sequence = sequence + 1
     rt.messageReactionWireSequence = sequence
     id = base36(now) .. "-" .. base36(sequence)
+  end
+  if used ~= nil then
+    used[id] = true
   end
   return id
 end
@@ -375,6 +402,7 @@ function Send.SendLong(rt, payload, parts)
   end
   local wireId = payload.wireId or Send.NewWireId(rt)
   payload.wireId = wireId
+  Send.RememberWireId(rt, wireId)
   local partCount = #parts
   -- Tell a known pack peer how many whispers make up this one message (the
   -- manifest names the wire id, the part count and the joins) — the receiver
@@ -564,6 +592,7 @@ function Send.Handle(rt, payload)
   -- 4. Single send
   local wireId = payload.wireId or Send.NewWireId(rt)
   payload.wireId = wireId
+  Send.RememberWireId(rt, wireId)
   -- Announce the wire id (with the text's fingerprint) to a known pack peer,
   -- so its Seen receipt and its reactions can name this line. A non-pack
   -- contact gets nothing extra.

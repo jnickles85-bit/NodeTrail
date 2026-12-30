@@ -1,0 +1,385 @@
+-- whispers_scale_spec.lua — big-store scale regression (Neon audit M-04 + m-05).
+--
+-- 500 conversations x 200 messages through the real paths, asserting CALL
+-- COUNTS and survivors, never wall-clock durations:
+--   MIG  Ingest.MigrateLinkedThreads walks the Battle.net friend list ONCE
+--        (cached guid -> accountInfo map), not once per conversation; a
+--        BN_FRIEND_INFO_CHANGED invalidation re-walks once and resolves a
+--        newly-added friend.
+--   RET  StoreRetention.Apply drains an over-cap store in one collect+sort
+--        per bucket (EvictOldest called 0 times), leaving exactly the
+--        newest survivors, bucket-scoped; AfterAppend trims a pinned
+--        conversation at the 2000-message safety cap, oldest first.
+--   WIRE Send.NewWireId allocates from a session hash set: 0 store scans
+--        once warm, a pre-used stored id is still skipped, and a malformed
+--        (non-table) record does not raise.
+--   QUA  Core's quarantine sweeps cover account.threads as well as
+--        account.conversations.
+--   OTG  OnTheGrind SaveSession keeps at most 200 history records, newest
+--        first, with nextSessionID monotonic.
+--
+-- All names are fictional. Run from the repo root:
+--   lua5.1 tests/whispers_scale_spec.lua
+
+local src = debug.getinfo(1, "S").source:gsub("^@", "")
+local root = src:match("^(.*)[/\\]tests[/\\][^/\\]+$") or "."
+
+local failed, checks = 0, 0
+local function check(cond, msg)
+  checks = checks + 1
+  if not cond then
+    failed = failed + 1
+    io.stderr:write("FAIL: " .. tostring(msg) .. "\n")
+  end
+end
+
+local H = dofile(root .. "/tests/support/whispers.lua")
+local pkg, W = H.Load(root)
+local Store = W.Store
+local Retention = W.Retention
+local Ingest = W.Ingest
+local Send = W.Send
+
+local NOW = 2000000000
+local HUGE_AGE = 1000000000000
+
+local function base36(value)
+  local digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+  local n = math.floor(tonumber(value) or 0)
+  if n == 0 then return "0" end
+  local out = {}
+  while n > 0 do
+    out[#out + 1] = string.sub(digits, (n % 36) + 1, (n % 36) + 1)
+    n = math.floor(n / 36)
+  end
+  return string.reverse(table.concat(out))
+end
+
+local function seedConversation(store, key, fields, messages)
+  local conversation = Store.NewRecord.New(key, fields)
+  for field, value in pairs(fields) do
+    conversation[field] = value
+  end
+  conversation.messages = messages or {}
+  local bucket = Store.Bucket(store, key)
+  bucket[key] = conversation
+  return conversation
+end
+
+-- ── MIG: one friend-list walk for 500 conversations ─────────────────────────
+local friends = {}
+local function friendInfo(i)
+  return {
+    battleTag = "Friend" .. i .. "#" .. (1000 + i),
+    bnetAccountID = 100 + i,
+    accountName = "Friend" .. i,
+    isOnline = true,
+    gameAccountInfo = {
+      characterName = "Char" .. i, realmName = "TestRealm", realmDisplayName = "TestRealm",
+      playerGuid = "Player-1-" .. (1000 + i), className = "Mage", raceName = "Human",
+      factionName = "Alliance", isOnline = true,
+    },
+  }
+end
+for i = 1, 20 do friends[i] = friendInfo(i) end
+
+local friendCalls = 0
+local bnetApi = {
+  GetAccountInfoByGUID = function() return nil end, -- force the friend-list fallback
+  GetNumFriends = function() return #friends end,
+  GetFriendAccountInfo = function(index)
+    friendCalls = friendCalls + 1
+    return friends[index]
+  end,
+}
+local rt, _ = H.NewRuntime(W, {
+  bnetApi = bnetApi,
+  now = function() return NOW end,
+  playerInfoByGUID = function() return "Mage", "MAGE", "Human", "Human" end,
+  -- Caps high: this section seeds 500 threads; the default 100 cap would
+  -- evict sources mid-migration through EnsureConversation's EvictOldest.
+  settings = { maxConversations = 10000, maxThreads = 10000, maxMessagesPerConversation = 200 },
+})
+for i = 1, 500 do
+  local friendIndex = ((i - 1) % 20) + 1
+  seedConversation(rt.store, "wow::WOW::char" .. i, {
+    channel = "WOW", displayName = "Char" .. i,
+    guid = "Player-1-" .. (1000 + friendIndex),
+    lastActivityAt = 1000000 + i,
+  }, { { id = "m" .. i, direction = "in", kind = "user", text = "hello", sentAt = 1000000 + i, channel = "WOW" } })
+end
+
+local merged = Ingest.MigrateLinkedThreads(rt)
+check(merged == 500, "MIG: all 500 character threads migrate (got " .. tostring(merged) .. ")")
+check(friendCalls <= 20, "MIG: friend list walked at most once for 500 conversations (GetFriendAccountInfo calls = " .. friendCalls .. ")")
+local remaining = 0
+for _ in pairs(rt.store.conversations) do remaining = remaining + 1 end
+check(remaining == 20, "MIG: 500 threads collapse onto 20 Battle.net account threads (got " .. remaining .. ")")
+
+local mergedAgain = Ingest.MigrateLinkedThreads(rt)
+check(mergedAgain == 0, "MIG: a second migration pass is a no-op (got " .. tostring(mergedAgain) .. ")")
+check(friendCalls <= 20, "MIG: cached map — second pass adds no friend-list walk (calls = " .. friendCalls .. ")")
+local liveInfo = Ingest.ResolveLinkedBattleNetAccount(rt, "Player-1-1007")
+check(type(liveInfo) == "table", "MIG: live-path resolution answers from the cached map")
+check(friendCalls <= 20, "MIG: live-path resolution adds no friend-list walk (calls = " .. friendCalls .. ")")
+
+-- A friend added later is invisible until the invalidation event fires.
+friends[21] = friendInfo(21)
+seedConversation(rt.store, "wow::WOW::char501", {
+  channel = "WOW", displayName = "Char21", guid = "Player-1-1021", lastActivityAt = 2000000,
+}, { { id = "m501", direction = "in", kind = "user", text = "new friend", sentAt = 2000000, channel = "WOW" } })
+check(Ingest.ResolveLinkedBattleNetAccount(rt, "Player-1-1021") == nil,
+  "MIG: newly-added friend is not in the stale cached map")
+local callsBeforeEvent = friendCalls
+Ingest.Dispatch(rt, "BN_FRIEND_INFO_CHANGED")
+local mergedNew = Ingest.MigrateLinkedThreads(rt)
+check(mergedNew == 1, "MIG: after BN_FRIEND_INFO_CHANGED the new friend's thread migrates (got " .. tostring(mergedNew) .. ")")
+check(friendCalls == callsBeforeEvent + 21,
+  "MIG: invalidation re-walks the friend list exactly once (calls " .. callsBeforeEvent .. " -> " .. friendCalls .. ", expected +" .. 21 .. ")")
+
+-- ── RET: Apply in one collect+sort per bucket ──────────────────────────────
+local function scaleState()
+  local state = Store.New({
+    maxMessagesPerConversation = 200,
+    maxConversations = 100,
+    maxThreads = 50,
+    messageMaxAge = HUGE_AGE,
+    conversationMaxAge = HUGE_AGE,
+  }, function() return NOW end)
+  state.onConversationRemoved = function() end
+  return state
+end
+
+local function scaleMessages(firstId, baseSentAt)
+  local messages = {}
+  for j = 1, 200 do
+    messages[j] = {
+      id = "m" .. firstId .. "-" .. j, direction = "in", kind = "user",
+      text = "line", sentAt = baseSentAt + j, channel = "WOW",
+    }
+  end
+  return messages
+end
+
+local state = scaleState()
+for i = 1, 500 do
+  seedConversation(state, string.format("wow::WOW::c%03d", i), {
+    channel = "WOW", displayName = "C" .. i, lastActivityAt = 1000 + i,
+  }, scaleMessages(i, 500000 + i * 10))
+end
+for i = 1, 60 do
+  seedConversation(state, string.format("group::guild::g%03d", i), {
+    channel = "GUILD", displayName = "G" .. i, lastActivityAt = 2000 + i,
+  }, scaleMessages(1000 + i, 600000 + i * 10))
+end
+
+local evictCalls, removeCalls = 0, 0
+local originalEvict, originalRemove = Store.StoreRetention.EvictOldest, Store.StoreRetention.Remove
+Store.StoreRetention.EvictOldest = function(...)
+  evictCalls = evictCalls + 1
+  return originalEvict(...)
+end
+Store.StoreRetention.Remove = function(...)
+  removeCalls = removeCalls + 1
+  return originalRemove(...)
+end
+local removed = Store.StoreRetention.Apply(state, NOW, nil)
+Store.StoreRetention.EvictOldest, Store.StoreRetention.Remove = originalEvict, originalRemove
+
+local convCount, threadCount = 0, 0
+for _ in pairs(state.conversations) do convCount = convCount + 1 end
+for _ in pairs(state.threads) do threadCount = threadCount + 1 end
+check(convCount == 100, "RET: Apply evicts 500 conversations down to the 100 cap (got " .. convCount .. ")")
+check(threadCount == 50, "RET: Apply evicts 60 threads down to the 50 cap, bucket-scoped (got " .. threadCount .. ")")
+local survivorsOk = true
+for i = 401, 500 do
+  if Store.Find(state, string.format("wow::WOW::c%03d", i)) == nil then survivorsOk = false end
+end
+for i = 1, 400 do
+  if Store.Find(state, string.format("wow::WOW::c%03d", i)) ~= nil then survivorsOk = false end
+end
+check(survivorsOk, "RET: survivors are exactly the 100 newest conversations (oldest evicted first)")
+local threadSurvivorsOk = true
+for i = 11, 60 do
+  if Store.Find(state, string.format("group::guild::g%03d", i)) == nil then threadSurvivorsOk = false end
+end
+check(threadSurvivorsOk, "RET: thread survivors are the 50 newest threads")
+check(evictCalls == 0, "RET: Apply never calls EvictOldest (collect+sort once per bucket, got " .. evictCalls .. " calls)")
+check(removeCalls == 400 + 10, "RET: exactly one Remove per evicted record (got " .. removeCalls .. ", expected 410)")
+local removedCount = 0
+for _ in pairs(removed or {}) do removedCount = removedCount + 1 end
+check(removedCount == 410, "RET: Apply reports the 410 removed keys (got " .. removedCount .. ")")
+
+-- Pinned conversations: a generous safety cap, oldest trimmed first.
+local pinState = scaleState()
+local pinKey = "wow::WOW::pinnedfriend"
+seedConversation(pinState, pinKey, {
+  channel = "WOW", displayName = "Pinned Friend", pinned = true, lastActivityAt = NOW,
+}, {})
+for i = 1, 2005 do
+  Store.AppendIncoming(pinState, pinKey, {
+    id = "pin" .. i, direction = "in", kind = "user", text = "line " .. i,
+    sentAt = NOW - 2005 + i, channel = "WOW",
+  }, true)
+end
+local pinned = Store.Find(pinState, pinKey)
+-- One more line past the cap through the append path.
+Store.AppendIncoming(pinState, pinKey, {
+  id = "pin2006", direction = "in", kind = "user", text = "last",
+  sentAt = NOW, channel = "WOW",
+}, true)
+check(#pinned.messages == 2000, "RET: pinned conversation trims to the 2000-message safety cap (got " .. #pinned.messages .. ")")
+check(pinned.messages[1].id == "pin7", "RET: pinned trim drops the oldest lines first (first kept = " .. tostring(pinned.messages[1] and pinned.messages[1].id) .. ")")
+check(pinned.messages[2000].id == "pin2006", "RET: pinned trim keeps the newest line")
+
+local overrideState = scaleState()
+overrideState.config.pinnedMaxMessages = 5
+local overrideKey = "wow::WOW::pinnedoverride"
+seedConversation(overrideState, overrideKey, {
+  channel = "WOW", displayName = "Pinned Override", pinned = true, lastActivityAt = NOW,
+}, {})
+for i = 1, 8 do
+  Store.AppendIncoming(overrideState, overrideKey, {
+    id = "ov" .. i, direction = "in", kind = "user", text = "line",
+    sentAt = NOW - 8 + i, channel = "WOW",
+  }, true)
+end
+local overrideConv = Store.Find(overrideState, overrideKey)
+Store.AppendIncoming(overrideState, overrideKey, {
+  id = "ov9", direction = "in", kind = "user", text = "last", sentAt = NOW, channel = "WOW",
+}, true)
+check(#overrideConv.messages == 5, "RET: state.config.pinnedMaxMessages overrides the pinned cap (got " .. #overrideConv.messages .. ")")
+
+-- ── WIRE: NewWireId from a session hash set ────────────────────────────────
+local wireNow = 1700000000
+local rtWire, _ = H.NewRuntime(W, { now = function() return wireNow end })
+local wireState = Store.New({
+  maxMessagesPerConversation = 200,
+  maxConversations = 10000,
+  maxThreads = 50,
+  messageMaxAge = HUGE_AGE,
+  conversationMaxAge = HUGE_AGE,
+}, function() return wireNow end)
+local preUsed = base36(wireNow) .. "-" .. base36(7)
+for i = 1, 500 do
+  local messages = scaleMessages(9000 + i, 700000 + i * 10)
+  if i == 1 then messages[1].wireId = preUsed end
+  seedConversation(wireState, string.format("wow::WOW::w%03d", i), {
+    channel = "WOW", displayName = "W" .. i, lastActivityAt = 3000 + i,
+  }, messages)
+end
+rtWire.store = wireState
+
+local scanCalls = 0
+local originalForEach = Store.ForEachConversation
+Store.ForEachConversation = function(...)
+  scanCalls = scanCalls + 1
+  return originalForEach(...)
+end
+local warmId = Send.NewWireId(rtWire)
+check(type(warmId) == "string", "WIRE: first NewWireId issues an id")
+local scansAfterWarm = scanCalls
+rtWire.messageReactionWireSequence = 6
+local bumped = Send.NewWireId(rtWire)
+check(bumped ~= preUsed, "WIRE: a pre-used stored wireId is skipped (got " .. tostring(bumped) .. ", pre-used " .. preUsed .. ")")
+check(bumped == base36(wireNow) .. "-" .. base36(8), "WIRE: the bump lands on the next free sequence (got " .. tostring(bumped) .. ")")
+scanCalls = 0
+local issued = {}
+local allUnique = true
+for _ = 1, 5 do
+  local id = Send.NewWireId(rtWire)
+  if issued[id] then allUnique = false end
+  issued[id] = true
+end
+check(allUnique, "WIRE: warm-set NewWireId issues unique ids")
+check(scanCalls == 0, "WIRE: warm-set NewWireId performs no store scan (ForEachConversation calls = " .. scanCalls .. ")")
+Store.ForEachConversation = originalForEach
+
+-- A malformed (non-table) record must not raise in NewWireId.
+local rtBad, _ = H.NewRuntime(W, { now = function() return wireNow end })
+local badState = Store.New({
+  maxMessagesPerConversation = 200, maxConversations = 100, maxThreads = 50,
+  messageMaxAge = HUGE_AGE, conversationMaxAge = HUGE_AGE,
+}, function() return wireNow end)
+badState.conversations["wow::WOW::broken"] = "garbage"
+badState.threads["group::guild::broken"] = { messages = { "junk", 42, { id = "ok", sentAt = NOW } } }
+seedConversation(badState, "wow::WOW::good", {
+  channel = "WOW", displayName = "Good", lastActivityAt = NOW,
+}, { { id = "1", direction = "in", kind = "user", text = "hi", sentAt = NOW, channel = "WOW" } })
+rtBad.store = badState
+local okBad, badId = pcall(Send.NewWireId, rtBad)
+check(okBad and type(badId) == "string", "WIRE: NewWireId does not raise over a malformed record (err = " .. tostring(badId) .. ")")
+
+-- ── QUA: quarantine covers account.threads too ─────────────────────────────
+local account = {
+  conversations = {
+    ["wow::WOW::good"] = { messages = { { id = "1", direction = "in", kind = "user", text = "kept", sentAt = 1, channel = "WOW" } } },
+    ["wow::WOW::bad"] = "garbage",
+  },
+  threads = {
+    ["group::guild::badthread"] = { displayName = "NoMessages" },
+    ["group::guild::badmsg"] = { messages = { { id = "2", direction = "in", kind = "user", text = "kept", sentAt = 2, channel = "GUILD" }, "junk", 42 } },
+  },
+}
+local convQuarantined = W.QuarantineMalformedConversations(account)
+check(convQuarantined == 2, "QUA: malformed records quarantined from both buckets (got " .. tostring(convQuarantined) .. ", expected 2)")
+check(account.conversations["wow::WOW::bad"] == nil and account.threads["group::guild::badthread"] == nil,
+  "QUA: malformed records dropped from conversations and threads")
+check(type(account._corrupt) == "table" and account._corrupt.conversationRecords["wow::WOW::bad"] == "garbage"
+  and type(account._corrupt.conversationRecords["group::guild::badthread"]) == "table",
+  "QUA: both malformed records kept under _corrupt.conversationRecords")
+local msgQuarantined = W.QuarantineMalformedMessages(account)
+check(msgQuarantined == 2, "QUA: malformed message entries quarantined from threads (got " .. tostring(msgQuarantined) .. ", expected 2)")
+check(#account.threads["group::guild::badmsg"].messages == 1 and account.threads["group::guild::badmsg"].messages[1].id == "2",
+  "QUA: thread's valid message stays, bad entries removed")
+
+-- ── OTG: SaveSession caps history at 200 ───────────────────────────────────
+local otgClock = 1700000000
+_G.time = function() return otgClock end
+_G.OnTheGrindDB = nil
+_G.MightiePackDB = { modules = { OnTheGrind = true } }
+local otgPkg = {}
+otgPkg.Print = function(msg) end
+local function loadOtg(path)
+  local chunk, err = loadfile(root .. "/MightiePack/" .. path)
+  check(chunk ~= nil, "OTG: loadfile " .. path .. ": " .. tostring(err))
+  if chunk then
+    local ok, runErr = pcall(chunk, "MightiePack", otgPkg)
+    check(ok, "OTG: load " .. path .. ": " .. tostring(runErr))
+  end
+end
+loadOtg("Modules/OnTheGrind/PriceSources.lua")
+loadOtg("Modules/OnTheGrind/Core.lua")
+local O = otgPkg.OnTheGrind
+check(type(O) == "table" and type(O.SaveSession) == "function", "OTG: module loaded with SaveSession")
+
+local function saveOne(start)
+  O.current = {
+    start = start, mapID = 1429, zoneName = "Westfall", player = "Testchar-Testrealm",
+    settings = { priceSource = "Auctionator", qualityFilter = 1 },
+    loot = { { itemID = 1001, quantity = 1 } }, liv = 100, currencyLooted = 0, itemCount = 1,
+    paused = false, pauseStart = nil, pauseTotal = 0,
+  }
+  otgClock = start + 10
+  return O.SaveSession()
+end
+local lastRecord
+for i = 1, 201 do
+  lastRecord = saveOne(1700000000 + i * 100)
+end
+local hist = O.History()
+check(#hist.sessions == 200, "OTG: 201 saves keep 200 history records (got " .. #hist.sessions .. ")")
+check(hist.nextSessionID == 202, "OTG: nextSessionID stays monotonic past the cap (got " .. tostring(hist.nextSessionID) .. ")")
+check(lastRecord ~= nil and lastRecord.id == 201, "OTG: newest record is id 201 (got " .. tostring(lastRecord and lastRecord.id) .. ")")
+check(hist.sessions[#hist.sessions].id == 201, "OTG: newest record is last in the history")
+check(hist.sessions[1].id == 2, "OTG: oldest record dropped, id 1 gone (first kept id = " .. tostring(hist.sessions[1] and hist.sessions[1].id) .. ")")
+local beforeDedupe = #hist.sessions
+saveOne(1700000000 + 201 * 100) -- same startTime as the newest record
+check(#hist.sessions == beforeDedupe, "OTG: re-saving the same startTime dedupes even at the cap (got " .. #hist.sessions .. ")")
+check(hist.nextSessionID == 202, "OTG: dedupe re-save leaves nextSessionID alone")
+
+if failed > 0 then
+  io.stderr:write("whispers_scale_spec: " .. failed .. " of " .. checks .. " checks FAILED\n")
+  os.exit(1)
+end
+print("whispers_scale_spec: " .. checks .. " checks passed")
