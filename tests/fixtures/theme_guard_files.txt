@@ -83,6 +83,7 @@ Modules/Whispers/Identity.lua
 Modules/Whispers/Ingest.lua
 Modules/Whispers/Mention.lua
 Modules/Whispers/MessageSplit.lua
+Modules/Whispers/Moderation.lua
 Modules/Whispers/Pending.lua
 Modules/Whispers/Retention.lua
 Modules/Whispers/Send.lua

@@ -97,7 +97,7 @@ CreateFrame = function(kind, name, parent, template)
 end
 
 local ENGINE_FILES = {
-  "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
+  "Identity.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua", "Moderation.lua",
   "Store.lua", "Transport.lua", "Comm.lua", "Who.lua", "Pending.lua", "Ingest.lua",
   "Send.lua", "Filters.lua", "Core.lua", "Actions.lua",
 }

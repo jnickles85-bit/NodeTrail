@@ -1870,6 +1870,9 @@ function Win.ActiveKey()
   return nil
 end
 
+-- ── Moderation: the block list's read-only notice ───────────────────────────
+Win.BLOCKED_NOTICE = "Blocked — unblock this player to chat."
+
 -- W-01: the availability refusal Send.Handle recorded for a conversation (nil
 -- when there is none). The window reads this table — nothing else did before.
 function Win.SendStatus(key)
@@ -1924,6 +1927,16 @@ function Win.ReadOnlyNotice(key)
     return nil
   end
   local conversation = type(rt.store) == "table" and Store.Find(rt.store, key) or nil
+  -- Moderation: a blocked player's thread is marked blocked / read-only until
+  -- unblocked (the block list itself is the stored state — no record field to
+  -- go stale).
+  local Moderation = W.Moderation
+  if type(Moderation) == "table" and type(Moderation.IsConversationBlocked) == "function" then
+    local okBlock, blocked = pcall(Moderation.IsConversationBlocked, rt, key, conversation)
+    if okBlock and blocked then
+      return Win.BLOCKED_NOTICE
+    end
+  end
   if type(Identity) ~= "table" or type(Identity.IsForeignCharacterConversation) ~= "function" then
     return nil
   end
@@ -3024,6 +3037,15 @@ local function restoreDraft(key)
   call(edit, "SetText", draft or "")
   call(edit, "SetCursorPosition", draft and #draft or 0)
   W._restoringDraft = false
+  -- Jeremy's follow-up: the _restoringDraft guard suppresses the
+  -- onComposerTextChanged typing frame so a restore can never send a
+  -- typing-start (1|T|1), but the peer that was shown "typing…" for this
+  -- thread must still be cleared when the player reopens the window with a
+  -- saved draft — so the restore sends the typing-stop frame explicitly
+  -- (OnComposerText with empty text: a stop only, never a start).
+  if type(rt) == "table" then
+    commCall("OnComposerText", rt, key, "")
+  end
   W._acceptedText = draft or ""
   W._acceptedCursor = draft and #draft or 0
   W._draftLoadedKey = key

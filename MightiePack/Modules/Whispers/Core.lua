@@ -872,6 +872,24 @@ function W.SeedAccountStore(account)
   if type(account.threads) ~= "table" then
     account.threads = {}
   end
+  -- Moderation: the block list (state.blocks, keyed by contact identity key)
+  -- — the same fill-only-nil + _corrupt guard as conversations/threads, so an
+  -- old save (no such key) reads as empty and a hand-edited value is kept
+  -- under _corrupt.
+  if account.blocks ~= nil and type(account.blocks) ~= "table" then
+    local badBlocks = account.blocks
+    account.blocks = {}
+    if type(account._corrupt) == "table" then
+      account._corrupt.blocks = badBlocks
+    else
+      account._corrupt = { blocks = badBlocks }
+    end
+    pkg.Print("MightiePackWhisperDB.blocks was not a table; the old value was kept under "
+      .. "MightiePackWhisperDB._corrupt.blocks and the block list was reset.")
+  end
+  if type(account.blocks) ~= "table" then
+    account.blocks = {}
+  end
   if type(account.settings) ~= "table" then
     account.settings = {}
   end
@@ -1181,6 +1199,10 @@ function W.BuildRuntime(opts)
     unitIsGroupLeader = opts.unitIsGroupLeader,
     unitGUID = opts.unitGUID,
     unitExists = opts.unitExists,
+    -- Moderation: the keyword filter's boss-fight / PvP stand-down seam
+    -- (injectable for headless specs; Moderation.FightSuspended falls back to
+    -- the client's own IsEncounterInProgress / combat / UnitIsPVP reads).
+    isFightOrPvP = opts.isFightOrPvP,
 
     -- Session caches (never saved)
     pendingOutgoing = {},
@@ -1573,6 +1595,12 @@ function W.Enable(def)
   -- 5. One full expire pass at load. A throw here leaves W.runtime nil, so the
   -- module is not half-initialized and a later Enable really retries.
   Store.ExpireAll(rt.store, rt.now())
+  -- 5a. Moderation: prune expired blocks on the same load pass (account-wide
+  -- and nil-safe on an old save).
+  local Moderation = W.Moderation
+  if type(Moderation) == "table" and type(Moderation.PruneBlocks) == "function" then
+    pcall(Moderation.PruneBlocks, rt)
+  end
 
   -- 5b. P1b: the window binds the §6 callbacks (Window.lua loads after this
   -- file in the TOC). A harness that loads the engine alone leaves the
