@@ -1,29 +1,17 @@
--- whispers_moderation_spec.lua — Whispers moderation: the optional Requests
--- tab + spam protection (block list + channel keyword filter rules).
--- (WhisperMessenger-parity "Moderation" card, Dec 29 2026.)
+-- whispers_moderation_spec.lua — Whispers moderation: the block list (a day /
+-- a week / forever) and the channel keyword filter rules.
+-- (WhisperMessenger-parity "Moderation" card, Dec 29 2026; the optional
+-- Requests tab was removed — a stranger's whisper takes the normal path.)
 --
 -- Pins:
---   R1  Requests toggle: settings default OFF, fill key, user setting,
---       Moderation.RequestsEnabled reads it;
---   R2  held path (toggle ON): a whisper from someone not in the contacts
---       list is held in the requests bucket — no conversation record, no
---       unread, no alert/sound/flash/toast, no auto-open; a second whisper
---       appends in order; an existing contact's whisper still threads
---       normally; duplicate ids never double-hold;
---   R3  toggle OFF keeps today's behaviour: a stranger whisper opens a normal
---       thread, counts unread and alerts;
---   R4  held requests respect the store caps (message cap, message age,
---       conversation age, maxConversations eviction);
---   R5  accept: sender becomes a contact — one thread, held lines in order,
---       marked read, request gone, window lands on it on the Whispers tab;
---   R6  delete: held lines go, no thread is created;
---   R7  Window: the Requests tab sits in the tab bar only when enabled
---       (TabOrder / TabCount / tab width / button shown-hidden / ActiveTab
---       fallback / SelectTab refused when off); BuildEntries lists the held
---       requests; TabUnread counts them; UnreadTotal does not;
---   R8  Window view: a request is selectable read-only (composer hidden,
---       Accept/Delete buttons shown, notice text), the context menu offers
---       Accept request / Delete request, the header names the sender;
+--   N1  the Requests feature is gone: no requestsTab setting (defaults / fill
+--       key / user setting), no Options box, no requests bucket on the account
+--       or the store, no Requests tab or entry anywhere in the tab bar
+--       (TAB_ORDER / TAB_LABELS / tab width / SelectTab("requests") refused /
+--       three tab buttons built), no Accept/Delete request actions or notice
+--       text, and no Requests token left in the shipped Whispers sources;
+--   N2  a stranger's whisper with the default settings takes the normal path
+--       (a normal thread, unread counted, alert fired) as on main;
 --   B1  block keys + durations (day / week / forever) + storage in
 --       account.blocks;
 --   B2  expiry honoured, unblock, Blocks list, label;
@@ -34,8 +22,8 @@
 --   B5  the block list applies to channel AND group lines from the speaker;
 --   B6  the context menu carries Block for 1 day / 1 week / Block forever,
 --       and Unblock once blocked;
---   B7  old saves are nil-safe (blocks / requests / settings seeded; corrupt
---       values kept under _corrupt);
+--   B7  old saves are nil-safe (blocks / settings seeded; corrupt values kept
+--       under _corrupt; no requests key is written);
 --   K1  keyword sanitize (trim, blanks, duplicates, caps);
 --   K2  add / remove through the engine's setters;
 --   K3  plain substring match, case-insensitive (no patterns: % . ( literals);
@@ -67,29 +55,74 @@ local Identity, Store, Ingest, Send, Actions = W.Identity, W.Store, W.Ingest, W.
 local Moderation = W.Moderation
 check(type(Moderation) == "table", "Moderation module loads (W.Moderation)")
 
--- ── R1 / B7 / K1: settings + nil-safe stores ────────────────────────────────
-eq(W.SETTINGS_DEFAULTS.requestsTab, false, "R1. requestsTab defaults OFF (optional as the original)")
-check(W.SETTINGS_DEFAULTS.keywordFilters == nil, "K1. keywordFilters has no fill default (nil = no rules)")
+-- ── N1 / B7 / K1: settings + nil-safe stores ────────────────────────────────
+-- N1: the Requests setting never existed on this head — no default, no fill
+-- key, no user setting, no engine surface.
+eq(W.SETTINGS_DEFAULTS.requestsTab, nil, "N1. no requestsTab default in SETTINGS_DEFAULTS")
 local fillSeen, userSeen = false, false
 for _, key in ipairs(W.SETTINGS_FILL_KEYS) do if key == "requestsTab" then fillSeen = true end end
 for _, key in ipairs(W.USER_SETTINGS) do if key == "requestsTab" then userSeen = true end end
-check(fillSeen, "R1. requestsTab is a settings fill key")
-check(userSeen, "R1. requestsTab is a user setting (written through SetUserSetting)")
+check(not fillSeen, "N1. requestsTab is not a settings fill key")
+check(not userSeen, "N1. requestsTab is not a user setting")
+check(Moderation.RequestsEnabled == nil and Moderation.Requests == nil and Moderation.FindRequest == nil
+  and Moderation.RequestCount == nil and Moderation.ShouldHoldRequest == nil and Moderation.HoldRequest == nil
+  and Moderation.TrimRequests == nil and Moderation.ExpireRequests == nil
+  and Moderation.AcceptRequest == nil and Moderation.DeleteRequest == nil,
+  "N1. the Moderation engine exposes no Requests surface")
+check(W.SETTINGS_DEFAULTS.keywordFilters == nil, "K1. keywordFilters has no fill default (nil = no rules)")
 
 local fresh = { schemaVersion = 1, conversations = {}, settings = {} }
 W.SeedAccountStore(fresh)
 check(type(fresh.blocks) == "table" and next(fresh.blocks) == nil, "B7. SeedAccountStore seeds an empty blocks table")
-check(type(fresh.requests) == "table" and next(fresh.requests) == nil, "B7. SeedAccountStore seeds an empty requests table")
-local corrupt = { schemaVersion = 1, conversations = {}, settings = {}, blocks = "garbage", requests = 42 }
+check(fresh.requests == nil, "N1. SeedAccountStore seeds no requests bucket")
+local corrupt = { schemaVersion = 1, conversations = {}, settings = {}, blocks = "garbage" }
 W.SeedAccountStore(corrupt)
 check(type(corrupt.blocks) == "table" and corrupt._corrupt.blocks == "garbage",
   "B7. a non-table blocks value is kept under _corrupt and reset")
-check(type(corrupt.requests) == "table" and corrupt._corrupt.requests == 42,
-  "B7. a non-table requests value is kept under _corrupt and reset")
 local oldSave = { schemaVersion = 1, conversations = {}, settings = {} }
 W.FillSettingsDefaults(oldSave.settings)
-eq(oldSave.settings.requestsTab, false, "R1. an old save fills requestsTab = false")
+eq(oldSave.settings.requestsTab, nil, "N1. an old save fills no requestsTab")
 eq(#Moderation.Keywords({ accountState = oldSave }), 0, "K1. an old save reads no keyword rules")
+
+-- N1: no Requests token in the shipped Whispers sources or the Options page.
+do
+  local files = {
+    "MightiePack/Options.lua",
+    "MightiePack/Modules/Whispers/Moderation.lua",
+    "MightiePack/Modules/Whispers/Core.lua",
+    "MightiePack/Modules/Whispers/Ingest.lua",
+    "MightiePack/Modules/Whispers/Window.lua",
+    "MightiePack/Modules/Whispers/Store.lua",
+    "MightiePack/Modules/Whispers/Send.lua",
+    "MightiePack/Modules/Whispers/Actions.lua",
+  }
+  local tokens = {
+    "requestsTab", "WhispersRequestsTab", "RequestsEnabled", "RequestCount",
+    "FindRequest", "HoldRequest", "ShouldHoldRequest", "ExpireRequests",
+    "AcceptRequest", "DeleteRequest", "TrimRequests", "RequestRecord",
+    "ActiveRequestRecord", "RequestName", "ConfirmDeleteRequest",
+    "REQUEST_NOTICE", "REQUEST_ACCEPT", "REQUEST_DELETE", "REQUEST_BUTTON",
+    "REQUESTS_TAB", "ALL_TABS", "TabOrder", "TabEnabled", "isDraftTarget",
+    "requestAcceptBtn", "requestDeleteBtn", "REQUEST_METADATA_FIELDS",
+    "No message requests",
+  }
+  local leftovers = {}
+  for _, rel in ipairs(files) do
+    local handle = io.open(root .. "/" .. rel, "r")
+    check(handle ~= nil, "N1. source readable: " .. rel)
+    if handle ~= nil then
+      local text = handle:read("*a")
+      handle:close()
+      for _, token in ipairs(tokens) do
+        if text:find(token, 1, true) ~= nil then
+          leftovers[#leftovers + 1] = rel .. ": " .. token
+        end
+      end
+    end
+  end
+  eq(#leftovers, 0, "N1. no Requests token remains in the shipped sources — got "
+    .. table.concat(leftovers, ", "))
+end
 
 -- ── Helpers ─────────────────────────────────────────────────────────────────
 local function makeRt(opts)
@@ -128,129 +161,23 @@ local function whisperArgs(text, name, lineID, guid)
   return text, name, "", "", "", "", "", "", "", "", lineID or ("L" .. tostring(text)), guid
 end
 
--- ── R2: the held path (toggle ON) ───────────────────────────────────────────
-local rtOn, clockOn = makeRt({ settings = { requestsTab = true } })
-trackAlerts(rtOn)
-check(Moderation.RequestsEnabled(rtOn) == true, "R2. RequestsEnabled reads requestsTab = true")
-local held, hr = Ingest.Dispatch(rtOn, "CHAT_MSG_WHISPER", whisperArgs("hey there", "Stranger", "S1"))
-check(hr ~= nil and hr.held == true, "R2. a stranger whisper is held as a request")
-check(hr and hr.stored == true and hr.held == true, "R2. the held result says stored + held")
-eq(Store.Find(rtOn.store, "wow::WOW::stranger"), nil, "R2. no conversation record is created for a held request")
-eq(#alerts, 0, "R2. a held request never alerts (no sound / flash / toast)")
-eq(Moderation.RequestCount(rtOn), 1, "R2. the requests bucket holds one request")
-local req = Moderation.FindRequest(rtOn, "wow::WOW::stranger")
-check(req ~= nil and req.messages and #req.messages == 1, "R2. the held record holds the line")
-eq(req and req.messages[1].text, "hey there", "R2. the held line text")
-eq(req and req.unreadCount, 0, "R2. a held request is never unread")
-eq(req and req.displayName, "Stranger", "R2. the held record carries the sender's name")
--- A second whisper from the same stranger appends, in order.
-clockOn.now = clockOn.now + 5
-local held2 = Ingest.Dispatch(rtOn, "CHAT_MSG_WHISPER", whisperArgs("second line", "Stranger", "S2"))
-check(held2 ~= nil and held2.request == true, "R2. a second whisper from the held sender appends")
-eq(#req.messages, 2, "R2. two held lines")
-eq(req.messages[1].text .. "|" .. req.messages[2].text, "hey there|second line", "R2. held lines stay in order")
-eq(Store.Find(rtOn.store, "wow::WOW::stranger"), nil, "R2. still no conversation after the second line")
-eq(#alerts, 0, "R2. still no alert")
--- Duplicate line id: never double-held.
-Ingest.Dispatch(rtOn, "CHAT_MSG_WHISPER", whisperArgs("second line", "Stranger", "S2"))
-eq(#req.messages, 2, "R2. a duplicate line id is not held twice")
--- An existing contact still threads normally with the toggle on.
-Store.EnsureConversation(rtOn.store, "wow::WOW::friend", { channel = "WOW", displayName = "Friend" })
-local fconv, fres = Ingest.Dispatch(rtOn, "CHAT_MSG_WHISPER", whisperArgs("hi friend", "Friend", "F1"))
-check(fres ~= nil and fres.held ~= true, "R2. a contact's whisper is NOT held as a request")
-eq(Store.Find(rtOn.store, "wow::WOW::friend") ~= nil, true, "R2. the contact's thread exists")
-eq(fconv and fconv.unreadCount, 1, "R2. the contact's whisper counts unread as before")
--- A self whisper is not a stranger.
-Ingest.Dispatch(rtOn, "CHAT_MSG_WHISPER", whisperArgs("note to self", "Tester", "SELF1"))
-eq(Moderation.FindRequest(rtOn, "wow::WOW::tester"), nil, "R2. a self whisper is never held as a request")
-
--- ── R3: toggle OFF keeps today's behaviour ──────────────────────────────────
-local rtOff, clockOff = makeRt()
-trackAlerts(rtOff)
-check(Moderation.RequestsEnabled(rtOff) == false, "R3. RequestsEnabled is false by default")
-local sconv, sres = Ingest.Dispatch(rtOff, "CHAT_MSG_WHISPER", whisperArgs("hello", "Stranger", "S1"))
-check(sres ~= nil and sres.held ~= true, "R3. with the toggle off a stranger whisper is not held")
-check(sconv ~= nil and Store.Find(rtOff.store, "wow::WOW::stranger") ~= nil,
-  "R3. with the toggle off a stranger whisper opens a normal thread (today's rule)")
-eq(sconv and sconv.unreadCount, 1, "R3. the stranger thread counts unread as today")
-eq(#alerts, 1, "R3. the stranger whisper alerts (sound / flash / toast) as today")
-eq(Moderation.RequestCount(rtOff), 0, "R3. nothing is held while the toggle is off")
-
--- ── R4: held requests respect the store caps ────────────────────────────────
-local rtCap, clockCap = makeRt({ settings = { requestsTab = true, maxMessagesPerConversation = 3,
-  conversationMaxAge = 100000, messageMaxAge = 100000 } })
-trackAlerts(rtCap)
-for i = 1, 5 do
-  clockCap.now = 1000 + i
-  Ingest.Dispatch(rtCap, "CHAT_MSG_WHISPER", whisperArgs("line " .. i, "Capper", "C" .. i))
-end
-local capReq = Moderation.FindRequest(rtCap, "wow::WOW::capper")
-eq(capReq and #capReq.messages, 3, "R4. the message cap trims the oldest held lines")
-eq(capReq and capReq.messages[1].text, "line 3", "R4. the newest lines survive the trim")
--- Message age: expire old held lines.
-local rtAge, clockAge = makeRt({ settings = { requestsTab = true, messageMaxAge = 50, conversationMaxAge = 100000 } })
-clockAge.now = 1000
-Ingest.Dispatch(rtAge, "CHAT_MSG_WHISPER", whisperArgs("old line", "Aged", "A1"))
-clockAge.now = 2000
-Ingest.Dispatch(rtAge, "CHAT_MSG_WHISPER", whisperArgs("new line", "Aged", "A2"))
-local ageReq = Moderation.FindRequest(rtAge, "wow::WOW::aged")
-eq(ageReq and #ageReq.messages, 1, "R4. messageMaxAge drops held lines past the age")
-eq(ageReq and ageReq.messages[1].text, "new line", "R4. the fresh held line stays")
--- Conversation age: the whole idle request expires (and the next line starts a fresh one).
-local rtIdle, clockIdle = makeRt({ settings = { requestsTab = true, messageMaxAge = 100000, conversationMaxAge = 100 } })
-clockIdle.now = 1000
-Ingest.Dispatch(rtIdle, "CHAT_MSG_WHISPER", whisperArgs("first", "Idler", "I1"))
-clockIdle.now = 5000
-Moderation.ExpireRequests(rtIdle)
-eq(Moderation.FindRequest(rtIdle, "wow::WOW::idler"), nil, "R4. an idle held request expires past conversationMaxAge")
--- Request count cap: maxConversations caps held requests, oldest evicted.
-local rtMany, clockMany = makeRt({ settings = { requestsTab = true, maxConversations = 2, conversationMaxAge = 100000 } })
-for _, name in ipairs({ "One", "Two", "Three" }) do
-  clockMany.now = clockMany.now + 10
-  Ingest.Dispatch(rtMany, "CHAT_MSG_WHISPER", whisperArgs("hi", name, "M" .. name))
-end
-eq(Moderation.RequestCount(rtMany), 2, "R4. held requests evict to maxConversations")
-eq(Moderation.FindRequest(rtMany, "wow::WOW::one"), nil, "R4. the oldest held request was evicted first")
-check(Moderation.FindRequest(rtMany, "wow::WOW::three") ~= nil, "R4. the newest held request survives")
-eq(Store.Find(rtMany.store, "wow::WOW::one"), nil, "R4. eviction never creates a thread")
-
--- ── R5: accept ──────────────────────────────────────────────────────────────
-local rtAcc, clockAcc = makeRt({ settings = { requestsTab = true } })
-trackAlerts(rtAcc)
-Ingest.Dispatch(rtAcc, "CHAT_MSG_WHISPER", whisperArgs("first held", "Askier", "A1"))
-clockAcc.now = clockAcc.now + 3
-Ingest.Dispatch(rtAcc, "CHAT_MSG_WHISPER", whisperArgs("second held", "Askier", "A2"))
-eq(Moderation.RequestCount(rtAcc), 1, "R5. precondition: one held request")
-local accepted, added = Moderation.AcceptRequest(rtAcc, "wow::WOW::askier")
-check(accepted ~= nil and accepted.messages ~= nil, "R5. accept creates the conversation")
-eq(Moderation.RequestCount(rtAcc), 0, "R5. the request leaves the requests bucket on accept")
-check(Moderation.FindRequest(rtAcc, "wow::WOW::askier") == nil, "R5. no held record survives an accept")
-local thread = Store.Find(rtAcc.store, "wow::WOW::askier")
-check(thread ~= nil and #thread.messages == 2, "R5. the held lines moved into one thread")
-eq(thread.messages[1].text .. "|" .. thread.messages[2].text, "first held|second held",
-  "R5. accept keeps the held lines in order")
-eq(thread.displayName, "Askier", "R5. the accept carries the sender's identity (contact)")
-eq(thread.unreadCount, 0, "R5. the accepted thread is marked read (it was just viewed)")
-eq(rtAcc.characterState.activeTab, "whispers", "R5. accept lands the window on the Whispers tab")
-eq(rtAcc.characterState.activeConversationKey, "wow::WOW::askier", "R5. accept selects the new thread")
-check(added == 2, "R5. accept reports the two lines added")
--- Now a normal contact: the next whisper lands on the thread, unread + alert.
-clockAcc.now = clockAcc.now + 10
-local after = Ingest.Dispatch(rtAcc, "CHAT_MSG_WHISPER", whisperArgs("third", "Askier", "A3"))
-check(after ~= nil and after.request ~= true, "R5. after accept the sender is a normal contact")
-eq(#Store.Find(rtAcc.store, "wow::WOW::askier").messages, 3, "R5. the next whisper appends to the thread")
-eq(#alerts, 1, "R5. the contact's whisper alerts again")
-
--- ── R6: delete ──────────────────────────────────────────────────────────────
-local rtDel = makeRt({ settings = { requestsTab = true } })
-Ingest.Dispatch(rtDel, "CHAT_MSG_WHISPER", whisperArgs("spam", "Spammer", "D1"))
-rtDel.characterState.activeConversationKey = "wow::WOW::spammer"
-check(Moderation.DeleteRequest(rtDel, "wow::WOW::spammer") == true, "R6. delete removes the held request")
-eq(Moderation.RequestCount(rtDel), 0, "R6. the requests bucket is empty after delete")
-eq(Moderation.FindRequest(rtDel, "wow::WOW::spammer"), nil, "R6. the held lines went")
-eq(Store.Find(rtDel.store, "wow::WOW::spammer"), nil, "R6. delete never creates a thread")
-eq(rtDel.characterState.activeConversationKey, nil, "R6. delete clears the active key when it held the request")
-check(Moderation.DeleteRequest(rtDel, "wow::WOW::spammer") == false, "R6. a second delete is a no-op")
+-- ── N2: default settings — a stranger's whisper takes the normal path ───────
+local rtDef, clockDef = makeRt()
+trackAlerts(rtDef)
+eq(rtDef.store.requests, nil, "N1. the store carries no requests bucket")
+local sconv, sres = Ingest.Dispatch(rtDef, "CHAT_MSG_WHISPER", whisperArgs("hello", "Stranger", "S1"))
+check(sres ~= nil and sres.stored == true and sres.held ~= true and sres.blocked ~= true,
+  "N2. with the default settings a stranger whisper is stored as usual (no hold, no block)")
+check(sconv ~= nil and Store.Find(rtDef.store, "wow::WOW::stranger") == sconv,
+  "N2. a stranger whisper with the default settings opens a normal thread")
+eq(sconv and sconv.unreadCount, 1, "N2. the stranger thread counts unread as on main")
+eq(#alerts, 1, "N2. the stranger whisper alerts (sound / flash / toast) as on main")
+eq(rtDef.accountState.requests, nil, "N1. no requests bucket is written on ingest")
+-- A second whisper lands on the same thread.
+clockDef.now = clockDef.now + 5
+Ingest.Dispatch(rtDef, "CHAT_MSG_WHISPER", whisperArgs("second line", "Stranger", "S2"))
+eq(#Store.Find(rtDef.store, "wow::WOW::stranger").messages, 2, "N2. a second whisper appends to the thread")
+eq(#alerts, 2, "N2. the second whisper alerts too")
 
 -- ── B1 / B2 / B7: block list storage, durations, expiry, unblock ────────────
 local rtB, clockB = makeRt()
@@ -305,9 +232,11 @@ local bobThread = Store.Find(rtDrop.store, "wow::WOW::bob")
 eq(#bobThread.messages, 0, "B3. the blocked whisper is never stored")
 eq(bobThread.unreadCount, 2, "B3. no unread is added for a blocked whisper")
 eq(#alerts, 0, "B3. no alert / toast for a blocked whisper")
-local _, freshRes = Ingest.Dispatch(rtDrop, "CHAT_MSG_WHISPER", whisperArgs("hi", "Nobody", "B2"))
-eq(Moderation.FindRequest(rtDrop, "wow::WOW::nobody"), nil, "B3. a blocked drop never creates a request either")
+local nobodyThread, freshRes = Ingest.Dispatch(rtDrop, "CHAT_MSG_WHISPER", whisperArgs("hi", "Nobody", "B2"))
 check(freshRes ~= nil and freshRes.blocked ~= true, "B3. an unblocked stranger still lands normally")
+check(nobodyThread ~= nil and Store.Find(rtDrop.store, "wow::WOW::nobody") == nobodyThread,
+  "B3. the unblocked stranger's whisper opens a normal thread")
+eq(nobodyThread and nobodyThread.unreadCount, 1, "B3. the unblocked stranger counts unread")
 -- BN block covers the linked character whisper (contact key is the BN key).
 Store.EnsureConversation(rtDrop.store, "bnet::BN::tag#1", { channel = "BN", displayName = "Tag#1", battleTag = "Tag#1" })
 Moderation.BlockContact(rtDrop, contactFor(nil, "Tag#1"), "forever")
@@ -348,7 +277,7 @@ local _, c2 = Ingest.Dispatch(rtLines, "CHAT_MSG_CHANNEL", "legit trade", "Nice"
 check(c2 ~= nil and c2.stored == true, "B5. another speaker's channel line still lands")
 
 -- ── K1/K2/K3: keyword rules ─────────────────────────────────────────────────
-local rtK = makeRt({ settings = { requestsTab = false } })
+local rtK = makeRt()
 local sanitized = Moderation.SanitizeKeywords({ "  Gold ", "", "gold", 42, "WTS", "  WTS  ", string.rep("x", 100) })
 eq(#sanitized, 3, "K1. sanitize drops blanks / non-strings / case-insensitive duplicates")
 eq(sanitized[1], "Gold", "K1. the first spelling of a duplicate wins")
@@ -380,13 +309,14 @@ eq(Moderation.MatchKeyword(nil, kw), nil, "K3. non-string text never matches")
 eq(Moderation.MatchKeyword("gold", {}), nil, "K3. no rules, no match")
 
 -- K4: channels only — whispers, guild, party and raid are never filtered.
-local rtF = makeRt({ track = true, settings = { requestsTab = false, keywordFilters = { "gold" } },
+local rtF = makeRt({ track = true, settings = { keywordFilters = { "gold" } },
   clock = { now = 5000 } })
 rtF.isFightOrPvP = function() return false end
 trackAlerts(rtF)
 -- Whisper — never filtered.
 local wconv = Ingest.Dispatch(rtF, "CHAT_MSG_WHISPER", whisperArgs("selling gold cheap", "Seller", "W1"))
 check(wconv ~= nil and wconv.messages ~= nil, "K4. a whisper with the keyword is stored (never filtered)")
+eq(wconv and wconv.unreadCount, 1, "K4. the whisper threads normally (unread counted)")
 -- Guild / officer / party / raid — never filtered.
 for _, eventName in ipairs({ "CHAT_MSG_GUILD", "CHAT_MSG_OFFICER", "CHAT_MSG_PARTY", "CHAT_MSG_RAID" }) do
   local _, r = Ingest.Dispatch(rtF, eventName, "gold run", "Speaker", "", "", "", "", "", 0, "", "", "G" .. eventName, nil)
@@ -413,7 +343,7 @@ eq(#Store.Find(rtF.store, "channel::trade - city").messages, 3,
   "K4. the channel thread holds only the kept lines (unfiltered + own + notice)")
 
 -- K5: boss-fight / PvP stand-down + fail open.
-local rtFight = makeRt({ track = true, settings = { requestsTab = false, keywordFilters = { "gold" } } })
+local rtFight = makeRt({ track = true, settings = { keywordFilters = { "gold" } } })
 local fight = { active = true }
 rtFight.isFightOrPvP = function() return fight.active end
 local _, fDrop = Ingest.Dispatch(rtFight, "CHAT_MSG_CHANNEL", "gold gold", "Seller", "", "Trade - City", "", "", "", 1, "Trade - City", "", "F1", nil)
@@ -428,7 +358,7 @@ local _, fThrow = Ingest.Dispatch(rtFight, "CHAT_MSG_CHANNEL", "gold gold", "Sel
 check(fThrow ~= nil and fThrow.stored == true and fThrow.ruleBlocked ~= true,
   "K5. a throwing fight check fails open (the line is kept)")
 -- Client reads when no seam is injected: IsEncounterInProgress / combat / PvP.
-local rtClient = makeRt({ track = true, settings = { requestsTab = false, keywordFilters = { "gold" } } })
+local rtClient = makeRt({ track = true, settings = { keywordFilters = { "gold" } } })
 local origEncounter, origLockdown, origCombat, origPvp = _G.IsEncounterInProgress, _G.InCombatLockdown,
   _G.UnitAffectingCombat, _G.UnitIsPVP
 _G.IsEncounterInProgress = function() return false end
@@ -488,7 +418,7 @@ check(Moderation.IsBlocked(rtMenu, "WOW::bob") == nil, "B6. the block entry is g
 local _, labels3 = menuValues()
 check(labels3.block_forever == "Block forever", "B6. the block rows return after unblocking")
 
--- ── R7 / R8 / B4: the Window surface ────────────────────────────────────────
+-- ── N1 / N2 / B4: the Window surface ─────────────────────────────────────────
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
 local function loadWorld()
@@ -535,113 +465,62 @@ local StoreW = world.Store
 local ModW = Ww.Moderation
 Win.Bind(rtW)
 
--- R7: the Requests tab sits in the tab bar ONLY when enabled.
-local orderOff = Win.TabOrder()
-eq(#orderOff, 3, "R7. with requestsTab off the bar carries the three pinned tabs")
-eq(Win.TabCount(), 3, "R7. TabCount is 3 when off")
-local sawRequests = false
-for _, t in ipairs(orderOff) do if t == "requests" then sawRequests = true end end
-eq(sawRequests, false, "R7. the Requests tab is not in the bar when off")
-eq(Win.TabWidth(420), 122, "R7. tab width at the 420 column is unchanged (122) when off")
+-- N1: the tab bar is exactly Whispers | Groups | Channels — no Requests tab.
+eq(#M.TAB_ORDER, 3, "N1. TAB_ORDER carries the pinned three tabs")
+eq(M.TAB_ORDER[1] .. "|" .. M.TAB_ORDER[2] .. "|" .. M.TAB_ORDER[3], "whispers|groups|channels",
+  "N1. the tab bar is exactly Whispers | Groups | Channels")
+eq(M.TAB_LABELS.requests, nil, "N1. no Requests tab label")
+eq(M.RAIL_CAPTIONS.requests, nil, "N1. no Requests rail caption")
+eq(M.TAB_COUNT, 3, "N1. TAB_COUNT is 3")
+eq(Win.TabWidth(420), 122, "N1. the three-tab width at the 420 column is 122 as on main")
+check(Win.TabOrder == nil and Win.TabCount == nil and Win.TabEnabled == nil,
+  "N1. the Requests-era tab helpers are gone (TabOrder / TabCount / TabEnabled)")
 Win.Show()
-local tabsOff = Ww.tabs.requests
-check(type(tabsOff) == "table" and tabsOff.button ~= nil, "R7. the Requests tab button is built with the others")
-eq(type(tabsOff) == "table" and tabsOff.button:IsShown(), false, "R7. with the toggle off the Requests button is hidden")
-eq(Win.TabEnabled("requests"), false, "R7. TabEnabled('requests') is false when off")
-eq(Win.SelectTab("requests"), false, "R7. SelectTab refuses the disabled Requests tab")
-eq(Win.ActiveTab(), "whispers", "R7. ActiveTab stays whispers when off")
+local tabButtons = 0
+for _ in pairs(Ww.tabs) do tabButtons = tabButtons + 1 end
+eq(tabButtons, 3, "N1. the frame builds exactly three tab buttons")
+eq(Ww.tabs.requests, nil, "N1. no Requests tab button exists")
+eq(Win.SelectTab("requests"), false, "N1. SelectTab refuses 'requests'")
+eq(Win.ActiveTab(), "whispers", "N1. ActiveTab stays whispers")
 world.character.activeTab = "requests"
-eq(Win.ActiveTab(), "whispers", "R7. a saved activeTab = requests falls back to whispers when off")
+eq(Win.ActiveTab(), "whispers", "N1. a stale saved activeTab = requests falls back to whispers")
 world.character.activeTab = "whispers"
--- Enable the toggle through the real setting write.
-Ww.SetUserSetting("requestsTab", true)
-eq(world.account.settings.requestsTab, true, "R7. SetUserSetting writes requestsTab = true")
-local orderOn = Win.TabOrder()
-eq(#orderOn, 4, "R7. with requestsTab on the bar carries four tabs")
-eq(orderOn[4], "requests", "R7. Requests is the fourth tab")
-eq(Win.TabCount(), 4, "R7. TabCount is 4 when on")
-local widthOn = Win.TabWidth(420, 4)
-check(widthOn == math.floor((420 - 2 * M.TAB_PAD_X - M.SEND_RIGHT_INSET - 3 * M.TAB_INNER_GAP) / 4),
-  "R7. four-tab width shares the column across four tabs")
-Win.Refresh()
-eq(tabsOff.button:IsShown(), true, "R7. with the toggle on the Requests button shows")
-check(tabsOff.button:GetWidth() == widthOn, "R7. the Requests button takes the four-tab width")
-Win.SelectTab("requests")
-eq(world.character.activeTab, "requests", "R7. SelectTab('requests') works when enabled")
-eq(Win.ActiveTab(), "requests", "R7. ActiveTab reads requests when enabled")
-
--- Held request through the real ingest, then the Requests tab lists it.
-local rtW2 = world.rt
-rtW2.alertIncoming = function() return true end
-local heldW = Ww.Ingest.Dispatch(rtW2, "CHAT_MSG_WHISPER",
-  "hello there", "Stranger", "", "", "", "", "", "", "", "WL1", nil)
-check(heldW ~= nil and heldW.request == true, "R7. a stranger whisper is held on the live runtime")
-eq(StoreW.Find(rtW2.store, "wow::WOW::stranger"), nil, "R7. no thread is created while held")
-eq(Win.TabUnread("requests"), 1, "R7. the Requests tab count is the held request count")
-eq(Win.UnreadTotal(), 0, "R7. held requests never count toward the unread badge")
-local entries = Win.BuildEntries(rtW2, "")
-eq(#entries, 1, "R7. the Requests tab lists the held request")
-eq(entries[1].key, "wow::WOW::stranger", "R7. the held request row key")
-eq(entries[1].displayName, "Stranger", "R7. the held request row names the sender")
-eq(entries[1].preview, "Stranger: hello there", "R7. the held request row previews the line")
-world.character.activeTab = "whispers"
-eq(#Win.BuildEntries(rtW2, ""), 0, "R7. the held request is NOT in the Whispers rail until accepted")
+eq(Win.REQUEST_NOTICE, nil, "N1. no request notice text")
+eq(Ww.requestAcceptBtn, nil, "N1. no request Accept footer button")
+eq(Ww.requestDeleteBtn, nil, "N1. no request Delete footer button")
+check(Win.AcceptRequest == nil and Win.DeleteRequest == nil and Win.ConfirmDeleteRequest == nil
+  and Win.RequestRecord == nil and Win.ActiveRequestRecord == nil and Win.RequestName == nil,
+  "N1. no Accept/Delete request actions exist")
+world.account.requests = { ["wow::WOW::ghost"] = { messages = {}, request = true } }
 world.character.activeTab = "requests"
+eq(Win.ActiveTab(), "whispers", "N1. a stale requests bucket earns no tab")
+world.character.activeTab = "whispers"
+world.account.requests = nil
 
--- R8: selecting a request shows it read-only with Accept / Delete.
-Win.Show()
-check(Win.Select("wow::WOW::stranger") == true, "R8. a held request is selectable")
-eq(Win.ActiveKey(), "wow::WOW::stranger", "R8. the active key is the held request")
-eq(Win.ReadOnlyNotice("wow::WOW::stranger"), Win.REQUEST_NOTICE, "R8. a held request is read-only (notice text)")
-Win.Refresh()
-check(type(Ww.requestAcceptBtn) == "table" and Ww.requestAcceptBtn:IsShown() == true,
-  "R8. the Accept button shows while a held request is open")
-check(type(Ww.requestDeleteBtn) == "table" and Ww.requestDeleteBtn:IsShown() == true,
-  "R8. the Delete button shows while a held request is open")
-check(type(Ww.composer) == "table" and Ww.composer:IsShown() == false,
-  "R8. the composer is hidden for a held request (read-only)")
-check(type(Ww.sendStatusLine) == "table" and Ww.sendStatusLine:GetText() == Win.REQUEST_NOTICE,
-  "R8. the footer status line names the request notice")
-check(type(Ww.title) == "table" and Ww.title:GetText() == "Stranger",
-  "R8. the header names the request sender")
-local reqRows = Win.ContextMenuOptions("wow::WOW::stranger")
-eq(#reqRows, 2, "R8. the request context menu carries two rows")
-eq(reqRows[1] and reqRows[1].value, "accept_request", "R8. row 1 is Accept request")
-eq(reqRows[1] and reqRows[1].label, "Accept request", "R8. row 1 label")
-eq(reqRows[2] and reqRows[2].value, "delete_request", "R8. row 2 is Delete request")
-check(reqRows[2] and reqRows[2].danger == true, "R8. the Delete request row is the danger row")
--- Delete through the menu (no StaticPopup_Show on this host -> direct delete).
-eq(Win.ContextMenuSelect({ value = "delete_request" }, "wow::WOW::stranger"), true,
-  "R8. Delete request removes the held request")
-eq(ModW.FindRequest(rtW2, "wow::WOW::stranger"), nil, "R8. the held request is gone after delete")
-eq(StoreW.Find(rtW2.store, "wow::WOW::stranger"), nil, "R8. delete never created a thread")
-Win.Refresh()
-check(Ww.requestAcceptBtn:IsShown() == false, "R8. the Accept button hides once the request is gone")
-check(Ww.composer:IsShown() == true or Win.ActiveKey() == nil, "R8. the composer returns when no request is open")
--- Accept through the real footer button.
-Ww.Ingest.Dispatch(rtW2, "CHAT_MSG_WHISPER", "one", "Asker", "", "", "", "", "", "", "", "AL1", nil)
-eq(Win.TabUnread("requests"), 1, "R8. the second request is counted on the tab")
-eq(Win.Select("wow::WOW::asker"), true, "R8. the second held request is selectable")
-Win.Refresh()
-check(Ww.requestAcceptBtn:IsShown() == true, "R8. Accept shows for the second request")
-local acceptClick = Ww.requestAcceptBtn:GetScript("OnClick")
-check(type(acceptClick) == "function", "R8. the Accept button carries its click handler")
-if type(acceptClick) == "function" then acceptClick(Ww.requestAcceptBtn) end
-eq(ModW.FindRequest(rtW2, "wow::WOW::asker"), nil, "R8. the Accept button accepts the request")
-local askerThread = StoreW.Find(rtW2.store, "wow::WOW::asker")
-check(askerThread ~= nil and #askerThread.messages == 1, "R8. accept through the window created the thread")
-eq(world.character.activeTab, "whispers", "R8. accept through the window switches to the Whispers tab")
-eq(Win.TabUnread("requests"), 0, "R8. the Requests tab count drops back to zero")
+-- N2: a stranger's whisper through the real runtime with default settings.
+local alertsW = {}
+rtW.alertIncoming = function(key, message, isActive)
+  alertsW[#alertsW + 1] = { key = key, message = message, isActive = isActive }
+  return true
+end
+local strangerConv, strangerRes = Ww.Ingest.Dispatch(rtW, "CHAT_MSG_WHISPER",
+  "hello there", "Stranger", "", "", "", "", "", "", "WL1", nil)
+check(strangerRes ~= nil and strangerRes.stored == true and strangerRes.held ~= true,
+  "N2. a stranger whisper on the live runtime is stored as a normal line")
+check(strangerConv ~= nil and StoreW.Find(rtW.store, "wow::WOW::stranger") == strangerConv,
+  "N2. the stranger whisper opens a normal thread (no Requests bucket)")
+eq(strangerConv and strangerConv.unreadCount, 1, "N2. the stranger thread counts unread")
+eq(#alertsW, 1, "N2. the stranger whisper alerts as on main")
+eq(rtW.store.requests, nil, "N1. the live store has no requests bucket")
 
 -- B4: the Window's blocked-thread notice (and its composer hiding).
-ModW.BlockContact(rtW2, { channel = "WOW", displayName = "Asker" }, "day")
-Win.Select("wow::WOW::asker")
-eq(Win.ReadOnlyNotice("wow::WOW::asker"), Win.BLOCKED_NOTICE, "B4. a blocked contact's thread is read-only (notice text)")
+ModW.BlockContact(rtW, { channel = "WOW", displayName = "Stranger" }, "day")
+Win.Select("wow::WOW::stranger")
+eq(Win.ReadOnlyNotice("wow::WOW::stranger"), Win.BLOCKED_NOTICE, "B4. a blocked contact's thread is read-only (notice text)")
 Win.Refresh()
 check(Ww.composer:IsShown() == false, "B4. the composer is hidden on a blocked thread")
-check(Ww.requestAcceptBtn:IsShown() == false, "B4. the Accept button is not shown for a blocked thread")
-ModW.UnblockContact(rtW2, { channel = "WOW", displayName = "Asker" })
-eq(Win.ReadOnlyNotice("wow::WOW::asker"), nil, "B4. unblocking clears the read-only notice")
+ModW.UnblockContact(rtW, { channel = "WOW", displayName = "Stranger" })
+eq(Win.ReadOnlyNotice("wow::WOW::stranger"), nil, "B4. unblocking clears the read-only notice")
 Win.Refresh()
 check(Ww.composer:IsShown() == true, "B4. the composer returns after unblocking")
 

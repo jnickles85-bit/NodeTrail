@@ -684,15 +684,6 @@ local WHISPERS_FLAG_ROWS = {
     tipTitle = "Show player levels in the thread header",
     tipBody = "The header's second line shows the player's level (from the /who lookup) ahead of race and class. Off hides only the level word. On by default. Applies immediately.",
   },
-  -- Moderation (Dec 29 2026): the optional Requests tab. Default OFF (the
-  -- original's optional surface); off keeps today's rule — a stranger opens a
-  -- normal thread.
-  {
-    key = "requestsTab", box = "WhispersRequestsTab",
-    label = "Hold whispers from strangers in a Requests tab",
-    tipTitle = "Requests tab",
-    tipBody = "A whisper from someone not in your contacts is held in a Requests tab until you accept or delete it — no thread, no unread, no alert, no auto-open. Accepting makes the sender a normal contact with the held whispers in order. Off by default; off keeps today's behaviour (a stranger opens a normal thread). Applies immediately.",
-  },
 }
 
 -- Retention: ONE days control writing BOTH age fields the engine keeps
