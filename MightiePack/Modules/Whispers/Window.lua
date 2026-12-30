@@ -3523,9 +3523,16 @@ function Win.CloseSecureTarget()
     W._secureTargetHidePending = true
     return false
   end
-  W._secureTargetHidePending = nil
-  call(btn, "Hide")
-  return true
+  -- Clear the pending flag only when the Hide actually lands: a failed Hide
+  -- must leave the flag set so a later flush retries instead of stranding
+  -- the row with no pending marker.
+  local ok = call(btn, "Hide")
+  if ok then
+    W._secureTargetHidePending = nil
+    return true
+  end
+  W._secureTargetHidePending = true
+  return false
 end
 
 -- Is a point over the thread-header name cluster (class icon + name + status
@@ -8287,6 +8294,14 @@ function Win.AttachCombatWatcher()
         -- B-03: a secure Target row's Hide requested in combat is flushed here.
         if W._secureTargetHidePending == true then
           Win.CloseSecureTarget()
+        end
+        -- B-03: a menu opened IN combat got no secure Target row
+        -- (ShowSecureTarget refuses while locked down). Combat is over now
+        -- and the menu is still open — build the row out of combat.
+        if type(W._contextMenuKey) == "string" and W._contextMenuKey ~= ""
+          and type(W.contextMenu) == "table" and type(W.contextMenu.IsOpen) == "function"
+          and W.contextMenu:IsOpen() == true then
+          Win.ShowSecureTarget(W._contextMenuKey)
         end
         Win.RequestRefresh("combat")
       end
