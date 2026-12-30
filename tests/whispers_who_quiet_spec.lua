@@ -9,8 +9,8 @@
 --     arrives as the chat line
 --         [Name]: Level 55 Undead Paladin <Guild> - Zone
 --     plus a "1 player total" line.
---   * Names are First Surname: UnitName("player") = "Merciful", /who fullName
---     = "Merciful Mightie".
+--   * Names are First Surname: UnitName("player") = "Alice", /who fullName
+--     = "Alice Smith".
 --
 -- Pins (all FAIL at 74994be where they apply):
 --   P0  no SetWhoToUi call anywhere: source scan over every TOC-listed
@@ -130,7 +130,7 @@ h.fl.SendWho = function(query)
 end
 
 local function fresh()
-  local rt = H.NewRuntime(W, { localPlayerName = "Merciful" })
+  local rt = H.NewRuntime(W, { localPlayerName = "Alice" })
   local key = "wow::WOW::alice"
   local conv = Store.NewRecord.New(key, {
     channel = "WOW", displayName = "Alice", contactDisplayName = "Alice",
@@ -201,9 +201,9 @@ do
   check(type(Who.ParseWhoLine) == "function", "P1. Who.ParseWhoLine exists")
   if type(Who.ParseWhoLine) == "function" then
     local parsed = Who.ParseWhoLine(
-      "[Merciful Mightie]: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades")
+      "[Alice Smith]: Level 55 Undead Paladin <The Silver Hand> - Tirisfal Glades")
     check(type(parsed) == "table", "P1. parses the probe's who line")
-    check(parsed ~= nil and parsed.name == "Merciful Mightie",
+    check(parsed ~= nil and parsed.name == "Alice Smith",
       "P1. two-word (First Surname) name parsed (got "
         .. tostring(parsed and parsed.name) .. ")")
     check(parsed ~= nil and parsed.level == 55,
@@ -701,7 +701,7 @@ end
 -- the RAW strings and FAIL at e606ad53.
 -- Round 4 (Hark's HOLD of round 3): the RESULT line is raw too — measured
 -- live by the same probe (Dec 30 2026): "|Hplayer:Alice Smith|h[Alice
--- Smith]|h: Level 55 Undead Paladin <Mythic Travelers> - Felwood", a
+-- Smith]|h: Level 55 Undead Paladin <The Silver Hand> - Felwood", a
 -- hyperlink string. Round 3's positive pin fed the RENDERED result line —
 -- the same blind spot, other branch. The positive pins below now deliver
 -- the measured hyperlink form and FAIL at e92e29fc.

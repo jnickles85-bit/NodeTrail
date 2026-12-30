@@ -12,7 +12,7 @@
 -- Deliberate difference from Touchstone, ruled not accidental (§6.3):
 -- ForagerDB is an ACCOUNT-WIDE SavedVariables store. Gear picks are a
 -- character's business; gathering memory is the player's — "Jeremy
--- knows, not just Merciful Mightie."
+-- knows, not just Alice Smith."
 
 local _, pkg = ...
 
