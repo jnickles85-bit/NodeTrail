@@ -49,6 +49,30 @@
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = src:match("^(.*)/tests/[^/]+$") or "."
 local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
+-- IMP-04: leg overrides arrive as CLI args (--leg=, --verdict-src=, ...)
+-- so child legs spawn identically under cmd.exe and sh; the TS_* env vars
+-- are still honoured as a fallback (CLI wins).
+local IS_WIN = package.config:sub(1, 1) == "\\"
+-- Prefix compare, not a pattern: `name` contains hyphens, and a bare `-`
+-- in a Lua pattern is a quantifier, so embedding it silently never matched
+-- `--verdict-src=` and the leg guard below stayed off (legs re-spawned).
+local function cliArg(name)
+  local prefix = "--" .. name .. "="
+  for i = 1, #arg do
+    local a = arg[i]
+    if a:sub(1, #prefix) == prefix then
+      local v = a:sub(#prefix + 1)
+      if #v >= 2 and v:sub(1, 1) == '"' and v:sub(-1) == '"' then v = v:sub(2, -2) end
+      if v ~= "" then return v end
+    end
+  end
+  return nil
+end
+local function qPath(s)
+  if IS_WIN then return '"' .. s .. '"' end
+  return ("%q"):format(s)
+end
+local function cdCmd(dir) return IS_WIN and ("cd /d " .. qPath(dir)) or ("cd " .. qPath(dir)) end
 local VERDICT_SRC = os.getenv("TS_VERDICT_SRC") or (TOUCH .. "ChestAdvisor/Verdict.lua")
 local ADVISOR_SRC = os.getenv("TS_ADVISOR_SRC") or (TOUCH .. "ChestAdvisor/ChestAdvisor.lua")
 local ARB_SRC = os.getenv("TS_ARBITRATION_SRC") or (TOUCH .. "ChestAdvisor/Arbitration.lua")
@@ -321,7 +345,7 @@ local function recordClaimsLeg()
 end
 
 -- ── dispatch ────────────────────────────────────────────────────────────────
-local LEG = os.getenv("TS_CLASS_LEG")
+local LEG = cliArg("leg") or os.getenv("TS_CLASS_LEG")
 if LEG == "DRUID" then
   noHolyLightLeg("Restoration Druid", { name = "Druid", token = "DRUID", id = 11 }, "resto", "DRUID")
 elseif LEG == "PRIEST" then
@@ -334,8 +358,8 @@ else
   recordClaimsLeg()
   local lua = (arg and arg[-1]) or "lua5.1"
   local function runLeg(leg)
-    local cmd = ("cd %q && TS_CLASS_LEG=%s %s tests/touchstone_class_spell_spec.lua 2>&1")
-      :format(root, leg, lua)
+    local cmd = cdCmd(root) .. " && " .. lua
+      .. " tests/touchstone_class_spell_spec.lua --leg=" .. leg .. " 2>&1"
     local p = io.popen(cmd)
     local out = p and p:read("*a") or ""
     if p then p:close() end

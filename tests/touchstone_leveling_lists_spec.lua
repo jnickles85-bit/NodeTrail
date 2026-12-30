@@ -61,10 +61,34 @@ for class, byKey in pairs(V.WEIGHTS) do
 end
 check(packs == 34, "34 endgame packs: 33 Wowhead packs + the hand-written Shockadin kit (got " .. packs .. ")")
 
-local gen = io.popen("cd '" .. root .. "' && python3 tools/gen_wowhead_priorities.py --check 2>&1; echo rc=$?")
-local genOut = gen and gen:read("*a") or ""
-if gen then gen:close() end
-check(genOut:find("rc=0", 1, true) ~= nil and genOut:find("already up to date", 1, true) ~= nil,
+-- IMP-04: the generator check runs through os.execute (real exit codes on
+-- cmd.exe and sh) with output redirected to a log file; Python is probed
+-- as `python` first, then `python3`.
+local IS_WIN = package.config:sub(1, 1) == "\\"
+local function normRc(rc)
+  if type(rc) == "number" then
+    if rc > 255 then rc = math.floor(rc / 256) end
+    return rc
+  end
+  return rc == true and 0 or 1
+end
+local function pythonExe()
+  for _, cand in ipairs({ "python", "python3" }) do
+    if normRc(os.execute(cand .. " --version >" .. (IS_WIN and "NUL" or "/dev/null") .. " 2>&1")) == 0 then
+      return cand
+    end
+  end
+  return "python"
+end
+local genCmd = (IS_WIN and "cd /d \"" .. root .. "\"" or "cd \"" .. root .. "\"")
+  .. " && " .. pythonExe() .. " tools/gen_wowhead_priorities.py --check"
+local genLog = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp") .. "/mp-gen-check.log"
+local genRc = normRc(os.execute(genCmd .. " >" .. '"' .. genLog .. '" 2>&1'))
+local genF = io.open(genLog, "rb")
+local genOut = genF and genF:read("*a") or ""
+if genF then genF:close() end
+os.remove(genLog)
+check(genRc == 0 and genOut:find("already up to date", 1, true) ~= nil,
   "the generated WEIGHTS region matches the data files: " .. genOut)
 
 local ret = V.WEIGHTS.PALADIN.ret

@@ -56,6 +56,7 @@ O.BLACKLIST = {
 }
 
 local function now()
+  if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   if type(time) == "function" then return time() end
   return os.time()
 end

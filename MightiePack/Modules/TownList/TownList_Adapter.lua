@@ -113,6 +113,7 @@ end
 --- The wall clock the engine stamps rows with (time() on the client; os.time in
 --- a headless spec).
 function Adapter.Now()
+  if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   local t = callApi("time")
   if type(t) == "number" then return t end
   return os.time()

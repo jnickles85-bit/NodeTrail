@@ -90,6 +90,7 @@ local function nowOf(rt)
       return value
     end
   end
+  if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   local clock = rawget(_G, "time")
   if type(clock) == "function" then
     local ok, value = pcall(clock)

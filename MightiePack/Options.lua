@@ -742,7 +742,7 @@ local WHISPERS_CHOICE_ROWS = {
   },
   {
     kind = "sound", box = "WhispersIncomingSound", label = "Incoming whisper sound",
-    which = "incoming", field = "requestSound",
+    which = "incoming", field = "incomingSound",
     tipTitle = "Incoming whisper sound",
     tipBody = "The sound for a new whisper (only while the sound toggle above is on). It plays on the Master channel, so it still fires when the game's sound categories are muted. Applies immediately.",
   },
