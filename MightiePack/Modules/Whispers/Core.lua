@@ -393,7 +393,11 @@ end
 -- clamped to a sane range, stored in the one settings table, copied into
 -- the running store's config, and applied immediately (a StoreRetention
 -- pass trims / evicts now, not at the next reload). Pinned conversations
--- stay exempt from the message trim, exactly as before.
+-- are NOT exempt from the message trim (M-04d): they skip the
+-- maxMessagesPerConversation trim and keep the generous 2000-line safety
+-- cap instead (StoreRetention.PINNED_MAX_MESSAGES, overridable per store via
+-- state.config.pinnedMaxMessages). They stay exempt from age expiry and
+-- eviction.
 W.CAP_RANGES = {
   maxMessagesPerConversation = { min = 10, max = 1000, default = 200 },
   maxConversations = { min = 10, max = 500, default = 100 },
@@ -643,12 +647,19 @@ end
 -- history, reported once.
 function W.QuarantineMalformedConversations(account)
   local bad, count = nil, 0
-  for key, conversation in pairs(account.conversations) do
-    if not Store.IsUsableConversation(conversation) then
-      bad = bad or {}
-      bad[key] = conversation
-      account.conversations[key] = nil
-      count = count + 1
+  -- m-05: both buckets — a malformed record in account.threads raises
+  -- later just as one in account.conversations does.
+  for _, bucketName in ipairs({ "conversations", "threads" }) do
+    local bucket = type(account) == "table" and account[bucketName] or nil
+    if type(bucket) == "table" then
+      for key, conversation in pairs(bucket) do
+        if not Store.IsUsableConversation(conversation) then
+          bad = bad or {}
+          bad[key] = conversation
+          bucket[key] = nil
+          count = count + 1
+        end
+      end
     end
   end
   if bad == nil then
@@ -663,7 +674,7 @@ function W.QuarantineMalformedConversations(account)
   for key, conversation in pairs(bad) do
     account._corrupt.conversationRecords[key] = conversation
   end
-  pkg.Print("MightiePackWhisperDB.conversations held " .. count
+  pkg.Print("MightiePackWhisperDB.conversations / threads held " .. count
     .. " malformed record(s); each was kept under "
     .. "MightiePackWhisperDB._corrupt.conversationRecords and dropped.")
   return count
@@ -677,13 +688,20 @@ end
 -- the array, reported once; the valid lines stay in order.
 function W.QuarantineMalformedMessages(account)
   local bad, count = nil, 0
-  for key, conversation in pairs(account.conversations) do
-    if Store.IsUsableConversation(conversation) then
-      local entries = Store.SanitizeMessages(conversation)
-      if entries ~= nil then
-        bad = bad or {}
-        bad[key] = entries
-        count = count + #entries
+  -- m-05: both buckets — a non-table message entry in account.threads
+  -- raises later just as one in account.conversations does.
+  for _, bucketName in ipairs({ "conversations", "threads" }) do
+    local bucket = type(account) == "table" and account[bucketName] or nil
+    if type(bucket) == "table" then
+      for key, conversation in pairs(bucket) do
+        if Store.IsUsableConversation(conversation) then
+          local entries = Store.SanitizeMessages(conversation)
+          if entries ~= nil then
+            bad = bad or {}
+            bad[key] = entries
+            count = count + #entries
+          end
+        end
       end
     end
   end
@@ -706,7 +724,7 @@ function W.QuarantineMalformedMessages(account)
       collected[#collected + 1] = entry
     end
   end
-  pkg.Print("MightiePackWhisperDB.conversations held " .. count
+  pkg.Print("MightiePackWhisperDB.conversations / threads held " .. count
     .. " malformed message entr" .. (count == 1 and "y" or "ies")
     .. "; each was kept under MightiePackWhisperDB._corrupt.messageEntries and dropped.")
   return count
