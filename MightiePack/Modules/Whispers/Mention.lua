@@ -42,30 +42,81 @@ local function lowerOrNil(s)
   return nil
 end
 
--- True when the player's short name appears in `text` at a word boundary.
--- Fail closed: nil / non-string / secret / empty answers false, never raises.
-function Mention.Matches(text, playerName)
-  if isSecret(text) or isSecret(playerName) then
+-- Candidate name patterns, longest first. When the runtime knows the
+-- full "First Surname" (fullName), the full name is the primary
+-- candidate and the first name is a bare-mention fallback only: a
+-- first-name hit followed by another word ("Alice Smythe") is a
+-- different person's full name, never a mention of "Alice Carter".
+local function candidatePatterns(playerName, fullName)
+  local out = {}
+  local seen = {}
+  local function add(name, bare)
+    local lowered = lowerOrNil(name)
+    if lowered ~= nil and not seen[lowered] then
+      seen[lowered] = true
+      out[#out + 1] = { pattern = "%f[%w]" .. escapePattern(lowered) .. "%f[%W]", bare = bare }
+    end
+  end
+  if fullName ~= nil then
+    add(fullName, false)
+  end
+  add(playerName, fullName ~= nil)
+  return out
+end
+
+-- Next match of one candidate from `pos`. `text` is the original string
+-- and `loweredText` its lowercase: lowering keeps byte positions, so a
+-- match position indexes both. For a bare (first-name) candidate, a hit
+-- followed by whitespace + a CAPITAL is a surname continuation ("Alice
+-- Smythe"), not a bare mention — skip it. The capital test reads the
+-- ORIGINAL text: on the lowered text every following word looks the
+-- same, and "alice can you help" stopped matching entirely (Hark's
+-- HOLD of 0321627).
+local function findCandidate(text, loweredText, candidate, pos)
+  while pos <= #loweredText do
+    local ok, s, e = pcall(string.find, loweredText, candidate.pattern, pos)
+    if not ok or s == nil then
+      return nil, nil
+    end
+    if candidate.bare and string.sub(text, e + 1):match("^%s%u") ~= nil then
+      pos = e + 1
+    else
+      return s, e
+    end
+  end
+  return nil, nil
+end
+
+-- True when the player's name appears in `text` at a word boundary.
+-- With `fullName` supplied, "@First Last" / "First Last" matches the
+-- full name and a bare first name matches only when it is not part
+-- of another full name. Fail closed: nil / non-string / secret /
+-- empty answers false, never raises.
+function Mention.Matches(text, playerName, fullName)
+  if isSecret(text) or isSecret(playerName) or isSecret(fullName) then
     return false
   end
   local loweredText = lowerOrNil(text)
-  local loweredName = lowerOrNil(playerName)
-  if loweredText == nil or loweredName == nil then
+  if loweredText == nil then
     return false
   end
-  local pattern = "%f[%w]" .. escapePattern(loweredName) .. "%f[%W]"
-  local ok, found = pcall(string.find, loweredText, pattern, 1)
-  return ok and found ~= nil
+  for _, candidate in ipairs(candidatePatterns(playerName, fullName)) do
+    local s = findCandidate(text, loweredText, candidate, 1)
+    if s ~= nil then
+      return true
+    end
+  end
+  return false
 end
 
 -- Stamp a stored line with mention = true when it names the player. Only
 -- incoming user lines can be mentions; the player's own echo never is.
 -- Returns true when the line is a mention.
-function Mention.Mark(message, playerName)
+function Mention.Mark(message, playerName, fullName)
   if type(message) ~= "table" or message.kind ~= "user" or message.direction ~= "in" then
     return false
   end
-  if Mention.Matches(message.text, playerName) then
+  if Mention.Matches(message.text, playerName, fullName) then
     message.mention = true
     return true
   end
@@ -76,26 +127,35 @@ end
 -- (|cffRRGGBB ... |r). The stored text is untouched; when there is no match
 -- the text is returned as received. `accentHex` is the caller-resolved
 -- accent (T.R("accent")) rendered as an 8-digit hex — this module stays
--- token-free so it can be spec'd headless.
+-- token-free so it can be spec'd headless. With `fullName` supplied the
+-- full "First Last" span is wrapped, longest match first.
 --
 -- The text is tokenised into escape/hyperlink segments (|H...|h...|h,
 -- |c...|r, |T...|t, ||) and plain segments; only plain segments are
 -- searched, so a match inside a link or a colour span never splices a
--- |cff...|r pair inside an escape sequence and corrupts it.
-local function highlightPlainSegment(segment, loweredSegment, pattern, accentHex)
+-- |cff...|r pair inside an escape sequence and corrupts it. Inside a
+-- plain segment the name candidates run earliest-match-first, longest
+-- on a tie (candidatePatterns is longest-first).
+local function highlightPlainSegment(segment, loweredSegment, candidates, accentHex)
   local out, pos = {}, 1
   while pos <= #segment do
-    local ok, s, e = pcall(string.find, loweredSegment, pattern, pos)
-    if not ok or s == nil then
+    local bestS, bestE = nil, nil
+    for _, candidate in ipairs(candidates) do
+      local s, e = findCandidate(segment, loweredSegment, candidate, pos)
+      if s ~= nil and (bestS == nil or s < bestS) then
+        bestS, bestE = s, e
+      end
+    end
+    if bestS == nil then
       break
     end
-    local from = s
-    if s > 1 and string.sub(segment, s - 1, s - 1) == "@" then
-      from = s - 1
+    local from = bestS
+    if bestS > 1 and string.sub(segment, bestS - 1, bestS - 1) == "@" then
+      from = bestS - 1
     end
     out[#out + 1] = string.sub(segment, pos, from - 1)
-    out[#out + 1] = "|cff" .. accentHex .. string.sub(segment, from, e) .. "|r"
-    pos = e + 1
+    out[#out + 1] = "|cff" .. accentHex .. string.sub(segment, from, bestE) .. "|r"
+    pos = bestE + 1
   end
   if #out == 0 then
     return segment
@@ -144,21 +204,17 @@ local function escapeSegment(text, pos)
   return nil
 end
 
-function Mention.HighlightText(text, playerName, accentHex)
+function Mention.HighlightText(text, playerName, accentHex, fullName)
   if type(text) ~= "string" or text == "" then
     return text
   end
   if type(accentHex) ~= "string" or accentHex == "" then
     return text
   end
-  if not Mention.Matches(text, playerName) then
+  if not Mention.Matches(text, playerName, fullName) then
     return text
   end
-  local loweredName = lowerOrNil(playerName)
-  if loweredName == nil then
-    return text
-  end
-  local pattern = "%f[%w]" .. escapePattern(loweredName) .. "%f[%W]"
+  local candidates = candidatePatterns(playerName, fullName)
   local out, changed, pos = {}, false, 1
   while pos <= #text do
     if string.sub(text, pos, pos) == "|" then
@@ -176,7 +232,7 @@ function Mention.HighlightText(text, playerName, accentHex)
     else
       local nextPipe = string.find(text, "|", pos, true) or (#text + 1)
       local segment = string.sub(text, pos, nextPipe - 1)
-      local highlighted = highlightPlainSegment(segment, string.lower(segment), pattern, accentHex)
+      local highlighted = highlightPlainSegment(segment, string.lower(segment), candidates, accentHex)
       if highlighted ~= segment then
         changed = true
       end

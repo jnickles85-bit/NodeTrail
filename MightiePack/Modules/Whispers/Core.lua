@@ -1153,6 +1153,25 @@ local function localPlayerName()
   return nil
 end
 
+-- The full "First Surname" display name, from UnitFullName("player")
+-- (name component only — the realm, when returned, is ignored).
+-- UnitName truncates to the first name on WoW Forever; UnitFullName
+-- may return nil on a client without it, in which case callers fall
+-- back to localPlayerName. Trimmed; nil when empty or unavailable.
+local function localPlayerFullName()
+  local unitFullName = rawget(_G, "UnitFullName")
+  if type(unitFullName) == "function" then
+    local ok, name = pcall(unitFullName, "player")
+    if ok and type(name) == "string" then
+      local trimmed = (string.gsub(name, "^%s+", ""):gsub("%s+$", ""))
+      if trimmed ~= "" then
+        return trimmed
+      end
+    end
+  end
+  return nil
+end
+
 local function localPlayerGUID()
   local unitGUID = rawget(_G, "UnitGUID")
   if type(unitGUID) == "function" then
@@ -1224,6 +1243,7 @@ function W.BuildRuntime(opts)
     localPlayerGuid = opts.localPlayerGuid or localPlayerGUID(),
     localBnetAccountID = opts.localBnetAccountID or localBnetAccountID(),
     localPlayerName = opts.localPlayerName or localPlayerName(),
+    localPlayerFullName = opts.localPlayerFullName or localPlayerFullName(),
     localPlayerClassTag = opts.localPlayerClassTag or localPlayerClassTag(),
     now = opts.now or defaultNow,
     chatApi = opts.chatApi or rawget(_G, "C_ChatInfo") or {},

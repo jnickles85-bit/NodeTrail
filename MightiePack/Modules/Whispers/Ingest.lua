@@ -835,14 +835,34 @@ local function groupKeyFor(rt, spec)
 end
 
 local function isOwnSpeaker(rt, playerName)
-  if type(playerName) ~= "string" or type(rt.localPlayerName) ~= "string" then
+  if type(playerName) ~= "string" or playerName == "" or type(rt) ~= "table" then
+    return false
+  end
+  -- WoW Forever chat events carry the full "First Surname", while
+  -- rt.localPlayerName is the first name only. When the runtime
+  -- knows the full name (rt.localPlayerFullName), compare full to
+  -- full — a first-name-only comparison would file the player's own
+  -- guild / party / raid / channel lines as incoming.
+  local full = type(rt.localPlayerFullName) == "string" and rt.localPlayerFullName ~= ""
+    and rt.localPlayerFullName or nil
+  if full ~= nil then
+    local mineFull = Identity.ShortName(full) or full
+    local theirsFull = Identity.ShortName(playerName) or playerName
+    local okA, a = pcall(string.lower, mineFull)
+    local okB, b = pcall(string.lower, theirsFull)
+    return okA and okB and a ~= "" and a == b
+  end
+  -- No full name available: exact (ShortName) match only. A
+  -- "First Surname" line must NOT be claimed as own on the first
+  -- name alone — that would steal a peer's line.
+  if type(rt.localPlayerName) ~= "string" or rt.localPlayerName == "" then
     return false
   end
   local mine = Identity.ShortName(rt.localPlayerName) or rt.localPlayerName
   local theirs = Identity.ShortName(playerName) or playerName
   local okA, a = pcall(string.lower, mine)
   local okB, b = pcall(string.lower, theirs)
-  return okA and okB and a == b
+  return okA and okB and a ~= "" and a == b
 end
 
 -- Speaker class, first answer wins: the GUID lookup, then the party/raid
@@ -939,7 +959,10 @@ local function threadMessage(rt, payload, key, direction, kind, lineChannel, sen
     message.classTag = classTag
   end
   if direction == "in" and Mention ~= nil and type(Mention.Mark) == "function" then
-    Mention.Mark(message, rt.localPlayerName)
+    -- Full name first (when known), first name as the fallback: a
+    -- "@First Last" line is a mention, and a near-name must not be
+    -- claimed on the first token alone.
+    Mention.Mark(message, rt.localPlayerName, rt.localPlayerFullName)
   end
   return message
 end
