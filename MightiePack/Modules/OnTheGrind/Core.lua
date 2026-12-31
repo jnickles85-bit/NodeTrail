@@ -33,6 +33,10 @@ O.DEFAULTS = {
   collapsed = false,
 }
 
+-- M-04d: history cap. SaveSession keeps the newest this many records and
+-- drops the oldest on append; nextSessionID stays monotonic regardless.
+O.MAX_SESSIONS = 200
+
 -- The quality ladder, in the source addon's menu order. `value` is the
 -- client's item-quality number (select(3, GetItemInfo)).
 O.QUALITY = {
@@ -659,6 +663,14 @@ function O.SaveSession()
   else
     hist.sessions[#hist.sessions + 1] = record
     hist.nextSessionID = id + 1
+    -- M-04d: keep the newest O.MAX_SESSIONS records only; dropping the
+    -- oldest never touches nextSessionID, so ids stay monotonic.
+    local cap = tonumber(O.MAX_SESSIONS) or 200
+    if cap >= 1 then
+      while #hist.sessions > cap do
+        table.remove(hist.sessions, 1)
+      end
+    end
   end
   -- The session is now history; it must not also survive as a live checkpoint.
   writeCheckpoint(hist, s.player, nil)

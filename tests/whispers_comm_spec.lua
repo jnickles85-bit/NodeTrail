@@ -39,7 +39,10 @@
 --       the rail, the two Pack Settings toggles (off = nothing sent / a peer's
 --       ack not shown) and the /mpw comm diagnostic;
 --   C10 the Battle.net branch: SendGameData send, BN_CHAT_MSG_ADDON receive on
---       whatever channel the client reports, refusal paths, toggle scoping.
+--       whatever channel the client reports, refusal paths, toggle scoping;
+--   C11 incoming peer wire ids register in Send's used-wireId set, so the local
+--       minter never reissues one (every Comm pairing write path: NoteIncoming
+--       identity / manifest, attachIdentity, attachManifest — Ruth N1).
 --
 -- Run from the repo root:  lua5.1 tests/whispers_comm_spec.lua
 
@@ -1127,6 +1130,97 @@ do
   pkg2.Whispers.Slash("comm")
   check(C.ChatHas("comm channel: MPWH v1"), "C9: /mpw comm prints the channel status line")
   check(C.ChatHas("comm peers:"), "C9: /mpw comm prints the peer status line")
+end
+
+-- ── C11 (N1): incoming peer wire ids register in Send's used-wireId set ─────
+-- M-04c's session set (Send.lua) is fed by local mints and outgoing echoes.
+-- A peer's wireId stamped onto an INCOMING line must be registered too, or
+-- the next local mint can reissue it — two stored lines then share a wireId
+-- and a reaction can land on the wrong one (Ruth N1, PR #486 audit). Each pin
+-- warms the set, then delivers the peer wireId through ONE of Comm's pairing
+-- write paths and checks the next Send.NewWireId does not repeat it.
+do
+  local Send = W.Send
+  local function base36(value)
+    local digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    local n = math.floor(tonumber(value) or 0)
+    if n == 0 then return "0" end
+    local out = {}
+    while n > 0 do
+      out[#out + 1] = string.sub(digits, (n % 36) + 1, (n % 36) + 1)
+      n = math.floor(n / 36)
+    end
+    return string.reverse(table.concat(out))
+  end
+  -- The id the next local mint would produce if the peer id were NOT in the set.
+  local function nextLocalPreview(rt, clock)
+    local seq = (tonumber(rt.messageReactionWireSequence) or 0) + 1
+    return base36(clock.now) .. "-" .. base36(seq)
+  end
+
+  -- (1) identity announcement FIRST, whisper second (Comm.NoteIncoming pairing).
+  local rt, clock = seedRig()
+  local key = incoming(rt, "warm-up one", "Alice", 1)
+  check(type(Send.NewWireId(rt)) == "string", "N1: a local mint warms the used-wireId set")
+  local peerId = nextLocalPreview(rt, clock)
+  check(deliver(rt, Comm.EncodeIdentity(peerId, "identity first line"), "Alice") == true,
+    "N1: the peer's identity announcement is accepted")
+  W.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("identity first line", "Alice", 2, "Player-1-1"))
+  local conv = W.Store.Find(rt.store, key)
+  local line = conv.messages[#conv.messages]
+  check(line.text == "identity first line" and line.wireId == peerId,
+    "N1: the queued identity stamps the stored line with the peer wireId")
+  local minted = Send.NewWireId(rt)
+  check(minted ~= peerId, "N1: a peer wireId stored by the queued identity is never reissued (minted "
+    .. tostring(minted) .. ", peer " .. peerId .. ")")
+
+  -- (2) manifest FIRST, parts second (Comm.NoteIncoming manifest pairing).
+  rt, clock = seedRig()
+  key = incoming(rt, "warm-up two", "Alice", 1)
+  Send.NewWireId(rt)
+  peerId = nextLocalPreview(rt, clock)
+  check(deliver(rt, Comm.EncodeManifest(peerId, { "part one", "part two" }, "s"), "Alice") == true,
+    "N1: the peer's manifest is accepted")
+  W.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("part one", "Alice", 2, "Player-1-1"))
+  W.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("part two", "Alice", 3, "Player-1-1"))
+  conv = W.Store.Find(rt.store, key)
+  line = conv.messages[#conv.messages]
+  check(line.wireId == peerId and line.partCount == 2 and line.text == "part one part two",
+    "N1: the queued manifest stamps and merges the parts under the peer wireId")
+  minted = Send.NewWireId(rt)
+  check(minted ~= peerId, "N1: a peer wireId stored by the queued manifest is never reissued (minted "
+    .. tostring(minted) .. ", peer " .. peerId .. ")")
+
+  -- (3) whisper FIRST, identity second (attachIdentity pairing).
+  rt, clock = seedRig()
+  key = incoming(rt, "late identity line", "Alice", 1)
+  Send.NewWireId(rt)
+  peerId = nextLocalPreview(rt, clock)
+  check(deliver(rt, Comm.EncodeIdentity(peerId, "late identity line"), "Alice") == true,
+    "N1: the late identity announcement is accepted")
+  conv = W.Store.Find(rt.store, key)
+  line = conv.messages[#conv.messages]
+  check(line.text == "late identity line" and line.wireId == peerId,
+    "N1: the late identity attaches to the already-stored line")
+  minted = Send.NewWireId(rt)
+  check(minted ~= peerId, "N1: a peer wireId attached by a late identity is never reissued (minted "
+    .. tostring(minted) .. ", peer " .. peerId .. ")")
+
+  -- (4) parts FIRST, manifest second (attachManifest pairing).
+  rt, clock = seedRig()
+  key = incoming(rt, "part alpha", "Alice", 1)
+  W.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("part beta", "Alice", 2, "Player-1-1"))
+  Send.NewWireId(rt)
+  peerId = nextLocalPreview(rt, clock)
+  check(deliver(rt, Comm.EncodeManifest(peerId, { "part alpha", "part beta" }, "s"), "Alice") == true,
+    "N1: the late manifest is accepted")
+  conv = W.Store.Find(rt.store, key)
+  line = conv.messages[#conv.messages]
+  check(line.wireId == peerId and line.partCount == 2 and line.text == "part alpha part beta",
+    "N1: the late manifest stamps and merges the stored parts under the peer wireId")
+  minted = Send.NewWireId(rt)
+  check(minted ~= peerId, "N1: a peer wireId attached by a late manifest is never reissued (minted "
+    .. tostring(minted) .. ", peer " .. peerId .. ")")
 end
 
 if failed == 0 then

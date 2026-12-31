@@ -444,7 +444,10 @@ rtWire.messageReactionWireSequence = 0
 Store.AppendOutgoing(rtWire.store, KEY, { id = "stored-wire", direction = "out", kind = "user", text = "x", sentAt = clock.now, wireId = id1 })
 local id3 = Send.NewWireId(rtWire)
 check(id3 ~= id1, "a candidate already present on a stored message is bumped to the next sequence")
-check(id3 == id2, "the bump lands on the next free id")
+-- M-04c: issued ids stay reserved in the session hash set, so id2 (issued
+-- above, though never stored) is skipped too — the bump lands past it.
+check(id3 ~= id2, "an already-issued wire id stays reserved in the session set")
+check(rtWire.messageReactionWireSequence == 3, "the bump lands on sequence 3, past both reserved ids")
 
 -- ── W9/W10: delivery records, actions, Retry/Discard ────────────────────────
 local rtAct, _ = H.NewRuntime(W)

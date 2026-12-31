@@ -5,7 +5,9 @@
 --
 -- A4: the queued delivery state is cut entirely — there is no IsQueued
 -- predicate and no retention exemption for an unsent message. Only pinned
--- conversations are exempt from every limit (Store.lua, StoreRetention).
+-- conversations are exempt from age expiry and eviction; the message trim
+-- still caps them, at the 2000-line safety cap instead of the ordinary cap
+-- (Store.lua, StoreRetention — M-04d).
 
 local _, pkg = ...
 pkg = pkg or {}
