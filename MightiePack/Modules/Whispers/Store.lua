@@ -1286,10 +1286,14 @@ function Store.Unpin(state, key)
     -- call it here — passing the function through would ignore the
     -- store's clock and break the expiry arithmetic).
     Store.ExpireAll(state, type(state.now) == "function" and state.now() or nil)
-    local guard = 0
-    while StoreRetention.EvictOldest(state) ~= nil and guard < 1000 do
-      guard = guard + 1
-    end
+    -- #488 note 5: the one-pass drain, not the evict-one-and-rescan loop.
+    -- EvictOldest with no protectedKey drains threads then conversations,
+    -- one record per call; running evictBucketOverCap once per bucket in
+    -- the same order reaches the identical end state in one collect+sort
+    -- per bucket (its internal budget and nil-Remove break replace the
+    -- old loop guard).
+    evictBucketOverCap(state, state.threads, nil)
+    evictBucketOverCap(state, state.conversations, nil)
   end
   return conversation
 end
