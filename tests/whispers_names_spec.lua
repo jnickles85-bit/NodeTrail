@@ -332,6 +332,24 @@ do
     and Mention.Matches("hi", nil, "Alice Carter") == false,
     "N6: nil inputs fail closed")
 
+  -- N6b (#488 nit 7): detection searches PLAIN segments only, the same
+  -- tokenisation HighlightText paints with. A name inside an escape —
+  -- a link payload, a link's display text, a colour span, a texture
+  -- path — is not a mention: the visible line never named the player,
+  -- and the highlight could never paint it there.
+  check(Mention.Matches("|Hplayer:Alice|h[Bob]|h says hi", "Alice", "Alice Carter") == false,
+    "N6b: a name inside a hyperlink payload is not a mention")
+  check(Mention.Matches("nice staff: |Hitem:12345|h[Alice's Staff]|h", "Alice", "Alice Carter") == false,
+    "N6b: a name inside a link's display text is not a mention")
+  check(Mention.Matches("|cff00ff00Alice|r says hi", "Alice", "Alice Carter") == false,
+    "N6b: a name inside a colour span is not a mention")
+  check(Mention.Matches([[|TInterface\Icons\Alice:0|t loot is here]], "Alice", "Alice Carter") == false,
+    "N6b: a name inside a texture path is not a mention")
+  check(Mention.Matches("Alice, look: |Hitem:12345|h[Staff]|h", "Alice", "Alice Carter") == true,
+    "N6b: a name in plain text beside a link still matches")
+  eq(Mention.HighlightText("|Hplayer:Alice|h[Bob]|h says hi", "Alice", "abcdef", "Alice Carter"),
+    "|Hplayer:Alice|h[Bob]|h says hi", "N6b: HighlightText agrees — nothing to paint in a payload")
+
   eq(Mention.HighlightText("hi @Alice Carter!", "Alice", "abcdef", "Alice Carter"),
     "hi |cffabcdef@Alice Carter|r!", "N6: HighlightText wraps the full @First Last span")
   eq(Mention.HighlightText("hi Alice Carter and Alice", "Alice", "abcdef", "Alice Carter"),
