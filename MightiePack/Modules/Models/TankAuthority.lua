@@ -447,6 +447,15 @@ function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
   local posture = Threat ~= nil and resolvePosture(Threat, spec) or TA.DEFAULT_POSTURE
   local candT = type(cand) == "table" and cand or {}
   local eqT = type(eq) == "table" and eq or {}
+  -- Live trait ranks (PlayerTraits, outside the pure model). EnrichSpec
+  -- returns a shallow copy and leaves the spec untouched on any failure.
+  local PTModels = type(pkg) == "table" and pkg.Models or nil
+  local PT = type(PTModels) == "table" and PTModels.PlayerTraits or nil
+  if type(PT) == "table" and type(PT.EnrichSpec) == "function"
+    and not (type(spec) == "table" and spec._traitsSnapshot == true) then
+    local okE, enriched = pcall(PT.EnrichSpec, spec)
+    if okE and type(enriched) == "table" then spec = enriched end
+  end
 
   local rangedStatStick = isRangedStatStickSlot(spec, slotWord)
   local modeledWeapon = isModeledWeaponSlot(spec, slotWord)

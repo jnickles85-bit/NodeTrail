@@ -80,7 +80,7 @@ local function palThreatTotals(lv)
     level = lv,
     bonusDamage = 159 * rr,
     bonusHealing = 200 * rr,
-    crit = 5 + (130 * rr) / (59.5 * (lv / 60)),
+    crit = 5 + (130 * rr) / (59.9 * (lv / 60)),
     meleeCrit = 5 + (75 * rr) / 20,
     hit = 0,
     stats = {

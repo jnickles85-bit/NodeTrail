@@ -89,21 +89,21 @@ H.SPEC_PROFILES = {
     holy = {
       baseHeal60 = 1350, cost60 = 380, castTime = 2.5, coef = 0.714,
       critMult = 1.50, critRefund = 0.70,
-      spPerSpirit = 0.0, intPerCrit60 = 54.0,
+      spPerSpirit = 0.0, intPerCrit60 = 59.9,
     },
   },
   SHAMAN = {
     resto = {
       baseHeal60 = 1520, cost60 = 420, castTime = 2.5, coef = 0.714,
       critMult = 1.50, critRefund = 0.0,
-      spPerSpirit = 0.0, intPerCrit60 = 59.5,
+      spPerSpirit = 0.0, intPerCrit60 = 59.2,
     },
   },
   DRUID = {
     resto = {
       baseHeal60 = 1600, cost60 = 440, castTime = 2.5, coef = 0.857,
       critMult = 1.50, critRefund = 0.0,
-      spPerSpirit = 0.0, bloomPerSpirit = 1.0, intPerCrit60 = 60.0,
+      spPerSpirit = 0.0, bloomPerSpirit = 1.0, intPerCrit60 = 59.9,
     },
   },
   PRIEST = {
@@ -554,6 +554,24 @@ local function manaFromInt(intVal)
   return H.INT_BREAK + H.MANA_PER_INT * (intVal - H.INT_BREAK)
 end
 
+-- Spiritual Guidance (L35): Holy Priest gains 5% of Spirit per rank (up to
+-- 0.25 at 5/5). Below L35 without an explicit spiritualGuidanceRank it gates
+-- to 0 so unlearned characters do not assume Spirit-to-Healing. The profile
+-- table keeps spPerSpirit = 0.25.
+local function effectiveSpPerSpirit(prof, level, hs)
+  if prof == nil then return 0 end
+  if prof == H.SPEC_PROFILES.PRIEST.holy then
+    if type(hs) == "table" and type(hs.spiritualGuidanceRank) == "number" then
+      local r = math.floor(hs.spiritualGuidanceRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      return r * 0.05
+    end
+    local lv = num(level) and level or 60
+    if lv < 35 then return 0 end
+  end
+  return num(prof.spPerSpirit) and prof.spPerSpirit or 0
+end
+
 local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   p = p or {}
   local level = num(hs.level) and hs.level or 60
@@ -565,7 +583,7 @@ local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   if baseHeal <= 0 or cost <= 0 then return nil end
 
   local coef = prof.coef * (p.coefScale or 1.0)
-  local bonusHeal = hs.bonusHealing + d.dHealing + d.dSpirit * (prof.spPerSpirit or 0)
+  local bonusHeal = hs.bonusHealing + d.dHealing + d.dSpirit * effectiveSpPerSpirit(prof, level, hs)
   if bonusHeal < 0 then bonusHeal = 0 end
   local perCast = baseHeal + bonusHeal * coef
   if perCast <= 0 then return nil end
@@ -822,10 +840,10 @@ end
 --- True when the profile prices Spirit without a measured regen slope:
 --- Druid Resto (`bloomPerSpirit`) and Holy Priest (`spPerSpirit`, throughput
 --- only — the regen leg still reads nil `spiritSlope` as 0).
-local function bloomPriced(prof)
+local function bloomPriced(prof, level, hs)
   return prof ~= nil and (
     (num(prof.bloomPerSpirit) and prof.bloomPerSpirit > 0) or
-    (num(prof.spPerSpirit) and prof.spPerSpirit > 0)
+    effectiveSpPerSpirit(prof, level, hs) > 0
   )
 end
 
@@ -840,6 +858,9 @@ local function resolveHealerSetup(spec, totals)
   for k, v in pairs(hs) do effHs[k] = v end
   if effHs.level == nil then
     effHs.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
+  end
+  if type(spec.spiritualGuidanceRank) == "number" then
+    effHs.spiritualGuidanceRank = spec.spiritualGuidanceRank
   end
 
   -- Spirit prices ONLY through a slope MEASURED on the character. Touchstone's
@@ -909,7 +930,7 @@ function H.prepareScorer(spec, totals, mode)
   end
 
   local spiritMeasured = effHs.spiritSlope ~= nil
-  local bloom = bloomPriced(prof)
+  local bloom = bloomPriced(prof, effHs.level, effHs)
   local pricedWords = {
     Healing = true,
     SpellPower = true,
@@ -1008,7 +1029,7 @@ function H.prepareScorer(spec, totals, mode)
     -- the word unmeasured off it); a Bloom profile prices Spirit, so it
     -- stays false there even with no regen slope measured.
     spiritUnmeasured = unmeasured and not spiritMeasured and not bloom,
-    spiritRegenUnmeasured = (unmeasured and not spiritMeasured and num(prof.spPerSpirit) and prof.spPerSpirit > 0) == true,
+    spiritRegenUnmeasured = (unmeasured and not spiritMeasured and effectiveSpPerSpirit(prof, effHs.level, effHs) > 0) == true,
     scoreDelta = scoreDelta,
     evaluateDelta = evaluateDelta,
   }
@@ -1050,9 +1071,9 @@ function H.judge(candStats, eqStats, spec, totals, mode)
 
   local candD = buildCandDelta(cand, eq, mode)
   local spiritRegenUnmeasured = (candD.dSpirit ~= 0 and effHs.spiritSlope == nil
-    and num(prof.spPerSpirit) and prof.spPerSpirit > 0)
+    and effectiveSpPerSpirit(prof, effHs.level, effHs) > 0)
 
-  if candD.dSpirit ~= 0 and effHs.spiritSlope == nil and not bloomPriced(prof) then
+  if candD.dSpirit ~= 0 and effHs.spiritSlope == nil and not bloomPriced(prof, effHs.level, effHs) then
     if not unmeasured then
       return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
     end

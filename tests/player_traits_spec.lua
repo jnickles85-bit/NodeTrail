@@ -236,6 +236,191 @@ do
   check(PT.ReadEfficientStrikes() == 0, "8. PLAYER_TALENT_UPDATE invalidates cache on same configID")
 end
 
+do
+  -- 9. Multi-class PT.TRAIT_DEFS integrity: 7 classes, verified numeric spellIDs,
+  --    zero #... trait keys, valid maxRank in {1,2,3,5}.
+  local classCount = 0
+  local totalDefs = 0
+  local badKey, badRank, badSpell = false, false, false
+  for cls, defs in pairs(PT.TRAIT_DEFS) do
+    classCount = classCount + 1
+    for _, def in ipairs(defs) do
+      totalDefs = totalDefs + 1
+      if type(def.field) ~= "string" or def.field:find("#", 1, true) ~= nil then
+        badKey = true
+      end
+      if def.maxRank ~= 1 and def.maxRank ~= 2 and def.maxRank ~= 3 and def.maxRank ~= 5 then
+        badRank = true
+      end
+      if type(def.spellIDs) ~= "table" or #def.spellIDs == 0 then
+        badSpell = true
+      else
+        for _, sid in ipairs(def.spellIDs) do
+          if type(sid) ~= "number" or sid <= 0 then badSpell = true end
+        end
+      end
+    end
+  end
+  check(classCount == 7 and totalDefs == 25 and not badKey and not badRank and not badSpell,
+    "9. PT.TRAIT_DEFS covers 7 classes / 25 spellID-keyed traits with zero # keys (classes="
+      .. tostring(classCount) .. ", defs=" .. tostring(totalDefs) .. ")")
+end
+
+do
+  -- 10. Multi-entry node scan, maxRank clamping (1/2/3/5), Defiance multi-rank
+  --     spell IDs, single-pass cache (including misses), and PT.ReadTraits.
+  local treeNodesCalls = 0
+  _G.C_ClassTalents = { GetActiveConfigID = function() return 99 end }
+  _G.C_Traits = {
+    GetConfigInfo = function(cfg) return cfg == 99 and { treeIDs = { 1 } } or nil end,
+    GetTreeNodes = function()
+      treeNodesCalls = treeNodesCalls + 1
+      return { 1, 2, 3, 4, 5, 6 }
+    end,
+    GetNodeInfo = function(_, nid)
+      if nid == 1 then
+        -- Multi-entry: activeEntry is unrelated decoy (999), entryIDs[2] is
+        -- Paladin Shieldsworn (1328544, maxRank=1) with raw rank 4 -> clamped to 1.
+        return { activeEntry = { entryID = 101 }, entryIDs = { 101, 102 }, ranksPurchased = 4 }
+      elseif nid == 2 then
+        -- Defiance rank 2 via alternate spell ID 12788 (in {12792,12303,12788,12789}).
+        return { activeEntry = { entryID = 103 }, entryIDs = { 103 }, ranksPurchased = 2 }
+      elseif nid == 3 then
+        -- Defiance lower rank 1 via 12792: highest rank (2) must win.
+        return { activeEntry = { entryID = 104 }, entryIDs = { 104 }, ranksPurchased = 1 }
+      elseif nid == 4 then
+        -- Warrior Furious Precision (1323963, maxRank=3) with rank 5 -> clamped to 3.
+        return { activeEntry = { entryID = 105 }, entryIDs = { 105 }, currentRank = 5 }
+      elseif nid == 5 then
+        -- Warrior DW Spec (23584, maxRank=5) rank 0 (live unpurchased).
+        return { activeEntry = { entryID = 106 }, entryIDs = { 106 }, activeRank = 0 }
+      elseif nid == 6 then
+        -- Mage Precision (29438, maxRank=3) negative raw rank -> clamped to 0.
+        return { activeEntry = { entryID = 107 }, entryIDs = { 107 }, ranksPurchased = -2 }
+      end
+      return nil
+    end,
+    GetEntryInfo = function(_, eid)
+      local map = { [101] = 201, [102] = 202, [103] = 203, [104] = 204, [105] = 205, [106] = 206, [107] = 207 }
+      return { definitionID = map[eid] }
+    end,
+    GetDefinitionInfo = function(did)
+      local map = {
+        [201] = 999,     -- decoy
+        [202] = 1328544, -- Shieldsworn (maxRank 1)
+        [203] = 12788,   -- Defiance (alt spellID)
+        [204] = 12792,   -- Defiance (lower rank)
+        [205] = 1323963, -- Furious Precision (maxRank 3)
+        [206] = 23584,   -- DW Spec (maxRank 5)
+        [207] = 29438,   -- Mage Precision (maxRank 3)
+      }
+      return { spellID = map[did] }
+    end,
+  }
+  PT.InvalidateCache()
+  local war = PT.ReadTraits("WARRIOR")
+  local calls1 = treeNodesCalls
+  local pal = PT.ReadTraits("PALADIN")
+  local mage = PT.ReadTraits("MAGE")
+  local warlock = PT.ReadTraits("WARLOCK")
+  check(calls1 == 1 and treeNodesCalls == 1,
+    "10. single-pass cache scans GetTreeNodes once across ReadTraits calls (got " .. tostring(treeNodesCalls) .. ")")
+  check(type(war) == "table" and war.defianceRank == 2 and war.furiousPrecisionRank == 3
+      and war.dwSpecRank == 0 and war.impaleRank == nil,
+    "10. WARRIOR ReadTraits: Defiance highest=2, FP clamped=3, DW=0, unmatched omitted")
+  check(type(pal) == "table" and pal.shieldswornRank == 1 and pal.cotlRank == nil,
+    "10. PALADIN ReadTraits: multi-entry Shieldsworn clamped=1")
+  check(type(mage) == "table" and mage.magePrecisionRank == 0,
+    "10. MAGE ReadTraits: negative rank clamped=0")
+  check(type(warlock) == "table" and next(warlock) == nil,
+    "10. WARLOCK ReadTraits: empty table when no matches")
+  check(PT.ReadTraits("HUNTER") == nil and PT.ReadTraits(nil) == nil,
+    "10. ReadTraits returns nil for unregistered class or non-string")
+  local warCopy = PT.ReadTraits("WARRIOR")
+  warCopy.defianceRank = 99
+  check(PT.ReadTraits("WARRIOR").defianceRank == 2,
+    "10. ReadTraits returns a shallow copy")
+
+  -- EnrichSpec on WARRIOR preserves explicit field and fills missing ones.
+  local wOrig = { class = "WARRIOR", weightsKey = "fury", defianceRank = 0 }
+  local wEnr = PT.EnrichSpec(wOrig)
+  check(wEnr.defianceRank == 0 and wEnr.furiousPrecisionRank == 3 and wEnr.dwSpecRank == 0
+      and wOrig.furiousPrecisionRank == nil,
+    "10. EnrichSpec fills missing multi-class traits without mutating caller or overriding explicit inputs")
+  -- Miss caching: config 100 with zero matches still caches miss (no re-scan).
+  treeNodesCalls = 0
+  _G.C_ClassTalents = { GetActiveConfigID = function() return 100 end }
+  _G.C_Traits.GetConfigInfo = function() return { treeIDs = { 1 } } end
+  _G.C_Traits.GetDefinitionInfo = function() return { spellID = 1 } end
+  PT.InvalidateCache()
+  local miss1 = PT.ReadTraits("WARRIOR")
+  local miss2 = PT.ReadTraits("PALADIN")
+  check(type(miss1) == "table" and next(miss1) == nil and type(miss2) == "table"
+      and treeNodesCalls == 1,
+    "10. empty config scan caches miss across calls (GetTreeNodes calls=" .. tostring(treeNodesCalls) .. ")")
+  -- No API -> nil.
+  clearFake()
+  check(PT.ReadTraits("WARRIOR") == nil, "10. ReadTraits returns nil without C_Traits")
+end
+
+do
+  -- 11. CasterAuthority, HealerAuthority, and TankAuthority invoke PT.EnrichSpec
+  --     and skip it when spec._traitsSnapshot == true.
+  local enrichedCalls = 0
+  local savedEnrich = PT.EnrichSpec
+  PT.EnrichSpec = function(spec)
+    enrichedCalls = enrichedCalls + 1
+    local copy = {}
+    for k, v in pairs(spec) do copy[k] = v end
+    return copy
+  end
+
+  local CA = assert(loadfile(root .. "/MightiePack/Modules/Models/CasterAuthority.lua"))("MightiePack", pkg)
+  local HA = assert(loadfile(root .. "/MightiePack/Modules/Models/HealerAuthority.lua"))("MightiePack", pkg)
+  local TA = assert(loadfile(root .. "/MightiePack/Modules/Models/TankAuthority.lua"))("MightiePack", pkg)
+  local Caster = assert(loadfile(root .. "/MightiePack/Modules/Models/Caster.lua"))("MightiePack", pkg)
+  local Healer = assert(loadfile(root .. "/MightiePack/Modules/Models/Healer.lua"))("MightiePack", pkg)
+  local Tank = assert(loadfile(root .. "/MightiePack/Modules/Models/Tank.lua"))("MightiePack", pkg)
+  assert(loadfile(root .. "/MightiePack/Modules/Models/Threat.lua"))("MightiePack", pkg)
+
+  local savedVerdict = _G.Verdict
+  _G.Verdict = { healingContext = function() return true end, LEGACY_ORDER_DECIDES = false }
+  check(type(CA) == "table" and type(HA) == "table" and type(TA) == "table"
+      and type(Caster) == "table" and type(Healer) == "table" and type(Tank) == "table",
+    "11. authorities and models load")
+
+  local cSpec = { class = "MAGE", weightsKey = "fire", level = 60, context = "leveling" }
+  local cTot = { level = 60, caster = { spellPower = 200, crit = 15, hit = 2, haste = 0, level = 60 } }
+  enrichedCalls = 0
+  CA.decide({ SpellPower = 10 }, {}, cSpec, cTot, "Shoulder")
+  check(enrichedCalls == 1, "11. CasterAuthority.decide calls PT.EnrichSpec (got " .. tostring(enrichedCalls) .. ")")
+  cSpec._traitsSnapshot = true
+  CA.decide({ SpellPower = 10 }, {}, cSpec, cTot, "Shoulder")
+  check(enrichedCalls == 1, "11. CasterAuthority.decide skips PT.EnrichSpec when _traitsSnapshot == true")
+
+  local hSpec = { class = "PALADIN", weightsKey = "holy", level = 60, context = "leveling", role = "spell", clientRole = "HEALER" }
+  local hTot = { level = 60, pool = 4000, bonusHealing = 300, crit = 20, haste = 0, regenCasting = 0, stats = { Intellect = 200, Spirit = 100 } }
+  enrichedCalls = 0
+  HA.decide({ Healing = 10 }, {}, hSpec, hTot, "Shoulder")
+  check(enrichedCalls == 1, "11. HealerAuthority.decide calls PT.EnrichSpec (got " .. tostring(enrichedCalls) .. ")")
+  hSpec._traitsSnapshot = true
+  HA.decide({ Healing = 10 }, {}, hSpec, hTot, "Shoulder")
+  check(enrichedCalls == 1, "11. HealerAuthority.decide skips PT.EnrichSpec when _traitsSnapshot == true")
+
+  local tSpec = { class = "WARRIOR", weightsKey = "prot", level = 60, context = "dungeon", role = "melee", clientRole = "TANK" }
+  local tTot = { level = 60, stats = { Stamina = 300, Armor = 6000, Strength = 200, Agility = 100 },
+    tank = { hp = 6000, armor = 6000, dodge = 15, parry = 12, blockChance = 15, blockValue = 80, hpPerStamina = 10, level = 60 } }
+  enrichedCalls = 0
+  TA.decide({ Stamina = 10 }, {}, tSpec, tTot, "Shoulder")
+  check(enrichedCalls == 1, "11. TankAuthority.decide calls PT.EnrichSpec (got " .. tostring(enrichedCalls) .. ")")
+  tSpec._traitsSnapshot = true
+  TA.decide({ Stamina = 10 }, {}, tSpec, tTot, "Shoulder")
+  check(enrichedCalls == 1, "11. TankAuthority.decide skips PT.EnrichSpec when _traitsSnapshot == true")
+
+  PT.EnrichSpec = savedEnrich
+  _G.Verdict = savedVerdict
+end
+
 clearFake()
 print(string.format("player_traits_spec: %d check(s), %d failed — %s",
   checks, failed, failed == 0 and "ok" or "FAIL"))

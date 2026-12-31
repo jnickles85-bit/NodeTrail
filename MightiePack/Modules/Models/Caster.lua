@@ -60,7 +60,7 @@ C.SPEC_PROFILES = {
       primarySchool = 4,
       schools = { NaturePower = 0.80, FirePower = 0.20 },
       baseDmg60 = 460, coeff = 0.857, castTime = 2.0,
-      critMult = 2.00, dotFrac = 0.05, intPerCrit60 = 59.5,
+      critMult = 2.00, dotFrac = 0.05, intPerCrit60 = 59.2,
     },
   },
   DRUID = {
@@ -68,7 +68,7 @@ C.SPEC_PROFILES = {
       primarySchool = 7,
       schools = { ArcanePower = 0.65, NaturePower = 0.35 },
       baseDmg60 = 540, coeff = 0.90, castTime = 2.5,
-      critMult = 1.95, dotFrac = 0.15, intPerCrit60 = 60.0,
+      critMult = 1.95, dotFrac = 0.15, intPerCrit60 = 59.9,
     },
   },
   MAGE = {
@@ -573,6 +573,20 @@ local function delta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
+-- Shadowform (L40): Priest shadow gets critMult 2.00 only at/above L40 or
+-- when explicit shadowformRank >= 1; below L40 (or explicit rank 0) it stays
+-- at the 1.50 base spell crit multiplier. The profile table stays at 2.00.
+local function effectiveCritMult(prof, cs)
+  if prof == C.SPEC_PROFILES.PRIEST.shadow then
+    if type(cs) == "table" and type(cs.shadowformRank) == "number" then
+      return (cs.shadowformRank >= 1) and prof.critMult or 1.50
+    end
+    local level = (type(cs) == "table" and num(cs.level)) and cs.level or 60
+    if level < 40 then return 1.50 end
+  end
+  return prof.critMult
+end
+
 local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   p = p or {}
   local level = num(cs.level) and cs.level or 60
@@ -629,7 +643,7 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   local critPct = cs.crit + d.dCritPct + dIntCrit
   if critPct < 0 then critPct = 0 elseif critPct > 100 then critPct = 100 end
 
-  local critMult = p.critMult or prof.critMult
+  local critMult = p.critMult or effectiveCritMult(prof, cs)
   if critMult < 1.50 then critMult = 1.50 end
   local dotFrac = p.dotFrac or prof.dotFrac
   if dotFrac < 0 then dotFrac = 0 elseif dotFrac > 0.90 then dotFrac = 0.90 end
@@ -698,8 +712,9 @@ local function perturbations(cs, prof, d, wandCtx)
     { name = "spell base damage low",  p = { baseDmgScale = 1 - dmgSpread } },
   }
   if d.dCritPct ~= 0 or d.dInt ~= 0 then
-    out[#out + 1] = { name = "crit multiplier low",  p = { critMult = prof.critMult - pt.critMultDelta } }
-    out[#out + 1] = { name = "crit multiplier high", p = { critMult = prof.critMult + pt.critMultDelta } }
+    local cm = effectiveCritMult(prof, cs)
+    out[#out + 1] = { name = "crit multiplier low",  p = { critMult = cm - pt.critMultDelta } }
+    out[#out + 1] = { name = "crit multiplier high", p = { critMult = cm + pt.critMultDelta } }
   end
   if d.dHastePct ~= 0 then
     out[#out + 1] = { name = "haste scaling low",  p = { hasteEff = pt.hasteEffLow } }
@@ -836,6 +851,9 @@ local function resolveCasterSetup(spec, totals)
   end
   if effCs.level == nil then
     effCs.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
+  end
+  if type(spec.shadowformRank) == "number" then
+    effCs.shadowformRank = spec.shadowformRank
   end
 
   local slope = nil

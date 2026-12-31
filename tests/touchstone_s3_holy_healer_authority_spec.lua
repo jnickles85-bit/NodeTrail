@@ -419,9 +419,9 @@ local PARITY = {
   ["MP5-10/plain/leveling"] = "SIDEGRADE|0.0000|0.0000|nil|healing|leveling",
   ["MP5-10/plain/dungeon"] = "SIDEGRADE|2.1938|2.1938|fight length short|mana|dungeon",
   ["MP5-10/plain/raid"] = "UPGRADE|21.9378|5.4845|fight length short|mana|raid",
-  ["Int9/plain/leveling"] = "SIDEGRADE|0.0920|0.0276|Int->Crit level extrapolation -30%|spell crit|leveling",
-  ["Int9/plain/dungeon"] = "UPGRADE|5.2100|5.1181|fight length short|mana|dungeon",
-  ["Int9/plain/raid"] = "UPGRADE|5.2100|0.0824|Int->Crit level extrapolation +30%|mana|raid",
+  ["Int9/plain/leveling"] = "SIDEGRADE|0.0829|0.0249|Int->Crit level extrapolation +30%|spell crit|leveling",
+  ["Int9/plain/dungeon"] = "UPGRADE|5.1830|5.1001|fight length short|mana|dungeon",
+  ["Int9/plain/raid"] = "UPGRADE|5.1830|0.0742|Int->Crit level extrapolation +30%|mana|raid",
   ["SP40/plain/leveling"] = "UPGRADE|2.5663|0.9042|base heal low|healing|leveling",
   ["SP40/plain/dungeon"] = "UPGRADE|2.5663|0.9042|base heal low|healing|dungeon",
   ["SP40/plain/raid"] = "UPGRADE|2.5663|0.9042|base heal low|healing|raid",
@@ -440,9 +440,9 @@ local PARITY = {
   ["Sta15/plain/leveling"] = "nil|not_healer_pair|the pair moves no healing stat",
   ["Sta15/plain/dungeon"] = "nil|not_healer_pair|the pair moves no healing stat",
   ["Sta15/plain/raid"] = "nil|not_healer_pair|the pair moves no healing stat",
-  ["Heal10/Int9/leveling"] = "SIDEGRADE|0.5490|0.2258|base heal low|healing|leveling",
-  ["Heal10/Int9/dungeon"] = "SIDEGRADE|-4.5751|5.1241|fight length short|mana|dungeon",
-  ["Heal10/Int9/raid"] = "NOT_UPGRADE|-4.5751|0.2143|base heal low|mana|raid",
+  ["Heal10/Int9/leveling"] = "SIDEGRADE|0.5581|0.2259|base heal low|healing|leveling",
+  ["Heal10/Int9/dungeon"] = "SIDEGRADE|-4.5506|5.1087|fight length short|mana|dungeon",
+  ["Heal10/Int9/raid"] = "NOT_UPGRADE|-4.5506|0.2144|base heal low|mana|raid",
   ["plain/plain/leveling"] = "nil|moves_nothing|the pair moves nothing: there is no trade to arbitrate",
   ["plain/plain/dungeon"] = "nil|moves_nothing|the pair moves nothing: there is no trade to arbitrate",
   ["plain/plain/raid"] = "nil|moves_nothing|the pair moves nothing: there is no trade to arbitrate",
@@ -629,17 +629,17 @@ do
   -- direction, context, token, clause (without the tail), margin, band, bandSource, driving, judgeState
   local ROWS = {
     { "Wall vs Prophet", "leveling", "NOT_UPGRADE",
-      "about even (healing +0.3% · band ±0.1%)", 0.2926, 0.1355, "base heal low", "healing", "SIDEGRADE", "neu" },
+      "about even (healing +0.3% · band ±0.1%)", 0.3017, 0.1355, "base heal low", "healing", "SIDEGRADE", "neu" },
     { "Wall vs Prophet", "dungeon", "NOT_UPGRADE",
-      "about even (healing -4.2% · band ±4.5%)", -4.1595, 4.4521, "fight length short", "mana", "SIDEGRADE", "neu" },
+      "about even (healing -4.1% · band ±4.4%)", -4.1349, 4.4366, "fight length short", "mana", "SIDEGRADE", "neu" },
     { "Wall vs Prophet", "raid", "UPGRADE",
-      "healing +1.8%", 1.7711, 1.6474, "fight length short", "mana", "UPGRADE", "pos" },
+      "healing +1.8%", 1.7972, 1.6478, "fight length long", "mana", "UPGRADE", "pos" },
     { "Prophet vs Wall", "leveling", "NOT_UPGRADE",
-      "net loss (healing -0.3%)", -0.2933, 0.1358, "base heal low", "healing", "SIDEGRADE", "neg" },
+      "net loss (healing -0.3%)", -0.3024, 0.1357, "base heal low", "healing", "SIDEGRADE", "neg" },
     { "Prophet vs Wall", "dungeon", "NOT_UPGRADE",
-      "about even (healing +4.8% · band ±5.1%)", 4.8050, 5.0984, "fight length short", "mana", "SIDEGRADE", "neu" },
+      "about even (healing +4.8% · band ±5.1%)", 4.7781, 5.0805, "fight length short", "mana", "SIDEGRADE", "neu" },
     { "Prophet vs Wall", "raid", "UPGRADE",
-      "healing +4.8%", 4.8050, 0.1427, "base heal low", "mana", "UPGRADE", "pos" },
+      "healing +4.8%", 4.7781, 0.1427, "base heal low", "mana", "UPGRADE", "pos" },
   }
   for _, row in ipairs(ROWS) do
     local dir, ctx, tok, clause, margin, band, src, driving, judgeState, state = unpack(row)
@@ -695,17 +695,17 @@ do
   check(ar == "about even (healing -4.8% · band ±5.1%)" .. OWNER_TAIL,
     "E. evaluate Wall vs Prophet (dungeon): clause with the un-parsed MP5 delta (got " .. tostring(ar) .. ")")
   check(type(ad) == "table" and type(ad.healerAuthority) == "table"
-    and near(ad.healerAuthority.margin * 100, -4.8184, 5e-4)
-    and near(ad.healerAuthority.band * 100, 5.1111, 5e-4),
-    "E. evaluate Wall vs Prophet (dungeon): margin -4.8184% / band 5.1111% with the api read silent")
+    and near(ad.healerAuthority.margin * 100, -4.7940, 5e-4)
+    and near(ad.healerAuthority.band * 100, 5.0957, 5e-4),
+    "E. evaluate Wall vs Prophet (dungeon): margin -4.7940% / band 5.0957% with the api read silent")
   check(type(ad) == "table" and ad.healerFallback == nil, "E. an answered pair carries no healerFallback")
 
   local av2, ar2, ad2 = evaluate(PROPHET_L, WALL_L, sDun, "Off Hand")
   check(av2 == "NOT_UPGRADE" and ar2 == "about even (healing +4.8% · band ±5.1%)" .. OWNER_TAIL,
     "E. evaluate Prophet vs Wall (dungeon): about even +4.8% (got " .. fmt(av2, ar2) .. ")")
   check(type(ad2) == "table" and type(ad2.healerAuthority) == "table"
-    and near(ad2.healerAuthority.margin * 100, 4.8050, 5e-4),
-    "E. evaluate Prophet vs Wall (dungeon): margin +4.8050%")
+    and near(ad2.healerAuthority.margin * 100, 4.7781, 5e-4),
+    "E. evaluate Prophet vs Wall (dungeon): margin +4.7781%")
 
   local av3, ar3 = evaluate(WALL_L, PROPHET_L, sLev, "Off Hand")
   check(av3 == "NOT_UPGRADE" and ar3 == "about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL,
@@ -747,7 +747,7 @@ do
     "healing +1.1%", ownerTotals({ level = 48 }))
   row("Heal 10 vs plain, leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "healing +0.6%")
   row("Heal 20 vs plain, dungeon", { Healing = 20 }, {}, sDun, "UPGRADE", "healing +1.3%")
-  row("Heal 10 vs Int 9, leveling", { Healing = 10 }, { Intellect = 9 }, sLev, "UPGRADE", "healing +0.5%")
+  row("Heal 10 vs Int 9, leveling", { Healing = 10 }, { Intellect = 9 }, sLev, "UPGRADE", "healing +0.6%")
   row("Heal 20 vs Int 9 + Spirit 5, leveling", { Healing = 20 }, { Intellect = 9, Spirit = 5 }, sLev,
     "UPGRADE", "healing +1.2% (Spirit not measured for healers)")
   row("Int 5 vs plain, dungeon", { Intellect = 5 }, {}, sDun, "UPGRADE", "healing +2.9%")
@@ -1230,7 +1230,7 @@ do
   exact("2 Prophet vs Wall leveling", PROPHET, WALL, sLev, "NOT_UPGRADE",
     "Not an upgrade — net loss (healing -0.3%)" .. OWNER_TAIL)
   exact("3 Wall vs Prophet dungeon", WALL, PROPHET, sDun, "NOT_UPGRADE",
-    "Not an upgrade — about even (healing -4.2% · band ±4.5%)" .. OWNER_TAIL)
+    "Not an upgrade — about even (healing -4.1% · band ±4.4%)" .. OWNER_TAIL)
   exact("4 Heal 10 vs plain leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "Upgrade — healing +0.6%")
   exact("5 Crit 14 vs Heal 6 dungeon", { Crit = 14 }, { Healing = 6 }, sDun, "UPGRADE", "Upgrade — healing +0.9%")
   exact("6 MP5 10 vs Heal 6 leveling", { MP5 = 10 }, { Healing = 6 }, sLev, "NOT_UPGRADE",
@@ -1326,7 +1326,7 @@ do
   local vq, rq, qrow = CA._judgeQuestReward(CAND_L, "INVTYPE_FINGER", 9501, spec,
     { [11] = WIN_L, [12] = ALT_L }, spec, nil, nil)
   check(vq == "UPGRADE", "N. fold verdict UPGRADE (got " .. fmt(vq, rq) .. ")")
-  check(rq == "healing +1.2% (Stamina not measured for healers)",
+  check(rq == "healing +1.1% (Stamina not measured for healers)",
     "N. the winning healer-authority clause (got " .. tostring(rq) .. ")")
   check(type(qrow) == "table" and type(qrow.pairAlt) == "table"
       and qrow.pairAlt.verdict == "NOT_UPGRADE"

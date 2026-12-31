@@ -1,36 +1,44 @@
 -- MightiePack / Models / PlayerTraits — live C_Traits rank reads.
 --
 -- WHAT IT IS. A thin, pcall-guarded reader over the client's talent tree
--- (C_ClassTalents / C_Traits), kept OUT of the pure models: Physical.lua
--- prices Sinister Strike's cast cadence from `spec.efficientStrikesRank`
--- (or `spec.ssEnergyCost`) and defaults to a baked fallback when neither
--- arrives. This module is the only place that asks the client for the
--- rank, and it never edits the model — it hands the rank back as spec
--- input through EnrichSpec.
+-- (C_ClassTalents / C_Traits), kept OUT of the pure models. Models take
+-- explicit talent ranks on `spec` (e.g. `spec.efficientStrikesRank`,
+-- `spec.furiousPrecisionRank`) and fall back to baked template defaults
+-- when no rank arrives. This module is the only place that asks the client
+-- for ranks, and it never edits a model — it hands verified ranks back as
+-- spec inputs through EnrichSpec.
 --
 -- WHY C_Traits. Classic GetTalentInfo / GetNumTalentTabs are absent on
--- this client. The traits path is proven live here (the exporter read
--- node=rank pairs off the owner's paladin, Dec 17), and installed
--- addons (Polestar, WowSimsExporter) read it the same way this module
--- does: config -> treeIDs -> nodes -> node info -> entry -> definition
--- -> spellID, with the rank on the node info.
+-- this client. The traits path is proven live here (config -> treeIDs ->
+-- nodes -> node info -> entry -> definition -> spellID, with the rank on
+-- the node info).
 --
--- RESOLUTION IS BY SPELL ID, NOT NODE ID. Efficient Strikes is spell
--- 13732. The module scans every node in every tree of the active config
--- and matches the definition's spellID, so a tree renumbering does not
--- silently price the wrong talent. (Installed ForeverMyBis / Polestar
--- talent data places Efficient Strikes at node 105741 in the Combat
--- tree — reported for reference only; nothing here hard-codes it.)
+-- RESOLUTION IS BY SPELL ID, NOT NODE ID. Every entry in PT.TRAIT_DEFS is
+-- a verified def.spellID-keyed talent. The module scans every node in
+-- every tree of the active config in a SINGLE pass per configID, checking
+-- activeEntry.entryID first and then any remaining unique entryIDs so
+-- multi-entry nodes resolve cleanly.
+--
+-- HELD ON TEMPLATE DEFAULTS (pending D-7 / in-client C_Traits probe):
+--   * Non-spellID-keyed traits (Druid 6, Hunter 5, Shaman Ancestral
+--     Knowledge) — omitted from PT.TRAIT_DEFS until their spellIDs are
+--     verified in-client.
+--   * Uncaptured spell IDs: Priest (Shadow Focus, Divine Aegis,
+--     Shadowform, Spiritual Guidance), Mage (Arcane Mind, Ice Shards,
+--     Ignite, Shatter), Rogue (Dual Wield Specialization, Lethality,
+--     Seal Fate), Hunter (Lightning Reflexes), Shaman (Mental Dexterity,
+--     Mental Quickness, Elemental Fury), and Paladin Reckoning ranks 2/4/5.
 --
 -- FAILURE IS NIL, NEVER A GUESS. Any missing API, error, secret value,
--- or node that cannot be matched returns nil, and EnrichSpec leaves the
--- spec untouched so Physical's baked fallback (rank 2) applies and
--- reports source = "fallback". A live rank 0 (node found, unpurchased)
--- is a real read and is returned as 0 — distinct from "not found".
+-- or node that cannot be matched returns nil, and EnrichSpec leaves that
+-- field untouched so the model's baked fallback applies. A live rank 0
+-- (node found, unpurchased) is a real read and is returned as 0 —
+-- distinct from "not found".
 --
--- CACHING. The result is cached per active configID: a config change
--- (spec/build switch) is the invalidation signal, and bag walks that
--- call EnrichSpec per pair do not re-scan the whole tree per pair.
+-- CACHING. The full single-pass scan result is cached per active configID
+-- (including misses as an empty table so repeated calls do not re-scan).
+-- PT.InvalidateCache() and TRAIT_CONFIG_UPDATED / PLAYER_TALENT_UPDATE
+-- invalidate the cache even when configID stays the same.
 
 local _, pkg = ...
 
@@ -42,18 +50,68 @@ if type(pkg) == "table" then
   pkg.Models.PlayerTraits = PT
 end
 
--- Spell ID used when Physical is not loaded yet (the same constant,
--- kept in sync with Physical.EFFICIENT_STRIKES_SPELL_ID).
-local FALLBACK_SPELL_ID = 13732
+-- Spell ID used when Physical is not loaded yet (kept in sync with
+-- Physical.EFFICIENT_STRIKES_SPELL_ID).
+local FALLBACK_ES_SPELL_ID = 13732
 
-local function spellID()
+-- Declarative registry of verified def.spellID-keyed traits ONLY.
+PT.TRAIT_DEFS = {
+  ROGUE = {
+    {
+      field = "efficientStrikesRank",
+      maxRank = 2,
+      spellIDs = { FALLBACK_ES_SPELL_ID },
+      nodeField = "efficientStrikesNodeID",
+      sourceField = "efficientStrikesSource",
+      skipIf = "ssEnergyCost",
+    },
+  },
+  WARRIOR = {
+    { field = "dwSpecRank",           maxRank = 5, spellIDs = { 23584 } },
+    { field = "impaleRank",           maxRank = 2, spellIDs = { 16493 } },
+    { field = "furiousPrecisionRank", maxRank = 3, spellIDs = { 1323963 } },
+    { field = "bastionRank",          maxRank = 5, spellIDs = { 16538 } },
+    { field = "defianceRank",         maxRank = 3, spellIDs = { 12792, 12303, 12788, 12789 } },
+  },
+  PALADIN = {
+    { field = "cotlRank",             maxRank = 5, spellIDs = { 1311084 } },
+    { field = "illuminationRank",     maxRank = 5, spellIDs = { 20210 } },
+    { field = "shieldswornRank",      maxRank = 1, spellIDs = { 1328544 } },
+    { field = "reckoningRank",        maxRank = 5, spellIDs = { 20177 } },
+    { field = "ironCreedRank",        maxRank = 5, spellIDs = { 1311034 } },
+    { field = "paladinPrecisionRank", maxRank = 3, spellIDs = { 20189 } },
+  },
+  DRUID = {
+    { field = "thickHideRank",        maxRank = 3, spellIDs = { 16929 } },
+    { field = "hotwRank",             maxRank = 5, spellIDs = { 17003 } },
+    { field = "predatoryStrikesRank", maxRank = 3, spellIDs = { 16972 } },
+    { field = "moonkinFormRank",      maxRank = 1, spellIDs = { 24858 } },
+  },
+  MAGE = {
+    { field = "magePrecisionRank",    maxRank = 3, spellIDs = { 29438 } },
+  },
+  WARLOCK = {
+    { field = "suppressionRank",      maxRank = 5, spellIDs = { 18174 } },
+    { field = "ruinRank",             maxRank = 1, spellIDs = { 17959 } },
+    { field = "shadowMasteryRank",    maxRank = 5, spellIDs = { 18271 } },
+    { field = "demonicKnowledgeRank", maxRank = 3, spellIDs = { 412732 } },
+  },
+  SHAMAN = {
+    { field = "tidalFocusRank",          maxRank = 5, spellIDs = { 16179 } },
+    { field = "maelstromWeaponRank",     maxRank = 5, spellIDs = { 408498 } },
+    { field = "waterShieldRank",         maxRank = 1, spellIDs = { 408510 } },
+    { field = "elementalDevastationRank", maxRank = 3, spellIDs = { 30160 } },
+  },
+}
+
+local function efficientStrikesSpellID()
   if type(pkg) == "table" and type(pkg.Models) == "table" then
     local P = pkg.Models.Physical
     if type(P) == "table" and type(P.EFFICIENT_STRIKES_SPELL_ID) == "number" then
       return P.EFFICIENT_STRIKES_SPELL_ID
     end
   end
-  return FALLBACK_SPELL_ID
+  return FALLBACK_ES_SPELL_ID
 end
 
 local function isSecret(v)
@@ -75,42 +133,94 @@ local function call(fn, ...)
   return nil
 end
 
-local _cacheConfigID, _cacheRank, _cacheNodeID = nil, nil, nil
-
---- Forget the cached rank (e.g. after a talent change the caller can
---- observe). The next read re-scans under the then-active config.
-function PT.InvalidateCache()
-  _cacheConfigID, _cacheRank, _cacheNodeID = nil, nil, nil
+-- Build a spellID -> { def, ... } lookup table for the single-pass scan.
+-- Honors a load-time override of Physical.EFFICIENT_STRIKES_SPELL_ID for
+-- Rogue's efficientStrikesRank.
+local function buildSpellLookup()
+  local map = {}
+  local esOverride = efficientStrikesSpellID()
+  for _, defs in pairs(PT.TRAIT_DEFS) do
+    for _, def in ipairs(defs) do
+      local ids = def.spellIDs
+      if def.field == "efficientStrikesRank" and esOverride ~= FALLBACK_ES_SPELL_ID then
+        ids = { esOverride }
+      end
+      if type(ids) == "table" then
+        for _, sid in ipairs(ids) do
+          if type(sid) == "number" then
+            local bucket = map[sid]
+            if bucket == nil then
+              bucket = {}
+              map[sid] = bucket
+            end
+            bucket[#bucket + 1] = def
+          end
+        end
+      end
+    end
+  end
+  return map
 end
 
---- Read the Efficient Strikes rank from the active C_Traits config.
---- Returns rank (integer 0..2) and nodeID when the node is found, or
---- nil, nil when the read is unavailable, fails, or finds no node
---- carrying the spell ID. Never raises.
-function PT.ReadEfficientStrikes()
-  local ok, rank, nodeID = pcall(function()
+local _cacheConfigID = nil
+local _cacheByField = nil
+
+--- Forget the cached scan (e.g. after a talent change the caller can
+--- observe). The next read re-scans under the then-active config.
+function PT.InvalidateCache()
+  _cacheConfigID = nil
+  _cacheByField = nil
+end
+
+local function extractRank(ninfo, maxRank)
+  local r = numVal(ninfo.ranksPurchased)
+    or numVal(ninfo.currentRank)
+    or numVal(ninfo.activeRank)
+    or 0
+  r = math.floor(r)
+  if r < 0 then r = 0 elseif r > maxRank then r = maxRank end
+  return r
+end
+
+local function recordMatch(byField, def, rank, nodeID, isActive)
+  local prev = byField[def.field]
+  if prev == nil
+    or rank > prev.rank
+    or (rank == prev.rank and isActive and not prev.isActive) then
+    byField[def.field] = { rank = rank, nodeID = nodeID, isActive = isActive }
+  end
+end
+
+-- Single-pass scan over the active C_Traits config, cached per configID.
+-- Returns the cached map `{ [field] = { rank, nodeID, isActive } }` or nil
+-- when the APIs are unavailable, raise, or no active config exists.
+local function scanConfig()
+  local ok, result = pcall(function()
     local C_ClassTalents = rawget(_G, "C_ClassTalents")
     local C_Traits = rawget(_G, "C_Traits")
     if type(C_ClassTalents) ~= "table" or type(C_ClassTalents.GetActiveConfigID) ~= "function" then
-      return nil, nil
+      return nil
     end
     if type(C_Traits) ~= "table" or type(C_Traits.GetConfigInfo) ~= "function"
       or type(C_Traits.GetTreeNodes) ~= "function"
       or type(C_Traits.GetNodeInfo) ~= "function"
       or type(C_Traits.GetEntryInfo) ~= "function"
       or type(C_Traits.GetDefinitionInfo) ~= "function" then
-      return nil, nil
+      return nil
     end
     local configID = numVal(call(C_ClassTalents.GetActiveConfigID))
-    if configID == nil then return nil, nil end
-    if configID == _cacheConfigID then
-      return _cacheRank, _cacheNodeID
+    if configID == nil then return nil end
+    if configID == _cacheConfigID and _cacheByField ~= nil then
+      return _cacheByField
     end
     local info = call(C_Traits.GetConfigInfo, configID)
     if type(info) ~= "table" or isSecret(info) or type(info.treeIDs) ~= "table" then
-      return nil, nil
+      return nil
     end
-    local target = spellID()
+
+    local spellMap = buildSpellLookup()
+    local byField = {}
+
     for _, treeID in ipairs(info.treeIDs) do
       local tree = numVal(treeID)
       if tree ~= nil then
@@ -121,28 +231,40 @@ function PT.ReadEfficientStrikes()
             if nodeID ~= nil then
               local ninfo = call(C_Traits.GetNodeInfo, configID, nodeID)
               if type(ninfo) == "table" and not isSecret(ninfo) then
-                local entryID = nil
+                -- Check activeEntry.entryID first, then remaining unique entryIDs.
+                local seenEntry = {}
+                local orderedEntries = {}
                 if type(ninfo.activeEntry) == "table" then
-                  entryID = numVal(ninfo.activeEntry.entryID)
+                  local activeEID = numVal(ninfo.activeEntry.entryID)
+                  if activeEID ~= nil and not seenEntry[activeEID] then
+                    seenEntry[activeEID] = true
+                    orderedEntries[#orderedEntries + 1] = { id = activeEID, isActive = true }
+                  end
                 end
-                if entryID == nil and type(ninfo.entryIDs) == "table" then
-                  entryID = numVal(ninfo.entryIDs[1])
+                if type(ninfo.entryIDs) == "table" and not isSecret(ninfo.entryIDs) then
+                  for _, rawEID in ipairs(ninfo.entryIDs) do
+                    local eid = numVal(rawEID)
+                    if eid ~= nil and not seenEntry[eid] then
+                      seenEntry[eid] = true
+                      orderedEntries[#orderedEntries + 1] = { id = eid, isActive = false }
+                    end
+                  end
                 end
-                if entryID ~= nil then
-                  local entry = call(C_Traits.GetEntryInfo, configID, entryID)
+
+                for _, entryRef in ipairs(orderedEntries) do
+                  local entry = call(C_Traits.GetEntryInfo, configID, entryRef.id)
                   local definitionID = type(entry) == "table" and not isSecret(entry)
                     and numVal(entry.definitionID) or nil
                   if definitionID ~= nil then
-                    local def = call(C_Traits.GetDefinitionInfo, definitionID)
-                    if type(def) == "table" and not isSecret(def) and numVal(def.spellID) == target then
-                      local r = numVal(ninfo.ranksPurchased)
-                        or numVal(ninfo.currentRank)
-                        or numVal(ninfo.activeRank)
-                        or 0
-                      r = math.floor(r)
-                      if r < 0 then r = 0 elseif r > 2 then r = 2 end
-                      _cacheConfigID, _cacheRank, _cacheNodeID = configID, r, nodeID
-                      return r, nodeID
+                    local defInfo = call(C_Traits.GetDefinitionInfo, definitionID)
+                    local sid = type(defInfo) == "table" and not isSecret(defInfo)
+                      and numVal(defInfo.spellID) or nil
+                    local defs = sid ~= nil and spellMap[sid] or nil
+                    if defs ~= nil then
+                      for _, def in ipairs(defs) do
+                        local r = extractRank(ninfo, def.maxRank)
+                        recordMatch(byField, def, r, nodeID, entryRef.isActive)
+                      end
                     end
                   end
                 end
@@ -152,38 +274,89 @@ function PT.ReadEfficientStrikes()
         end
       end
     end
-    -- Config read, but no node carried the spell ID: cache the miss so a
-    -- bag walk does not re-scan per pair; a config change re-reads.
-    _cacheConfigID, _cacheRank, _cacheNodeID = configID, nil, nil
-    return nil, nil
+
+    -- Cache the full scan result (including empty misses) so repeated calls
+    -- under the same configID do not re-scan GetTreeNodes.
+    _cacheConfigID = configID
+    _cacheByField = byField
+    return byField
   end)
-  if not ok then return nil, nil end
-  return rank, nodeID
+  if not ok then return nil end
+  return result
 end
 
---- Return a shallow copy of `spec` enriched with the live Efficient
---- Strikes rank, for ROGUE specs that do not already carry an explicit
---- rank/cost input. On any failure (non-rogue, input already present,
---- read unavailable) the copy is returned unchanged and Physical's
---- baked fallback applies. The caller's spec table is never mutated.
+--- Read the Efficient Strikes rank from the active C_Traits config.
+--- Returns rank (integer 0..2) and nodeID when the node is found, or
+--- nil, nil when the read is unavailable, fails, or finds no node
+--- carrying the spell ID. Never raises.
+function PT.ReadEfficientStrikes()
+  local byField = scanConfig()
+  if type(byField) ~= "table" then return nil, nil end
+  local rec = byField.efficientStrikesRank
+  if type(rec) ~= "table" then return nil, nil end
+  return rec.rank, rec.nodeID
+end
+
+--- Read all verified spellID-keyed traits for `classToken`.
+--- Returns a shallow table `{ [field] = rank }` containing only traits
+--- matched in the scan, or nil when the API is unavailable/errors or the
+--- class has no registered definitions. Never raises.
+function PT.ReadTraits(classToken)
+  if type(classToken) ~= "string" then return nil end
+  local defs = PT.TRAIT_DEFS[classToken]
+  if type(defs) ~= "table" or #defs == 0 then return nil end
+  local byField = scanConfig()
+  if type(byField) ~= "table" then return nil end
+  local out = {}
+  for _, def in ipairs(defs) do
+    local rec = byField[def.field]
+    if type(rec) == "table" then
+      out[def.field] = rec.rank
+    end
+  end
+  return out
+end
+
+--- Return a shallow copy of `spec` enriched with any missing live trait
+--- ranks for `spec.class`. Explicit numeric inputs (and `def.skipIf`, e.g.
+--- `ssEnergyCost`) always win. On any failure or unknown class, the copy
+--- is returned unchanged so model fallbacks apply. Caller's spec table is
+--- never mutated.
 function PT.EnrichSpec(spec)
   if type(spec) ~= "table" then return spec end
   local copy = {}
   for k, v in pairs(spec) do copy[k] = v end
-  if copy.class ~= "ROGUE" then return copy end
-  if type(copy.efficientStrikesRank) == "number" or type(copy.ssEnergyCost) == "number" then
-    return copy
+  local defs = PT.TRAIT_DEFS[copy.class]
+  if type(defs) ~= "table" or #defs == 0 then return copy end
+
+  local needScan = false
+  for _, def in ipairs(defs) do
+    local skipped = def.skipIf ~= nil and type(copy[def.skipIf]) == "number"
+    if not skipped and type(copy[def.field]) ~= "number" then
+      needScan = true
+      break
+    end
   end
-  local ok, rank, nodeID = pcall(PT.ReadEfficientStrikes)
-  if ok and type(rank) == "number" then
-    copy.efficientStrikesRank = rank
-    copy.efficientStrikesNodeID = nodeID
-    copy.efficientStrikesSource = "live"
+  if not needScan then return copy end
+
+  local ok, byField = pcall(scanConfig)
+  if not ok or type(byField) ~= "table" then return copy end
+
+  for _, def in ipairs(defs) do
+    local skipped = def.skipIf ~= nil and type(copy[def.skipIf]) == "number"
+    if not skipped and type(copy[def.field]) ~= "number" then
+      local rec = byField[def.field]
+      if type(rec) == "table" then
+        copy[def.field] = rec.rank
+        if def.nodeField ~= nil then copy[def.nodeField] = rec.nodeID end
+        if def.sourceField ~= nil then copy[def.sourceField] = "live" end
+      end
+    end
   end
   return copy
 end
 
--- Invalidate cached rank on talent/trait updates even when configID stays the same.
+-- Invalidate cached ranks on talent/trait updates even when configID stays the same.
 if type(pkg) == "table" and type(pkg.WatchEvents) == "function" then
   pkg.WatchEvents({
     events = { "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE" },

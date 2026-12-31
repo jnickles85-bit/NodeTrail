@@ -77,6 +77,12 @@ P.EFFICIENT_STRIKES_SPELL_ID = 13732
 P.EFFICIENT_STRIKES_COST_REDUCTION = { [0] = 0, [1] = 3, [2] = 5 }
 P.EFFICIENT_STRIKES_FALLBACK_RANK = 2
 
+-- Warrior Furious Precision (spell 1323963): off-hand white hit % bonus by
+-- rank. D-5 flagged assumption: sheet headline Hit already folds FP in, so
+-- this bonus is applied ONLY to off-hand white swings and is NEVER deducted
+-- from effPhys.hit or playerHitPercent.
+P.FURIOUS_PRECISION_OH_HIT = { [0] = 0, [1] = 4, [2] = 7, [3] = 10 }
+
 local function validEfficientStrikesRank(rank)
   return type(rank) == "number" and rank == math.floor(rank) and rank >= 0 and rank <= 2
 end
@@ -1175,6 +1181,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   if not isCrossConfig and not isOhSlot and wdps <= 0 then return nil end
 
   local activeDW = (prof.dualWield == true)
+  local ohWhiteFrac = nil
   local baseDps
   -- The swing speed the Ret spell component's Seal of Righteousness term
   -- divides by: the candidate weapon's speed on the weapon branches, the worn
@@ -1186,6 +1193,11 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     activeDW = (cfg.activeDW == true)
     local dWhiteMh = cfg.mhDps + (ap / 14) * apWeight
     local dWhiteOh = cfg.hasOH and (P.DW_OH_PENALTY * (cfg.ohDps + (ap / 14) * apWeight)) or 0
+    if cfg.hasOH and (dWhiteMh + dWhiteOh) > 0 then
+      ohWhiteFrac = dWhiteOh / (dWhiteMh + dWhiteOh)
+    else
+      ohWhiteFrac = 0
+    end
     local fInst = meleeInstantShare(prof, level) * (p.instantShareScale or 1.0)
     if fInst < 0 then fInst = 0 elseif fInst > 1 then fInst = 1 end
     local meleeBaseDps
@@ -1217,6 +1229,9 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     activeDW = true
     local dWhiteMh = mhDps + (ap / 14) * apWeight
     local dWhiteOh = P.DW_OH_PENALTY * (ohDps + (ap / 14) * apWeight)
+    if (dWhiteMh + dWhiteOh) > 0 then
+      ohWhiteFrac = dWhiteOh / (dWhiteMh + dWhiteOh)
+    end
     local fInst = meleeInstantShare(prof, level) * (p.instantShareScale or 1.0)
     if fInst < 0 then fInst = 0 elseif fInst > 1 then fInst = 1 end
     local sNorm = weaponCtx.mhNormSpeed or 2.4
@@ -1327,7 +1342,25 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   if whiteMiss < 0 then whiteMiss = 0 end
   local pWhiteHit = 1 - (whiteMiss / 100)
 
-  local pHit = (1 - whiteShare) * pYellowHit + whiteShare * pWhiteHit
+  local pHit
+  local ohHitBonus = num(phys.ohHitBonus) and phys.ohHitBonus or 0
+  if activeDW and ohHitBonus > 0 then
+    local ohFrac = ohWhiteFrac
+    if ohFrac == nil then
+      ohFrac = P.DW_OH_PENALTY / (1 + P.DW_OH_PENALTY)
+    end
+    if ohFrac > 0 then
+      local ohWhiteMiss = whiteMissBase - (hitPct + ohHitBonus)
+      if ohWhiteMiss < 0 then ohWhiteMiss = 0 end
+      local pOhHit = 1 - (ohWhiteMiss / 100)
+      local pWhiteEff = (1 - ohFrac) * pWhiteHit + ohFrac * pOhHit
+      pHit = (1 - whiteShare) * pYellowHit + whiteShare * pWhiteEff
+    else
+      pHit = (1 - whiteShare) * pYellowHit + whiteShare * pWhiteHit
+    end
+  else
+    pHit = (1 - whiteShare) * pYellowHit + whiteShare * pWhiteHit
+  end
   if pHit <= 0 then return nil end
 
   local pExp = 1.0
@@ -1838,6 +1871,15 @@ local function resolvePhysicalSetup(spec, totals)
   if num(spec.playerExpertisePercent) then effPhys.expertise = spec.playerExpertisePercent end
   if effPhys.level == nil then
     effPhys.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
+  end
+
+  -- Furious Precision (Warrior DW OH-only hit bonus; D-5 flagged assumption:
+  -- sheet headline Hit already folds FP in, so never deduct ohHitBonus from
+  -- effPhys.hit or playerHitPercent).
+  if spec.class == "WARRIOR" and num(spec.furiousPrecisionRank) then
+    local fpRank = math.floor(spec.furiousPrecisionRank)
+    if fpRank < 0 then fpRank = 0 elseif fpRank > 3 then fpRank = 3 end
+    effPhys.ohHitBonus = P.FURIOUS_PRECISION_OH_HIT[fpRank] or 0
   end
 
   -- Truth Layer slopes (Phase 3): agiCrit is channel-gated (ranged Hunter

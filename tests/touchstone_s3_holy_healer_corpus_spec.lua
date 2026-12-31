@@ -362,7 +362,7 @@ do
     { ctx = "leveling", label = "shield Wall vs Prophet", before = "TRADE_OFF", token = "NOT_UPGRADE",
       clause = "about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL },
     { ctx = "dungeon", label = "shield Wall vs Prophet", before = "TRADE_OFF", token = "NOT_UPGRADE",
-      clause = "about even (healing -4.2% · band ±4.5%)" .. OWNER_TAIL },
+      clause = "about even (healing -4.1% · band ±4.4%)" .. OWNER_TAIL },
     { ctx = "raid", label = "shield Wall vs Prophet", before = "TRADE_OFF", token = "UPGRADE",
       clause = "healing +1.8%" .. OWNER_TAIL },
     { ctx = "leveling", label = "shield Prophet vs Wall", before = "UPGRADE", token = "NOT_UPGRADE",
