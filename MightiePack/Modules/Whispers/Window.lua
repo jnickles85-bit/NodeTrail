@@ -3548,8 +3548,8 @@ function Win.ShowSecureTarget(key)
     end
   end
   if type(menu.GetFrameLevel) == "function" then
-    local okL, menuLvl = pcall(menu.GetFrameLevel, menu)
-    if okL and type(menuLvl) == "number" then
+    local okLvl, menuLvl = pcall(menu.GetFrameLevel, menu)
+    if okLvl and type(menuLvl) == "number" then
       call(btn, "SetFrameLevel", menuLvl + 1)
     end
   end
