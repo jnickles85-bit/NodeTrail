@@ -425,7 +425,7 @@ check(dupAccount.conversations["wow::WOW::dup"] == nil and dupAccount.threads["w
   "QUA2: the duplicated key is dropped from both buckets")
 check(type(dupAccount._corrupt) == "table"
   and dupAccount._corrupt.conversationRecords["wow::WOW::dup"] == "garbage-conv"
-  and dupAccount._corrupt.conversationRecords["threads\0wow::WOW::dup"] == "garbage-thread",
+  and dupAccount._corrupt.conversationRecords["threads#wow::WOW::dup"] == "garbage-thread",
   "QUA2: BOTH buckets' records are kept under _corrupt (first bucket plain, second bucket-namespaced)")
 local dupMsgCount = W.QuarantineMalformedMessages(dupAccount)
 check(dupMsgCount == 3, "QUA2: bad entries from both buckets counted (got " .. tostring(dupMsgCount) .. ", expected 3)")

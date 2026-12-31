@@ -681,10 +681,15 @@ function W.QuarantineMalformedConversations(account)
           -- overwrote the first in this table — the first was dropped from
           -- its bucket but never kept under _corrupt, while the count
           -- still claimed it. The first bucket keeps the plain key; a
-          -- colliding record is kept under a bucket-namespaced key.
+          -- colliding record is kept under a bucket-namespaced key. The
+          -- separator is a printable "#" (Hark's correction on review of
+          -- the batch): an embedded NUL in a SavedVariables key risks the
+          -- client serializer truncating or mangling it on save, which
+          -- would collide the records on reload — the exact loss this
+          -- fixes. "#" cannot appear in a store key.
           local storeKey = key
           if seen[storeKey] and type(key) == "string" then
-            storeKey = bucketName .. "\0" .. key
+            storeKey = bucketName .. "#" .. key
           end
           seen[storeKey] = true
           bad[storeKey] = conversation
