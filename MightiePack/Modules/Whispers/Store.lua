@@ -25,7 +25,8 @@
 --   state.messageRetentionAt  per-conversation earliest-expiry boundary cache
 --
 -- A4: no queued state anywhere. Pinned conversations are the only retention
--- exemption.
+-- exemption (age expiry and capacity eviction — the pinned message safety
+-- cap still applies; see StoreRetention.PINNED_MAX_MESSAGES).
 -- A7: every append path ignores a message whose id already exists in that
 -- conversation (a self-whisper echo pair never double-inserts).
 
@@ -536,7 +537,10 @@ function StoreRetention.Remove(state, key, reason)
   return conversation
 end
 
--- Pinning is the only "keep forever" switch (A4: no queued exemption).
+-- Pinning is the only retention exemption (A4: no queued exemption): a
+-- pinned conversation is exempt from age expiry and capacity eviction,
+-- but NOT from the pinned message safety cap — pinning is not "keep
+-- forever" for lines (#486 note 4).
 local function isRetained(conversation)
   return conversation.pinned == true
 end
@@ -579,6 +583,29 @@ local function messageCapFor(state, conversation)
     return StoreRetention.PINNED_MAX_MESSAGES
   end
   return state.config and state.config.maxMessagesPerConversation
+end
+
+-- The message trim every retention path runs (AfterAppend / Apply /
+-- ExpireAll), with one addition (#486 note 4): the FIRST time a pinned
+-- conversation is actually trimmed by the safety cap in a session, print
+-- one line saying so. Pinning reads as keep-forever; a silent trim is the
+-- surprise the Options text now warns about. Once per state (session),
+-- however many pinned chats trim afterwards.
+local function trimMessagesWithNotice(state, conversation)
+  local cap = messageCapFor(state, conversation)
+  local before = type(conversation) == "table" and type(conversation.messages) == "table"
+    and #conversation.messages or 0
+  Retention.TrimMessages(type(conversation) == "table" and conversation.messages or nil, cap)
+  if type(conversation) == "table" and conversation.pinned and type(state) == "table"
+    and not state._pinnedTrimNoted and type(conversation.messages) == "table"
+    and #conversation.messages < before then
+    state._pinnedTrimNoted = true
+    if type(pkg) == "table" and type(pkg.Print) == "function" then
+      pkg.Print("A pinned chat passed " .. tostring(cap)
+        .. " lines and was trimmed to the newest " .. tostring(cap)
+        .. " — pinning exempts a chat from expiry and eviction, not from the safety cap.")
+    end
+  end
 end
 
 -- Removes the least recently active non-retained conversation while over
@@ -635,13 +662,18 @@ end
 
 -- M-04b: the one-pass form of the EvictOldest drain for a full Apply pass.
 -- One collect + one sort (O(N log N)) per bucket instead of re-counting and
--- re-scanning the bucket once per evicted record (O(N^2)). Semantics are
--- EvictOldest's exactly: the count is the non-unused records (retained and
--- protected records still count toward the cap), candidates are the
--- non-unused, non-retained, non-protected records ordered by oldest
--- lastActivityAt (tie: lower key), and at most the excess over the cap is
--- removed — bounded by StoreRetention.MAX_APPLY_EVICTIONS as a fail-safe.
--- Returns the removed keys in eviction order.
+-- re-scanning the bucket once per evicted record (O(N^2)). The per-bucket
+-- math is EvictOldest's exactly: the count is the non-unused records
+-- (retained and protected records still count toward the cap), candidates
+-- are the non-unused, non-retained, non-protected records ordered by
+-- oldest lastActivityAt (tie: lower key), and at most the excess over the
+-- cap is removed — bounded by StoreRetention.MAX_APPLY_EVICTIONS as a
+-- fail-safe. The SCOPE differs from EvictOldest, and the difference is
+-- Apply's, not this function's (#486 note 2): EvictOldest with a
+-- protectedKey considers only that key's bucket, while Apply runs this
+-- over BOTH buckets with the protectedKey set — the protected key is
+-- skipped as a candidate in its own bucket, and the other bucket still
+-- drains. Returns the removed keys in eviction order.
 local function evictBucketOverCap(state, bucket, protectedKey)
   local evicted = {}
   local cap = capForBucket(state, bucket)
@@ -726,7 +758,7 @@ function StoreRetention.AfterAppend(state, key, conversation, message)
   -- Pinned conversations are exempt from age expiry and eviction, but the
   -- message-count trim still applies: the generous pinned safety cap
   -- (M-04d) instead of maxMessagesPerConversation.
-  Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
+  trimMessagesWithNotice(state, conversation)
 
   state.messageRetentionAt = type(state.messageRetentionAt) == "table" and state.messageRetentionAt or {}
   local trackedBoundary = state.messageRetentionAt[key]
@@ -794,7 +826,7 @@ function StoreRetention.Apply(state, now, protectedKey)
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
-      Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
+      trimMessagesWithNotice(state, conversation)
       expireConversationMessages(state, key, conversation, now, true)
     end
   end)
@@ -827,7 +859,7 @@ function StoreRetention.ExpireAll(state, now)
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
-      Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
+      trimMessagesWithNotice(state, conversation)
       expireConversationMessages(state, key, conversation, now, true)
     end
   end)
@@ -1254,10 +1286,14 @@ function Store.Unpin(state, key)
     -- call it here — passing the function through would ignore the
     -- store's clock and break the expiry arithmetic).
     Store.ExpireAll(state, type(state.now) == "function" and state.now() or nil)
-    local guard = 0
-    while StoreRetention.EvictOldest(state) ~= nil and guard < 1000 do
-      guard = guard + 1
-    end
+    -- #488 note 5: the one-pass drain, not the evict-one-and-rescan loop.
+    -- EvictOldest with no protectedKey drains threads then conversations,
+    -- one record per call; running evictBucketOverCap once per bucket in
+    -- the same order reaches the identical end state in one collect+sort
+    -- per bucket (its internal budget and nil-Remove break replace the
+    -- old loop guard).
+    evictBucketOverCap(state, state.threads, nil)
+    evictBucketOverCap(state, state.conversations, nil)
   end
   return conversation
 end

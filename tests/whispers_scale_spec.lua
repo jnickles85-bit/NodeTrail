@@ -137,6 +137,37 @@ check(mergedNew == 1, "MIG: after BN_FRIEND_INFO_CHANGED the new friend's thread
 check(friendCalls == callsBeforeEvent + 21,
   "MIG: invalidation re-walks the friend list exactly once (calls " .. callsBeforeEvent .. " -> " .. friendCalls .. ", expected +" .. 21 .. ")")
 
+-- ── MIG2: a live API answer never walks the friend list (#486 note 1) ──────
+-- ResolveLinkedBattleNetAccount built the full friend map (one
+-- GetFriendAccountInfo per friend) before trying the single-answer
+-- GetAccountInfoByGUID. The API goes first now; the map is built only
+-- when the API is missing or answers nil.
+do
+  local walkCalls = 0
+  local liveApi = {
+    GetAccountInfoByGUID = function(guid)
+      if guid == "Player-1-1007" then return friendInfo(7) end
+      return nil
+    end,
+    GetNumFriends = function() return #friends end,
+    GetFriendAccountInfo = function(index)
+      walkCalls = walkCalls + 1
+      return friends[index]
+    end,
+  }
+  local rtLive, _ = H.NewRuntime(W, {
+    bnetApi = liveApi,
+    now = function() return NOW end,
+    playerInfoByGUID = function() return "Mage", "MAGE", "Human", "Human" end,
+  })
+  local info = Ingest.ResolveLinkedBattleNetAccount(rtLive, "Player-1-1007")
+  check(type(info) == "table", "MIG2: the live API answer resolves the guid")
+  check(walkCalls == 0, "MIG2: a live-API answer makes zero GetFriendAccountInfo calls (got " .. walkCalls .. ")")
+  local info2 = Ingest.ResolveLinkedBattleNetAccount(rtLive, "Player-1-1008")
+  check(type(info2) == "table" and walkCalls > 0,
+    "MIG2: an API nil answer still falls back to the friend map")
+end
+
 -- ── RET: Apply in one collect+sort per bucket ──────────────────────────────
 local function scaleState()
   local state = Store.New({
@@ -210,6 +241,37 @@ local removedCount = 0
 for _ in pairs(removed or {}) do removedCount = removedCount + 1 end
 check(removedCount == 410, "RET: Apply reports the 410 removed keys (got " .. removedCount .. ")")
 
+-- ── RET2: Apply with a protectedKey drains BOTH buckets (#486 note 2) ─────
+-- EvictOldest with a protectedKey considers only that key's bucket; Apply
+-- is NOT scoped that way — it runs the one-pass drain over threads AND
+-- conversations with the protectedKey set, skipping only the protected
+-- key itself as a candidate. This pins the behaviour the M-04b comment
+-- now describes (the pin passes before and after the comment fix by
+-- design: the behaviour was right, the comment's claim was not).
+do
+  local scoped = Store.New({
+    maxMessagesPerConversation = 200,
+    maxConversations = 2,
+    maxThreads = 1,
+    messageMaxAge = HUGE_AGE,
+    conversationMaxAge = HUGE_AGE,
+  }, function() return NOW end)
+  scoped.onConversationRemoved = function() end
+  local oneMsg = { { id = "x", direction = "in", kind = "user", text = "line", sentAt = 10, channel = "WOW" } }
+  seedConversation(scoped, "wow::WOW::prot", { channel = "WOW", displayName = "Prot", lastActivityAt = 100 }, oneMsg)
+  seedConversation(scoped, "wow::WOW::mid", { channel = "WOW", displayName = "Mid", lastActivityAt = 200 }, oneMsg)
+  seedConversation(scoped, "wow::WOW::new", { channel = "WOW", displayName = "New", lastActivityAt = 300 }, oneMsg)
+  seedConversation(scoped, "group::guild::told", { channel = "GUILD", displayName = "TOld", lastActivityAt = 50 }, oneMsg)
+  seedConversation(scoped, "group::guild::tnew", { channel = "GUILD", displayName = "TNew", lastActivityAt = 60 }, oneMsg)
+  Store.StoreRetention.Apply(scoped, NOW, "wow::WOW::prot")
+  check(Store.Find(scoped, "group::guild::told") == nil and Store.Find(scoped, "group::guild::tnew") ~= nil,
+    "RET2: Apply drains the threads bucket even when the protectedKey is a whisper key")
+  check(Store.Find(scoped, "wow::WOW::prot") ~= nil,
+    "RET2: the protected key survives its own bucket's drain despite being the oldest")
+  check(Store.Find(scoped, "wow::WOW::mid") == nil and Store.Find(scoped, "wow::WOW::new") ~= nil,
+    "RET2: the conversations drain skips the protected key and evicts the next-oldest")
+end
+
 -- Pinned conversations: a generous safety cap, oldest trimmed first.
 local pinState = scaleState()
 local pinKey = "wow::WOW::pinnedfriend"
@@ -230,6 +292,16 @@ Store.AppendIncoming(pinState, pinKey, {
 }, true)
 check(#pinned.messages == 2000, "RET: pinned conversation trims to the 2000-message safety cap (got " .. #pinned.messages .. ")")
 check(pinned.messages[1].id == "pin7", "RET: pinned trim drops the oldest lines first (first kept = " .. tostring(pinned.messages[1] and pinned.messages[1].id) .. ")")
+-- #486 note 4 (optional half): the first pinned trim of a session says so,
+-- once — pinning reads as keep-forever, and the appends above trimmed the
+-- pinned conversation repeatedly, so exactly one notice line may exist.
+local trimNotices = 0
+for _, msg in ipairs(pkg.printed) do
+  if msg:find("pinned chat passed", 1, true) then
+    trimNotices = trimNotices + 1
+  end
+end
+check(trimNotices == 1, "RET: the first pinned trim prints exactly one notice line (got " .. trimNotices .. ")")
 check(pinned.messages[2000].id == "pin2006", "RET: pinned trim keeps the newest line")
 
 local overrideState = scaleState()
@@ -333,6 +405,34 @@ check(msgQuarantined == 2, "QUA: malformed message entries quarantined from thre
 check(#account.threads["group::guild::badmsg"].messages == 1 and account.threads["group::guild::badmsg"].messages[1].id == "2",
   "QUA: thread's valid message stays, bad entries removed")
 
+-- ── QUA2: the same key malformed in BOTH buckets (#486 note 7) ─────────────
+-- Keyed by key alone, the second bucket's record overwrote the first in the
+-- collection table: the first was dropped from its bucket but never kept
+-- under _corrupt, while the printed count still claimed both.
+local dupAccount = {
+  conversations = {
+    ["wow::WOW::dup"] = "garbage-conv",
+    ["wow::WOW::dupmsg"] = { messages = { { id = "1", direction = "in", kind = "user", text = "kept", sentAt = 1, channel = "WOW" }, "junkA" } },
+  },
+  threads = {
+    ["wow::WOW::dup"] = "garbage-thread",
+    ["wow::WOW::dupmsg"] = { messages = { { id = "2", direction = "in", kind = "user", text = "kept", sentAt = 2, channel = "WOW" }, "junkB", 42 } },
+  },
+}
+local dupConvCount = W.QuarantineMalformedConversations(dupAccount)
+check(dupConvCount == 2, "QUA2: both buckets' malformed records counted (got " .. tostring(dupConvCount) .. ", expected 2)")
+check(dupAccount.conversations["wow::WOW::dup"] == nil and dupAccount.threads["wow::WOW::dup"] == nil,
+  "QUA2: the duplicated key is dropped from both buckets")
+check(type(dupAccount._corrupt) == "table"
+  and dupAccount._corrupt.conversationRecords["wow::WOW::dup"] == "garbage-conv"
+  and dupAccount._corrupt.conversationRecords["threads#wow::WOW::dup"] == "garbage-thread",
+  "QUA2: BOTH buckets' records are kept under _corrupt (first bucket plain, second bucket-namespaced)")
+local dupMsgCount = W.QuarantineMalformedMessages(dupAccount)
+check(dupMsgCount == 3, "QUA2: bad entries from both buckets counted (got " .. tostring(dupMsgCount) .. ", expected 3)")
+local keptEntries = type(dupAccount._corrupt) == "table" and dupAccount._corrupt.messageEntries["wow::WOW::dupmsg"] or {}
+check(#keptEntries == 3 and keptEntries[1] == "junkA" and keptEntries[2] == "junkB" and keptEntries[3] == 42,
+  "QUA2: bad entries from BOTH buckets are kept under the one key, in bucket order")
+
 -- ── OTG: SaveSession caps history at 200 ───────────────────────────────────
 local otgClock = 1700000000
 _G.time = function() return otgClock end
@@ -377,6 +477,43 @@ local beforeDedupe = #hist.sessions
 saveOne(1700000000 + 201 * 100) -- same startTime as the newest record
 check(#hist.sessions == beforeDedupe, "OTG: re-saving the same startTime dedupes even at the cap (got " .. #hist.sessions .. ")")
 check(hist.nextSessionID == 202, "OTG: dedupe re-save leaves nextSessionID alone")
+
+-- ── OTG2: a far-over-cap history trims in one pass (#486 note 5) ───────────
+-- Seeded directly (SaveSession trims on every save, so 1,000 rows can only
+-- exist by seeding): one more save must land at the 200 cap with the newest
+-- kept in order — and must not do it with table.remove(hist.sessions, 1)
+-- in a loop (the module's only table.remove call was that loop).
+for i = 1, 1000 do
+  hist.sessions[i] = { id = i, startTime = 1700000000 + i * 100 }
+end
+hist.nextSessionID = 1001
+local removeCalls = 0
+local originalRemove = table.remove
+table.remove = function(...)
+  removeCalls = removeCalls + 1
+  return originalRemove(...)
+end
+saveOne(1700000000 + 1001 * 100)
+table.remove = originalRemove
+check(#hist.sessions == 200, "OTG2: a 1,001-row history trims to the 200 cap (got " .. #hist.sessions .. ")")
+check(removeCalls == 0, "OTG2: the trim makes zero table.remove calls (got " .. removeCalls .. ")")
+local orderOk = true
+for k = 1, 200 do
+  if hist.sessions[k] == nil or hist.sessions[k].id ~= 801 + k then orderOk = false end
+end
+check(orderOk and hist.sessions[1].id == 802 and hist.sessions[200].id == 1001,
+  "OTG2: the newest 200 records are kept, in order (first = "
+  .. tostring(hist.sessions[1] and hist.sessions[1].id) .. ", last = "
+  .. tostring(hist.sessions[200] and hist.sessions[200].id) .. ")")
+
+-- ── OTG3: a missing nextSessionID rebuilds past the surviving ids ──────────
+-- #486 note 6: #sessions + 1 counts the CAPPED array — after front trims
+-- the survivors carry far higher ids, and rebuilding from the count
+-- reissues them. The rebuild is max(record.id) + 1.
+hist.nextSessionID = nil
+local rebuilt = O.History()
+check(rebuilt.nextSessionID == 1002,
+  "OTG3: nextSessionID rebuilds as max(id) + 1 (got " .. tostring(rebuilt.nextSessionID) .. ", expected 1002)")
 
 if failed > 0 then
   io.stderr:write("whispers_scale_spec: " .. failed .. " of " .. checks .. " checks FAILED\n")

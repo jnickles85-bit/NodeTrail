@@ -1279,9 +1279,10 @@ end
 -- stamps message.wireId calls this: stampPart (NoteIncoming / attachManifest
 -- parts), the NoteIncoming identity pairing, and attachIdentity.
 -- W.Send is looked up lazily (Send may load after Comm). No-op while the set
--- is cold: the stamped line is in rt.store, so the next build scans it in.
--- An announcement whose whisper has not arrived yet stays unregistered, the
--- same reach the old store scan had.
+-- is cold for a STAMPED line: the line is in rt.store, so the next build
+-- scans it in. An announcement whose whisper has not arrived yet registers
+-- through the same call (pushExpectation) — Send keeps it as a reservation
+-- the next build folds in, so a mint in between cannot reissue it.
 local function rememberWireId(rt, wireId)
   if type(rt) ~= "table" or type(wireId) ~= "string" then
     return
@@ -1318,6 +1319,15 @@ local function pushExpectation(rt, key, item)
     rt.commExpect[key] = list
   end
   list[#list + 1] = item
+  -- #486 note 3 (first window): an announced wireId is reserved the moment
+  -- its expectation is queued, not only when the whisper lands and pairs.
+  -- Until then the id sits in no stored line, so a local mint in between
+  -- could reissue it and the pairing would stamp a second line with the
+  -- same id. Send.RememberWireId keeps the reservation even while its
+  -- used set is cold (see Send.lua).
+  if type(item) == "table" and type(item.wireId) == "string" then
+    rememberWireId(rt, item.wireId)
+  end
 end
 
 -- Incoming lines from this conversation that are inside the pairing window

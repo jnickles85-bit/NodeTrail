@@ -1270,6 +1270,41 @@ do
     .. tostring(minted) .. ", peer " .. peerId .. ")")
 end
 
+-- ── C11b (N1, the cold window): announce first, mint BEFORE the whisper ────
+-- #486 note 3, first window: the four paths above all stamp the line before
+-- the mint, so the id reaches the used set through the store or a warm
+-- write-through. The uncovered window is an announcement queued as an
+-- expectation while the used set is still COLD, with the local mint coming
+-- before the peer's whisper ever lands: the announced id is in no stored
+-- line, so a store-built set cannot see it. The expectation push must
+-- reserve the id.
+do
+  local Send = W.Send
+  local function base36(value)
+    local digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    local n = math.floor(tonumber(value) or 0)
+    if n == 0 then return "0" end
+    local out = {}
+    while n > 0 do
+      out[#out + 1] = string.sub(digits, (n % 36) + 1, (n % 36) + 1)
+      n = math.floor(n / 36)
+    end
+    return string.reverse(table.concat(out))
+  end
+  local rt, clock = seedRig()
+  -- A conversation exists (announcements resolve to it) but there is NO
+  -- warm-up mint: the used set is cold, the sequence is at zero, so the
+  -- first local mint would be base36(now).."-1" if nothing reserved it.
+  incoming(rt, "some earlier line", "Alice", 1)
+  local peerId = base36(clock.now) .. "-1"
+  check(deliver(rt, Comm.EncodeIdentity(peerId, "announced but not arrived"), "Alice") == true,
+    "N1b: the peer's identity announcement is accepted with no stored line")
+  check(type(rt.commExpect) == "table", "N1b: the announcement is queued as an expectation")
+  local minted = Send.NewWireId(rt)
+  check(minted ~= peerId, "N1b: a wireId reserved by a queued announcement is never reissued "
+    .. "(minted " .. tostring(minted) .. ", peer " .. peerId .. ")")
+end
+
 if failed == 0 then
   print("whispers_comm_spec: ok (" .. checks .. " checks)")
 else

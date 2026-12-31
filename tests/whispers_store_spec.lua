@@ -178,16 +178,47 @@ Store.Unpin(unpinState, "wow::WOW::stale")
 check(Store.Find(unpinState, "wow::WOW::stale") == nil,
   "N-01. Unpin expires the unpinned conversation against state.now")
 local capState = newStore({ maxMessagesPerConversation = 200, maxConversations = 2, messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+-- Seeded by direct bucket insertion, NOT EnsureConversation: Ensure caps
+-- at creation time, so an ensure-built store is never actually over cap
+-- and the drain below would be vacuous (found during the #488 note 5
+-- build — the scenario now genuinely holds 4 records against a cap of 2).
 for i, suffix in ipairs({ "one", "two", "three", "four" }) do
-  local conv = Store.EnsureConversation(capState, "wow::WOW::" .. suffix, {})
-  conv.messages = { { id = "cap-" .. suffix } }
-  conv.lastActivityAt = NOW - (5 - i) * 100
+  capState.conversations["wow::WOW::" .. suffix] = {
+    conversationKey = "wow::WOW::" .. suffix, channel = "WOW", displayName = suffix,
+    messages = { { id = "cap-" .. suffix } }, lastActivityAt = NOW - (5 - i) * 100,
+    unreadCount = 0, unreadActivityCount = 0,
+  }
 end
 Store.Pin(capState, "wow::WOW::one")
 Store.Unpin(capState, "wow::WOW::one")
 local live = 0
 for _, conv in pairs(capState.conversations) do if type(conv) == "table" then live = live + 1 end end
 check(live == 2, "N-01. unpinning an over-cap store lands within cap in one call (got " .. live .. " live, cap 2)")
+
+-- N-01b (#488 note 5): the drain is the one-pass form, not the
+-- evict-one-and-rescan loop — Unpin must not call EvictOldest at all,
+-- and the end state is the same as N-01's.
+local passState = newStore({ maxMessagesPerConversation = 200, maxConversations = 2, messageMaxAge = 30 * DAY, conversationMaxAge = 30 * DAY })
+for i, suffix in ipairs({ "one", "two", "three", "four" }) do
+  passState.conversations["wow::WOW::" .. suffix] = {
+    conversationKey = "wow::WOW::" .. suffix, channel = "WOW", displayName = suffix,
+    messages = { { id = "cap-" .. suffix } }, lastActivityAt = NOW - (5 - i) * 100,
+    unreadCount = 0, unreadActivityCount = 0,
+  }
+end
+local evictCalls = 0
+local originalEvict = Store.StoreRetention.EvictOldest
+Store.StoreRetention.EvictOldest = function(...)
+  evictCalls = evictCalls + 1
+  return originalEvict(...)
+end
+Store.Pin(passState, "wow::WOW::one")
+Store.Unpin(passState, "wow::WOW::one")
+Store.StoreRetention.EvictOldest = originalEvict
+local passLive = 0
+for _, conv in pairs(passState.conversations) do if type(conv) == "table" then passLive = passLive + 1 end end
+check(evictCalls == 0, "N-01b. Unpin drains without a single EvictOldest call (got " .. evictCalls .. ")")
+check(passLive == 2, "N-01b. the one-pass drain lands within cap, same end state (got " .. passLive .. " live, cap 2)")
 
 -- ── S3: A7 dedupe by message id ─────────────────────────────────────────────
 local dupState = newStore()

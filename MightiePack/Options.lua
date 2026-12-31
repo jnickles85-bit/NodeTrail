@@ -732,7 +732,7 @@ local WHISPERS_CHOICE_ROWS = {
     kind = "cap", box = "WhispersMaxMessages", label = "Max messages per chat",
     choices = WHISPERS_CAP_CHOICES, field = "maxMessagesPerConversation",
     tipTitle = "Max messages per chat",
-    tipBody = "How many lines one chat keeps (newest first). Lowering it trims older lines at once; pinned chats keep theirs. Range 10 to 1000. Applies immediately.",
+    tipBody = "How many lines one chat keeps (newest first). Lowering it trims older lines at once; pinned chats keep up to 2000 lines. Range 10 to 1000. Applies immediately.",
   },
   {
     kind = "cap", box = "WhispersMaxContacts", label = "Max contacts",
