@@ -10,7 +10,7 @@ FOREVER STAT RULES
 • HoTs and DoTs can crit.
 • No Resilience. Weapon skill racials are removed. Weapon skill on gear still exists in small amounts.
 • Spell Piercing replaces Spell Penetration.
-• Stamina gives 10 health per point. Intellect gives 15 mana per point.
+• Stamina gives 15 health per point above 20 Stamina (Dec 1, 2026 hotfix; 10 health per point up to 20). Intellect gives 15 mana per point.
 • Strength gives 2 AP for Warrior, Paladin, Shaman and Druid (Cat), and 1 AP for others.
 • Agility per 1% crit: 20 for Warrior, Paladin, Shaman and Druid. 29 for Rogue. 53 for Hunter.
 
@@ -63,7 +63,7 @@ Assassination: Dagger damage (both) > Hit 8% (Precision gives 3%) > Expertise 6.
   Notes: a Mutilate crit gives a bonus combo point (Seal Fate).
 Combat: Main-hand weapon damage > Hit 8% > Expertise 6.5% (Weapon Expertise talent gives 2%) > Agility > Crit > Hit past 8% (white hits only, up to 27%) > Strength / AP > Stamina
   Notes: Haste gives no energy. The Nov 20 Blade Flurry hotfix didn't change stat values.
-Subtlety: Main-hand dagger damage > Hit 8% > Expertise (take any you find) > Agility > Crit ≈ Attack Power > Strength > Hit past 8% > Stamina
+Subtlety: Main-hand weapon damage (slow sword/mace or dagger) > Hit 8% > Expertise (take any you find) > Agility > Crit ≈ Attack Power > Strength > Hit past 8% > Stamina
   Notes: AP scales bleeds and the Death Mark finisher.
 
 ====================================================
