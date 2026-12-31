@@ -1001,8 +1001,9 @@ do
     -- moves_unpriced on the threat axis: the ladder reason + the A3 sentence.
     local bv, br = control(EXP5, PLAIN, spec, "Shoulder", T48)
     local av, ar, ad = eval(EXP5, PLAIN, spec, "Shoulder", T48)
+    local PROT_CAVEAT = " — Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive)."
     local wantReason = "decided by Expertise (cap status unknown) [" .. display
-      .. " (chosen)] — judged by priority — expertise rating not measured for tanks"
+      .. " (chosen)]" .. PROT_CAVEAT .. " — judged by priority — expertise rating not measured for tanks"
     check(av == bv and bv == "UPGRADE",
       "F. " .. key .. " ExpertiseRating: ladder token unchanged (got " .. tostring(av) .. ")")
     check(ar == wantReason,

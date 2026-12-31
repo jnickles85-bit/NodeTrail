@@ -1280,8 +1280,10 @@ end
 -- ═══════════════════════════════════════════════════════════════════
 check(caseCount.grid == 103104,
   "grid corpus construction: 103,104 cases (got " .. caseCount.grid .. ")")
-check(caseCount.sweep == 48352,
-  "sweep corpus construction: 48,352 cases (got " .. caseCount.sweep .. ")")
+-- Batch 3: -180 cases after removing Spell Piercing from Enhancement and
+-- ArcanePower from Frost Mage (48,352 -> 48,172).
+check(caseCount.sweep == 48172,
+  "sweep corpus construction: 48,172 cases (got " .. caseCount.sweep .. ")")
 check(classACount == 0,
   "decided-by property: no Upgrade names a stat the candidate loses "
   .. "(got " .. classACount .. " across the corpora)")

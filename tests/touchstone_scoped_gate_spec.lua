@@ -151,7 +151,8 @@ do
   local v3, r3, d3 = V.evaluate({ canUse = true, line = CAND_CHEST },
     { line = WORN_CHEST }, rspec, apiFor(cr, WORN_RAW), "chest", TOTALS60)
   check(v3 == "UPGRADE", "Ret bonus-armor pair judges (got " .. tostring(v3) .. ")")
-  check(r3 == "decided by Strength [Retribution] (ignored: Armor, not verified)",
+  local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+  check(r3 == "decided by Strength [Retribution]" .. RET_CAVEAT .. " (ignored: Armor, not verified)",
     "Ret pair reason carries the Armor note (got: " .. tostring(r3) .. ")")
   check(type(d3) == "table" and type(d3.unverifiedIgnored) == "table"
     and #d3.unverifiedIgnored == 1 and d3.unverifiedIgnored[1] == "Armor",
@@ -175,7 +176,8 @@ do
   local v, r, d = V.evaluate({ canUse = true, line = CAND_CHEST },
     { line = WORN_CHEST_RESIST }, spec, apiFor(CAND_RAW, wr), "chest", TOTALS60)
   check(v == "UPGRADE", "Ret resist pair judges (got " .. tostring(v) .. ")")
-  check(r == "decided by Strength [Retribution] (ignored: Fire Resistance, not verified)",
+  local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+  check(r == "decided by Strength [Retribution]" .. RET_CAVEAT .. " (ignored: Fire Resistance, not verified)",
     "Ret pair reason carries the note (got: " .. tostring(r) .. ")")
   check(type(d) == "table" and type(d.unverifiedIgnored) == "table"
     and #d.unverifiedIgnored == 1 and d.unverifiedIgnored[1] == "Fire Resistance",
@@ -192,7 +194,7 @@ do
   check(v2 == "UPGRADE",
     "Ret resist pair judges with the line on the candidate (got "
     .. tostring(v2) .. ")")
-  check(r2 == "decided by Strength [Retribution] (ignored: Fire Resistance, not verified)",
+  check(r2 == "decided by Strength [Retribution]" .. RET_CAVEAT .. " (ignored: Fire Resistance, not verified)",
     "candidate-side reason carries the note (got: " .. tostring(r2) .. ")")
   check(type(d2) == "table" and type(d2.unverifiedIgnored) == "table"
     and #d2.unverifiedIgnored == 1 and d2.unverifiedIgnored[1] == "Fire Resistance",
@@ -207,7 +209,8 @@ do
   local v, r, d = V.compareWeapon(CAND_SWORD, WORN_SWORD, true, spec, true,
     apiFor(cr, WORN_SWORD_RAW), nil, TOTALS60)
   check(v == "UPGRADE", "weapon resist pair judges (got " .. tostring(v) .. ")")
-  check(r == "decided by Weapon DPS [Retribution] (ignored: Fire Resistance, not verified)",
+  local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+  check(r == "decided by Weapon DPS [Retribution]" .. RET_CAVEAT .. " (ignored: Fire Resistance, not verified)",
     "weapon pair reason carries the note from the order branch (got: " .. tostring(r) .. ")")
   check(type(d) == "table" and type(d.unverifiedIgnored) == "table"
     and d.unverifiedIgnored[1] == "Fire Resistance",

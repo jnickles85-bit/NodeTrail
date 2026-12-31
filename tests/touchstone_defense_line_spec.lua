@@ -104,7 +104,8 @@ do
     check(v == "NOT_UPGRADE",
       "Holy/" .. ctx .. " reads Downgrade (NOT_UPGRADE), got "
       .. tostring(v))
-    check(r == "decided by Intellect [Holy]",
+    local HOLY_CAVEAT = (ctx == "leveling") and "" or " — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect."
+    check(r == "decided by Intellect [Holy]" .. HOLY_CAVEAT,
       "Holy/" .. ctx .. " is decided by Intellect (got: "
       .. tostring(r) .. ")")
     check(type(r) == "string" and not r:find("cannot classify", 1, true),

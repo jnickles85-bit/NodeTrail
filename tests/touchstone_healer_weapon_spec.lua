@@ -209,7 +209,8 @@ local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs �
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
 local PRE_SEAM = PRE_SEAM_HEAD .. PRE_CLAUSE
 -- Maxroll Dec 8, 2026 Holy Paladin leveling is Healing Power > Intellect >
--- Crit > Spirit (omits Stamina), so Leveling names only Spirit on the loss side.
+-- Crit > Spirit (omits Stamina), so Leveling names only Spirit on the loss side
+-- and omits the endgame Maxroll caveat (B3-505-1).
 local LV_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs −Spirit"
 local LV_SEAM = LV_SEAM_HEAD .. PRE_CLAUSE
 local HINT = ". Type /up role spell to judge this as a healer (Settings shows it under Gear for)"

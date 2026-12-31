@@ -9632,6 +9632,13 @@ do
 			for k, v in pairs(rawSpec) do snap[k] = v end
 		end
 		local hitKind = (snap.class == "HUNTER") and "ranged" or "melee"
+		local physMod = type(models) == "table" and models.Physical or nil
+		if type(physMod) == "table" and type(physMod.profileFor) == "function" then
+			local okP, prof = pcall(physMod.profileFor, snap)
+			if okP and type(prof) == "table" and prof.ranged ~= nil then
+				hitKind = prof.ranged and "ranged" or "melee"
+			end
+		end
 		if snap.level == nil and Verdict and type(Verdict.playerLevel) == "function" then
 			local okL, lv = pcall(Verdict.playerLevel, snap)
 			if okL and type(lv) == "number" then snap.level = lv end

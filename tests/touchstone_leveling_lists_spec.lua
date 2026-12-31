@@ -115,8 +115,8 @@ for _, key in ipairs({ "beast_mastery", "marksmanship", "survival" }) do
   check(hit and hit.capPercent == 8, "HUNTER." .. key .. " Hit cap is 8% (got " .. tostring(hit and hit.capPercent) .. ")")
 end
 local enh = V.WEIGHTS.SHAMAN.enhancement
-check(enh.caveat == "Hit past the listed 8% melee minimum is not scored.",
-  "the stale Mental Dexterity caveat is gone from Enhancement")
+check(enh.caveat == "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+  "the stale Mental Dexterity caveat is gone from Enhancement and Spell Penetration is noted as unmeasured")
 
 -- ---- 2. the leveling lists -------------------------------------------------
 check(withLeveling == 34, "all 34 packs carry a Leveling list (got " .. withLeveling .. ")")

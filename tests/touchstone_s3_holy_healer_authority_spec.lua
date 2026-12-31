@@ -848,8 +848,9 @@ do
   local GLOVE_SWORD = { "Glove of the Sword", "Soulbound", "Hands", "Plate", "300 Armor", "+5 Sword Skill" }
   local GLOVE_PLAIN = { "Plain Glove", "Soulbound", "Hands", "Plate", "300 Armor" }
   local av, ar, ad = evaluate(GLOVE_SWORD, GLOVE_PLAIN, sDun, "Hands")
+  local HOLY_CAVEAT = " — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect."
   check(av == "NOT_UPGRADE"
-    and ar == "nothing ranked moves either way [Holy (talents)] — judged by priority — weapon skill not measured for healers",
+    and ar == "nothing ranked moves either way [Holy (talents)]" .. HOLY_CAVEAT .. " — judged by priority — weapon skill not measured for healers",
     "H. the Sword Skill glove line exact (got " .. fmt(av, ar) .. ")")
   local fb = type(ad) == "table" and ad.healerFallback or nil
   check(type(fb) == "table", "H. the glove carries d.healerFallback")
@@ -935,7 +936,8 @@ do
   local SPI5 = { "B", "Plate", "400 Armor", "+5 Spirit" }
   local av, ar, ad = evaluate(WSF, SPI5, sDun)
   check(av == "TRADE_OFF", "I. the WSkill/Int-vs-Spirit pair keeps the ladder's TRADE_OFF (got " .. fmt(av, ar) .. ")")
-  check(ar == "decided by Intellect [Holy (talents)] — +Intellect vs −Spirit — judged by priority — weapon skill not measured for healers",
+  local HOLY_CAVEAT = " — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect."
+  check(ar == "decided by Intellect [Holy (talents)] — +Intellect vs −Spirit" .. HOLY_CAVEAT .. " — judged by priority — weapon skill not measured for healers",
     "I. the A3 sentence bytes exact (got " .. tostring(ar) .. ")")
   check(type(ad) == "table" and type(ad.healerFallback) == "table"
     and ad.healerFallback.cause == "moves_unpriced" and ad.healerFallback.word == "WeaponSkill"
@@ -1243,8 +1245,9 @@ do
   local GLOVE_SWORD = { "Glove of the Sword", "Soulbound", "Hands", "Plate", "300 Armor", "+5 Sword Skill" }
   local GLOVE_PLAIN = { "Plain Glove", "Soulbound", "Hands", "Plate", "300 Armor" }
   local av, ar = evaluate(GLOVE_SWORD, GLOVE_PLAIN, sDun, "Hands")
+  local HOLY_CAVEAT = " — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect."
   check("Not an upgrade — " .. tostring(ar)
-    == "Not an upgrade — nothing ranked moves either way [Holy (talents)] — judged by priority — weapon skill not measured for healers",
+    == "Not an upgrade — nothing ranked moves either way [Holy (talents)]" .. HOLY_CAVEAT .. " — judged by priority — weapon skill not measured for healers",
     "M. 9 the Sword Skill glove line exact (got Not an upgrade — " .. tostring(ar) .. ")")
   check(av == "NOT_UPGRADE", "M. 9 the glove is NOT_UPGRADE")
 

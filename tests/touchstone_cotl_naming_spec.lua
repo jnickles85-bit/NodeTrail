@@ -69,7 +69,7 @@ local WANT62 = {
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
   dungeon = WANT .. " — +Attack Power, +Stamina vs " .. MINUS
-    .. "Intellect — the 9 Intellect you'd give up is only 7% "
+    .. "Intellect" .. RET_CAVEAT .. " — the 9 Intellect you'd give up is only 7% "
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
 }
@@ -135,7 +135,8 @@ do
     context = "dungeon" }
   local vb, rb, db = V.orderVerdict({ Intellect = 10 }, { Intellect = 20 },
     specB, nil, V.profileFor(specB), nil, nil)
-  check(vb == "NOT_UPGRADE" and rb == "decided by Intellect [Balance]",
+  local BAL_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Balance and no price is invented for it."
+  check(vb == "NOT_UPGRADE" and rb == "decided by Intellect [Balance]" .. BAL_CAVEAT,
     "Balance Intellect decider is NOT annotated (got: " .. tostring(rb) .. ")")
   check(type(db) == "table" and db.decidedBy == "Intellect",
     "Balance decidedBy is the bare word")

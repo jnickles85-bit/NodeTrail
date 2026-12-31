@@ -626,9 +626,13 @@ local GRID_WORDS = {
 -- 63054). Text only — zero margins, bands, states, E cells, or W cells moved.
 -- Re-pinned Batch 3 PR 5a (multi-channel hybrid spell split, B3-25
 -- NaturePower/FirePower, C1-2 Ret spell channel, C1-7 Warrior critMult=2.20 /
--- fury ohPenalty=0.625, profile-relative critMultDelta=0.15).
+-- fury ohPenalty=0.625, profile-relative critMultDelta=0.15) + PR 6 (Addendum
+-- #2 caveat widening to dungeon/leveling, B3-505-1 PALADIN.holy leveling
+-- caveat omitted, B3-505-2 SHAMAN.enhancement off-raid drops 8% melee hit
+-- clause): E shifted 135966/1135441599 -> 151430/523595351 (+15464 bytes);
+-- J4 and W unchanged from d080c36.
 local J4_LEN, J4_HASH = 63026, 196016064
-local E_LEN, E_HASH = 135966, 1135441599
+local E_LEN, E_HASH = 151430, 523595351
 local W_LEN, W_HASH = 1525, 10083964
 local WEAPON_FIXTURES = {
   { label = "W1 2H dps swap (Slow vs Old)",
@@ -1009,10 +1013,10 @@ do
       ctrlR = "decided by Strength & Attack Power & Stamina [Arms] — +Armor vs −Stamina — the 5 Stamina you'd give up is only 3% of the 160 Stamina you have, and the 155 Armor you'd gain is 6% of the 2800 Armor you have, so the loss does not settle it",
       authV = "UPGRADE", authR = "physical DPS +0.8% " .. TAIL5 },
     { label = "Khan vs Pads ret leveling", cand = KHAN, eq = PADS, spec = specFor("PALADIN", "ret", "leveling", 48),
-      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Intellect (ranked for Champion of the Light) [Retribution]",
+      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Intellect (ranked for Champion of the Light) [Retribution] — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it.",
       authV = "NOT_UPGRADE", authR = "about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads ret dungeon", cand = KHAN, eq = PADS, spec = specFor("PALADIN", "ret", "dungeon", 48),
-      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Spell Damage [Retribution]",
+      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Spell Damage [Retribution] — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it.",
       authV = "NOT_UPGRADE", authR = "about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads BM", cand = KHAN, eq = PADS, spec = specFor("HUNTER", "beast_mastery", "leveling", 48),
       ctrlV = "UPGRADE", ctrlR = "decided by Agility & Spirit [Beast Mastery]",

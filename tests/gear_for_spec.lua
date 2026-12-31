@@ -1037,22 +1037,23 @@ expectParse("WARRIOR", "prot offensive", "prot_offensive")
 expectParse("DRUID", "bear offensive", "feral_bear_offensive")
 
 
--- Enhancement keeps the published Wowhead order, but verdicts carry a
--- one-line caveat (profile.caveat) about Hit past the 8% minimum (the Nov 10
--- Mental Dexterity note went once the page caught up on Nov 16). Other specs have no caveat field, so their reasons stay exact.
+-- Enhancement keeps the published Wowhead order (Spell Piercing removed in
+-- Batch 3), and verdicts carry a combined one-line caveat (profile.caveat)
+-- about Hit past the 8% minimum and Spell Penetration being named, not
+-- measured. Other specs have no Enhancement caveat, so their reasons stay exact.
 local enhPack = Verdict.WEIGHTS.SHAMAN.enhancement
 check(enhPack and enhPack.kind == "order" and type(enhPack.caveat) == "string"
-    and enhPack.caveat == "Hit past the listed 8% melee minimum is not scored.",
-  "Enhancement has the Hit caveat as a profile data field")
+    and enhPack.caveat == "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+  "Enhancement has the Hit + Spell Penetration caveat as a profile data field")
 local enhNames = {}
 if type(enhPack) == "table" and type(enhPack.tiers) == "table" then
   for _, tier in ipairs(enhPack.tiers) do enhNames[#enhNames + 1] = tier.name end
 end
 check(table.concat(enhNames, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Intellect,"
-    .. "Strength,Spell Damage & Nature Damage & Fire Damage,Spell Penetration,Agility,"
+    .. "Strength,Spell Damage & Nature Damage & Fire Damage,Agility,"
     .. "Attack Power,Spirit,Stamina",
   "Enhancement keeps the Wowhead numbered list with the owner-adopted Weapon DPS at tier 3 "
-    .. "(13 tiers, no extra Hit window; got " .. table.concat(enhNames, ",") .. ")")
+    .. "and Spell Penetration removed (12 tiers, no extra Hit window; got " .. table.concat(enhNames, ",") .. ")")
 local enhSpec = { class = "SHAMAN", weightsKey = "enhancement", clientRole = "DAMAGER" }
 local vEnh, rEnh, dEnh = Verdict.weightedVerdict({ Intellect = 10 }, { Intellect = 0 }, enhSpec)
 check(vEnh == "UPGRADE", "Enhancement still scores Intellect (got " .. tostring(vEnh) .. ")")
