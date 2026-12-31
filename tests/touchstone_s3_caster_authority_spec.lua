@@ -557,8 +557,9 @@ local PARITY = {
 -- (20 pairs x 9 profiles x 3 contexts = 540 cells) updated for T-08
 -- (DoT share perturbations moved from dCritPct/dInt to dHastePct, changing
 -- Haste10 band/bandSource for DoT-bearing specs; 36 MAGE fire cells unchanged).
--- Re-pinned for SHM-10 (elemental critMult 1.95 -> 2.00) and Warlock demo critMult 1.75 -> 1.90.
-local GRID_HASH, GRID_LEN = 115359238, 37920
+-- Re-pinned for SHM-10 (elemental critMult 1.95 -> 2.00), Warlock demo critMult 1.75 -> 1.90,
+-- and B3-01 (Shaman elemental intPerCrit60 59.5 -> 59.2, Druid balance 60.0 -> 59.9).
+local GRID_HASH, GRID_LEN = 1195054939, 37920
 do
   local PAIRS = {
     { "SP10", { SpellPower = 10 }, {} },
@@ -891,9 +892,9 @@ end
 do
   local SWEEP = {
     { "SHAMAN", "elemental", "NOT_UPGRADE",
-      "net loss (caster DPS -0.2%) (Shadow Power not measured for casters)", -0.1870878221, 0.0561263466 },
+      "net loss (caster DPS -0.2%) (Shadow Power not measured for casters)", -0.1880359023, 0.0564107707 },
     { "DRUID", "balance", "NOT_UPGRADE",
-      "net loss (caster DPS -0.2%) (Shadow Power not measured for casters)", -0.1771, 0.0531 },
+      "net loss (caster DPS -0.2%) (Shadow Power not measured for casters)", -0.1773527121, 0.0532058136 },
     { "MAGE", "arcane", "NOT_UPGRADE",
       "net loss (caster DPS -0.1%) (Shadow Power not measured for casters)", -0.1256, 0.0377 },
     { "MAGE", "fire", "NOT_UPGRADE",

@@ -267,12 +267,12 @@ do
     and near(mp.band, 0.000524949694, 1e-9) and mp.state == "neu"
     and mp.driving == "white swings" and mp.kit == "prot_paladin",
     "B. paladin mantlePure anchor matches t_0acffaae (margin/band/state/driving)")
-  check(type(mr) == "table" and near(mr.margin, -0.004998313104, 1e-9)
-    and near(mr.band, 0.000629170041, 1e-9) and mr.state == "neg"
+  check(type(mr) == "table" and near(mr.margin, -0.004994472072, 1e-9)
+    and near(mr.band, 0.000628944450, 1e-9) and mr.state == "neg"
     and mr.driving == "Consecration",
     "B. paladin mantleReal anchor matches t_0acffaae")
-  check(type(cr) == "table" and near(cr.margin, -0.001988581485, 1e-9)
-    and near(cr.band, 0.000288059705, 1e-9) and cr.state == "neg"
+  check(type(cr) == "table" and near(cr.margin, -0.001986646286, 1e-9)
+    and near(cr.band, 0.000287799972, 1e-9) and cr.state == "neg"
     and cr.driving == "Consecration",
     "B. paladin capeReal anchor matches t_0acffaae")
 end
@@ -286,13 +286,13 @@ do
   -- t_0acffaae re-pin: the target-avoidance channel lowers the melee
   -- denominator (weights were 0.001003664805 / 0.000833375634 /
   -- 0.000657336792 / 0.002266083999 and 60 SP 0.000766412269).
-  check(near(r.SpellPower, 0.001014790662, 5e-12)
-    and near(r.Hit, 0.000915310526, 5e-12)
-    and near(r.Strength, 0.000599155769, 5e-12)
-    and near(r.BlockChance, 0.002415112887, 5e-12),
+  check(near(r.SpellPower, 0.001014746424, 5e-12)
+    and near(r.Hit, 0.000915302446, 5e-12)
+    and near(r.Strength, 0.000599186615, 5e-12)
+    and near(r.BlockChance, 0.002415237224, 5e-12),
     "B. paladin 45-49 dungeon weight pins match t_0acffaae")
   local r60 = T.weightTable("60").contexts.dungeon
-  check(near(r60.SpellPower, 0.000773429964, 5e-12),
+  check(near(r60.SpellPower, 0.000773395873, 5e-12),
     "B. paladin 60 dungeon SpellPower pin matches t_0acffaae")
 end
 

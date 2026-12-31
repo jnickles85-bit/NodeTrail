@@ -570,7 +570,7 @@ local PARITY = {
   ["shaman/Crit14/plain/leveling"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|leveling",
   ["shaman/Haste10/plain/leveling"] = "SIDEGRADE|0.7930|0.0787|haste scaling low|haste|leveling",
   ["shaman/MP5-10/plain/leveling"] = "SIDEGRADE|0.0000|0.0000|nil|healing|leveling",
-  ["shaman/Int9/plain/leveling"] = "SIDEGRADE|0.0835|0.0250|Int->Crit level extrapolation +30%|spell crit|leveling",
+  ["shaman/Int9/plain/leveling"] = "SIDEGRADE|0.0839|0.0252|Int->Crit level extrapolation +30%|spell crit|leveling",
   ["shaman/SP40/plain/leveling"] = "UPGRADE|2.3133|0.8316|base heal low|healing|leveling",
   ["shaman/Spirit5/plain/leveling"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
   ["shaman/Heal10/plain/dungeon"] = "SIDEGRADE|0.5783|0.2079|base heal low|healing|dungeon",
@@ -578,7 +578,7 @@ local PARITY = {
   ["shaman/Crit14/plain/dungeon"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|dungeon",
   ["shaman/Haste10/plain/dungeon"] = "SIDEGRADE|0.0000|0.0000|nil|healing|dungeon",
   ["shaman/MP5-10/plain/dungeon"] = "UPGRADE|2.1938|0.5484|fight length long|mana|dungeon",
-  ["shaman/Int9/plain/dungeon"] = "UPGRADE|5.0236|0.0263|Int->Crit level extrapolation -30%|mana|dungeon",
+  ["shaman/Int9/plain/dungeon"] = "UPGRADE|5.0240|0.0264|Int->Crit level extrapolation +30%|mana|dungeon",
   ["shaman/SP40/plain/dungeon"] = "UPGRADE|2.3133|0.8316|base heal low|healing|dungeon",
   ["shaman/Spirit5/plain/dungeon"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
   ["shaman/Heal10/plain/raid"] = "SIDEGRADE|0.5783|0.2079|base heal low|healing|raid",
@@ -586,7 +586,7 @@ local PARITY = {
   ["shaman/Crit14/plain/raid"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|raid",
   ["shaman/Haste10/plain/raid"] = "SIDEGRADE|0.0000|0.0000|nil|healing|raid",
   ["shaman/MP5-10/plain/raid"] = "UPGRADE|21.9378|5.4845|fight length short|mana|raid",
-  ["shaman/Int9/plain/raid"] = "UPGRADE|5.0236|0.0263|Int->Crit level extrapolation -30%|mana|raid",
+  ["shaman/Int9/plain/raid"] = "UPGRADE|5.0240|0.0264|Int->Crit level extrapolation +30%|mana|raid",
   ["shaman/SP40/plain/raid"] = "UPGRADE|2.3133|0.8316|base heal low|healing|raid",
   ["shaman/Spirit5/plain/raid"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
   ["druid/Heal10/plain/leveling"] = "SIDEGRADE|0.6410|0.2218|base heal low|healing|leveling",
@@ -594,7 +594,7 @@ local PARITY = {
   ["druid/Crit14/plain/leveling"] = "SIDEGRADE|0.4454|0.1171|crit multiplier high|spell crit|leveling",
   ["druid/Haste10/plain/leveling"] = "SIDEGRADE|0.7836|0.0779|haste scaling low|haste|leveling",
   ["druid/MP5-10/plain/leveling"] = "SIDEGRADE|0.0000|0.0000|nil|healing|leveling",
-  ["druid/Int9/plain/leveling"] = "SIDEGRADE|0.0818|0.0245|Int->Crit level extrapolation +30%|spell crit|leveling",
+  ["druid/Int9/plain/leveling"] = "SIDEGRADE|0.0819|0.0246|Int->Crit level extrapolation +30%|spell crit|leveling",
   ["druid/SP40/plain/leveling"] = "UPGRADE|2.5641|0.8872|base heal low|healing|leveling",
   ["druid/Spirit5/plain/leveling"] = "SIDEGRADE|0.0619|0.0214|base heal low|healing|leveling",
   ["druid/Heal10/plain/dungeon"] = "SIDEGRADE|0.6439|0.2241|base heal low|healing|dungeon",
@@ -602,7 +602,7 @@ local PARITY = {
   ["druid/Crit14/plain/dungeon"] = "SIDEGRADE|0.4473|0.1176|crit multiplier high|spell crit|dungeon",
   ["druid/Haste10/plain/dungeon"] = "SIDEGRADE|0.0000|0.0000|nil|healing|dungeon",
   ["druid/MP5-10/plain/dungeon"] = "UPGRADE|2.1775|0.5444|fight length long|mana|dungeon",
-  ["druid/Int9/plain/dungeon"] = "UPGRADE|4.9857|0.0259|Int->Crit level extrapolation -30%|mana|dungeon",
+  ["druid/Int9/plain/dungeon"] = "UPGRADE|4.9858|0.0259|Int->Crit level extrapolation +30%|mana|dungeon",
   ["druid/SP40/plain/dungeon"] = "UPGRADE|2.5754|0.8963|base heal low|healing|dungeon",
   ["druid/Spirit5/plain/dungeon"] = "SIDEGRADE|0.0390|0.0136|base heal low|healing|dungeon",
   ["druid/Heal10/plain/raid"] = "SIDEGRADE|0.6439|0.2241|base heal low|healing|raid",
@@ -610,7 +610,7 @@ local PARITY = {
   ["druid/Crit14/plain/raid"] = "SIDEGRADE|0.4473|0.1176|crit multiplier high|spell crit|raid",
   ["druid/Haste10/plain/raid"] = "SIDEGRADE|0.0000|0.0000|nil|healing|raid",
   ["druid/MP5-10/plain/raid"] = "UPGRADE|21.7753|5.4438|fight length long|mana|raid",
-  ["druid/Int9/plain/raid"] = "UPGRADE|4.9857|0.0259|Int->Crit level extrapolation -30%|mana|raid",
+  ["druid/Int9/plain/raid"] = "UPGRADE|4.9858|0.0259|Int->Crit level extrapolation +30%|mana|raid",
   ["druid/SP40/plain/raid"] = "UPGRADE|2.5754|0.8963|base heal low|healing|raid",
   ["druid/Spirit5/plain/raid"] = "SIDEGRADE|0.0390|0.0136|base heal low|healing|raid",
   ["holy/Heal10/plain/leveling"] = "SIDEGRADE|0.6667|0.2330|base heal low|healing|leveling",
@@ -928,7 +928,7 @@ do
     shield(PROFILES[1], "Wall vs Prophet", "leveling", "NOT_UPGRADE",
       "about even (healing +0.3% · band ±0.1%)", 0.2632, 0.1246, "base heal low", "healing", "SIDEGRADE", "neu"),
     shield(PROFILES[1], "Wall vs Prophet", "dungeon", "NOT_UPGRADE",
-      "net loss (healing -4.0%)", -4.0259, 0.1650, "fight length short", "mana", "NOT_UPGRADE", "neg"),
+      "net loss (healing -4.0%)", -4.0259, 0.1650, "fight length long", "mana", "NOT_UPGRADE", "neg"),
     shield(PROFILES[1], "Prophet vs Wall", "leveling", "NOT_UPGRADE",
       "net loss (healing -0.3%)", -0.2638, 0.1248, "base heal low", "healing", "SIDEGRADE", "neg"),
     shield(PROFILES[1], "Prophet vs Wall", "dungeon", "UPGRADE",
@@ -959,7 +959,7 @@ do
     shield(PROFILES[2], "Wall vs Prophet", "leveling", "NOT_UPGRADE",
       "about even (healing +0.2% · band ±0.1%)", 0.2406, 0.1119, "base heal low", "healing", "SIDEGRADE", "neu", DRUID_TS),
     shield(PROFILES[2], "Wall vs Prophet", "dungeon", "NOT_UPGRADE",
-      "net loss (healing -4.0%)", -3.9943, 0.1638, "fight length long", "mana", "NOT_UPGRADE", "neg", DRUID_TS),
+      "net loss (healing -4.0%)", -3.9943, 0.1638, "fight length short", "mana", "NOT_UPGRADE", "neg", DRUID_TS),
     shield(PROFILES[2], "Prophet vs Wall", "leveling", "NOT_UPGRADE",
       "net loss (healing -0.2%)", -0.2413, 0.1121, "base heal low", "healing", "SIDEGRADE", "neg", DRUID_TS),
     shield(PROFILES[2], "Prophet vs Wall", "dungeon", "UPGRADE",
@@ -1125,8 +1125,8 @@ do
   -- Int 9 dungeon: +5.02% / band 0.026% for all four (no Illumination refund —
   -- F3); the paladin row (+5.21% / 5.12%) is unchanged.
   local INT9 = {
-    { PROFILES[1], 5.0236, 0.0263, "Int->Crit level extrapolation -30%" },
-    { PROFILES[2], 4.9857, 0.0259, "Int->Crit level extrapolation -30%" }, -- Bloom re-pin (Dec 22, 2026)
+    { PROFILES[1], 5.0240, 0.0264, "Int->Crit level extrapolation +30%" },
+    { PROFILES[2], 4.9858, 0.0259, "Int->Crit level extrapolation +30%" }, -- Bloom + B3-01 re-pin
     { PROFILES[3], 5.0236, 0.0263, "Int->Crit level extrapolation +30%" },
     { PROFILES[4], 5.0236, 0.0263, "Int->Crit level extrapolation +30%" },
   }
@@ -1145,8 +1145,8 @@ do
   local tP, cP, dP = HA.decide({ Intellect = 9 }, {}, specFor(PALADIN_HOLY, "dungeon"), ownerTotals(), "Shoulder")
   local aP = type(dP) == "table" and dP.healerAuthority or nil
   check(tP == "UPGRADE" and cP == "healing +5.2%" and type(aP) == "table"
-    and near(aP.margin * 100, 5.2100, 5e-4) and near(aP.band * 100, 5.1181, 5e-4),
-    "F. PALADIN holy Int 9 dungeon unchanged: +5.2% / band 5.12% (got " .. fmt(tP, cP) .. ")")
+    and near(aP.margin * 100, 5.1830, 5e-4) and near(aP.band * 100, 5.1001, 5e-4),
+    "F. PALADIN holy Int 9 dungeon re-pinned (B3-01): +5.2% / band 5.10% (got " .. fmt(tP, cP) .. ")")
 
   -- Crit 1%: +0.4507% / band 0.1183% in every context for shaman and both
   -- priests → strict dominance promotes zero-loss Crit gain above the 0.5%

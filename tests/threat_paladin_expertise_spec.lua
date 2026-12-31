@@ -123,13 +123,13 @@ do
   check(type(t) == "table" and t.refused.Expertise == nil and t.zero.Expertise == nil,
     "A. weightTable(45-49): Expertise is neither refused nor declared zero")
   local r = t.contexts.dungeon
-  check(near(r.Expertise, 0.011917197611, 5e-12),
+  check(near(r.Expertise, 0.011917811141, 5e-12),
     "A. 45-49 dungeon Expertise weight is +1.1917% of reference TPS per point (got "
       .. tostring(r.Expertise) .. ")")
-  check(near(t.contexts.leveling.Expertise, 0.011219148739, 5e-12)
-    and near(t.contexts.raid.Expertise, 0.012566874230, 5e-12),
+  check(near(t.contexts.leveling.Expertise, 0.011219724494, 5e-12)
+    and near(t.contexts.raid.Expertise, 0.012567519960, 5e-12),
     "A. 45-49 leveling / raid Expertise weights pinned")
-  check(near(T.weightTable("60").contexts.dungeon.Expertise, 0.011080698102, 5e-12),
+  check(near(T.weightTable("60").contexts.dungeon.Expertise, 0.011081197077, 5e-12),
     "A. 60 dungeon Expertise weight pinned")
 end
 

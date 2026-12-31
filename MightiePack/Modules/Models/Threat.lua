@@ -324,7 +324,7 @@ T.CRIT_RATING_PER_PCT = 14
 T.BLOCK_RATING_PER_PCT = 5
 T.DEFENSE_BLOCK_PCT = 0.04 -- Tank.lua: +0.04% block chance per available roll
 T.AGI_PER_CRIT = 20        -- 20 Agi = 1% crit [C5]; melee-crit channel only (§7.3)
-T.INT_PER_CRIT60 = 59.5    -- pack's intPerCrit60 law (Caster/Healer); L48 ~= 47.6
+T.INT_PER_CRIT60 = 59.9    -- Paladin intPerCrit60 law (Healer); L48 ~= 47.92
 T.CRIT_MULT = 2.0          -- declared, §4.3; perturbed +-0.2
 T.RF_MULT = 1.80           -- Righteous Fury, Dec 7 hotfix [C4]; +80%
 T.HS_CHARGES = 4           -- Holy Shield charges per 10 s

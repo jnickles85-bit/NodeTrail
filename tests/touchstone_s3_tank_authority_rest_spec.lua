@@ -809,12 +809,12 @@ do
       cand = KHAN, eq = PADS, slot = "Shoulder", lv = 48, ctx = "leveling",
       s = { prot = { -0.0126, 0.1808 }, prot_defensive = { -0.0409, 0.1626 },
             prot_offensive = { 0.0158, 0.1989 } },
-      t = { -0.4981, 0.0646 } },
+      t = { -0.4977, 0.0646 } },
     { label = "Mantle real, dungeon",
       cand = KHAN, eq = PADS, slot = "Shoulder", lv = 48, ctx = "dungeon",
       s = { prot = { 0.0422, 0.1482 }, prot_defensive = { 0.0034, 0.1333 },
             prot_offensive = { 0.0811, 0.1631 } },
-      t = { -0.5043, 0.0630 } },
+      t = { -0.5039, 0.0630 } },
     { label = "Cape pure-tank, dungeon",
       cand = PURE_CAPE, eq = PURE_CLOAK, slot = "Back", lv = 48, ctx = "dungeon",
       s = { prot = { -0.6990, 0.0733 }, prot_defensive = { -0.7234, 0.0730 },
@@ -1900,8 +1900,8 @@ do
     check(wtok == "NOT_UPGRADE" and wclause == "about even (survival +0.0% · damage/threat +0.0%)",
       "K. collision prot_defensive WARRIOR Intellect pair: threat +0.0%, no tail (got " .. fmt(wtok, wclause) .. ")")
     check(type(pa) == "table" and type(wa) == "table"
-        and near(pa.threat.margin * 100, 0.029135, 0.0001) and wa.threat.margin == 0,
-      "K. collision prot_defensive: paladin threat margin 0.0291%, warrior 0.0000% (got "
+        and near(pa.threat.margin * 100, 0.028940, 0.0001) and wa.threat.margin == 0,
+      "K. collision prot_defensive: paladin threat margin 0.0289%, warrior 0.0000% (got "
         .. string.format("%.6f / %.6f", (pa and pa.threat.margin or -1) * 100, (wa and wa.threat.margin or -1) * 100) .. ")")
   end
   -- Cross-class key leak: PALADIN and WARRIOR never own the bear keys, and the
