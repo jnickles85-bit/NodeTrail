@@ -7384,12 +7384,40 @@ function Win.InsertLinkIntoComposer(link)
   return true
 end
 
+-- SetItemRef is a protected call: under combat lockdown the client refuses
+-- it and fires ADDON_ACTION_BLOCKED, and a pcall does not stop the refusal
+-- (the SetPropagateKeyboardInput lesson, learned live Dec 30 2026: a link
+-- clicked in the transcript during combat printed the block). A link
+-- clicked in combat is therefore HELD, not called: the combat watcher's
+-- PLAYER_REGEN_ENABLED branch opens it once lockdown lifts — the B-03
+-- flush pattern. The latest click wins; the held link lives in W, so a
+-- reload simply drops it.
+function Win.OpenHeldLink()
+  local held = W._pendingLink
+  W._pendingLink = nil
+  if type(held) ~= "table" or type(held.link) ~= "string" then
+    return false
+  end
+  local setItemRef = rawget(_G, "SetItemRef")
+  if type(setItemRef) ~= "function" then
+    return false
+  end
+  pcall(setItemRef, held.link, held.text or held.link, held.button or "LeftButton")
+  return true
+end
+
 function Win.HandleHyperlinkClick(link, text, button)
   if type(link) ~= "string" or link == "" then
     return false
   end
   if type(IsShiftKeyDown) == "function" and IsShiftKeyDown() then
     return Win.InsertLinkIntoComposer(link)
+  end
+  -- combatBlocksPropagation() is this file's combat-lockdown test (the
+  -- pkg.InCombat read with the InCombatLockdown fallback).
+  if combatBlocksPropagation() then
+    W._pendingLink = { link = link, text = text or link, button = button or "LeftButton" }
+    return true
   end
   local setItemRef = rawget(_G, "SetItemRef")
   if type(setItemRef) ~= "function" then
@@ -8327,6 +8355,9 @@ function Win.AttachCombatWatcher()
         if W._secureTargetHidePending == true then
           Win.CloseSecureTarget()
         end
+        -- A hyperlink clicked during lockdown opens now (see
+        -- Win.HandleHyperlinkClick): SetItemRef is permitted again.
+        Win.OpenHeldLink()
         -- B-03: a menu opened IN combat got no secure Target row
         -- (ShowSecureTarget refuses while locked down). Combat is over now
         -- and the menu is still open — build the row out of combat.
