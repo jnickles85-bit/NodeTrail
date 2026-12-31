@@ -595,12 +595,19 @@ end
 -- (GetCritChance). Both APIs are already read out of combat by Physical.lua's
 -- own totals reader; a missing or secret read leaves the field nil (the point
 -- simply has no agi-crit pair, and the metric fails closed).
-local function critChannelFor(classToken)
-  return (classToken == "HUNTER") and "ranged" or "melee"
+local function critChannelFor(classToken, spec)
+  if classToken == "HUNTER" then
+    if type(spec) == "table" and spec.weightsKey == "survival" and spec.survivalStance ~= "ranged" then
+      return "melee"
+    end
+    return "ranged"
+  end
+  return "melee"
 end
+TL.critChannelFor = critChannelFor
 
-local function readAgiCrit(classToken)
-  local channel = critChannelFor(classToken)
+local function readAgiCrit(classToken, spec)
+  local channel = critChannelFor(classToken, spec)
   local fn = rawget(_G, channel == "ranged" and "GetRangedCritChance" or "GetCritChance")
   if type(fn) ~= "function" then return nil, channel, false end
   local ok, v = pcall(fn)
@@ -642,8 +649,8 @@ end
 -- Attack power on the character's own channel: Hunter reads Ranged Attack
 -- Power, every other class melee Attack Power (the same split Physical.lua's
 -- totals reader makes). Base + positive + negative, as Physical.lua sums it.
-local function readAttackPower(classToken)
-  local channel = critChannelFor(classToken)
+local function readAttackPower(classToken, spec)
+  local channel = critChannelFor(classToken, spec)
   local fn = rawget(_G, channel == "ranged" and "UnitRangedAttackPower" or "UnitAttackPower")
   if type(fn) ~= "function" then return nil, false end
   local ok, base, pos, neg = pcall(fn, "player")
@@ -653,7 +660,7 @@ local function readAttackPower(classToken)
   return base + (num(pos) and pos or 0) + (num(neg) and neg or 0), false
 end
 
-function TL.ReadPoint()
+function TL.ReadPoint(spec)
   if inCombat() then return nil, "in combat" end
 
   local classToken, secretClass = liveClass()
@@ -686,7 +693,7 @@ function TL.ReadPoint()
   local spellCrit, spellCritSchool, secretCrit = readSpellCrit(classToken)
   if secretCrit then return nil, "spell crit is secret" end
 
-  local physCrit, channel, secretPhysCrit = readAgiCrit(classToken)
+  local physCrit, channel, secretPhysCrit = readAgiCrit(classToken, spec)
   if secretPhysCrit then return nil, "physical crit is secret" end
 
   local dodge, secretDodge = readDodge()
@@ -695,7 +702,7 @@ function TL.ReadPoint()
   local spellPower, secretSP = readSpellPower()
   if secretSP then return nil, "spell power is secret" end
 
-  local attackPower, secretAP = readAttackPower(classToken)
+  local attackPower, secretAP = readAttackPower(classToken, spec)
   if secretAP then return nil, "attack power is secret" end
 
   local base, casting = nil, nil

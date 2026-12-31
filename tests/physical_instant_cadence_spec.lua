@@ -167,12 +167,13 @@ do
   end
   check(stamped, "1a. P.STAMP.declaredCells carries the cadence line flagging regen as CANDIDATE and the rank-2 fallback")
 
-  -- (b) canonical combat rogue 1.8 s → 2.6 s equal-DPS probe.
+  -- (b) canonical combat rogue 1.8 s → 2.6 s equal-DPS probe (re-pinned PR 5b:
+  -- combat poisonShare = 0.18 + ohPenalty = 0.75 scales weapon swap to +3.607%).
   local rRog = probe("ROGUE", "combat", 60, rogBase, rogCand)
   check(type(rRog) == "table", "1b. canonical combat-rogue probe evaluates")
   if type(rRog) == "table" then
-    check(near(rRog.margin, 0.04821309, 1e-4),
-      "1b. combat rogue 1.8 -> 2.6 equal-DPS reads +4.821% (got " .. string.format("%+.4f%%", rRog.margin * 100) .. ")")
+    check(near(rRog.margin, 0.036069, 1e-4),
+      "1b. combat rogue 1.8 -> 2.6 equal-DPS reads +3.607% (got " .. string.format("%+.4f%%", rRog.margin * 100) .. ")")
     check(not near(rRog.margin, 0.090513, 1e-4),
       "1b. NOT the worn-speed divisor's +9.051% (got " .. string.format("%+.4f%%", rRog.margin * 100) .. ")")
   end
@@ -182,10 +183,10 @@ do
   local r22 = probe("ROGUE", "combat", 60, swordBase22, swordCand26)
   check(type(r18) == "table" and type(r22) == "table", "1c. worn-speed control probes evaluate")
   if type(r18) == "table" and type(r22) == "table" then
-    check(near(r18.margin, 0.04739697, 1e-4),
-      "1c. worn 1.8 -> 2.6 sword reads +4.740% (got " .. string.format("%+.4f%%", r18.margin * 100) .. ")")
-    check(near(r22.margin, 0.02314987, 1e-4),
-      "1c. worn 2.2 -> 2.6 sword reads +2.315% (got " .. string.format("%+.4f%%", r22.margin * 100) .. ")")
+    check(near(r18.margin, 0.035518, 1e-4),
+      "1c. worn 1.8 -> 2.6 sword reads +3.552% (got " .. string.format("%+.4f%%", r18.margin * 100) .. ")")
+    check(near(r22.margin, 0.017387, 1e-4),
+      "1c. worn 2.2 -> 2.6 sword reads +1.739% (got " .. string.format("%+.4f%%", r22.margin * 100) .. ")")
   end
 
   -- (d) source tooth.
@@ -202,7 +203,7 @@ do
   end
   check(instLines == 3, "1d. three instant divisor lines found in Physical.lua (got " .. tostring(instLines) .. ")")
   local _, rateUses = src:gsub("baseInstRate %* %(p%.instantCadenceScale or 1%.0%)", "")
-  check(rateUses == 3, "1d. three instRate lines read baseInstRate (got " .. tostring(rateUses) .. ")")
+  check(rateUses == 5, "1d. instRate lines read baseInstRate (3 melee + 2 poisonRefBase, got " .. tostring(rateUses) .. ")")
   check(src:find("local baseInstRate", 1, true) ~= nil
       and src:find("phys.instantStrikeRate or P.INSTANT_STRIKE_RATE", 1, true) ~= nil,
     "1d. baseInstRate resolves per-evaluation (phys.instantStrikeRate, else fallback P.INSTANT_STRIKE_RATE)")
@@ -232,15 +233,15 @@ do
     return r, sc
   end
   local cases = {
-    { label = "rank 0", extra = { efficientStrikesRank = 0 }, margin = 0.04358392, band = 0.01765318,
+    { label = "rank 0", extra = { efficientStrikesRank = 0 }, margin = 0.032551, band = 0.013210,
       rate = 10 / 45, cadence = 4.5, source = "rank", rank = 0, cost = 45 },
-    { label = "rank 1", extra = { efficientStrikesRank = 1 }, margin = 0.04624823, band = 0.01872352,
+    { label = "rank 1", extra = { efficientStrikesRank = 1 }, margin = 0.034574, band = 0.014021,
       rate = 10 / 42, cadence = 4.2, source = "rank", rank = 1, cost = 42 },
-    { label = "rank 2", extra = { efficientStrikesRank = 2 }, margin = 0.04821309, band = 0.01951222,
+    { label = "rank 2", extra = { efficientStrikesRank = 2 }, margin = 0.036069, band = 0.014629,
       rate = 10 / 40, cadence = 4.0, source = "rank", rank = 2, cost = 40 },
     -- Fallback: no input at all prices exactly like rank 2, but the
     -- provenance must say "fallback" (assumed rank 2), not pretend a read.
-    { label = "fallback (no input)", extra = nil, margin = 0.04821309, band = 0.01951222,
+    { label = "fallback (no input)", extra = nil, margin = 0.036069, band = 0.014629,
       rate = 10 / 40, cadence = 4.0, source = "fallback", rank = 2, cost = 40 },
   }
   for _, c in ipairs(cases) do
@@ -266,12 +267,12 @@ do
   -- wins over a rank input and reports source = "cost".
   local rBad, scBad = probeWith({ efficientStrikesRank = 3 })
   check(type(rBad) == "table" and scBad.instantStrike.source == "fallback"
-      and scBad.instantStrike.efficientStrikesRank == 2 and near(rBad.margin, 0.04821309, 1e-4),
+      and scBad.instantStrike.efficientStrikesRank == 2 and near(rBad.margin, 0.036069, 1e-4),
     "1r. rank 3 falls back to rank 2, source fallback")
   local rCost, scCost = probeWith({ efficientStrikesRank = 1, ssEnergyCost = 45 })
   check(type(rCost) == "table" and scCost.instantStrike.source == "cost"
       and scCost.instantStrike.ssEnergyCost == 45
-      and near(rCost.margin, 0.04358392, 1e-4),
+      and near(rCost.margin, 0.032551, 1e-4),
     "1r. spec.ssEnergyCost wins over rank and prices at 10/45")
 end
 
@@ -295,14 +296,14 @@ do
       .. " / " .. tostring(stateOf(rEnh)) .. ")")
 
   local rRog = probe("ROGUE", "combat", 60, rogBase, rogCand)
-  check(type(rRog) == "table" and near(rRog.margin, 0.04821309, 1e-4) and stateOf(rRog) == "UPGRADE",
-    "2. rogue 1H 1.8 -> 2.6 still UPGRADE at +4.821% (got " .. tostring(rRog and string.format("%+.4f%%", rRog.margin * 100))
+  check(type(rRog) == "table" and near(rRog.margin, 0.036069, 1e-4) and stateOf(rRog) == "UPGRADE",
+    "2. rogue 1H 1.8 -> 2.6 still UPGRADE at +3.607% (got " .. tostring(rRog and string.format("%+.4f%%", rRog.margin * 100))
       .. " / " .. tostring(stateOf(rRog)) .. ")")
 
   -- Reverse swap (2.6 s sword -> 1.8 s dagger): slow is favoured both ways.
   local rRev = probe("ROGUE", "combat", 60, revBase26, rogBase)
-  check(type(rRev) == "table" and near(rRev.margin, -0.06141364, 1e-4) and stateOf(rRev) == "NOT_UPGRADE",
-    "2. reverse swap 2.6 -> 1.8 reads -6.141% NOT_UPGRADE (got "
+  check(type(rRev) == "table" and near(rRev.margin, -0.046225, 1e-4) and stateOf(rRev) == "NOT_UPGRADE",
+    "2. reverse swap 2.6 -> 1.8 reads -4.623% NOT_UPGRADE (got "
       .. tostring(rRev and string.format("%+.4f%%", rRev.margin * 100)) .. " / " .. tostring(stateOf(rRev)) .. ")")
 
   -- Named exception (card §9.2): ret slow-vs-fast flips sign inside the band —
@@ -320,21 +321,21 @@ do
   local rRog, scRog = probe("ROGUE", "combat", 60, rogBase, rogCand)
   check(type(rRog) == "table", "3. canonical rogue probe evaluates")
   if type(rRog) == "table" then
-    check(near(rRog.margin, 0.04821309, 1e-4),
-      "3. nominal margin +4.821% (got " .. string.format("%+.4f%%", rRog.margin * 100) .. ")")
-    check(near(rRog.band, 0.01951222, 1e-4),
-      "3. band ±1.951% (got " .. string.format("±%.4f%%", rRog.band * 100) .. ")")
+    check(near(rRog.margin, 0.036069, 1e-4),
+      "3. nominal margin +3.607% (got " .. string.format("%+.4f%%", rRog.margin * 100) .. ")")
+    check(near(rRog.band, 0.014629, 1e-4),
+      "3. band ±1.463% (got " .. string.format("±%.4f%%", rRog.band * 100) .. ")")
     check(rRog.bandSource == "unnormalized AP on instants",
       "3. band source is unnormalized AP on instants (got " .. tostring(rRog.bandSource) .. ")")
-    -- Instant-share -25% leg (minMargin): spread 1.463%.
-    check(near(rRog.margin - rRog.minMargin, 0.01463255, 1e-4)
+    -- Instant-share -25% leg (minMargin): spread 1.108%.
+    check(near(rRog.margin - rRog.minMargin, 0.011079, 1e-4)
         and rRog.minSource == "instant strike share -25%",
-      "3. instant share -25% spread 1.463% (got "
+      "3. instant share -25% spread 1.108% (got "
         .. string.format("%.4f%%", (rRog.margin - rRog.minMargin) * 100) .. " from " .. tostring(rRog.minSource) .. ")")
     -- Unnormalized-AP leg (maxMargin): the band itself.
-    check(near(rRog.maxMargin - rRog.margin, 0.01951222, 1e-4)
+    check(near(rRog.maxMargin - rRog.margin, 0.014629, 1e-4)
         and rRog.maxSource == "unnormalized AP on instants",
-      "3. unnormalized AP leg is the band source at 1.951% (got "
+      "3. unnormalized AP leg is the band source at 1.463% (got "
         .. string.format("%.4f%%", (rRog.maxMargin - rRog.margin) * 100) .. ")")
   end
   check(type(P.PERTURB) == "table" and P.PERTURB.instantCadence == 0.25,
@@ -369,14 +370,14 @@ do
     check(type(nom) == "table" and type(up) == "table" and type(dn) == "table",
       "3. cadence ±25% re-runs evaluate")
     if type(nom) == "table" and type(up) == "table" and type(dn) == "table" then
-      check(near(up.margin, 0.05808391, 1e-4),
-        "3. cadence +25% margin +5.808% (got " .. string.format("%+.4f%%", up.margin * 100) .. ")")
-      check(near(dn.margin, 0.03757154, 1e-4),
-        "3. cadence -25% margin +3.757% (got " .. string.format("%+.4f%%", dn.margin * 100) .. ")")
-      check(near(up.margin - nom.margin, 0.00987081, 1e-4),
-        "3. cadence +25% spread 0.987% (got " .. string.format("%.4f%%", (up.margin - nom.margin) * 100) .. ")")
-      check(near(nom.margin - dn.margin, 0.01064155, 1e-4),
-        "3. cadence -25% spread 1.064% (got " .. string.format("%.4f%%", (nom.margin - dn.margin) * 100) .. ")")
+      check(near(up.margin, 0.043610, 1e-4),
+        "3. cadence +25% margin +4.361% (got " .. string.format("%+.4f%%", up.margin * 100) .. ")")
+      check(near(dn.margin, 0.028000, 1e-4),
+        "3. cadence -25% margin +2.800% (got " .. string.format("%+.4f%%", dn.margin * 100) .. ")")
+      check(near(up.margin - nom.margin, 0.007541, 1e-4),
+        "3. cadence +25% spread 0.754% (got " .. string.format("%.4f%%", (up.margin - nom.margin) * 100) .. ")")
+      check(near(nom.margin - dn.margin, 0.008069, 1e-4),
+        "3. cadence -25% spread 0.807% (got " .. string.format("%.4f%%", (nom.margin - dn.margin) * 100) .. ")")
     end
   end
   P.INSTANT_STRIKE_RATE = baseRate

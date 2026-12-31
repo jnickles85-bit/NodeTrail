@@ -568,7 +568,7 @@ do
     { auth = "tank",     fn = TA.decide,    spec = tankSpec("PALADIN", "prot"),                           tot = totTank, base = { Stamina = 4 },  words = { "WeaponDps", "WeaponSkill", "Frobnitz" } },
     { auth = "healer",   fn = HAuth.decide, spec = healerSpec("PALADIN", "holy"),                        tot = totHeal, base = { Healing = 10 }, words = { "WeaponDps", "WeaponSkill", "WandDps", "Frobnitz" } },
     { auth = "caster",   fn = CAuth.decide, spec = casterSpec("DRUID", "balance", "dungeon", 60, "Balance"), tot = totCast, base = { SpellPower = 10 }, words = { "WeaponDps", "WeaponSkill", "WandDps", "Frobnitz" } },
-    { auth = "physical", fn = PA.decide,    spec = physSpec("PALADIN", "ret"),                           tot = totPhys, base = { Strength = 4 }, words = { "WeaponDps", "WeaponSkill", "WandDps", "Frobnitz" } },
+    { auth = "physical", fn = PA.decide,    spec = physSpec("PALADIN", "ret"),                           tot = totPhys, base = { Strength = 4 }, words = { "WeaponDps", "WandDps", "Frobnitz" } },
   }
   for _, rc in ipairs(relicRefCases) do
     for _, badWord in ipairs(rc.words) do
@@ -589,11 +589,10 @@ do
 
   local skRelicLines = { "Skill Relic", "Relic  Libram", "+5 Swords" }
   local vSkRel, _, dSkRel = V.evaluate(skRelicLines, libPlainBase, physSpec("PALADIN", "ret"), nil, "relic", totPhys)
-  check(type(dSkRel) == "table" and dSkRel.physicalAuthority == nil
-      and type(dSkRel.physicalFallback) == "table"
-      and dSkRel.physicalFallback.cause == "moves_unpriced"
-      and dSkRel.physicalFallback.word == "WeaponSkill",
-    "2c. Relic with +5 Swords (WeaponSkill) is refused by physicalAuthority (moves_unpriced, v=" .. tostring(vSkRel) .. ")")
+  check(type(dSkRel) == "table" and type(dSkRel.physicalAuthority) == "table"
+      and type(dSkRel.physicalAuthority.ignored) == "table"
+      and dSkRel.physicalAuthority.ignored[1] == "WeaponSkill",
+    "2c. Relic with +5 Swords (WeaponSkill) is answered by physicalAuthority with WeaponSkill named unmeasured (C1-12, v=" .. tostring(vSkRel) .. ")")
 
   local dpsRelicLines = { "DPS Relic", "Relic  Libram", "+10 Strength", "(15.0 damage per second)" }
   local _, _, dDpsRel = V.evaluate(dpsRelicLines, libPlainBase, physSpec("PALADIN", "ret"), nil, "relic", totPhys)
@@ -622,7 +621,7 @@ do
     { spec = physSpec("ROGUE",   "subtlety"),      want = true,  label = "ROGUE subtlety" },
     { spec = physSpec("HUNTER",  "beast_mastery"), want = false, label = "HUNTER beast_mastery" },
     { spec = physSpec("HUNTER",  "marksmanship"),  want = false, label = "HUNTER marksmanship" },
-    { spec = physSpec("HUNTER",  "survival"),      want = false, label = "HUNTER survival" },
+    { spec = physSpec("HUNTER",  "survival"),      want = true,  label = "HUNTER survival" },
     { spec = physSpec("PALADIN", "ret"),           want = false, label = "PALADIN ret" },
     { spec = physSpec("DRUID",   "feral_cat"),     want = false, label = "DRUID feral_cat" },
     { spec = physSpec("SHAMAN",  "enhancement"),   want = false, label = "SHAMAN enhancement" },
@@ -649,7 +648,7 @@ do
     eq(P.wordClass("WeaponDps",   prof, THROWN_MODE), "zero",    "3b. " .. sp.weightsKey .. " thrown WeaponDps == zero")
     eq(P.wordClass("RangedDps",   prof, THROWN_MODE), "zero",    "3b. " .. sp.weightsKey .. " thrown RangedDps == zero")
     eq(P.wordClass("WeaponSpeed", prof, THROWN_MODE), "zero",    "3b. " .. sp.weightsKey .. " thrown WeaponSpeed == zero")
-    eq(P.wordClass("WeaponSkill", prof, THROWN_MODE), "refused", "3b. " .. sp.weightsKey .. " thrown WeaponSkill == refused")
+    eq(P.wordClass("WeaponSkill", prof, THROWN_MODE), "unmeasured", "3b. " .. sp.weightsKey .. " thrown WeaponSkill == unmeasured (C1-12)")
     eq(P.wordClass("WandDps",     prof, THROWN_MODE), "refused", "3b. " .. sp.weightsKey .. " thrown WandDps == refused")
     eq(P.wordClass("Frobnitz",    prof, THROWN_MODE), "refused", "3b. " .. sp.weightsKey .. " thrown Frobnitz == refused")
   end
@@ -1144,8 +1143,8 @@ do
     bagItems = { bagBetterMH, bagThrownHiDps },
   })
   check(resIsoLo.status == "proposal" and resIsoHi.status == "proposal"
-      and findSwap(resIsoLo, 16) ~= nil and findSwap(resIsoLo, 18) ~= nil
-      and findSwap(resIsoHi, 16) ~= nil and findSwap(resIsoHi, 18) ~= nil
+      and (findSwap(resIsoLo, 16) ~= nil or findSwap(resIsoLo, 17) ~= nil) and findSwap(resIsoLo, 18) ~= nil
+      and (findSwap(resIsoHi, 16) ~= nil or findSwap(resIsoHi, 17) ~= nil) and findSwap(resIsoHi, 18) ~= nil
       and near(resIsoLo.eval.margin, resIsoHi.eval.margin, 1e-9),
     "5c. Thrown WeaponDps/WeaponSpeed does NOT leak into slot 16/17 melee deltas (lo="
     .. tostring(resIsoLo.eval and resIsoLo.eval.margin) .. ", hi=" .. tostring(resIsoHi.eval and resIsoHi.eval.margin) .. ")")

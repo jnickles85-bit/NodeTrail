@@ -45,6 +45,8 @@ local BM = { class = "HUNTER", weightsKey = "beast_mastery", context = "leveling
   playerHitPercent = 9 }
 local SV = { class = "HUNTER", weightsKey = "survival", context = "leveling", level = 60,
   playerHitPercent = 9 }
+local SV_CA = { class = "HUNTER", weightsKey = "survival", context = "leveling", level = 60,
+  playerHitPercent = 9, carefulAimRank = 5 }
 
 local function hunterTotals()
   return {
@@ -65,16 +67,16 @@ local UNMEAS = { unmeasured = true }
 
 -- ── A. Profile shape ────────────────────────────────────────────────────
 check(profMM.apPerInt == 1.0, "A1. marksmanship carries apPerInt = 1.0 (5/5 Careful Aim)")
-check(profBM.apPerInt == nil, "A2. beast_mastery carries no apPerInt")
-check(profSV.apPerInt == nil, "A3. survival carries no apPerInt (ruled NO CHANGE)")
+check(profBM.apPerInt == 1.0, "A2. beast_mastery carries apPerInt = 1.0 (B3-12: 5/5 Careful Aim)")
+check(profSV.apPerInt == nil, "A3. survival carries no default apPerInt (unmeasured unless carefulAimRank > 0)")
 
 -- ── B. Word classification ──────────────────────────────────────────────
 check(P.wordClass("Intellect", profMM, UNMEAS) == "priced",
   "B1. Intellect is priced for marksmanship")
-check(P.wordClass("Intellect", profBM, UNMEAS) == "unmeasured",
-  "B2. Intellect stays unmeasured for beast_mastery")
+check(P.wordClass("Intellect", profBM, UNMEAS) == "priced",
+  "B2. Intellect is priced for beast_mastery (B3-12)")
 check(P.wordClass("Intellect", profSV, UNMEAS) == "unmeasured",
-  "B3. Intellect stays unmeasured for survival")
+  "B3. Intellect stays unmeasured for survival without carefulAimRank")
 check(P.wordClass("Intellect", profArms, UNMEAS) == "unmeasured",
   "B4. Intellect stays unmeasured for a melee profile")
 
@@ -95,23 +97,31 @@ do
     "C4. MM: losing 30 Intellect is judged and negative")
 end
 
--- ── D. Other profiles unchanged (4-arg path still refuses Intellect) ────
+-- ── D. Beast Mastery prices Intellect; Survival stays unmeasured unless carefulAimRank > 0 ──
 do
   local th = hunterTotals()
-  local okB, resB, _, causeB = pcall(P.judge, { Intellect = 30 }, {}, BM, th)
-  check(okB and resB == nil and causeB == "moves_unpriced",
-    "D1. beast_mastery still refuses an Intellect-only pair (got "
-    .. tostring(okB and causeB) .. ")")
+  local okB, resB = pcall(P.judge, { Intellect = 30 }, {}, BM, th)
+  check(okB and resB ~= nil and resB.margin > 0,
+    "D1. beast_mastery prices Intellect (+30 Int positive, got "
+    .. tostring(okB and resB and resB.margin) .. ")")
+  local okBR, resBR = pcall(P.judge, { RangedAttackPower = 30 }, {}, BM, th)
+  check(okB and okBR and resB ~= nil and resBR ~= nil
+    and math.abs(resB.margin - resBR.margin) < 1e-9,
+    "D1b. beast_mastery: +30 Int margins exactly +30 RangedAttackPower")
   local okS, resS, _, causeS = pcall(P.judge, { Intellect = 30 }, {}, SV, th)
   check(okS and resS == nil and causeS == "moves_unpriced",
-    "D2. survival still refuses an Intellect-only pair (got "
+    "D2. survival still refuses an Intellect-only pair without carefulAimRank (got "
     .. tostring(okS and causeS) .. ")")
+  local okSC, resSC = pcall(P.judge, { Intellect = 30 }, {}, SV_CA, th)
+  check(okSC and resSC ~= nil and resSC.margin > 0,
+    "D3. survival with carefulAimRank = 5 prices Intellect positive")
 end
 
 -- ── E. The owner's pair (S3 authority mode) ─────────────────────────────
 -- Forest Leather Bracers (37 Armor, +5 Agi) vs Superior Bracers of the
--- Falcon (38 Armor, +3 Agi, +3 Int): the Int loss must be priced for MM
--- (only Armor stays on the ignored tail) and must bite the margin.
+-- Falcon (38 Armor, +3 Agi, +3 Int): the Int loss must be priced for MM and BM
+-- (only Armor stays on the ignored tail) while SV (no carefulAimRank) keeps
+-- Intellect on the ignored tail.
 do
   local th = hunterTotals()
   local cand = { Agility = 5, Armor = 37 }
@@ -129,10 +139,15 @@ do
   if okB and resB and type(resB.ignored) == "table" then
     for _, w in ipairs(resB.ignored) do ignB[w] = true end
   end
-  check(okB and resB ~= nil and ignB.Intellect == true,
-    "E4. BM: the same pair still names Intellect unmeasured")
-  check(okM and okB and resM ~= nil and resB ~= nil and resM.margin < resB.margin,
-    "E5. MM margin is lower than BM margin on the same pair (the Int loss bites)")
+  check(okB and resB ~= nil and ignB.Intellect == nil,
+    "E4. BM: Intellect is now priced (not named unmeasured)")
+  local okS, resS = pcall(P.judge, cand, eq, SV, th, UNMEAS)
+  local ignS = {}
+  if okS and resS and type(resS.ignored) == "table" then
+    for _, w in ipairs(resS.ignored) do ignS[w] = true end
+  end
+  check(okS and resS ~= nil and ignS.Intellect == true,
+    "E4b. SV: the same pair still names Intellect unmeasured without carefulAimRank")
   local okN, resN = pcall(P.judge, { Agility = 5 }, { Agility = 3 }, MM, th, UNMEAS)
   check(okM and okN and resM ~= nil and resN ~= nil and resM.margin < resN.margin,
     "E6. MM: the pair margins below the same pair with no Intellect move")

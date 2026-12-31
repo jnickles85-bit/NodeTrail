@@ -195,10 +195,10 @@ do
     { level = 60, physical = { attackPower = 200, weaponDps = 35, weaponSpeed = 1.8, crit = 12, hit = 5, expertise = 6.5, haste = 0, level = 60, ohWeaponDps = 20, ohWeaponSpeed = 1.5 } },
     { unmeasured = true, modeledWeapon = true, crossConfig = true, baseWeaponCfg = rogBase })
   local r = sc and sc.evaluateDelta({ _weaponCfg = rogCand })
-  check(type(r) == "table" and math.abs(r.margin - 0.04624823) <= 1e-4
+  check(type(r) == "table" and math.abs(r.margin - 0.034574) <= 1e-4
       and sc.instantStrike.source == "rank" and sc.instantStrike.efficientStrikesRank == 1
       and sc.instantStrike.regenCandidate == true,
-    "6. live rank 1 enriches into Physical at +4.625% with rank provenance")
+    "6. live rank 1 enriches into Physical at +3.457% with rank provenance")
 end
 
 do

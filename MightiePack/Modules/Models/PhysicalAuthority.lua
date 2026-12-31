@@ -100,7 +100,11 @@ local HUNTER_MODELED_RANGED_SLOTS = {
 local RANGED_STAT_STICK_SLOTS = {
   thrown = true, bow = true, gun = true, crossbow = true,
 }
-local RANGED_STAT_STICK_PROFILES = { arms = true, fury = true, rogue = true }
+local RANGED_STAT_STICK_PROFILES = {
+  arms = true, fury = true,
+  rogue_assassination = true, rogue_combat = true, rogue_subtlety = true,
+  hunter_survival = true,
+}
 local RELIC_CLASSES = { PALADIN = true, DRUID = true, SHAMAN = true }
 
 local function num(v)
