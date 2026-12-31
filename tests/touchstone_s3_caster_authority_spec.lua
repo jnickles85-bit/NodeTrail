@@ -406,7 +406,7 @@ do
     check(Cst.UNMEASURED[w] == nil, "B. the generic priced word " .. w .. " is not on the unmeasured list")
   end
 
-  -- The classifier matrix for the MAGE fire profile (schools = FirePower 1.00)
+  -- The classifier matrix for the MAGE fire profile (schools = FirePower 0.82 / ArcanePower 0.18)
   -- and the SHAMAN elemental profile (NaturePower 0.80 / FirePower 0.20).
   local fireProf = Cst.profileFor(specFor("MAGE", "fire", "dungeon"))
   local elemProf = Cst.profileFor(specFor("SHAMAN", "elemental", "dungeon"))
@@ -417,7 +417,7 @@ do
   check(Cst.profileFor(specFor("PRIEST", "holy", "dungeon")) == nil,
     "B. C.profileFor is nil for a non-caster spec")
 
-  local FIRE_PRICED = { FirePower = true }
+  local FIRE_PRICED = { FirePower = true, ArcanePower = true }
   for _, w in ipairs(GENERIC) do
     local cls = Cst.wordClass(w, fireProf, MODE)
     check(cls == "priced", "B. PRECEDENCE: generic " .. w .. " is priced under the flag (got " .. tostring(cls) .. ")")
@@ -473,15 +473,15 @@ do
     check(tally.priced + tally.unmeasured + tally.refused == #known,
       "B. " .. key .. ": priced + unmeasured + refused = 54")
   end
-  tallyFor("fire", "MAGE", 7, 43)
+  tallyFor("fire", "MAGE", 8, 42)
   tallyFor("affliction", "WARLOCK", 7, 43)
   tallyFor("shadow", "PRIEST", 7, 43)
   tallyFor("elemental", "SHAMAN", 8, 42)
   tallyFor("balance", "DRUID", 8, 42)
   tallyFor("demonology", "WARLOCK", 8, 42)
   tallyFor("destruction", "WARLOCK", 8, 42)
-  tallyFor("frost", "MAGE", 8, 42)
-  tallyFor("arcane", "MAGE", 7, 43)
+  tallyFor("frost", "MAGE", 7, 43)
+  tallyFor("arcane", "MAGE", 8, 42)
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -496,33 +496,33 @@ local PARITY = {
   ["SP10/leveling"] = "UPGRADE|1.5331|0.4254|spell base damage low|spell power|leveling",
   ["SP10/dungeon"] = "UPGRADE|1.5331|0.4254|spell base damage low|spell power|dungeon",
   ["SP10/raid"] = "UPGRADE|1.5331|0.4254|spell base damage low|spell power|raid",
-  ["SP21-vs-20c2/leveling"] = "NOT_UPGRADE|-1.7501|0.2495|crit multiplier low|spell crit|leveling",
-  ["SP21-vs-20c2/dungeon"] = "NOT_UPGRADE|-1.7501|0.2495|crit multiplier low|spell crit|dungeon",
-  ["SP21-vs-20c2/raid"] = "NOT_UPGRADE|-1.7501|0.2495|crit multiplier low|spell crit|raid",
-  ["SP20c2-vs-21/leveling"] = "UPGRADE|1.7442|0.2487|crit multiplier low|spell crit|leveling",
-  ["SP20c2-vs-21/dungeon"] = "UPGRADE|1.7442|0.2487|crit multiplier low|spell crit|dungeon",
-  ["SP20c2-vs-21/raid"] = "UPGRADE|1.7442|0.2487|crit multiplier low|spell crit|raid",
-  ["Crit14/leveling"] = "SIDEGRADE|0.9502|0.1245|crit multiplier low|spell crit|leveling",
-  ["Crit14/dungeon"] = "SIDEGRADE|0.9502|0.1245|crit multiplier low|spell crit|dungeon",
-  ["Crit14/raid"] = "SIDEGRADE|0.9502|0.1245|crit multiplier low|spell crit|raid",
-  ["Crit28/leveling"] = "UPGRADE|1.9005|0.2491|crit multiplier low|spell crit|leveling",
-  ["Crit28/dungeon"] = "UPGRADE|1.9005|0.2491|crit multiplier low|spell crit|dungeon",
-  ["Crit28/raid"] = "UPGRADE|1.9005|0.2491|crit multiplier low|spell crit|raid",
+  ["SP21-vs-20c2/leveling"] = "NOT_UPGRADE|-1.8317|0.2472|crit multiplier low|spell crit|leveling",
+  ["SP21-vs-20c2/dungeon"] = "NOT_UPGRADE|-1.8317|0.2472|crit multiplier low|spell crit|dungeon",
+  ["SP21-vs-20c2/raid"] = "NOT_UPGRADE|-1.8317|0.2472|crit multiplier low|spell crit|raid",
+  ["SP20c2-vs-21/leveling"] = "UPGRADE|1.8256|0.2464|crit multiplier low|spell crit|leveling",
+  ["SP20c2-vs-21/dungeon"] = "UPGRADE|1.8256|0.2464|crit multiplier low|spell crit|dungeon",
+  ["SP20c2-vs-21/raid"] = "UPGRADE|1.8256|0.2464|crit multiplier low|spell crit|raid",
+  ["Crit14/leveling"] = "SIDEGRADE|0.9910|0.1234|crit multiplier low|spell crit|leveling",
+  ["Crit14/dungeon"] = "SIDEGRADE|0.9910|0.1234|crit multiplier low|spell crit|dungeon",
+  ["Crit14/raid"] = "SIDEGRADE|0.9910|0.1234|crit multiplier low|spell crit|raid",
+  ["Crit28/leveling"] = "UPGRADE|1.9820|0.2468|crit multiplier low|spell crit|leveling",
+  ["Crit28/dungeon"] = "UPGRADE|1.9820|0.2468|crit multiplier low|spell crit|dungeon",
+  ["Crit28/raid"] = "UPGRADE|1.9820|0.2468|crit multiplier low|spell crit|raid",
   ["Haste10/leveling"] = "SIDEGRADE|0.8267|0.1340|haste scaling low|spell haste|leveling",
   ["Haste10/dungeon"] = "SIDEGRADE|0.8267|0.1340|haste scaling low|spell haste|dungeon",
   ["Haste10/raid"] = "SIDEGRADE|0.8267|0.1340|haste scaling low|spell haste|raid",
-  ["Hit10/leveling"] = "UPGRADE|1.0101|0.0000|spell base damage high|spell hit|leveling",
+  ["Hit10/leveling"] = "UPGRADE|1.0101|0.0000|spell base damage low|spell hit|leveling",
   ["Hit10/dungeon"] = "UPGRADE|1.0309|0.0000|spell base damage low|spell hit|dungeon",
   ["Hit10/raid"] = "UPGRADE|1.1628|0.0000|spell base damage low|spell hit|raid",
   ["Hit20-vs-SP12/leveling"] = "SIDEGRADE|-0.8482|0.5157|spell base damage low|spell power|leveling",
   ["Hit20-vs-SP12/dungeon"] = "SIDEGRADE|0.1842|0.5210|spell base damage low|spell hit|dungeon",
   ["Hit20-vs-SP12/raid"] = "SIDEGRADE|0.4431|0.5224|spell base damage low|spell hit|raid",
-  ["Int10/leveling"] = "SIDEGRADE|0.1956|0.0587|Int->Crit level extrapolation +30%|spell crit|leveling",
-  ["Int10/dungeon"] = "SIDEGRADE|0.1956|0.0587|Int->Crit level extrapolation +30%|spell crit|dungeon",
-  ["Int10/raid"] = "SIDEGRADE|0.1956|0.0587|Int->Crit level extrapolation +30%|spell crit|raid",
-  ["Int10-vs-SP6/leveling"] = "SIDEGRADE|-0.7261|0.2557|spell base damage low|spell power|leveling",
-  ["Int10-vs-SP6/dungeon"] = "SIDEGRADE|-0.7261|0.2557|spell base damage low|spell power|dungeon",
-  ["Int10-vs-SP6/raid"] = "SIDEGRADE|-0.7261|0.2557|spell base damage low|spell power|raid",
+  ["Int10/leveling"] = "SIDEGRADE|0.3883|0.1843|Arcane Blast SP/Int low|spell crit|leveling",
+  ["Int10/dungeon"] = "SIDEGRADE|0.3883|0.1843|Arcane Blast SP/Int low|spell crit|dungeon",
+  ["Int10/raid"] = "SIDEGRADE|0.3883|0.1843|Arcane Blast SP/Int low|spell crit|raid",
+  ["Int10-vs-SP6/leveling"] = "SIDEGRADE|-0.5335|0.2046|spell base damage low|spell power|leveling",
+  ["Int10-vs-SP6/dungeon"] = "SIDEGRADE|-0.5335|0.2046|spell base damage low|spell power|dungeon",
+  ["Int10-vs-SP6/raid"] = "SIDEGRADE|-0.5335|0.2046|spell base damage low|spell power|raid",
   ["Heal22/leveling"] = "nil|moves_unpriced|the pair moves Healing, which the caster DPS model does not price",
   ["Heal22/dungeon"] = "nil|moves_unpriced|the pair moves Healing, which the caster DPS model does not price",
   ["Heal22/raid"] = "nil|moves_unpriced|the pair moves Healing, which the caster DPS model does not price",
@@ -557,9 +557,9 @@ local PARITY = {
 -- (20 pairs x 9 profiles x 3 contexts = 540 cells) updated for T-08
 -- (DoT share perturbations moved from dCritPct/dInt to dHastePct, changing
 -- Haste10 band/bandSource for DoT-bearing specs; 36 MAGE fire cells unchanged).
--- Re-pinned for SHM-10 (elemental critMult 1.95 -> 2.00), Warlock demo critMult 1.75 -> 1.90,
--- and B3-01 (Shaman elemental intPerCrit60 59.5 -> 59.2, Druid balance 60.0 -> 59.9).
-local GRID_HASH, GRID_LEN = 1195054939, 37920
+-- Re-pinned for Batch 3 PR 3 (B3-16..B3-20: Mage school splits, critMult 2.00/2.10,
+-- Arcane Blast spPerInt 0.36/0.12, arcane intMult 1.10).
+local GRID_HASH, GRID_LEN = 761097272, 37866
 do
   local PAIRS = {
     { "SP10", { SpellPower = 10 }, {} },
@@ -713,7 +713,7 @@ do
     "D. F2: the judge's own state is recorded as SIDEGRADE (got "
       .. tostring(d and d.casterAuthority and d.casterAuthority.judgeState) .. ")")
   local t2, c2, d2 = decide({ Intellect = 10 }, { SpellPower = 6 }, sFire)
-  check(t2 == "NOT_UPGRADE" and c2 == "net loss (caster DPS -0.7%)",
+  check(t2 == "NOT_UPGRADE" and c2 == "net loss (caster DPS -0.5%)",
     "D. F2: fire Int 10 vs SpellPower 6 is a net loss under A2 (got " .. fmt(t2, c2) .. ")")
   check(type(d2) == "table" and d2.casterAuthority and d2.casterAuthority.judgeState == "SIDEGRADE",
     "D. F2: judgeState is SIDEGRADE while the authority says net loss")
@@ -787,7 +787,7 @@ do
       "E. " .. prof[2] .. " Cloak vs Cape margin " .. cloakM .. "% (got "
         .. tostring(d2 and d2.casterAuthority and d2.casterAuthority.margin * 100) .. ")")
   end
-  side({ "MAGE", "fire" }, "+1.3%", "+0.6%", 1.3041, 0.5727)
+  side({ "MAGE", "fire" }, "+1.5%", "+0.7%", 1.5020914103496, 0.67155927126304)
   side({ "PRIEST", "shadow" }, "+1.4%", "+0.6%", 1.3633, 0.5974)
 
   -- The evaluate-level control: armed vs `Verdict.casterAuthority = nil`.
@@ -827,9 +827,9 @@ do
   row("SpellPower 10 vs plain (fire)", { SpellPower = 10 }, {}, sFire, "UPGRADE",
     "caster DPS +1.5%", 1.5331, 0.4254, "UPGRADE")
   row("Crit 1% vs plain (fire)", { Crit = 14 }, {}, sFire, "UPGRADE",
-    "caster DPS +1.0%", 0.9502, 0.1245, "SIDEGRADE")
+    "caster DPS +1.0%", 0.9909909910, 0.1234110823, "SIDEGRADE")
   row("Crit 2% vs plain (fire)", { Crit = 28 }, {}, sFire, "UPGRADE",
-    "caster DPS +1.9%", 1.9005, 0.2491, "UPGRADE")
+    "caster DPS +2.0%", 1.9819819820, 0.2468221646, "UPGRADE")
   row("Haste 10 vs plain (fire)", { Haste = 10 }, {}, sFire, "UPGRADE",
     "caster DPS +0.8%", 0.8267, 0.1340, "SIDEGRADE")
   row("Haste 10 vs plain (affliction)",
@@ -848,14 +848,14 @@ do
   row("Hit 20 vs SpellPower 12 (fire, dungeon)", { Hit = 20 }, { SpellPower = 12 }, sFireDun,
     "NOT_UPGRADE", "about even (caster DPS +0.2% · band ±0.5%)", 0.1842, 0.5210, "SIDEGRADE")
   row("Intellect 10 vs plain (fire)", { Intellect = 10 }, {}, sFire, "UPGRADE",
-    "caster DPS +0.2%", 0.1956, 0.0587, "SIDEGRADE")
+    "caster DPS +0.4%", 0.3882909060, 0.1843483251, "SIDEGRADE")
   row("Intellect 10 vs SpellPower 6 (fire)", { Intellect = 10 }, { SpellPower = 6 }, sFire,
-    "NOT_UPGRADE", "net loss (caster DPS -0.7%)", -0.7261, 0.2557, "SIDEGRADE")
+    "NOT_UPGRADE", "net loss (caster DPS -0.5%)", -0.5334507194, 0.2046157601, "SIDEGRADE")
   row("Crit 1% vs Haste 1% (fire)", { Crit = 14 }, { Haste = 10 }, sFire, "NOT_UPGRADE",
-    "about even (caster DPS +0.1% · band ±0.1%)", 0.1156, 0.1352, "SIDEGRADE")
+    "about even (caster DPS +0.2% · band ±0.1%)", 0.1560722393, 0.1352, "SIDEGRADE")
   row("Spirit 5 + Intellect 5 vs plain (fire)", { Spirit = 5, Intellect = 5 }, {}, sFire,
-    "UPGRADE", "caster DPS +0.1% (Spirit not measured for casters)",
-    0.0978, 0.0293, "SIDEGRADE")
+    "UPGRADE", "caster DPS +0.2% (Spirit not measured for casters)",
+    0.1940516531, 0.0920803626, "SIDEGRADE")
   -- S3C-AC9: Healing excess.
   row("Healing 6 + SpellDamage 11 (fire)", { Healing = 6, SpellDamage = 11 }, {}, sFire,
     "UPGRADE", "caster DPS +1.7%", 1.6864, 0.4680, "UPGRADE")
@@ -896,9 +896,9 @@ do
     { "DRUID", "balance", "NOT_UPGRADE",
       "net loss (caster DPS -0.2%) (Shadow Power not measured for casters)", -0.1773527121, 0.0532058136 },
     { "MAGE", "arcane", "NOT_UPGRADE",
-      "net loss (caster DPS -0.1%) (Shadow Power not measured for casters)", -0.1256, 0.0377 },
+      "net loss (caster DPS -0.9%) (Shadow Power not measured for casters)", -0.8964430648, 0.2302154868 },
     { "MAGE", "fire", "NOT_UPGRADE",
-      "net loss (caster DPS -0.2%) (Shadow Power not measured for casters)", -0.1956, 0.0587 },
+      "net loss (caster DPS -0.4%) (Shadow Power not measured for casters)", -0.3875405069, 0.1835979260 },
     { "MAGE", "frost", "NOT_UPGRADE",
       "net loss (caster DPS -0.2%) (Shadow Power not measured for casters)", -0.1871, 0.0561 },
     { "WARLOCK", "affliction", "UPGRADE", "caster DPS +3.1%", 3.0775, 0.8763 },
@@ -1448,13 +1448,13 @@ do
   exact("4 SpellPower 21 vs 20 + Crit 2%, fire", { SpellPower = 21 }, { SpellPower = 20, Crit = 28 },
     sFire, "NOT_UPGRADE", "Not an upgrade — net loss (caster DPS -1.8%)")
   exact("5 Intellect 10 vs SpellPower 6, fire", { Intellect = 10 }, { SpellPower = 6 }, sFire,
-    "NOT_UPGRADE", "Not an upgrade — net loss (caster DPS -0.7%)")
+    "NOT_UPGRADE", "Not an upgrade — net loss (caster DPS -0.5%)")
   exact("6 Hit 20 vs SpellPower 12, fire, leveling", { Hit = 20 }, { SpellPower = 12 }, sFire,
     "NOT_UPGRADE", "Not an upgrade — net loss (caster DPS -0.8%)")
   exact("7 Hit 20 vs SpellPower 12, fire, dungeon", { Hit = 20 }, { SpellPower = 12 }, sFireDun,
     "NOT_UPGRADE", "Not an upgrade — about even (caster DPS +0.2% · band ±0.5%)")
   exact("8 Intellect 10 vs plain, fire", { Intellect = 10 }, {}, sFire,
-    "UPGRADE", "Upgrade — caster DPS +0.2%")
+    "UPGRADE", "Upgrade — caster DPS +0.4%")
   exact("9 Spirit 10 vs plain, fire", { Spirit = 10 }, {}, sFire,
     "NOT_UPGRADE", "Not an upgrade — about even (caster DPS +0.0% · band ±0.0%) (Spirit not measured for casters)")
   exact("10 FrostPower 20 vs plain, fire", { FrostPower = 20 }, {}, sFire,
@@ -1483,7 +1483,7 @@ do
   check(cAbout:find("\194\183", 1, true) ~= nil, "M. the about-even clause uses · U+00B7")
   check(cAbout:find("\194\177", 1, true) ~= nil, "M. the about-even clause uses ± U+00B1")
   local _, cNeg = decide({ Intellect = 10 }, { SpellPower = 6 }, sFire)
-  check(cNeg:find("caster DPS -0.7%", 1, true) ~= nil, "M. a negative margin prints an ASCII hyphen")
+  check(cNeg:find("caster DPS -0.5%", 1, true) ~= nil, "M. a negative margin prints an ASCII hyphen")
   local t1, c1 = decide({ SpellPower = 10 }, {}, sFire)
   check(t1 ~= "TRADE_OFF" and not tostring(c1):find("trade", 1, true),
     "M. never TRADE_OFF and never a trade-off clause (got " .. tostring(c1) .. ")")

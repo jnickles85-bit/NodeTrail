@@ -10,6 +10,7 @@
 --
 -- Closed-form finite-difference spell throughput model:
 --   EffSP(T)     = spellPower + dSpellPower + dSpellDamage + sum(dSchool * schoolShare)
+--                  + dInt * intMult * spPerInt
 --   HitDmg(T)    = baseDmg(level) + EffSP(T) * coeff
 --   HitFactor(T) = (100 - clamp(baseMiss(ctx) - spellHit%, 0, 99)) / 100
 --                  (no irreducible resist floor; 17% raid spell-hit cap vs L63 boss; 6% dungeon; 4% leveling)
@@ -49,7 +50,7 @@ end
 -- coeff: effective spell-power coefficient per cast.
 -- castTime: representative cast time in seconds.
 -- critMult: effective spell crit damage multiplier (1.5 base; 2.0 with Ele Fury /
--- Vengeance / Ice Shards / Ruin / Pandemic 3/3 + Ruin 5/5; ~2.05 Ignite).
+-- Vengeance / Arcane Mind / Ice Shards / Ruin / Pandemic 3/3 + Ruin 5/5; 2.10 Ignite).
 -- dotFrac: fraction of DPS from DoT ticks/durations and channels, which haste
 -- does not speed (Affliction, Shadow). DoT ticks DO crit in Forever 1.60.1
 -- (Pandemic / Ruin), so crit applies to the whole mix (audit 2026-12-15, F-D1).
@@ -72,21 +73,29 @@ C.SPEC_PROFILES = {
     },
   },
   MAGE = {
+    -- B3-16/19/20 (D-7 template defaults): Arcane Blast scales generic SP off
+    -- Intellect (12%/stack, up to 4 stacks = 48%); Arcane Mind 5/5 adds +10% Int
+    -- (intMult = 1.10) and lifts critMult to 2.00.
     arcane = {
       primarySchool = 7,
-      schools = { ArcanePower = 1.00 },
+      schools = { ArcanePower = 0.72, FirePower = 0.28 },
       baseDmg60 = 480, coeff = 0.85, castTime = 2.2,
-      critMult = 1.65, dotFrac = 0.05, intPerCrit60 = 59.5,
+      critMult = 2.00, dotFrac = 0.05, intPerCrit60 = 59.5,
+      spPerInt = 0.36, spPerIntLow = 0.24, spPerIntHigh = 0.48, intMult = 1.10,
     },
+    -- B3-17/19/20 (D-7 template defaults): Fire weaves ~1-stack Arcane Blast
+    -- (12% generic SP/Int) and carries Ignite 5/5 (critMult = 2.10).
     fire = {
       primarySchool = 3,
-      schools = { FirePower = 1.00 },
+      schools = { FirePower = 0.82, ArcanePower = 0.18 },
       baseDmg60 = 680, coeff = 1.00, castTime = 3.0,
-      critMult = 2.05, dotFrac = 0.05, intPerCrit60 = 59.5,
+      critMult = 2.10, dotFrac = 0.05, intPerCrit60 = 59.5,
+      spPerInt = 0.12, spPerIntLow = 0.00, spPerIntHigh = 0.18,
     },
+    -- B3-18: Frost damage is pure Frost (Verdict half lives separately).
     frost = {
       primarySchool = 5,
-      schools = { FrostPower = 0.90, ArcanePower = 0.10 },
+      schools = { FrostPower = 1.00 },
       baseDmg60 = 535, coeff = 0.814, castTime = 2.5,
       critMult = 2.00, dotFrac = 0.00, intPerCrit60 = 59.5,
     },
@@ -611,7 +620,9 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
     end
   end
 
-  local effSP = cs.spellPower + d.dSpellPower + dSchoolSP
+  local effSpPerInt = (p.spPerInt ~= nil) and p.spPerInt or (cs.spPerInt or prof.spPerInt or 0)
+  local dIntSp = d.dInt * (prof.intMult or 1.0)
+  local effSP = cs.spellPower + d.dSpellPower + dSchoolSP + dIntSp * effSpPerInt
   if effSP < 0 then effSP = 0 end
   local hitDmg = baseDmg + effSP * prof.coeff
   if hitDmg <= 0 then return nil end
@@ -620,7 +631,7 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   -- caps ARE the context miss rates (17% raid / 6% dungeon / 4% leveling) and
   -- hit at or past the cap adds exactly nothing. The 1% floor this used to
   -- carry made every cap 3%->4%, 5%->6%, 16%->17% short of the live client.
-  local hitPct = (num(cs.hit) and cs.hit or 0) + d.dHitPct
+  local hitPct = (num(cs.hit) and cs.hit or 0) + (cs.precisionHitOffset or 0) + d.dHitPct
   if hitPct < 0 then hitPct = 0 end
   local missPct = ctx.baseMiss - hitPct
   if missPct < 0.0 then missPct = 0.0 elseif missPct > 99.0 then missPct = 99.0 end
@@ -638,7 +649,7 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   else
     local intPerCrit = prof.intPerCrit60 * (level / 60)
     if intPerCrit < 10 then intPerCrit = 10 end
-    dIntCrit = (d.dInt / intPerCrit) * intCritScale
+    dIntCrit = (dIntSp / intPerCrit) * intCritScale
   end
   local critPct = cs.crit + d.dCritPct + dIntCrit
   if critPct < 0 then critPct = 0 elseif critPct > 100 then critPct = 100 end
@@ -727,6 +738,10 @@ local function perturbations(cs, prof, d, wandCtx)
   if hasPartialSchoolMove(prof, d) then
     out[#out + 1] = { name = "school share low",  p = { schoolShift = -pt.schoolDelta } }
     out[#out + 1] = { name = "school share high", p = { schoolShift =  pt.schoolDelta } }
+  end
+  if d.dInt ~= 0 and (prof.spPerInt or 0) > 0 then
+    out[#out + 1] = { name = "Arcane Blast SP/Int low",  p = { spPerInt = prof.spPerIntLow } }
+    out[#out + 1] = { name = "Arcane Blast SP/Int high", p = { spPerInt = prof.spPerIntHigh } }
   end
   if d.dInt ~= 0 and num(cs.intCritSlope) and cs.intCritSlope > 0 then
     local meas = pt.intCritMeasured or 0.02
@@ -868,6 +883,31 @@ local function resolveCasterSetup(spec, totals)
     slope = totals.intCritSlope
   end
   effCs.intCritSlope = slope
+
+  -- B3-20: pass through calibrated spPerInt when available (never secret).
+  local spPerInt = nil
+  if type(cs) == "table" and not safeIsSecret(cs.spPerInt)
+    and num(cs.spPerInt) and cs.spPerInt > 0 then
+    spPerInt = cs.spPerInt
+  elseif type(totals.truth) == "table" and not safeIsSecret(totals.truth.spPerInt)
+    and num(totals.truth.spPerInt) and totals.truth.spPerInt > 0 then
+    spPerInt = totals.truth.spPerInt
+  end
+  effCs.spPerInt = spPerInt
+
+  -- C1-5 (D-5 / D-7): Mage Precision (spell 29438, +2% spell hit per rank, max 3).
+  -- Never subtract from sheet cs.hit; when cs.hitIncludesPrecision is true the
+  -- sheet hit already includes Precision so the offset stays 0.
+  effCs.precisionHitOffset = 0
+  if prof == C.SPEC_PROFILES.MAGE.arcane
+    or prof == C.SPEC_PROFILES.MAGE.fire
+    or prof == C.SPEC_PROFILES.MAGE.frost then
+    if effCs.hitIncludesPrecision ~= true and num(spec.magePrecisionRank) then
+      local r = math.floor(spec.magePrecisionRank)
+      if r < 0 then r = 0 elseif r > 3 then r = 3 end
+      effCs.precisionHitOffset = r * 2.0
+    end
+  end
 
   local ctxKey = (type(spec.context) == "string" and C.CONTEXTS[spec.context]) and spec.context or "leveling"
   local ctx = C.CONTEXTS[ctxKey]

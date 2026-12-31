@@ -76,11 +76,11 @@ do
   check(near(at40.margin, 0.10 / 1.10, 1e-6), "Shadowform L40 default uses 2.00 critMult (got " .. tostring(at40.margin) .. ")")
   check(near(rank0At60.margin, 0.05 / 1.05, 1e-6), "Shadowform L60 explicit rank 0 uses 1.50 critMult")
   check(near(rank1At30.margin, 0.10 / 1.10, 1e-6), "Shadowform L30 explicit rank 1 uses 2.00 critMult")
-  -- Non-shadow spec unaffected by level < 40
+  -- Non-shadow spec unaffected by level < 40 (fire critMult = 2.10, B3-19)
   local fire = C.judge({ Crit = 140 }, {},
     { class = "MAGE", weightsKey = "fire", level = 30, context = "leveling" },
     { level = 30, caster = { spellPower = 100, crit = 10, hit = 0, haste = 0, level = 30 } })
-  check(near(fire.margin, 0.105 / 1.105, 1e-6), "Non-shadow fire mage unaffected by Shadowform gate")
+  check(near(fire.margin, 0.11 / 1.11, 1e-6), "Non-shadow fire mage unaffected by Shadowform gate")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

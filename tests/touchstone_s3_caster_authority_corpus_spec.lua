@@ -372,10 +372,11 @@ print(string.format("  ALL      total %d  answered %d  fallback %d  moved %d", A
   ALL.fallback, ALL.moved))
 
 -- ── 3. The real L48 pairs per profile ───────────────────────────────────────
+-- Re-pinned Batch 3 PR 3 (B3-16..B3-20: Mage fire critMult 2.10 + spPerInt 0.12).
 local REAL = {
   ["fire"] = {
-    pads = "caster DPS +1.3% (Agility, Stamina, Armor not measured for casters)",
-    cloak = "caster DPS +0.6% (Agility, Stamina, Armor, Healing not measured for casters)",
+    pads = "caster DPS +1.5% (Agility, Stamina, Armor not measured for casters)",
+    cloak = "caster DPS +0.7% (Agility, Stamina, Armor, Healing not measured for casters)",
   },
   ["affliction"] = {
     pads = "caster DPS +1.4% (Agility, Stamina, Armor not measured for casters)",
