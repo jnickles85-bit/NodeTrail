@@ -393,7 +393,8 @@ if type(Healer.prepareScorer) == "function" then
   do
     -- Resto Shaman dungeon: fightLength = 30, window = 30, castTime = 2.5, cost60 = 420.
     -- cTime = 12.0. manaPool = 3900, regenCasting = 38 => bMana = 5040 => cMana = 12.0 == cTime.
-    local spec = { class = "SHAMAN", weightsKey = "resto", level = 60, context = "dungeon" }
+    -- (tidalFocusRank = 0, waterShieldRank = 0 to hold the exact synthetic ridge.)
+    local spec = { class = "SHAMAN", weightsKey = "resto", level = 60, context = "dungeon", tidalFocusRank = 0, waterShieldRank = 0 }
     local tot = healerTotals(60, { manaPool = 3900, bonusHealing = 400, crit = 10, haste = 0, regenCasting = 38 })
     local scorer = Healer.prepareScorer(spec, tot)
     check(type(scorer) == "table", "Healer asymmetry: prepareScorer succeeds")

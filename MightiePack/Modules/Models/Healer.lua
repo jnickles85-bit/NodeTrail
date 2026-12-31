@@ -89,13 +89,14 @@ H.SPEC_PROFILES = {
     holy = {
       baseHeal60 = 1350, cost60 = 380, castTime = 2.5, coef = 0.714,
       critMult = 1.50, critRefund = 0.70,
+      castMixFast = { castTime = 1.5, baseScale = 0.60, coefScale = 0.60, costScale = 0.50 },
       spPerSpirit = 0.0, intPerCrit60 = 59.9,
     },
   },
   SHAMAN = {
     resto = {
       baseHeal60 = 1520, cost60 = 420, castTime = 2.5, coef = 0.714,
-      critMult = 1.50, critRefund = 0.0,
+      critMult = 1.50, critRefund = 0.0, wsManaPoolRefund = 0.02,
       spPerSpirit = 0.0, intPerCrit60 = 59.2,
     },
   },
@@ -103,6 +104,8 @@ H.SPEC_PROFILES = {
     resto = {
       baseHeal60 = 1600, cost60 = 440, castTime = 2.5, coef = 0.857,
       critMult = 1.50, critRefund = 0.0,
+      hotShare = 0.55, hotShareDelta = 0.15,
+      bloomPeriodSec = 12.0, bloomScaleDelta = 0.50,
       spPerSpirit = 0.0, bloomPerSpirit = 1.0, intPerCrit60 = 59.9,
     },
   },
@@ -114,7 +117,7 @@ H.SPEC_PROFILES = {
     },
     disc = {
       baseHeal60 = 1400, cost60 = 400, castTime = 2.5, coef = 0.857,
-      critMult = 1.50, critRefund = 0.0,
+      critMult = 1.50, critRefund = 0.0, aegisPct = 0.15,
       spPerSpirit = 0.0, intPerCrit60 = 59.5,
     },
   },
@@ -145,6 +148,9 @@ H.PERTURB = {
   spirit          = 0.30, -- +/-30% Spirit casting-regen slope
   critMultHigh    = 1.65, -- talent/proc healing crit variance
   critRefund      = 0.15, -- +/-15% Illumination refund variance on Holy Paladin
+  wsLockoutSec    = 4.0,  -- Water Shield proc lockout (D-10 declared)
+  wsLockoutLow    = 2.5,  -- Water Shield short lockout bound (D-10)
+  wsLockoutHigh   = 6.0,  -- Water Shield long lockout bound (D-10)
   hasteEffLow     = 0.80, -- instant casts / GCD slightly reduce haste scaling
   hasteEffHigh    = 1.00, -- pure cast-time scaling
   levelScale      = 0.30, -- +/-30% sub-60 spell rank & Int->Crit extrapolation
@@ -228,6 +234,7 @@ H.STAMP = {
     "baseHeal60", "cost60", "castTime", "coef", "critMult", "critRefund",
     "spPerSpirit", "bloomPerSpirit", "intPerCrit60", "contexts", "perturbations", "rating units",
     "wand Shoot weight (leveling/dungeon/raid)",
+    "wsManaPoolRefund (Water Shield, D-10)",
   },
   source = "S3 design §9 (2026-12-16): Healer.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
   note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
@@ -572,6 +579,50 @@ local function effectiveSpPerSpirit(prof, level, hs)
   return num(prof.spPerSpirit) and prof.spPerSpirit or 0
 end
 
+-- Divine Aegis (D-7): Disc Priest gains 5% per rank (15% at 3/3 template
+-- assumption) of non-periodic critical heals as a capped absorb (level * 20).
+local function effectiveAegisPct(prof, hs)
+  if prof == nil then return 0 end
+  if prof == H.SPEC_PROFILES.PRIEST.disc then
+    if type(hs) == "table" and type(hs.divineAegisRank) == "number" then
+      local r = math.floor(hs.divineAegisRank)
+      if r < 0 then r = 0 elseif r > 3 then r = 3 end
+      return r * 0.05
+    end
+  end
+  return num(prof.aegisPct) and prof.aegisPct or 0
+end
+
+-- Water Shield (D-10, spell 408510, 0..1): Resto Shaman crit-refund of 2%
+-- mana pool per proc, isolated from Paladin Illumination critRefund.
+-- Active when waterShieldRank >= 1 or (nil and level >= 20); 0 when 0 or < 20.
+local function effectiveWsRefund(prof, level, hs)
+  local base = num(prof and prof.wsManaPoolRefund) and prof.wsManaPoolRefund or 0
+  if base <= 0 then return 0 end
+  local lv = num(level) and level or 60
+  if lv < 20 then return 0 end
+  if type(hs) == "table" and type(hs.waterShieldRank) == "number" then
+    return (hs.waterShieldRank >= 1) and base or 0
+  end
+  return base
+end
+
+-- Tidal Focus (spell 16179, 0..5): Resto Shaman reduces heal mana cost by
+-- 2% per rank (Dec 15: 2/4/6/8/10%). Fallback when nil: 5 at level >= 15,
+-- level - 9 for 10..14, 0 below 10.
+local function effectiveTidalFocusRank(prof, level, hs)
+  if prof ~= H.SPEC_PROFILES.SHAMAN.resto then return 0 end
+  if type(hs) == "table" and type(hs.tidalFocusRank) == "number" then
+    local r = math.floor(hs.tidalFocusRank)
+    if r < 0 then r = 0 elseif r > 5 then r = 5 end
+    return r
+  end
+  local lv = num(level) and level or 60
+  if lv >= 15 then return 5 end
+  if lv >= 10 then return math.floor(lv) - 9 end
+  return 0
+end
+
 local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   p = p or {}
   local level = num(hs.level) and hs.level or 60
@@ -580,6 +631,10 @@ local function computeOutput(hs, prof, ctx, d, p, wandCtx)
 
   local baseHeal = prof.baseHeal60 * levelFactor * (p.baseScale or 1.0)
   local cost = prof.cost60 * levelFactor * (p.costScale or 1.0)
+  local tfRank = effectiveTidalFocusRank(prof, level, hs)
+  if tfRank > 0 then
+    cost = cost * (1.0 - 0.02 * tfRank)
+  end
   if baseHeal <= 0 or cost <= 0 then return nil end
 
   local coef = prof.coef * (p.coefScale or 1.0)
@@ -603,12 +658,16 @@ local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   local critMult = p.critMult or prof.critMult
   local critFactor = 1.0 + (critPct / 100.0) * (critMult - 1.0)
   if critFactor <= 0 then return nil end
+  local aegisPct = effectiveAegisPct(prof, hs)
+  local aegisPerCrit = (aegisPct > 0) and math.min(perCast * critMult * aegisPct, level * 20) or 0
+  local effPerCast = perCast * critFactor + (critPct / 100.0) * aegisPerCrit
 
   -- Spell Haste -> cast time
   local hastePct = (num(hs.haste) and hs.haste or 0) + d.dHastePct
   if hastePct < 0 then hastePct = 0 end
   local hasteEff = p.hasteEff or 0.90
-  local castSec = prof.castTime / (1.0 + (hastePct / 100.0) * hasteEff)
+  local baseCast = p.castTime or prof.castTime
+  local castSec = baseCast / (1.0 + (hastePct / 100.0) * hasteEff)
   if castSec <= 0.5 then castSec = 0.5 end
 
   local fightLen = ctx.fightLength * (p.fightScale or 1.0)
@@ -627,6 +686,14 @@ local function computeOutput(hs, prof, ctx, d, p, wandCtx)
   local regen = (num(hs.regenCasting) and hs.regenCasting or 0) + (d.dMP5 / 5.0) + d.dSpirit * spiritSlope
   if regen < 0 then regen = 0 end
   local bMana = manaPool + regen * window
+  local wsRefund = effectiveWsRefund(prof, level, hs)
+  if wsRefund > 0 then
+    local critRate = (critPct / 100.0) / castSec
+    local wsLockout = p.wsLockoutSec or H.PERTURB.wsLockoutSec
+    local wsProcsPerSec = critRate / (1.0 + critRate * wsLockout)
+    local wsManaPerSec = wsProcsPerSec * (manaPool * wsRefund)
+    bMana = manaPool + (regen + wsManaPerSec) * window
+  end
 
   -- Effective mana cost per cast (Holy Paladin Illumination crit refund!)
   local refund = p.critRefund ~= nil and p.critRefund or prof.critRefund
@@ -637,23 +704,32 @@ local function computeOutput(hs, prof, ctx, d, p, wandCtx)
 
   local casts = (cTime < cMana) and cTime or cMana
   local boundBy = (cTime <= cMana) and "time" or "mana"
-  local M_heal = perCast * critFactor * casts
+  local M_heal
+  if (prof.hotShare or 0) > 0 then
+    local hsShare = p.hotShare or prof.hotShare
+    if hsShare < 0.10 then hsShare = 0.10 elseif hsShare > 0.90 then hsShare = 0.90 end
+    local castsDirect = (cTime < cMana) and cTime or cMana
+    local cTimeHot = fightLen / baseCast
+    local castsHot = (cTimeHot < cMana) and cTimeHot or cMana
+    casts = (1.0 - hsShare) * castsDirect + hsShare * castsHot
+    M_heal = casts * effPerCast
+  else
+    M_heal = effPerCast * casts
+  end
   if not num(M_heal) or M_heal <= 0 then return nil end
 
-  -- Bloom (DRUID resto only, owner ruling Dec 22, 2026): exactly ONE
-  -- HoT-expiry heal per fight, at bloomPerSpirit x the side's Spirit. It is
-  -- added to the fight total AFTER the cast product: not per cast, no coef,
-  -- no crit factor, no perturbation scaling (a fixed tooltip number, proved
-  -- in the combat log at 92 for Spirit 92). The side's Spirit is the
-  -- equipped total (`hs.spirit`, when the totals carry one) plus the pair's
-  -- delta; with no absolute Spirit on the totals it degenerates to the
-  -- delta alone, so the candidate still gains exactly dSpirit of healing.
+  -- Bloom (DRUID resto only): HoT-expiry heal scaled by fight length
+  -- (fightLen / bloomPeriodSec), at bloomPerSpirit x the side's Spirit.
+  -- Added AFTER the cast product: no coef, no crit factor. The side's Spirit
+  -- is the equipped total (`hs.spirit`, when present) plus the pair's delta.
   local bloom = 0
   local bloomRate = prof.bloomPerSpirit or 0
   if bloomRate > 0 then
     local spiritSide = (num(hs.spirit) and hs.spirit or 0) + d.dSpirit
     if spiritSide < 0 then spiritSide = 0 end
-    bloom = spiritSide * bloomRate
+    local bloomPeriod = prof.bloomPeriodSec or 12.0
+    local bloomExpirations = (fightLen / bloomPeriod) * (p.bloomScale or 1.0)
+    bloom = spiritSide * bloomRate * bloomExpirations
   end
 
   if wandCtx == nil then
@@ -702,6 +778,11 @@ local function perturbations(hs, prof, d, wandCtx)
   if d.dSpirit ~= 0 then
     out[#out + 1] = { name = "Spirit regen slope high", p = { spiritScale = 1 + pt.spirit } }
     out[#out + 1] = { name = "Spirit regen slope low",  p = { spiritScale = 1 - pt.spirit } }
+    if (prof.bloomPerSpirit or 0) > 0 then
+      local bDelta = prof.bloomScaleDelta or 0.50
+      out[#out + 1] = { name = "Bloom expiration rate high", p = { bloomScale = 1.0 + bDelta } }
+      out[#out + 1] = { name = "Bloom expiration rate low",  p = { bloomScale = 1.0 - bDelta } }
+    end
   end
   if d.dCritPct ~= 0 or d.dInt ~= 0 then
     out[#out + 1] = { name = "crit multiplier high", p = { critMult = pt.critMultHigh } }
@@ -709,10 +790,19 @@ local function perturbations(hs, prof, d, wandCtx)
       out[#out + 1] = { name = "crit mana refund low",  p = { critRefund = prof.critRefund - pt.critRefund } }
       out[#out + 1] = { name = "crit mana refund high", p = { critRefund = prof.critRefund + pt.critRefund } }
     end
+    if effectiveWsRefund(prof, level, hs) > 0 then
+      out[#out + 1] = { name = "Water Shield lockout short (D-10)", p = { wsLockoutSec = pt.wsLockoutLow } }
+      out[#out + 1] = { name = "Water Shield lockout long (D-10)",  p = { wsLockoutSec = pt.wsLockoutHigh } }
+    end
   end
   if d.dHastePct ~= 0 then
     out[#out + 1] = { name = "haste scaling low",  p = { hasteEff = pt.hasteEffLow } }
     out[#out + 1] = { name = "haste scaling high", p = { hasteEff = pt.hasteEffHigh } }
+    if (prof.hotShare or 0) > 0 then
+      local hsDelta = prof.hotShareDelta or 0.15
+      out[#out + 1] = { name = "HoT share high", p = { hotShare = prof.hotShare + hsDelta } }
+      out[#out + 1] = { name = "HoT share low",  p = { hotShare = prof.hotShare - hsDelta } }
+    end
   end
   if d.dInt ~= 0 and num(hs.intCritSlope) and hs.intCritSlope > 0 then
     local meas = pt.intCritMeasured or 0.02
@@ -725,6 +815,9 @@ local function perturbations(hs, prof, d, wandCtx)
   if wandCtx ~= nil and (d.dWandDps or 0) ~= 0 then
     out[#out + 1] = { name = "wand weight +50%", p = { wandWeightScale = 1.50 } }
     out[#out + 1] = { name = "wand weight -50%", p = { wandWeightScale = 0.50 } }
+  end
+  if type(prof.castMixFast) == "table" then
+    out[#out + 1] = { name = "Paladin cast-mix fast (FoL/Holy Shock)", p = prof.castMixFast }
   end
   return out
 end
@@ -861,6 +954,15 @@ local function resolveHealerSetup(spec, totals)
   end
   if type(spec.spiritualGuidanceRank) == "number" then
     effHs.spiritualGuidanceRank = spec.spiritualGuidanceRank
+  end
+  if type(spec.divineAegisRank) == "number" then
+    effHs.divineAegisRank = spec.divineAegisRank
+  end
+  if type(spec.waterShieldRank) == "number" then
+    effHs.waterShieldRank = spec.waterShieldRank
+  end
+  if type(spec.tidalFocusRank) == "number" then
+    effHs.tidalFocusRank = spec.tidalFocusRank
   end
 
   -- Spirit prices ONLY through a slope MEASURED on the character. Touchstone's

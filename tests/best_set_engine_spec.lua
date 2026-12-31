@@ -196,7 +196,8 @@ do
   -- Swap 1 (Chest): worn +2 Healing vs bag +35 Haste (0 Healing). Alone: cTime rises, casts stays 12.0, -2 Healing => M < baseM!
   -- Swap 2 (Legs):  worn +2 Healing vs bag +60 MP5   (0 Healing). Alone: cMana rises, casts stays 12.0, -2 Healing => M < baseM!
   -- Together: BOTH cTime and cMana rise => casts jumps and clears the whole-set gate!
-  local spec = { class = "SHAMAN", weightsKey = "resto", level = 60, context = "dungeon", clientRole = "HEALER", role = "spell" }
+  -- Synthetic cTime==cMana ridge (Tidal Focus 0, Water Shield 0 to hold exact 420 cost & 5040 bMana).
+  local spec = { class = "SHAMAN", weightsKey = "resto", level = 60, context = "dungeon", clientRole = "HEALER", role = "spell", tidalFocusRank = 0, waterShieldRank = 0 }
   local totals = healerTotals({ manaPool = 3900, bonusHealing = 400, crit = 10, haste = 0, regenCasting = 38 })
   local scorer = assert(Healer.prepareScorer(spec, totals, { unmeasured = true }))
 
@@ -225,7 +226,8 @@ end
 
 -- ── 2. Spec #2: Healer ridge (+Haste alone = 0, +MP5 alone = 0, both gain) ────
 do
-  local spec = { class = "SHAMAN", weightsKey = "resto", level = 60, context = "dungeon", clientRole = "HEALER", role = "spell" }
+  -- Synthetic cTime==cMana ridge (Tidal Focus 0, Water Shield 0 to hold exact 420 cost & 5040 bMana).
+  local spec = { class = "SHAMAN", weightsKey = "resto", level = 60, context = "dungeon", clientRole = "HEALER", role = "spell", tidalFocusRank = 0, waterShieldRank = 0 }
   local totals = healerTotals({ manaPool = 3900, bonusHealing = 400, crit = 10, haste = 0, regenCasting = 38 })
   local scorer = assert(Healer.prepareScorer(spec, totals, { unmeasured = true }))
   check(scorer.scoreDelta({ Haste = 30 }) == scorer.baseM, "Spec #2 control: +Haste alone adds 0 M at cTime==cMana")

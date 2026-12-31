@@ -100,15 +100,21 @@ end
 do
   local raidTot = makeHealerTotals(6200, 450, 14.0, 0, 35, 340, 60)
 
-  -- 1. Holy Paladin: Illumination (60% crit mana refund) makes +2% Spell Crit worth >2x Resto Shaman in Raid!
+  -- 1. Holy Paladin: Illumination (70% crit mana refund) beats Resto Shaman Water Shield in Raid,
+  --    and stays >2x Resto Shaman without Water Shield (waterShieldRank = 0).
   local hPalSp  = { class = "PALADIN", weightsKey = "holy",  context = "raid", level = 60 }
   local rShamSp = { class = "SHAMAN",  weightsKey = "resto", context = "raid", level = 60 }
+  local rShamNoWsSp = { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60, waterShieldRank = 0 }
   local rPalCrit  = H.judge({ Crit = 28 }, {}, hPalSp,  raidTot)
   local rShamCrit = H.judge({ Crit = 28 }, {}, rShamSp, raidTot)
+  local rShamNoWsCrit = H.judge({ Crit = 28 }, {}, rShamNoWsSp, raidTot)
   check(type(rPalCrit) == "table" and type(rShamCrit) == "table"
-      and rPalCrit.margin > rShamCrit.margin * 2.0,
-    "B1. Holy Paladin Illumination makes +2% Crit >2x Resto Shaman value in Raid (pal="
-      .. tostring(rPalCrit and rPalCrit.margin) .. ", sham=" .. tostring(rShamCrit and rShamCrit.margin) .. ")")
+      and type(rShamNoWsCrit) == "table"
+      and rPalCrit.margin > rShamCrit.margin
+      and rPalCrit.margin > rShamNoWsCrit.margin * 2.0,
+    "B1. Holy Paladin Illumination beats Resto Shaman Water Shield and >2x without WS in Raid (pal="
+      .. tostring(rPalCrit and rPalCrit.margin) .. ", sham=" .. tostring(rShamCrit and rShamCrit.margin)
+      .. ", shamNoWS=" .. tostring(rShamNoWsCrit and rShamNoWsCrit.margin) .. ")")
 
   -- End-to-end Verdict.evaluate: Arbitration v1 declines Crit (moves_unpriced) -> Healer v2 resolves!
   local heal1P  = { "Heal Plate", "Plate", "500 Armor",
@@ -123,9 +129,10 @@ do
       .. tostring(vPal) .. ": " .. tostring(rPal) .. ")")
 
   -- 2. Resto Shaman (no spell record -> v1 declines -> Healer v2 resolves!)
-  local rSham = H.judge({ Healing = 50 }, { Crit = 14 }, rShamSp, raidTot)
+  --    With Water Shield active, +1% Crit also refunds mana, so +60 Healing vs +1% Crit is decisive UPGRADE.
+  local rSham = H.judge({ Healing = 60 }, { Crit = 14 }, rShamSp, raidTot)
   check(type(rSham) == "table" and rSham.state == "UPGRADE" and rSham.driving == "healing",
-    "B2. Resto Shaman +50 Healing vs +1% Crit => UPGRADE driven by healing (got "
+    "B2. Resto Shaman +60 Healing vs +1% Crit => UPGRADE driven by healing (got "
       .. tostring(rSham and rSham.state) .. " / " .. tostring(rSham and rSham.driving) .. ")")
   local heal1M = { "Heal Mail", "Mail", "350 Armor",
     "Equip: Increases healing done by spells and effects by up to 21." }
