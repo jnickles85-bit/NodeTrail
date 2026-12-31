@@ -183,4 +183,14 @@ function PT.EnrichSpec(spec)
   return copy
 end
 
+-- Invalidate cached rank on talent/trait updates even when configID stays the same.
+if type(pkg) == "table" and type(pkg.WatchEvents) == "function" then
+  pkg.WatchEvents({
+    events = { "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE" },
+    onEvent = function()
+      PT.InvalidateCache()
+    end,
+  })
+end
+
 return PT

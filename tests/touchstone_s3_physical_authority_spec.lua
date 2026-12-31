@@ -340,8 +340,8 @@ do
     "A. owns is true for ROGUE combat, Off Hand Weapon (Phase 2)")
   check(PA.owns(specFor("WARRIOR", "fury", "dungeon"), "Off Hand Weapon") == true,
     "A. owns is true for WARRIOR fury, Off Hand Weapon (Phase 2)")
-  check(PA.owns(specFor("SHAMAN", "enhancement", "dungeon"), "Off Hand Weapon") == true,
-    "A. owns is true for SHAMAN enhancement, Off Hand Weapon (Phase 2)")
+  check(PA.owns(specFor("SHAMAN", "enhancement", "dungeon"), "Off Hand Weapon") == false,
+    "A. owns is false for SHAMAN enhancement, Off Hand Weapon (SHM-01)")
   -- PALADIN / SHAMAN auto-shape with role melee resolves through weightsKeyFor.
   check(PA.owns(specFor("PALADIN", false, "dungeon"), "Chest") == true,
     "A. owns resolves PALADIN role melee to ret")
@@ -552,11 +552,9 @@ do
   check(#known == 54, "B. Verdict.KNOWN is the 54-word list (got " .. #known .. ")")
   local expect = {
     arms = { 7, 43 }, fury = { 7, 43 },
-    -- ret carries the spell component (Dec 24, 2026): Intellect (Champion of
-    -- the Light, spPerInt 0.60) and SpellPower / SpellDamage (SoR + JoR +
-    -- Holy Strike) are priced for ret, like enhancement's Mental Quickness
-    -- pair -- 7 generic + 3 spell = 10 priced / 40 unmeasured / 4 refused.
-    ret = { 10, 40 }, enhancement = { 10, 40 },
+    -- ret carries the spell component (Dec 24, 2026) + HolyPower on armour (P-04):
+    -- 7 generic + 4 spell (Intellect, SpellPower, SpellDamage, HolyPower) = 11 priced / 39 unmeasured / 4 refused.
+    ret = { 11, 39 }, enhancement = { 10, 40 },
     feral_cat = { 8, 42 },
     assassination = { 7, 43 }, combat = { 7, 43 }, subtlety = { 7, 43 },
     beast_mastery = { 7, 43 }, marksmanship = { 8, 42 }, survival = { 7, 43 },
@@ -1236,8 +1234,8 @@ do
     if p[1] == "HUNTER" and PA.owns(spec, "Ranged") == true then rngTrue = rngTrue + 1 end
   end
   check(mhTrue == 11, "H. owns(spec, Main Hand) == true for all 11 physical profiles (got " .. mhTrue .. "/11)")
-  check(ohwFalse == 3, "H. owns(spec, Off Hand Weapon) == false for the 3 non-DW non-Hunter profiles (got " .. ohwFalse .. "/8)")
-  check(ohwTrue == 8, "H. owns(spec, Off Hand Weapon) == true for 5 DW melee + 3 Hunter profiles (got " .. ohwTrue .. "/11)")
+  check(ohwFalse == 4, "H. owns(spec, Off Hand Weapon) == false for the 4 non-DW non-Hunter profiles (got " .. ohwFalse .. "/8)")
+  check(ohwTrue == 7, "H. owns(spec, Off Hand Weapon) == true for 4 DW melee + 3 Hunter profiles (got " .. ohwTrue .. "/11)")
   check(rngTrue == 3, "H. owns(spec, Ranged) == true for the 3 Hunter profiles (got " .. rngTrue .. "/3)")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Main Hand") == true, "H. owns(WARRIOR arms, Main Hand) == true")
   check(PA.owns(specFor("PALADIN", "ret", "dungeon"), "Main Hand") == true, "H. owns(PALADIN ret, Main Hand) == true (Phase 1B)")
@@ -2154,6 +2152,30 @@ do
       "N. alt line = word vs item — clause with tail — deltas (got " .. altLine .. ")")
   end
   C_Item, C_TooltipInfo, CA._totals = savedC_Item, savedC_TooltipInfo, savedTotals
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- O. F-14: strict dominance requires at least one strictly greater non-ignored stat
+-- ═══════════════════════════════════════════════════════════════════════════
+do
+  -- With mocked Physical.judge returning a neutral-band positive margin (0.002,
+  -- band 0.01), identical parsed stats must NOT trigger dominance upgrade!
+  local savedJudge = P.judge
+  P.judge = function()
+    return {
+      model = "physical", state = "SIDEGRADE", margin = 0.002, band = 0.01,
+      context = "dungeon", driving = "attack power", ignored = {},
+    }
+  end
+  local tokSame, _, detSame = PA.decide({ Strength = 10 }, { Strength = 10 },
+    specFor("WARRIOR", "arms", "dungeon"), base49(), "Chest")
+  local tokGain, _, detGain = PA.decide({ Strength = 11 }, { Strength = 10 },
+    specFor("WARRIOR", "arms", "dungeon"), base49(), "Chest")
+  P.judge = savedJudge
+  check(tokSame == "NOT_UPGRADE" and type(detSame) == "table" and detSame.physicalAuthority.dominance == nil,
+    "O/F-14. zero-gain tie does not trigger strict dominance upgrade")
+  check(tokGain == "UPGRADE" and type(detGain) == "table" and detGain.physicalAuthority.dominance == "upgrade",
+    "O/F-14. positive gain tie with zero loss triggers strict dominance upgrade")
 end
 
 print(("touchstone_s3_physical_authority_spec: %d check(s), %d failed%s"):format(

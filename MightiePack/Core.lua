@@ -666,9 +666,11 @@ function pkg.ClaimSlashToken(key, token, handler, advice)
   local global = "SLASH_" .. key .. "1"
   local owner, claimants, clientOwned = slashTokenOwner(token, ourSlashGlobals)
   if owner then
-    local list = rawget(_G, "SlashCmdList")
-    if type(list) == "table" then list[key] = nil end
-    _G[global] = nil
+    if ourSlashGlobals[global] then
+      local list = rawget(_G, "SlashCmdList")
+      if type(list) == "table" then list[key] = nil end
+      _G[global] = nil
+    end
     local culprit
     if clientOwned then
       culprit = "the game (" .. owner .. ")"

@@ -1305,6 +1305,99 @@ do
     .. "(minted " .. tostring(minted) .. ", peer " .. peerId .. ")")
 end
 
+-- ── N31-W2: resolveBattleNetKey prefers exact gameAccountID over fallback ────
+do
+  local rt = seedRig()
+  local exactKey = "bn::exact"
+  local fallbackKey = "bn::fallback"
+  -- Seed both threads; fallback carries bnetAccountID = 777 but no matching
+  -- gameAccountID, exact carries gameAccountID = 777.
+  rt.store.conversations[fallbackKey] = {
+    channel = "BN",
+    displayName = "Bob",
+    bnetAccountID = 777,
+    messages = {},
+  }
+  rt.store.conversations[exactKey] = {
+    channel = "BN",
+    displayName = "Carol",
+    bnetAccountID = 888,
+    gameAccountID = 777,
+    messages = {},
+  }
+  local origResolve = Comm.ResolveGameAccountID
+  Comm.ResolveGameAccountID = function(_, conv)
+    if type(conv) == "table" and conv.gameAccountID ~= nil then
+      return conv.gameAccountID
+    end
+    return nil
+  end
+  local origForEach = W.Store.ForEachConversation
+  -- Force fallback to be visited FIRST to verify exact still wins.
+  W.Store.ForEachConversation = function(_, cb)
+    cb(fallbackKey, rt.store.conversations[fallbackKey])
+    cb(exactKey, rt.store.conversations[exactKey])
+  end
+  Comm.HandleMessage(rt, exactKey, { type = "hello", caps = 1 }, 100)
+  Comm.HandleMessage(rt, fallbackKey, { type = "hello", caps = 1 }, 100)
+  local okEv = Comm.HandleAddonEvent(rt, "BN_CHAT_MSG_ADDON", W.Comm.PREFIX, Comm.EncodeTyping(true), "WHISPER", 777)
+  check(okEv == true, "N31-W2: BN addon event resolves when exact and fallback both exist")
+  check(Comm.IsTyping(rt, exactKey) == true, "N31-W2: exact gameAccountID thread wins over earlier fallback")
+  check(Comm.IsTyping(rt, fallbackKey) == false, "N31-W2: fallback thread does not steal exact match")
+
+  -- Legacy single unresolved BN thread still matches via bnetAccountID fallback.
+  local legacyKey = "bn::legacy"
+  rt.store.conversations[legacyKey] = {
+    channel = "BN",
+    displayName = "Dan",
+    bnetAccountID = 555,
+    messages = {},
+  }
+  W.Store.ForEachConversation = function(_, cb)
+    cb(legacyKey, rt.store.conversations[legacyKey])
+  end
+  Comm.HandleMessage(rt, legacyKey, { type = "hello", caps = 1 }, 100)
+  local okLegacy = Comm.HandleAddonEvent(rt, "BN_CHAT_MSG_ADDON", W.Comm.PREFIX, Comm.EncodeTyping(true), "WHISPER", 555)
+  check(okLegacy == true and Comm.IsTyping(rt, legacyKey) == true,
+    "N31-W2: legacy unresolved BN thread still resolves via bnetAccountID fallback")
+
+  W.Store.ForEachConversation = origForEach
+  Comm.ResolveGameAccountID = origResolve
+end
+
+-- ── N31-W3: HandleMessage pairs stored lines even with pending expectations ──
+do
+  local rt, clock = seedRig()
+  -- Store a line that is already here and unpaired.
+  local key = incoming(rt, "already arrived", "Alice", 1)
+  local conv = W.Store.Find(rt.store, key)
+  -- Queue an unrelated pending identity expectation (simulating an earlier
+  -- announcement whose whisper never arrived).
+  deliver(rt, Comm.EncodeIdentity("pending-1", "never arrived"), "Alice")
+  check(type(rt.commExpect) == "table" and rt.commExpect[key] ~= nil and #rt.commExpect[key] == 1,
+    "N31-W3 setup: pending expectation is queued")
+
+  local beforeLate = (rt.commStats and rt.commStats.identitiesPairedLate) or 0
+  deliver(rt, Comm.EncodeIdentity("late-2", "already arrived"), "Alice")
+  local line = conv.messages[#conv.messages]
+  check(line.wireId == "late-2",
+    "N31-W3: identity pairs already-stored line even when an expectation is queued (got "
+      .. tostring(line.wireId) .. ")")
+  check(((rt.commStats and rt.commStats.identitiesPairedLate) or 0) == beforeLate + 1,
+    "N31-W3: identitiesPairedLate increments when late identity pairs behind pending expectation")
+
+  -- Same for manifest: two stored parts are paired and merged immediately
+  -- even while pending-1 is still queued.
+  clock.now = clock.now + 2
+  incoming(rt, "first piece", "Alice", 2)
+  W.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("second piece", "Alice", 3, "Player-1-1"))
+  deliver(rt, Comm.EncodeManifest("m-late", { "first piece", "second piece" }, "s"), "Alice")
+  local merged = conv.messages[#conv.messages]
+  check(merged.wireId == "m-late" and merged.partCount == 2 and merged.text == "first piece second piece",
+    "N31-W3: manifest pairs and merges stored parts even when an expectation is queued (got "
+      .. tostring(merged.wireId) .. " / " .. tostring(merged.text) .. ")")
+end
+
 if failed == 0 then
   print("whispers_comm_spec: ok (" .. checks .. " checks)")
 else

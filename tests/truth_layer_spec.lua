@@ -659,6 +659,89 @@ do
     "G14. TruthLayerProbeLine returns formatted status probe")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- H. F-07 MULTI-TREE C_Traits SUPPORT (ReadTalentFingerprint + readBestEffortTraits)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local savedClassTalents = rawget(_G, "C_ClassTalents")
+  local savedTraits = rawget(_G, "C_Traits")
+  local singleTreeIDs = { 10 }
+  local multiTreeIDs = { 10, SECRET, 20 }
+  local activeTrees = singleTreeIDs
+
+  rawset(_G, "C_ClassTalents", {
+    GetActiveConfigID = function() return 777 end,
+  })
+  rawset(_G, "C_Traits", {
+    GetConfigInfo = function() return { treeIDs = activeTrees } end,
+    GetGroupDisplayInfoByTreeID = function(treeID)
+      if treeID == 10 then
+        return {
+          { orderIndex = 1, groupID = 101 },
+          { orderIndex = 0, groupID = 100 },
+        }
+      elseif treeID == 20 then
+        return {
+          { orderIndex = 1, groupID = 201 },
+          { orderIndex = 0, groupID = 200 },
+        }
+      end
+      return {}
+    end,
+    GetGroupCurrencyInfo = function(_, groupIDs)
+      local spent = { [100] = 20, [101] = 5, [200] = 10, [201] = 3 }
+      local out = {}
+      for i, gid in ipairs(groupIDs) do
+        out[i] = { traitNodeGroupID = gid, currencyInfos = { { spent = spent[gid] or 0 } } }
+      end
+      return out
+    end,
+    GetTreeNodes = function(treeID)
+      if treeID == 10 then return { 300, 100 } end
+      if treeID == 20 then return { 300, 200 } end -- 300 intentionally duplicated to check dedupe
+      return {}
+    end,
+    GetNodeInfo = function(_, nid)
+      local ranks = { [100] = 2, [200] = 1, [300] = 3 }
+      return { ranksPurchased = ranks[nid] or 0 }
+    end,
+    GetTreeHash = function(treeID)
+      if treeID == 10 then return { 0x0a, 0xbc } end
+      if treeID == 20 then return { 0xde, 0x0f } end
+      return nil
+    end,
+  })
+
+  -- Single-tree output stays unchanged
+  activeTrees = singleTreeIDs
+  TL.InvalidateTalentCache()
+  check(TL.ReadTalentFingerprint(true) == "20/5",
+    "H1. single-tree ReadTalentFingerprint remains '20/5'")
+  local snap1 = TL.CollectExportSnapshot({ anonymize = true })
+  check(type(snap1) == "table" and type(snap1.spec) == "table"
+    and snap1.spec.tal == "100=2,300=3" and snap1.spec.tree == "0abc",
+    "H2. single-tree CollectExportSnapshot tal/tree unchanged (got "
+      .. tostring(snap1 and snap1.spec and snap1.spec.tal) .. " / "
+      .. tostring(snap1 and snap1.spec and snap1.spec.tree) .. ")")
+
+  -- Multi-tree output collects across both trees (skipping secret treeID) and dedupes/sorts nodes
+  activeTrees = multiTreeIDs
+  TL.InvalidateTalentCache()
+  local multiFp = TL.ReadTalentFingerprint(true)
+  check(multiFp == "20/5/10/3",
+    "H3. multi-tree ReadTalentFingerprint includes tree 10 and tree 20 (got " .. tostring(multiFp) .. ")")
+  local snap2 = TL.CollectExportSnapshot({ anonymize = true })
+  check(type(snap2) == "table" and type(snap2.spec) == "table"
+    and snap2.spec.tal == "100=2,200=1,300=3" and snap2.spec.tree == "0abc,de0f",
+    "H4. multi-tree CollectExportSnapshot tal dedupes+sorts and tree joins hashes (got "
+      .. tostring(snap2 and snap2.spec and snap2.spec.tal) .. " / "
+      .. tostring(snap2 and snap2.spec and snap2.spec.tree) .. ")")
+
+  rawset(_G, "C_ClassTalents", savedClassTalents)
+  rawset(_G, "C_Traits", savedTraits)
+  TL.InvalidateTalentCache()
+end
+
 if failed == 0 then
   print(string.format("truth_layer_spec: ok (%d checks)", checks))
 else

@@ -333,6 +333,18 @@ do
     "E. TEETH: T.ENABLED=false reverts Prot Warrior to TRADE_OFF (" .. tostring(vOff) .. "), true => " .. tostring(vOn))
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- F. F-13: NaN spec.playerDefense is ignored instead of poisoning totals
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local spNan = { class = "WARRIOR", weightsKey = "prot_defensive", context = "raid", level = 60,
+    playerDefense = 0 / 0 }
+  local tot = makeTankTotals(7200, 7500, 410, 12, 10, 15, 120)
+  local j = T.judge({ Stamina = 20 }, {}, spNan, tot)
+  check(type(j) == "table" and j.margin == j.margin and j.margin > 0,
+    "F/F-13. NaN spec.playerDefense ignored cleanly")
+end
+
 if failed == 0 then
   print(string.format("tank_arbitration_spec: %d check(s), 0 failed", checks))
   print("tank_arbitration_spec: ok")

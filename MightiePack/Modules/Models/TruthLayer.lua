@@ -456,19 +456,31 @@ function TL.ReadTalentFingerprint(fresh)
       if configID ~= nil and not safeIsSecret(configID) then
         local info = C_Traits.GetConfigInfo(configID)
         if type(info) == "table" and not safeIsSecret(info)
-          and type(info.treeIDs) == "table" and info.treeIDs[1] ~= nil then
-          local treeID = info.treeIDs[1]
+          and type(info.treeIDs) == "table" then
           local groupIDs = {}
           if type(C_Traits.GetGroupDisplayInfoByTreeID) == "function" then
-            local groupInfos = C_Traits.GetGroupDisplayInfoByTreeID(treeID)
-            if type(groupInfos) == "table" and not safeIsSecret(groupInfos) then
-              local rows = {}
-              for _, g in ipairs(groupInfos) do rows[#rows + 1] = g end
-              table.sort(rows, function(a, b)
-                return (tonumber(a.orderIndex) or 0) < (tonumber(b.orderIndex) or 0)
-              end)
-              for _, g in ipairs(rows) do
-                groupIDs[#groupIDs + 1] = g.groupID or g.id
+            local seenGroup = {}
+            for _, treeID in ipairs(info.treeIDs) do
+              if treeID ~= nil and not safeIsSecret(treeID) then
+                local groupInfos = C_Traits.GetGroupDisplayInfoByTreeID(treeID)
+                if type(groupInfos) == "table" and not safeIsSecret(groupInfos) then
+                  local rows = {}
+                  for _, g in ipairs(groupInfos) do
+                    if type(g) == "table" and not safeIsSecret(g) then
+                      rows[#rows + 1] = g
+                    end
+                  end
+                  table.sort(rows, function(a, b)
+                    return (tonumber(a.orderIndex) or 0) < (tonumber(b.orderIndex) or 0)
+                  end)
+                  for _, g in ipairs(rows) do
+                    local gid = g.groupID or g.id
+                    if gid ~= nil and not safeIsSecret(gid) and not seenGroup[gid] then
+                      seenGroup[gid] = true
+                      groupIDs[#groupIDs + 1] = gid
+                    end
+                  end
+                end
               end
             end
           end
@@ -1637,18 +1649,26 @@ local function readBestEffortTraits()
     if configID == nil or safeIsSecret(configID) then return end
     local info = C_Traits.GetConfigInfo(configID)
     if type(info) ~= "table" or safeIsSecret(info)
-      or type(info.treeIDs) ~= "table" or info.treeIDs[1] == nil then
+      or type(info.treeIDs) ~= "table" then
       return
     end
-    local treeID = info.treeIDs[1]
 
     if type(C_Traits.GetTreeNodes) == "function" and type(C_Traits.GetNodeInfo) == "function" then
-      local nodes = C_Traits.GetTreeNodes(treeID)
-      if type(nodes) == "table" and not safeIsSecret(nodes) then
-        local ids = {}
-        for _, nid in ipairs(nodes) do
-          if num(nid) and not safeIsSecret(nid) then ids[#ids + 1] = nid end
+      local ids, seen = {}, {}
+      for _, treeID in ipairs(info.treeIDs) do
+        if treeID ~= nil and not safeIsSecret(treeID) then
+          local nodes = C_Traits.GetTreeNodes(treeID)
+          if type(nodes) == "table" and not safeIsSecret(nodes) then
+            for _, nid in ipairs(nodes) do
+              if num(nid) and not safeIsSecret(nid) and not seen[nid] then
+                seen[nid] = true
+                ids[#ids + 1] = nid
+              end
+            end
+          end
         end
+      end
+      if #ids > 0 then
         table.sort(ids)
         local parts = {}
         for _, nid in ipairs(ids) do
@@ -1664,17 +1684,23 @@ local function readBestEffortTraits()
     end
 
     if type(C_Traits.GetTreeHash) == "function" then
-      local hash = C_Traits.GetTreeHash(treeID)
-      if type(hash) == "table" and not safeIsSecret(hash) and #hash > 0 then
-        local hex = {}
-        for i = 1, #hash do
-          local b = hash[i]
-          if num(b) and not safeIsSecret(b) then
-            hex[#hex + 1] = string.format("%02x", math.floor(b) % 256)
+      local treeHashes = {}
+      for _, treeID in ipairs(info.treeIDs) do
+        if treeID ~= nil and not safeIsSecret(treeID) then
+          local hash = C_Traits.GetTreeHash(treeID)
+          if type(hash) == "table" and not safeIsSecret(hash) and #hash > 0 then
+            local hex = {}
+            for i = 1, #hash do
+              local b = hash[i]
+              if num(b) and not safeIsSecret(b) then
+                hex[#hex + 1] = string.format("%02x", math.floor(b) % 256)
+              end
+            end
+            if #hex > 0 then treeHashes[#treeHashes + 1] = table.concat(hex) end
           end
         end
-        if #hex > 0 then tree = table.concat(hex) end
       end
+      if #treeHashes > 0 then tree = table.concat(treeHashes, ",") end
     end
   end)
   return tal, tree

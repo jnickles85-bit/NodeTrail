@@ -324,11 +324,11 @@ do
   local wv = T.judge({ Strength = 15 }, { Stamina = 15 },
     { class = "WARRIOR", weightsKey = "prot", context = "dungeon", level = 48 },
     { level = 48, threat = wsnap48 })
-  -- Batch A (T-03 + T-04) re-pin: warrior A1 without Agi crit double-count and with heroic_strike weaponM = 1.0.
-  check(type(wv) == "table" and near(wv.margin, 0.0137651151, 1e-9)
-    and near(wv.band, 0.0023801154, 1e-9) and wv.kit == "prot_warrior"
+  -- Batch A (T-03 + T-04) + W-10 (0.05*dStr on block value) re-pin.
+  check(type(wv) == "table" and near(wv.margin, 0.0140226937, 1e-9)
+    and near(wv.band, 0.0023718831, 1e-9) and wv.kit == "prot_warrior"
     and wv.stamp == T.WARRIOR_STAMP,
-    "B. the warrior A1 anchor is unchanged (kit prot_warrior, margin/band pinned)")
+    "B. the warrior A1 anchor matches W-10 (kit prot_warrior, margin/band pinned)")
   local t = T.weightTable("45-49", wspec)
   check(type(t) == "table" and t.kit == "prot_warrior"
     and type(t.contexts.dungeon.Block) == "number",

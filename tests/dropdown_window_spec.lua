@@ -241,6 +241,72 @@ if type(ddKeys) == "table" and type(ddKeys.menu) == "table" then
   pkg.InCombat = realInCombat
 end
 
+-- K5 (N31-A2): InCombatLockdown() blocks propagation even if pkg.InCombat
+-- answers false, throwing InCombatLockdown fails closed, and
+-- PLAYER_REGEN_ENABLED re-arms pending menus via the shared WatchEvents seam.
+do
+  local watched = nil
+  local isoPkg = {
+    InCombat = function() return false end,
+    WatchEvents = function(spec) watched = spec end,
+  }
+  local chunk, err = loadfile(root .. "/MightiePack/Theme.lua")
+  check(chunk ~= nil and err == nil, "K5 premise: Theme.lua loads cleanly")
+  if chunk then
+    local okLoad = pcall(chunk, "MightiePack", isoPkg)
+    check(okLoad, "K5 premise: Theme.lua executes in isolated pkg")
+    check(type(watched) == "table" and type(watched.onEvent) == "function",
+      "K5 Theme.lua registers a WatchEvents listener for PLAYER_REGEN_ENABLED")
+    local hasRegen = false
+    for _, ev in ipairs((watched and watched.events) or {}) do
+      if ev == "PLAYER_REGEN_ENABLED" then hasRegen = true end
+    end
+    check(hasRegen, "K5 WatchEvents listens for PLAYER_REGEN_ENABLED")
+
+    local isoT = isoPkg.Theme
+    local origICL = _G.InCombatLockdown
+
+    -- (a) InCombatLockdown returns true while pkg.InCombat returns false.
+    _G.InCombatLockdown = function() return true end
+    local ddICL = isoT.Dropdown(win, {
+      getLabel = function() return "A" end,
+      getOptions = function() return { { value = 1, label = "One" } } end,
+    })
+    check(type(ddICL) == "table" and type(ddICL.menu) == "table", "K5a premise: menu built")
+    if type(ddICL) == "table" and type(ddICL.menu) == "table" then
+      local m = ddICL.menu
+      check((m.propagateCalls or 0) == 0,
+        "K5a InCombatLockdown()=true blocks creation propagation even if pkg.InCombat()=false")
+      -- Regen fires after combat ends: menu is re-armed even without reopening.
+      _G.InCombatLockdown = function() return false end
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check(m.propagate == true and (m.propagateCalls or 0) == 1,
+        "K5a PLAYER_REGEN_ENABLED re-arms propagation on pending menu")
+      -- Escape turns propagation off and does NOT re-arm synchronously.
+      C.FireScript(m, "OnKeyDown", "ESCAPE")
+      check(m.propagate == false and (m.propagateCalls or 0) == 2,
+        "K5a Escape sets propagation false without synchronous re-arm")
+      -- Subsequent regen re-arms it.
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check(m.propagate == true and (m.propagateCalls or 0) == 3,
+        "K5a PLAYER_REGEN_ENABLED re-arms propagation after Escape")
+    end
+
+    -- (b) Throwing InCombatLockdown fails closed.
+    _G.InCombatLockdown = function() error("lockdown probe failed") end
+    local ddThrow = isoT.Dropdown(win, {
+      getLabel = function() return "B" end,
+      getOptions = function() return { { value = 1, label = "One" } } end,
+    })
+    if type(ddThrow) == "table" and type(ddThrow.menu) == "table" then
+      check((ddThrow.menu.propagateCalls or 0) == 0,
+        "K5b throwing InCombatLockdown fails closed (no propagation call)")
+    end
+
+    _G.InCombatLockdown = origICL
+  end
+end
+
 -- ── V: the vendored Settings page's own lists ────────────────────────
 W.Open("touchstone")
 SF.SelectTab("options")

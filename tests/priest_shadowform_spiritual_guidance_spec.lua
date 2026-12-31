@@ -68,12 +68,12 @@ check(C.SPEC_PROFILES.MAGE.frost.critMult == 2.00
   and C.SPEC_PROFILES.WARLOCK.affliction.critMult == 2.00
   and C.SPEC_PROFILES.WARLOCK.destruction.critMult == 2.00,
   "A2. the in-file 2.00 precedents are unchanged (frost / affliction / destruction)")
-check(C.SPEC_PROFILES.SHAMAN.elemental.critMult == 1.95
+check(C.SPEC_PROFILES.SHAMAN.elemental.critMult == 2.00
   and C.SPEC_PROFILES.DRUID.balance.critMult == 1.95
   and C.SPEC_PROFILES.MAGE.arcane.critMult == 1.65
   and C.SPEC_PROFILES.MAGE.fire.critMult == 2.05
-  and C.SPEC_PROFILES.WARLOCK.demonology.critMult == 1.75,
-  "A3. every other Caster profile's critMult is unchanged")
+  and C.SPEC_PROFILES.WARLOCK.demonology.critMult == 1.90,
+  "A3. every other Caster profile's critMult matches (SHM-10 ele 2.00, demo 1.90)")
 check(profShadow.dotFrac == 0.55 and profShadow.intPerCrit60 == 59.5
   and profShadow.baseDmg60 == 500 and profShadow.coeff == 0.80,
   "A4. shadow's other fields are unchanged (dotFrac / intPerCrit60 held at 59.5 / base / coeff)")

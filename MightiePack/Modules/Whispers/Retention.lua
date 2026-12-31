@@ -32,16 +32,19 @@ local function resolveNow(now)
   return os.time()
 end
 
--- False when maxAge is not a number, or the timestamp is unknown (nil/0):
--- unknown age is not infinite age — keep the line.
+-- False when maxAge is not a number, or the timestamp/now is unknown,
+-- non-numeric, or NaN: unknown age is not infinite age — keep the line.
 function Retention.IsExpired(timestamp, maxAgeSeconds, now)
   if type(maxAgeSeconds) ~= "number" then
     return false
   end
-  if timestamp == nil or timestamp == 0 then
+  if type(timestamp) ~= "number" or timestamp == 0 or timestamp ~= timestamp then
     return false
   end
   now = resolveNow(now)
+  if type(now) ~= "number" or now ~= now then
+    return false
+  end
   return now - timestamp > maxAgeSeconds
 end
 

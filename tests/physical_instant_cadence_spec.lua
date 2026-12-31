@@ -212,8 +212,8 @@ do
   -- Normalization speeds untouched.
   check(src:find("local sNorm = cfg.is2H and 3.3 or (cfg.isDagger and 1.7 or 2.4)", 1, true) ~= nil,
     "1d. cross-config norm speeds unchanged (3.3 / 1.7 / 2.4)")
-  check(src:find("mhNormSpeed = 2.4", 1, true) ~= nil,
-    "1d. off-hand norm speed unchanged (2.4)")
+  check(src:find("mhNormSpeed = mhIsDagger and 1.7 or 2.4", 1, true) ~= nil,
+    "1d. off-hand MH norm speed uses dagger check (1.7 / 2.4, F-02)")
   check(src:find("eqNormSpeed = is2H and 3.3 or (eqIsDagger and 1.7 or 2.4)", 1, true) ~= nil
       and src:find("candNormSpeed = is2H and 3.3 or (candIsDagger and 1.7 or 2.4)", 1, true) ~= nil,
     "1d. main-hand eq/cand norm speeds unchanged (3.3 / 1.7 / 2.4)")

@@ -281,6 +281,51 @@ check("event frame listens equipment changes",
   type(SC._eventFrame) == "table" and type(SC._eventFrame._events) == "table"
   and SC._eventFrame._events["PLAYER_EQUIPMENT_CHANGED"] == true)
 
+-- F-07: Multi-tree ReadTalentFingerprint collects groups across all treeIDs
+-- (skipping secret treeIDs) while preserving per-tree orderIndex sorting.
+do
+  local origTraits = rawget(_G, "C_Traits")
+  local SECRET_TREE = { __secret = true }
+  local origIsSecret = rawget(_G, "issecretvalue")
+  rawset(_G, "issecretvalue", function(v)
+    if v == SECRET_TREE then return true end
+    return origIsSecret and origIsSecret(v) or false
+  end)
+  rawset(_G, "C_Traits", {
+    GetConfigInfo = function() return { treeIDs = { 10, SECRET_TREE, 20 } } end,
+    GetGroupDisplayInfoByTreeID = function(treeID)
+      if treeID == 10 then
+        return {
+          { orderIndex = 1, groupID = 101 },
+          { orderIndex = 0, groupID = 100 },
+        }
+      elseif treeID == 20 then
+        return {
+          { orderIndex = 1, groupID = 201 },
+          { orderIndex = 0, groupID = 200 },
+        }
+      end
+      return {}
+    end,
+    GetGroupCurrencyInfo = function(_, groupIDs)
+      local spent = { [100] = 20, [101] = 5, [200] = 10, [201] = 3 }
+      local out = {}
+      for i, gid in ipairs(groupIDs) do
+        out[i] = { traitNodeGroupID = gid, currencyInfos = { { spent = spent[gid] or 0 } } }
+      end
+      return out
+    end,
+  })
+  SC.InvalidateTalentCache()
+  local multiFp = SC.ReadTalentFingerprint(true)
+  check("multi-tree fingerprint includes tree 10 and tree 20", multiFp == "20/5/10/3", multiFp)
+  -- Verify single-tree config stays identical
+  rawset(_G, "C_Traits", origTraits)
+  rawset(_G, "issecretvalue", origIsSecret)
+  SC.InvalidateTalentCache()
+  check("single-tree fingerprint remains 35/0/0", SC.ReadTalentFingerprint(true) == "35/0/0")
+end
+
 if failures == 0 then
   print("spirit_cal_spec: ok")
 else

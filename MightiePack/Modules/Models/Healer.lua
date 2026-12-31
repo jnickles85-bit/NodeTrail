@@ -819,10 +819,14 @@ local function buildCandDelta(cand, eq, mode)
   }
 end
 
---- True when the profile prices Bloom (DRUID resto): Spirit then carries a
---- deterministic per-fight heal that needs no measured regen slope.
+--- True when the profile prices Spirit without a measured regen slope:
+--- Druid Resto (`bloomPerSpirit`) and Holy Priest (`spPerSpirit`, throughput
+--- only — the regen leg still reads nil `spiritSlope` as 0).
 local function bloomPriced(prof)
-  return prof ~= nil and num(prof.bloomPerSpirit) and prof.bloomPerSpirit > 0
+  return prof ~= nil and (
+    (num(prof.bloomPerSpirit) and prof.bloomPerSpirit > 0) or
+    (num(prof.spPerSpirit) and prof.spPerSpirit > 0)
+  )
 end
 
 local function resolveHealerSetup(spec, totals)

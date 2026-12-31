@@ -509,7 +509,7 @@ do
       and resFuryTo2H.eval.cp.pHit > resFuryTo2H.eval.ep.pHit,
     "1c. Fury Warrior DW -> 2H drops 19% DW white miss penalty (cp.pHit > ep.pHit)")
 
-  -- Enhancement Shaman: 2H -> DW and DW -> 2H
+  -- Enhancement Shaman (SHM-01): canDW = false, so 2H -> DW bundle is NOT proposed
   local spEnh = physSpec("SHAMAN", "enhancement", "dungeon", 60, "Enhancement")
   local totEnh2H = physTotals({ attackPower = 900, weaponDps = 40.0, weaponSpeed = 3.3, crit = 14, hit = 5 })
   local resEnhToDW = BS.FindBestSet({
@@ -517,11 +517,11 @@ do
     wornBySlot = { [16] = wornMed2H },
     bagItems = { bagFuryMH, bagFuryOH },
   })
-  local e16, e17 = findSwap(resEnhToDW, 16), findSwap(resEnhToDW, 17)
-  check(resEnhToDW.status == "proposal" and e16 ~= nil and e16.id == 30302
-      and e17 ~= nil and e17.id == 30303 and e17.unequip ~= true,
-    "1c. Enhancement Shaman mediocre 2H -> strong DW bundle")
+  local e17 = findSwap(resEnhToDW, 17)
+  check(e17 == nil,
+    "1c. Enhancement Shaman (canDW = false, SHM-01) does not propose DW off-hand weapon bundle")
 
+  -- Enhancement Shaman (SHM-01): worn OH weapon locks slot 17 (canDW = false)
   local totEnhDW = physTotals({
     attackPower = 900, weaponDps = 35.0, weaponSpeed = 2.4,
     ohWeaponDps = 30.0, ohWeaponSpeed = 1.8, crit = 14, hit = 2,
@@ -531,11 +531,8 @@ do
     wornBySlot = { [16] = wornWeakMH, [17] = wornWeakOH },
     bagItems = { bagStrong2H },
   })
-  local e2h16, e2h17 = findSwap(resEnhTo2H, 16), findSwap(resEnhTo2H, 17)
-  check(resEnhTo2H.status == "proposal" and e2h16 ~= nil and e2h16.id == 30306
-      and e2h17 ~= nil and e2h17.unequip == true and e2h17.id == nil
-      and resEnhTo2H.eval.cp.pHit > resEnhTo2H.eval.ep.pHit,
-    "1c. Enhancement Shaman weak DW -> strong 2H + slot 17 unequip + DW miss penalty drops")
+  check(resEnhTo2H.lockedSlots[17] ~= nil,
+    "1c. Enhancement Shaman (canDW = false, SHM-01) locks worn OH weapon in slot 17")
 
   -- Arms Warrior & Ret Paladin: 2H -> 1H+Shield/Holdable, 1H+Shield -> 2H + unequip 17, NEVER OH weapon
   local wornWeak1H = {
@@ -960,7 +957,7 @@ do
     { spec = physSpec("ROGUE",   "assassination", "dungeon", 60), want = true, label = "Assassination Rogue" },
     { spec = physSpec("ROGUE",   "combat", "dungeon", 60),    want = true,  label = "Combat Rogue" },
     { spec = physSpec("ROGUE",   "subtlety", "dungeon", 60),  want = true,  label = "Subtlety Rogue" },
-    { spec = physSpec("SHAMAN",  "enhancement", "dungeon", 60), want = true, label = "Enhancement Shaman" },
+    { spec = physSpec("SHAMAN",  "enhancement", "dungeon", 60), want = false, label = "Enhancement Shaman" },
     { spec = physSpec("HUNTER",  "beast_mastery", "dungeon", 60), want = true, label = "BM Hunter" },
     { spec = physSpec("WARRIOR", "arms", "dungeon", 60),        want = false, label = "Arms Warrior" },
     { spec = physSpec("PALADIN", "ret",  "dungeon", 60),        want = false, label = "Ret Paladin" },

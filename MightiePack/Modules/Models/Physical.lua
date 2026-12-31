@@ -168,7 +168,7 @@ P.SPEC_PROFILES = {
     -- the school words (NaturePower / FirePower / FrostPower) stay
     -- unmeasured-named for v1: pricing them would need school shares
     -- invented on top of spellK.
-    enhancement = { apPerStr = 2, apPerAgi = 0, apPerInt = 1.0, spPerInt = 0.30, spellK = 0.10, agiPerCrit60 = 20, dualWield = false, canDW = true, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
+    enhancement = { apPerStr = 2, apPerAgi = 0, apPerInt = 1.0, spPerInt = 0.30, spellK = 0.10, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
   },
   DRUID = {
     feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, feral = true, weapon1A = true, weaponProfile = "feral_cat" },
@@ -199,7 +199,7 @@ P.SPEC_PROFILES = {
 -- cannot crit, which puts a second, lower crit ceiling under a dual-wielder.
 P.CONTEXTS = {
   leveling = { key = "leveling", label = "Leveling", yellowMiss = 5.0, dwPenalty = 19.0, dodge = 5.0, glancing = 10.0 },
-  dungeon  = { key = "dungeon",  label = "Dungeon",  yellowMiss = 6.0, dwPenalty = 19.0, dodge = 5.5, glancing = 20.0 },
+  dungeon  = { key = "dungeon",  label = "Dungeon",  yellowMiss = 6.0, dwPenalty = 19.0, dodge = 5.5, glancing = 30.0 },
   raid     = { key = "raid",     label = "Raid",     yellowMiss = 8.0, dwPenalty = 19.0, dodge = 6.5, glancing = 40.0 },
 }
 P.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
@@ -705,6 +705,7 @@ function P.ReadTotals(spec)
   local weaponSpeed = nil
   local ohWeaponDps = nil
   local ohWeaponSpeed = nil
+  local mhIsDagger = nil
   local ammoDps, ammoFromTier = nil, nil
   if isRanged then
     local aDps, aFromTier, aSecret = P.ReadAmmoDps(level or 60)
@@ -767,6 +768,32 @@ function P.ReadTotals(spec)
           local ohBase = (ap ~= nil) and (ohRawTotal - (ap / 14)) or ohRawTotal
           ohWeaponDps = (ohBase > 1) and ohBase or ohRawTotal
           ohWeaponSpeed = offSp
+        end
+      end
+    end
+    local linkFn = rawget(_G, "GetInventoryItemLink")
+    if type(linkFn) == "function" then
+      local okL, link = pcall(linkFn, "player", 16)
+      if okL then
+        if safeIsSecret(link) then
+          secret = true
+        elseif type(link) == "string" then
+          local CItem = rawget(_G, "C_Item")
+          local infoFn = (type(CItem) == "table" and type(CItem.GetItemInfoInstant) == "function")
+            and CItem.GetItemInfoInstant
+            or rawget(_G, "GetItemInfoInstant")
+          if type(infoFn) == "function" then
+            local okI, _, _, _, _, _, classID, subClassID = pcall(infoFn, link)
+            if okI then
+              if safeIsSecret(classID) or safeIsSecret(subClassID) then
+                secret = true
+              elseif classID == 2 and subClassID == 15 then
+                mhIsDagger = true
+              elseif num(classID) and num(subClassID) then
+                mhIsDagger = false
+              end
+            end
+          end
         end
       end
     end
@@ -848,6 +875,7 @@ function P.ReadTotals(spec)
     weaponSpeed = weaponSpeed,
     ohWeaponDps = ohWeaponDps,
     ohWeaponSpeed = ohWeaponSpeed,
+    mhIsDagger = mhIsDagger,
     ammoDps = ammoDps,
     ammoFromTier = ammoFromTier,
     crit = crit,
@@ -899,8 +927,8 @@ end
 --   * SpellPower / SpellDamage — priced ONLY for a profile carrying a spell
 --     component (enhancement's spellK, ret's retSpell: SoR + JoR + Holy Strike
 --     -- Dec 24, 2026, the armour-pair fix); every other profile leaves them
---     unmeasured/refused as before. (Ret's modeled-weapon HolyPower word is a
---     separate seam in wordPricedForMode.)
+--     unmeasured/refused as before.
+--   * HolyPower — priced for Ret profiles (prof.retSpell == true).
 local function wordPricedFor(word, prof)
   if PRICED_WORDS[word] then return true end
   if type(prof) ~= "table" then return false end
@@ -911,6 +939,7 @@ local function wordPricedFor(word, prof)
   if word == "SpellPower" or word == "SpellDamage" then
     return type(prof.spellK) == "number" or prof.retSpell == true
   end
+  if word == "HolyPower" then return prof.retSpell == true end
   if word == "RangedAttackPower" or word == "RangedDps" then return prof.ranged == true end
   if word == "Expertise" then return prof.ranged ~= true end
   return false
@@ -1108,7 +1137,8 @@ local function isValidWeaponCfg(cfg)
   return true
 end
 
-local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
+local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
+  if isBase == nil then isBase = (d == ZERO_DELTA) end
   p = p or {}
   local apWeight = p.apWeight or 1.0
   local critMult = p.critMult or 2.0
@@ -1223,7 +1253,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx)
     else
       local eqNorm = weaponCtx.eqNormSpeed or (weaponCtx.is2H and 3.3 or (weaponCtx.isDagger and 1.7 or 2.4))
       local candNorm = weaponCtx.candNormSpeed or eqNorm
-      local sNorm = (d == ZERO_DELTA) and eqNorm or candNorm
+      local sNorm = isBase and eqNorm or candNorm
       if p.unnormalizedAP == true then
         sNorm = sActual
       elseif p.normSpeedScale then
@@ -1393,14 +1423,17 @@ local function perturbations(phys, d, prof, weaponCtx)
       out[#out + 1] = { name = "Holy Strike cadence +25% (declared sketch)", p = { hsRateScale = 1.25 } }
       out[#out + 1] = { name = "Holy Strike cadence -25% (declared sketch)", p = { hsRateScale = 0.75 } }
     end
-    if (d.dIntRaw or 0) ~= 0 then
-      if prof.spPerIntMeasured then
-        local meas = pt.measured or 0.02
-        out[#out + 1] = { name = "Int->SP measured residual +2%", p = { cotlScale = 1 + meas } }
-        out[#out + 1] = { name = "Int->SP measured residual -2%", p = { cotlScale = 1 - meas } }
-      else
-        out[#out + 1] = { name = "Champion of the Light 5/5 -> 0/5", p = { cotlScale = 0 } }
-      end
+  end
+  -- Champion of the Light's baked 5/5 (or its TruthLayer-measured replacement)
+  -- fires whenever a Ret pair moves Intellect, even if net dSpellEff cancels
+  -- to 0 and baseline phys.spellPower is 0.
+  if type(prof) == "table" and prof.retSpell == true and (d.dIntRaw or 0) ~= 0 then
+    if prof.spPerIntMeasured then
+      local meas = pt.measured or 0.02
+      out[#out + 1] = { name = "Int->SP measured residual +2%", p = { cotlScale = 1 + meas } }
+      out[#out + 1] = { name = "Int->SP measured residual -2%", p = { cotlScale = 1 - meas } }
+    else
+      out[#out + 1] = { name = "Champion of the Light 5/5 -> 0/5", p = { cotlScale = 0 } }
     end
   end
   -- A TruthLayer-measured Intellect conversion replaces its declared talent
@@ -1479,16 +1512,16 @@ local function perturbations(phys, d, prof, weaponCtx)
 end
 
 local function evaluateContext(phys, prof, ctx, candD, zeroD, weaponCtx)
-  local c0, cp = computeOutput(phys, prof, ctx, candD, nil, weaponCtx)
-  local e0, ep = computeOutput(phys, prof, ctx, zeroD, nil, weaponCtx)
+  local c0, cp = computeOutput(phys, prof, ctx, candD, nil, weaponCtx, false)
+  local e0, ep = computeOutput(phys, prof, ctx, zeroD, nil, weaponCtx, true)
   if c0 == nil or e0 == nil then return nil end
   local margin = (c0 - e0) / e0
   if not num(margin) then return nil end
 
   local band, worst = 0, nil
   for _, item in ipairs(perturbations(phys, candD, prof, weaponCtx)) do
-    local c = computeOutput(phys, prof, ctx, candD, item.p, weaponCtx)
-    local e = computeOutput(phys, prof, ctx, zeroD, item.p, weaponCtx)
+    local c = computeOutput(phys, prof, ctx, candD, item.p, weaponCtx, false)
+    local e = computeOutput(phys, prof, ctx, zeroD, item.p, weaponCtx, true)
     if c ~= nil and e ~= nil then
       local spread = math.abs((c - e) / e - margin)
       if spread > band then band, worst = spread, item.name end
@@ -1587,7 +1620,7 @@ end
 
 local CONDITIONAL_PRICED_WORDS = {
   "FeralAttackPower", "RangedAttackPower", "RangedDps", "Expertise",
-  "Intellect", "SpellPower", "SpellDamage",
+  "Intellect", "SpellPower", "SpellDamage", "HolyPower",
 }
 
 local function buildCandDelta(cand, eq, prof, mode)
@@ -1650,8 +1683,7 @@ local function buildCandDelta(cand, eq, prof, mode)
     end
   end
   local dSpellWords = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage")
-  if type(mode) == "table" and (mode.modeledWeapon == true or mode.crossConfig == true)
-    and prof.weaponProfile == "ret" and not isStatStick and mode.weaponSlot ~= "oh" then
+  if prof.retSpell == true then
     dSpellWords = dSpellWords + delta(cand, eq, "HolyPower")
   end
   local dIntSpell = 0
@@ -1700,13 +1732,15 @@ local function buildWeaponCtx(prof, effPhys, mode, eq)
     end
     local mhDps = effPhys.weaponDps
     local mhSpeed = (num(effPhys.weaponSpeed) and effPhys.weaponSpeed > 0) and effPhys.weaponSpeed or 2.4
+    local mhIsDagger = (mode.mhIsDagger == true)
+      or (mode.mhIsDagger ~= false and effPhys.mhIsDagger == true)
     return {
       slot = "oh",
       mhDps = mhDps,
       mhSpeed = mhSpeed,
       ohDps = ohDps,
       ohSpeed = ohSpeed,
-      mhNormSpeed = 2.4,
+      mhNormSpeed = mhIsDagger and 1.7 or 2.4,
     }, nil, nil
   end
   local baseSpeed = (type(eq) == "table" and num(eq.WeaponSpeed) and eq.WeaponSpeed > 0)
@@ -1799,8 +1833,8 @@ local function resolvePhysicalSetup(spec, totals)
   -- Resolve live hit/expertise overrides from spec (unit tests or live client)
   local effPhys = {}
   for k, v in pairs(phys) do effPhys[k] = v end
-  if type(spec.playerHitPercent) == "number" then effPhys.hit = spec.playerHitPercent end
-  if type(spec.playerExpertisePercent) == "number" then effPhys.expertise = spec.playerExpertisePercent end
+  if num(spec.playerHitPercent) then effPhys.hit = spec.playerHitPercent end
+  if num(spec.playerExpertisePercent) then effPhys.expertise = spec.playerExpertisePercent end
   if effPhys.level == nil then
     effPhys.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end
@@ -1886,7 +1920,7 @@ function P.prepareScorer(spec, totals, mode)
     if wWhy ~= nil then return nil, wWhy, wCause end
   end
 
-  local baseM, baseMeta = computeOutput(effPhys, prof, ctx, ZERO_DELTA, nil, weaponCtx)
+  local baseM, baseMeta = computeOutput(effPhys, prof, ctx, ZERO_DELTA, nil, weaponCtx, true)
   if baseM == nil or not num(baseM) or baseM <= 0 then
     return nil, "the physical model could not produce a positive output", "no_output"
   end
@@ -1923,7 +1957,7 @@ function P.prepareScorer(spec, totals, mode)
   local function getPerturbedBase(item)
     local cached = baseByPerturb[item.name]
     if cached == nil then
-      local e = computeOutput(effPhys, prof, ctx, ZERO_DELTA, item.p, weaponCtx)
+      local e = computeOutput(effPhys, prof, ctx, ZERO_DELTA, item.p, weaponCtx, true)
       cached = (e ~= nil and num(e) and e > 0) and e or false
       baseByPerturb[item.name] = cached
     end
@@ -1931,17 +1965,19 @@ function P.prepareScorer(spec, totals, mode)
   end
 
   local function scoreDelta(netStatDelta)
-    local candD = type(netStatDelta) == "table"
+    local isBase = type(netStatDelta) ~= "table" or next(netStatDelta) == nil
+    local candD = (not isBase)
       and buildCandDelta(netStatDelta, EMPTY_STATS, prof, mode)
       or ZERO_DELTA
-    return computeOutput(effPhys, prof, ctx, candD, nil, weaponCtx)
+    return computeOutput(effPhys, prof, ctx, candD, nil, weaponCtx, isBase)
   end
 
   local function evaluateDelta(netStatDelta)
-    local candD = type(netStatDelta) == "table"
+    local isBase = type(netStatDelta) ~= "table" or next(netStatDelta) == nil
+    local candD = (not isBase)
       and buildCandDelta(netStatDelta, EMPTY_STATS, prof, mode)
       or ZERO_DELTA
-    local c0, cp = computeOutput(effPhys, prof, ctx, candD, nil, weaponCtx)
+    local c0, cp = computeOutput(effPhys, prof, ctx, candD, nil, weaponCtx, isBase)
     if c0 == nil then
       return nil, "the physical model could not produce a positive output", "no_output"
     end
@@ -1954,7 +1990,7 @@ function P.prepareScorer(spec, totals, mode)
     local minMargin, minSource = margin, "nominal"
     local maxMargin, maxSource = margin, "nominal"
     for _, item in ipairs(perturbations(effPhys, candD, prof, weaponCtx)) do
-      local c = computeOutput(effPhys, prof, ctx, candD, item.p, weaponCtx)
+      local c = computeOutput(effPhys, prof, ctx, candD, item.p, weaponCtx, isBase)
       local e = getPerturbedBase(item)
       if c ~= nil and e ~= nil then
         local m = (c - e) / e
