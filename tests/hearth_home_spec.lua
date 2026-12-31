@@ -210,7 +210,7 @@ do
   local secretVal = nil
   _G.InCombatLockdown = function() return combat end
   _G.issecretvalue = function(v) return secretVal ~= nil and v == secretVal end
-  _G.UnitName = function() return "Merciful" end
+  _G.UnitName = function() return "Alice" end
   _G.UnitLevel = function() return 42 end
   _G.UnitClass = function() return "Paladin", "PALADIN" end
   _G.GetGuildInfo = function() return "Hearthbound" end
@@ -240,7 +240,7 @@ do
   GR._cachedAudit = nil
   H._cachedSnapshot = nil
   local snap = H.Snapshot()
-  check(type(snap) == "table" and snap.name == "Merciful" and snap.level == 42
+  check(type(snap) == "table" and snap.name == "Alice" and snap.level == 42
       and snap.guild == "Hearthbound" and snap.zone == "Badlands" and snap.money == 487215,
     "B1. Live Snapshot captures character identity, zone, guild, and money")
   check(snap.xp.cur == 54600 and snap.xp.max == 105000 and snap.xp.turnInXP == 14500,
@@ -287,7 +287,7 @@ do
   check(type(W.HearthTab.portraitBox._filigree) == "table"
       and #W.HearthTab.portraitBox._filigree == 4,
     "C7. Portrait panel wears 4 curled antique-brass filigree corners")
-  check(W.HearthTab.charNameFS:GetText() == "Merciful",
+  check(W.HearthTab.charNameFS:GetText() == "Alice",
     "C8. Character name displays live player name")
   check(W.HearthTab.tiles.upgrades.value:GetText():find("1 ready to turn in", 1, true) ~= nil,
     "C9. Quest Upgrades tile shows live ready-to-turn-in count")

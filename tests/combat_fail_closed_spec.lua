@@ -151,7 +151,7 @@ do
     "C0. Window.HearthTab loaded through the TOC")
 
   if type(W) == "table" and type(W.HearthTab) == "table" then
-    _G.UnitName = function() return "Merciful" end
+    _G.UnitName = function() return "Alice" end
     _G.UnitLevel = function() return 42 end
     _G.UnitClass = function() return "Paladin", "PALADIN" end
     _G.GetRealZoneText = function() return "Badlands" end

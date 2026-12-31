@@ -388,13 +388,13 @@ do
 
   -- One slot at a time: each unknown is stated, each read value is
   -- painted exactly as read.
-  paint({ name = "Merciful", className = "Paladin" })
+  paint({ name = "Alice", className = "Paladin" })
   check(metaText() == "level unknown Paladin",
     "G. an unread level reads level unknown beside a read class (got: "
       .. tostring(metaText()) .. ")")
-  check(nameText() == "Merciful", "G. a read name paints as read")
+  check(nameText() == "Alice", "G. a read name paints as read")
 
-  paint({ name = "Merciful", level = 46 })
+  paint({ name = "Alice", level = 46 })
   check(metaText() == "Level 46 class unknown",
     "G. an unread class reads class unknown beside a read level (got: "
       .. tostring(metaText()) .. ")")
@@ -408,8 +408,8 @@ do
       .. tostring(metaText()) .. ")")
 
   -- Fully read, zone included: byte-identical to the pre-fix panel.
-  paint({ name = "Merciful", level = 46, className = "Paladin", zone = "Badlands" })
-  check(nameText() == "Merciful", "G. the fully-read name is unchanged")
+  paint({ name = "Alice", level = 46, className = "Paladin", zone = "Badlands" })
+  check(nameText() == "Alice", "G. the fully-read name is unchanged")
   check(metaText() == "Level 46 Paladin · Badlands",
     "G. the fully-read meta line is byte-identical to before (got: "
       .. tostring(metaText()) .. ")")
