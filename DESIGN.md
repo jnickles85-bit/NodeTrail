@@ -721,7 +721,9 @@ surface that owns it.
 
 The Whispers window is the reference build of the tonal shell. Since Amendment A1
 (PR #461, `da7a712`) its shell — header 32px, contacts rail (the drawer), composer
-footer — is the pack's own warm panel brown `windowBg` around a `panelDeep`
+footer, and the bottom tab band (32px, in the column only, under the composer and
+flush to the window's bottom edge; Card 4 Q6) — is the pack's own warm panel brown
+`windowBg` around a `panelDeep`
 transcript well, with 1px `cardLine` hairlines at every seam and `panel` /
 `cardBg` on its buttons and the "..." thread menu. The pack window proper is the
 same shell at 960 × 640: `windowBg` field + `sidebarBg` sidebar, `panel` content
@@ -1136,7 +1138,7 @@ system:
 | Step | Token | Reads as |
 |---|---|---|
 | 1 | `panelDeep` `#0E0D0C` | the well: transcript, search box, composer box, new-target strip, medallion face |
-| 2 | `windowBg` `#1B140E` @0.97 | the Whispers shell (Amendment A1): header, contacts rail (the drawer), composer footer — the pack's warm wood-deep panel |
+| 2 | `windowBg` `#1B140E` @0.97 | the Whispers shell (Amendment A1): header, contacts rail (the drawer), composer footer, bottom tab band — the pack's warm wood-deep panel |
 | 3 | `panel` `#161513` (`cardBg`) | the pack's flat chrome and cards: `T.Button` faces, the "..." thread menu panel, settings cards |
 | 4 | `panelRaised` `#201E1B` (`cardBgHover`) | a raised / hovered card |
 | 5 | `bubbleIn` `#1C1A18` | their bubble's base — one step off the well, then the sender's class over it (`bubbleWashIn` @0.20) |
@@ -1146,7 +1148,8 @@ system:
 
 - **Rules stay on the seams.** A 1px `cardLine` rule is drawn where two surfaces
   meet: under the header, above the composer footer, at the rail/pane divider
-  (`cardLine @1`), and at `@0.35` between two resting rail rows. A **bubble wears
+  (`cardLine @1`), along the tab band's top edge under the composer footer, and
+  at `@0.35` between two resting rail rows. A **bubble wears
   no rule at all** — incoming, outgoing and failed alike are one borderless fill
   on the well (the pre-#460 `cardLine @0.85` / `whisperRose @0.38` /
   `dangerMuted @0.6` rims are gone; polish #2, PR #460). Depth is tonal: the fill
