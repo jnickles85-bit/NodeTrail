@@ -28,7 +28,8 @@
 --  4. THE NAME DENYLIST (case-insensitive):
 --       Ghost Hordes, Crushin Waves, Hellswarden, GibZombie,
 --       Scorched Eternity, Mightie Stank, Jeremy Nickles,
---       Mark Warlockberg, Johnny Jerkins
+--       Mark Warlockberg, Johnny Jerkins, Merciful Mightie,
+--       Mythic Travelers
 --                                      plain substring, any case;
 --       (Whitemane is deliberately NOT listed — it is a realm name.)
 --       Stank                          WORD-BOUNDARY, so `IsTankRole`,
@@ -96,6 +97,8 @@ local DENY_PLAIN = {
   "jeremy nickles",
   "mark warlockberg",
   "johnny jerkins",
+  "merciful mightie",
+  "mythic travelers",
 }
 -- Whitemane is deliberately NOT on the denylist: it is a realm name.
 local DENY_WORD = { "stank" }   -- word-boundary: never IsTankRole / specTank

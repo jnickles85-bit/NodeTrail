@@ -291,11 +291,11 @@ end
 --   * NEVER toggle the client's who-to-UI switch (the 1.60.1 setter opens
 --     the Looking For Group panel; every thread click would pop it).
 --   * With the Who frame hidden the client answers in chat:
---       [Merciful Mightie]: Level 55 Undead Paladin <Guild> - Tirisfal Glades
+--       [Alice Smith]: Level 55 Undead Paladin <Guild> - Tirisfal Glades
 --       1 player total
---     (guildless: [Merciful Mightie]: Level 55 Undead Paladin - Zone; names
---     are First Surname — UnitName("player") is "Merciful", the who line
---     carries the full "Merciful Mightie").
+--     (guildless: [Alice Smith]: Level 55 Undead Paladin - Zone; names
+--     are First Surname — UnitName("player") is "Alice", the who line
+--     carries the full "Alice Smith").
 --   * So while OUR query is pending, a CHAT_MSG_SYSTEM message filter parses
 --     that answer line into the same answer path WHO_LIST_UPDATE uses
 --     (presence, level, race, class, guild, zone) and returns true to
