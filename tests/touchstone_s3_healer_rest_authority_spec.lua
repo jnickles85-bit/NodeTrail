@@ -575,44 +575,44 @@ local PARITY = {
   ["shaman/Spirit5/plain/leveling"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
   ["shaman/Heal10/plain/dungeon"] = "SIDEGRADE|0.5783|0.2079|base heal low|healing|dungeon",
   ["shaman/Heal20/plain/dungeon"] = "UPGRADE|1.1567|0.4158|base heal low|healing|dungeon",
-  ["shaman/Crit14/plain/dungeon"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|dungeon",
-  ["shaman/Haste10/plain/dungeon"] = "SIDEGRADE|0.0000|0.0000|nil|healing|dungeon",
-  ["shaman/MP5-10/plain/dungeon"] = "UPGRADE|2.1938|0.5484|fight length long|mana|dungeon",
-  ["shaman/Int9/plain/dungeon"] = "UPGRADE|5.0240|0.0264|Int->Crit level extrapolation +30%|mana|dungeon",
+  ["shaman/Crit14/plain/dungeon"] = "SIDEGRADE|0.5833|0.1326|fight length short|spell crit|dungeon",
+  ["shaman/Haste10/plain/dungeon"] = "SIDEGRADE|0.0232|0.7698|fight length short|mana|dungeon",
+  ["shaman/MP5-10/plain/dungeon"] = "SIDEGRADE|2.1040|2.1040|fight length short|mana|dungeon",
+  ["shaman/Int9/plain/dungeon"] = "UPGRADE|5.0501|4.9662|fight length short|mana|dungeon",
   ["shaman/SP40/plain/dungeon"] = "UPGRADE|2.3133|0.8316|base heal low|healing|dungeon",
   ["shaman/Spirit5/plain/dungeon"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
   ["shaman/Heal10/plain/raid"] = "SIDEGRADE|0.5783|0.2079|base heal low|healing|raid",
   ["shaman/Heal20/plain/raid"] = "UPGRADE|1.1567|0.4158|base heal low|healing|raid",
-  ["shaman/Crit14/plain/raid"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|raid",
-  ["shaman/Haste10/plain/raid"] = "SIDEGRADE|0.0000|0.0000|nil|healing|raid",
-  ["shaman/MP5-10/plain/raid"] = "UPGRADE|21.9378|5.4845|fight length short|mana|raid",
-  ["shaman/Int9/plain/raid"] = "UPGRADE|5.0240|0.0264|Int->Crit level extrapolation +30%|mana|raid",
+  ["shaman/Crit14/plain/raid"] = "UPGRADE|1.4197|0.2080|Water Shield lockout short (D-10)|mana|raid",
+  ["shaman/Haste10/plain/raid"] = "SIDEGRADE|0.1693|0.0321|fight length short|mana|raid",
+  ["shaman/MP5-10/plain/raid"] = "UPGRADE|15.3754|2.9118|fight length short|mana|raid",
+  ["shaman/Int9/plain/raid"] = "UPGRADE|5.2146|0.0835|Int->Crit level extrapolation -30%|mana|raid",
   ["shaman/SP40/plain/raid"] = "UPGRADE|2.3133|0.8316|base heal low|healing|raid",
   ["shaman/Spirit5/plain/raid"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
-  ["druid/Heal10/plain/leveling"] = "SIDEGRADE|0.6410|0.2218|base heal low|healing|leveling",
-  ["druid/Heal20/plain/leveling"] = "UPGRADE|1.2821|0.4436|base heal low|healing|leveling",
-  ["druid/Crit14/plain/leveling"] = "SIDEGRADE|0.4454|0.1171|crit multiplier high|spell crit|leveling",
-  ["druid/Haste10/plain/leveling"] = "SIDEGRADE|0.7836|0.0779|haste scaling low|haste|leveling",
+  ["druid/Heal10/plain/leveling"] = "SIDEGRADE|0.6405|0.2214|base heal low|healing|leveling",
+  ["druid/Heal20/plain/leveling"] = "UPGRADE|1.2810|0.4427|base heal low|healing|leveling",
+  ["druid/Crit14/plain/leveling"] = "SIDEGRADE|0.4450|0.1171|crit multiplier high|spell crit|leveling",
+  ["druid/Haste10/plain/leveling"] = "SIDEGRADE|0.3770|0.1208|HoT share high|haste|leveling",
   ["druid/MP5-10/plain/leveling"] = "SIDEGRADE|0.0000|0.0000|nil|healing|leveling",
   ["druid/Int9/plain/leveling"] = "SIDEGRADE|0.0819|0.0246|Int->Crit level extrapolation +30%|spell crit|leveling",
-  ["druid/SP40/plain/leveling"] = "UPGRADE|2.5641|0.8872|base heal low|healing|leveling",
-  ["druid/Spirit5/plain/leveling"] = "SIDEGRADE|0.0619|0.0214|base heal low|healing|leveling",
-  ["druid/Heal10/plain/dungeon"] = "SIDEGRADE|0.6439|0.2241|base heal low|healing|dungeon",
-  ["druid/Heal20/plain/dungeon"] = "UPGRADE|1.2877|0.4482|base heal low|healing|dungeon",
-  ["druid/Crit14/plain/dungeon"] = "SIDEGRADE|0.4473|0.1176|crit multiplier high|spell crit|dungeon",
+  ["druid/SP40/plain/leveling"] = "UPGRADE|2.5620|0.8854|base heal low|healing|leveling",
+  ["druid/Spirit5/plain/leveling"] = "SIDEGRADE|0.0662|0.0329|Bloom expiration rate low|healing|leveling",
+  ["druid/Heal10/plain/dungeon"] = "SIDEGRADE|0.6368|0.2184|base heal low|healing|dungeon",
+  ["druid/Heal20/plain/dungeon"] = "UPGRADE|1.2736|0.4367|base heal low|healing|dungeon",
+  ["druid/Crit14/plain/dungeon"] = "SIDEGRADE|0.4424|0.1165|crit multiplier high|spell crit|dungeon",
   ["druid/Haste10/plain/dungeon"] = "SIDEGRADE|0.0000|0.0000|nil|healing|dungeon",
-  ["druid/MP5-10/plain/dungeon"] = "UPGRADE|2.1775|0.5444|fight length long|mana|dungeon",
-  ["druid/Int9/plain/dungeon"] = "UPGRADE|4.9858|0.0259|Int->Crit level extrapolation +30%|mana|dungeon",
-  ["druid/SP40/plain/dungeon"] = "UPGRADE|2.5754|0.8963|base heal low|healing|dungeon",
-  ["druid/Spirit5/plain/dungeon"] = "SIDEGRADE|0.0390|0.0136|base heal low|healing|dungeon",
-  ["druid/Heal10/plain/raid"] = "SIDEGRADE|0.6439|0.2241|base heal low|healing|raid",
-  ["druid/Heal20/plain/raid"] = "UPGRADE|1.2877|0.4482|base heal low|healing|raid",
-  ["druid/Crit14/plain/raid"] = "SIDEGRADE|0.4473|0.1176|crit multiplier high|spell crit|raid",
+  ["druid/MP5-10/plain/dungeon"] = "UPGRADE|2.1536|0.5310|fight length short|mana|dungeon",
+  ["druid/Int9/plain/dungeon"] = "UPGRADE|4.9310|0.6699|fight length short|mana|dungeon",
+  ["druid/SP40/plain/dungeon"] = "UPGRADE|2.5471|0.8734|base heal low|healing|dungeon",
+  ["druid/Spirit5/plain/dungeon"] = "SIDEGRADE|0.0964|0.0478|Bloom expiration rate low|healing|dungeon",
+  ["druid/Heal10/plain/raid"] = "SIDEGRADE|0.5466|0.1535|base heal low|healing|raid",
+  ["druid/Heal20/plain/raid"] = "UPGRADE|1.0933|0.3069|base heal low|healing|raid",
+  ["druid/Crit14/plain/raid"] = "SIDEGRADE|0.3798|0.1019|crit multiplier high|spell crit|raid",
   ["druid/Haste10/plain/raid"] = "SIDEGRADE|0.0000|0.0000|nil|healing|raid",
-  ["druid/MP5-10/plain/raid"] = "UPGRADE|21.7753|5.4438|fight length long|mana|raid",
-  ["druid/Int9/plain/raid"] = "UPGRADE|4.9858|0.0259|Int->Crit level extrapolation +30%|mana|raid",
-  ["druid/SP40/plain/raid"] = "UPGRADE|2.5754|0.8963|base heal low|healing|raid",
-  ["druid/Spirit5/plain/raid"] = "SIDEGRADE|0.0390|0.0136|base heal low|healing|raid",
+  ["druid/MP5-10/plain/raid"] = "UPGRADE|18.4878|4.0545|fight length short|mana|raid",
+  ["druid/Int9/plain/raid"] = "UPGRADE|4.2331|0.2218|base heal low|mana|raid",
+  ["druid/SP40/plain/raid"] = "UPGRADE|2.1866|0.6139|base heal low|healing|raid",
+  ["druid/Spirit5/plain/raid"] = "SIDEGRADE|0.8277|0.3785|Bloom expiration rate low|healing|raid",
   ["holy/Heal10/plain/leveling"] = "SIDEGRADE|0.6667|0.2330|base heal low|healing|leveling",
   ["holy/Heal20/plain/leveling"] = "UPGRADE|1.3335|0.4661|base heal low|healing|leveling",
   ["holy/Crit14/plain/leveling"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|leveling",
@@ -639,26 +639,26 @@ local PARITY = {
   ["holy/Spirit5/plain/raid"] = "SIDEGRADE|0.0833|0.0291|base heal low|healing|raid",
   ["disc/Heal10/plain/leveling"] = "SIDEGRADE|0.7275|0.2494|base heal low|healing|leveling",
   ["disc/Heal20/plain/leveling"] = "UPGRADE|1.4550|0.4987|base heal low|healing|leveling",
-  ["disc/Crit14/plain/leveling"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|leveling",
+  ["disc/Crit14/plain/leveling"] = "SIDEGRADE|0.6257|0.1244|crit multiplier high|spell crit|leveling",
   ["disc/Haste10/plain/leveling"] = "SIDEGRADE|0.7930|0.0787|haste scaling low|haste|leveling",
   ["disc/MP5-10/plain/leveling"] = "SIDEGRADE|0.0000|0.0000|nil|healing|leveling",
-  ["disc/Int9/plain/leveling"] = "SIDEGRADE|0.0835|0.0250|Int->Crit level extrapolation +30%|spell crit|leveling",
+  ["disc/Int9/plain/leveling"] = "SIDEGRADE|0.1159|0.0348|Int->Crit level extrapolation -30%|spell crit|leveling",
   ["disc/SP40/plain/leveling"] = "UPGRADE|2.9100|0.9974|base heal low|healing|leveling",
   ["disc/Spirit5/plain/leveling"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
   ["disc/Heal10/plain/dungeon"] = "SIDEGRADE|0.7275|0.2494|base heal low|healing|dungeon",
   ["disc/Heal20/plain/dungeon"] = "UPGRADE|1.4550|0.4987|base heal low|healing|dungeon",
-  ["disc/Crit14/plain/dungeon"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|dungeon",
+  ["disc/Crit14/plain/dungeon"] = "SIDEGRADE|0.6257|0.1244|crit multiplier high|spell crit|dungeon",
   ["disc/Haste10/plain/dungeon"] = "SIDEGRADE|0.0000|0.0000|nil|healing|dungeon",
   ["disc/MP5-10/plain/dungeon"] = "UPGRADE|2.1938|0.5484|fight length short|mana|dungeon",
-  ["disc/Int9/plain/dungeon"] = "UPGRADE|5.0236|0.0263|Int->Crit level extrapolation +30%|mana|dungeon",
+  ["disc/Int9/plain/dungeon"] = "UPGRADE|5.0576|0.0365|Int->Crit level extrapolation -30%|mana|dungeon",
   ["disc/SP40/plain/dungeon"] = "UPGRADE|2.9100|0.9974|base heal low|healing|dungeon",
   ["disc/Spirit5/plain/dungeon"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
   ["disc/Heal10/plain/raid"] = "SIDEGRADE|0.7275|0.2494|base heal low|healing|raid",
   ["disc/Heal20/plain/raid"] = "UPGRADE|1.4550|0.4987|base heal low|healing|raid",
-  ["disc/Crit14/plain/raid"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|raid",
+  ["disc/Crit14/plain/raid"] = "SIDEGRADE|0.6257|0.1244|crit multiplier high|spell crit|raid",
   ["disc/Haste10/plain/raid"] = "SIDEGRADE|0.0000|0.0000|nil|healing|raid",
   ["disc/MP5-10/plain/raid"] = "UPGRADE|21.9378|5.4845|fight length long|mana|raid",
-  ["disc/Int9/plain/raid"] = "UPGRADE|5.0236|0.0263|Int->Crit level extrapolation +30%|mana|raid",
+  ["disc/Int9/plain/raid"] = "UPGRADE|5.0576|0.0365|Int->Crit level extrapolation -30%|mana|raid",
   ["disc/SP40/plain/raid"] = "UPGRADE|2.9100|0.9974|base heal low|healing|raid",
   ["disc/Spirit5/plain/raid"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
 }
@@ -923,19 +923,19 @@ do
   local DRUID_TS = { tail = DRUID_TAIL, ign = DRUID_IGNORED, note = DRUID_NOTE }
   local HOLY_TS = { tail = HOLY_TAIL, ign = DRUID_IGNORED, note = HOLY_NOTE }
 
-  -- §12.1 SHAMAN resto
+  -- §12.1 SHAMAN resto (re-pinned Batch 3 PR 4: Water Shield D-10 + Tidal Focus)
   runRows(PROFILES[1], {
     shield(PROFILES[1], "Wall vs Prophet", "leveling", "NOT_UPGRADE",
       "about even (healing +0.3% · band ±0.1%)", 0.2632, 0.1246, "base heal low", "healing", "SIDEGRADE", "neu"),
     shield(PROFILES[1], "Wall vs Prophet", "dungeon", "NOT_UPGRADE",
-      "net loss (healing -4.0%)", -4.0259, 0.1650, "fight length long", "mana", "NOT_UPGRADE", "neg"),
+      "net loss (healing -4.1%)", -4.0771, 1.8664, "fight length short", "mana", "NOT_UPGRADE", "neg"),
     shield(PROFILES[1], "Prophet vs Wall", "leveling", "NOT_UPGRADE",
       "net loss (healing -0.3%)", -0.2638, 0.1248, "base heal low", "healing", "SIDEGRADE", "neg"),
-    shield(PROFILES[1], "Prophet vs Wall", "dungeon", "UPGRADE",
-      "healing +4.7%", 4.6592, 0.1310, "base heal low", "mana", "UPGRADE", "pos"),
+    shield(PROFILES[1], "Prophet vs Wall", "dungeon", "NOT_UPGRADE",
+      "about even (healing +4.7% · band ±4.9%)", 4.6856, 4.9490, "fight length short", "mana", "SIDEGRADE", "neu"),
     { label = "L48 Mantle Khan vs Pads, dungeon", ctx = "dungeon", lv = 48, slot = "Shoulder", parsed = true,
       cand = KHAN, eq = PADS, tok = "NOT_UPGRADE", clause = "net loss (healing -6.0%)" .. KHAN_TAIL,
-      margin = -5.9678, band = 0.1408, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
+      margin = -5.9949, band = 5.3052, src = "fight length short", driving = "mana", js = "NOT_UPGRADE", state = "neg",
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "resto" },
     { label = "L48 Mantle Khan vs Pads, leveling", ctx = "leveling", lv = 48, slot = "Shoulder", parsed = true,
       cand = KHAN, eq = PADS, tok = "NOT_UPGRADE", clause = "net loss (healing -0.5%)" .. KHAN_TAIL,
@@ -943,7 +943,7 @@ do
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "resto" },
     { label = "L48 Cape Darktide vs Cloak, dungeon", ctx = "dungeon", lv = 48, slot = "Back", parsed = true,
       cand = CAPE, eq = CLOAK, tok = "NOT_UPGRADE", clause = "net loss (healing -3.3%)" .. KHAN_TAIL,
-      margin = -3.2517, band = 0.1657, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
+      margin = -3.2656, band = 2.7415, src = "fight length short", driving = "mana", js = "NOT_UPGRADE", state = "neg",
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "resto" },
     { label = "L47 Ring Iridium vs Vana, leveling", ctx = "leveling", lv = 47, slot = "Finger", parsed = true,
       cand = RING, eq = VANA, tok = "NOT_UPGRADE", clause = "net loss (healing -0.2%)" .. RING_TAIL,
@@ -951,22 +951,19 @@ do
       ign = RING_IGNORED, note = RING_NOTE, wk = "resto" },
   })
 
-  -- §12.2 DRUID resto — margins/bands re-pinned Dec 22, 2026 for Bloom
-  -- pricing: the fight total now includes the equipped Bloom (Spirit 95 on
-  -- the owner totals), and the shield pair's Spirit move is priced by the
-  -- Bloom leg instead of named unmeasured (DRUID_TS tail).
+  -- §12.2 DRUID resto — re-pinned Batch 3 PR 4 (B3-31 HoT share + C1-10 scaled Bloom).
   runRows(PROFILES[2], {
     shield(PROFILES[2], "Wall vs Prophet", "leveling", "NOT_UPGRADE",
-      "about even (healing +0.2% · band ±0.1%)", 0.2406, 0.1119, "base heal low", "healing", "SIDEGRADE", "neu", DRUID_TS),
+      "about even (healing +0.2% · band ±0.1%)", 0.2360, 0.1102, "base heal low", "healing", "SIDEGRADE", "neu", DRUID_TS),
     shield(PROFILES[2], "Wall vs Prophet", "dungeon", "NOT_UPGRADE",
-      "net loss (healing -4.0%)", -3.9943, 0.1638, "fight length short", "mana", "NOT_UPGRADE", "neg", DRUID_TS),
+      "net loss (healing -4.0%)", -4.0084, 0.1570, "fight length short", "mana", "NOT_UPGRADE", "neg", DRUID_TS),
     shield(PROFILES[2], "Prophet vs Wall", "leveling", "NOT_UPGRADE",
-      "net loss (healing -0.2%)", -0.2413, 0.1121, "base heal low", "healing", "SIDEGRADE", "neg", DRUID_TS),
+      "net loss (healing -0.2%)", -0.2366, 0.1104, "base heal low", "healing", "SIDEGRADE", "neg", DRUID_TS),
     shield(PROFILES[2], "Prophet vs Wall", "dungeon", "UPGRADE",
-      "healing +4.6%", 4.6189, 0.1406, "base heal low", "mana", "UPGRADE", "pos", DRUID_TS),
+      "healing +4.6%", 4.6262, 0.6928, "fight length short", "mana", "UPGRADE", "pos", DRUID_TS),
     { label = "L48 Mantle Khan vs Pads, dungeon", ctx = "dungeon", lv = 48, slot = "Shoulder", parsed = true,
-      cand = KHAN, eq = PADS, tok = "NOT_UPGRADE", clause = "net loss (healing -6.0%)" .. KHAN_TAIL,
-      margin = -5.9704, band = 0.1374, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
+      cand = KHAN, eq = PADS, tok = "NOT_UPGRADE", clause = "net loss (healing -5.9%)" .. KHAN_TAIL,
+      margin = -5.9052, band = 0.1131, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "resto" },
     { label = "L48 Cape Darktide vs Cloak, leveling", ctx = "leveling", lv = 48, slot = "Back", parsed = true,
       cand = CAPE, eq = CLOAK, tok = "NOT_UPGRADE", clause = "net loss (healing -0.6%)" .. KHAN_TAIL,
@@ -974,7 +971,7 @@ do
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "resto" },
     { label = "L47 Ring Iridium vs Vana, dungeon", ctx = "dungeon", lv = 47, slot = "Finger", parsed = true,
       cand = RING, eq = VANA, tok = "NOT_UPGRADE", clause = "net loss (healing -0.3%)" .. RING_TAIL,
-      margin = -0.2733, band = 0.0939, src = "base heal low", driving = "healing", js = "SIDEGRADE", state = "neg",
+      margin = -0.2703, band = 0.0916, src = "base heal low", driving = "healing", js = "SIDEGRADE", state = "neg",
       ign = RING_IGNORED, note = RING_NOTE, wk = "resto" },
   })
 
@@ -1012,31 +1009,31 @@ do
       ign = "", wk = "holy" },
   })
 
-  -- §12.4 PRIEST disc
+  -- §12.4 PRIEST disc (re-pinned Batch 3 PR 4: B3-09 Divine Aegis D-7)
   runRows(PROFILES[4], {
     shield(PROFILES[4], "Wall vs Prophet", "leveling", "NOT_UPGRADE",
-      "about even (healing +0.4% · band ±0.1%)", 0.3527, 0.1495, "base heal low", "healing", "SIDEGRADE", "neu"),
+      "about even (healing +0.3% · band ±0.1%)", 0.3201, 0.1494, "base heal low", "healing", "SIDEGRADE", "neu"),
     shield(PROFILES[4], "Wall vs Prophet", "dungeon", "NOT_UPGRADE",
-      "net loss (healing -3.9%)", -3.9403, 0.1651, "fight length short", "mana", "NOT_UPGRADE", "neg"),
+      "net loss (healing -4.0%)", -3.9715, 0.1651, "fight length short", "mana", "NOT_UPGRADE", "neg"),
     shield(PROFILES[4], "Prophet vs Wall", "leveling", "NOT_UPGRADE",
-      "net loss (healing -0.4%)", -0.3534, 0.1497, "base heal low", "healing", "SIDEGRADE", "neg"),
+      "net loss (healing -0.3%)", -0.3211, 0.1498, "base heal low", "healing", "SIDEGRADE", "neg"),
     shield(PROFILES[4], "Prophet vs Wall", "dungeon", "UPGRADE",
-      "healing +4.6%", 4.5652, 0.1571, "base heal low", "mana", "UPGRADE", "pos"),
+      "healing +4.6%", 4.5990, 0.1572, "base heal low", "mana", "UPGRADE", "pos"),
     { label = "L48 Mantle Khan vs Pads, dungeon", ctx = "dungeon", lv = 48, slot = "Shoulder", parsed = true,
       cand = KHAN, eq = PADS, tok = "NOT_UPGRADE", clause = "net loss (healing -6.1%)" .. KHAN_TAIL,
-      margin = -6.0689, band = 0.1685, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
+      margin = -6.1035, band = 0.1684, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "disc" },
     { label = "L48 Cape Darktide vs Cloak, dungeon", ctx = "dungeon", lv = 48, slot = "Back", parsed = true,
       cand = CAPE, eq = CLOAK, tok = "NOT_UPGRADE", clause = "net loss (healing -3.4%)" .. KHAN_TAIL,
-      margin = -3.3706, band = 0.1982, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
+      margin = -3.3884, band = 0.1982, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "disc" },
     { label = "Heal 20 vs plain, leveling", ctx = "leveling", lv = 49, cand = { Healing = 20 }, eq = {},
       slot = "Shoulder", tok = "UPGRADE", clause = "healing +1.5%",
       margin = 1.4550, band = 0.4987, src = "base heal low", driving = "healing", js = "UPGRADE", state = "pos",
       ign = "", wk = "disc" },
     { label = "Crit 1% vs Heal 6, leveling", ctx = "leveling", lv = 49, cand = { Crit = 14 }, eq = { Healing = 6 },
-      slot = "Shoulder", tok = "NOT_UPGRADE", clause = "about even (healing +0.0% · band ±0.2%)",
-      margin = 0.0122, band = 0.1503, src = "base heal low", driving = "spell crit", js = "SIDEGRADE", state = "neu",
+      slot = "Shoulder", tok = "NOT_UPGRADE", clause = "about even (healing +0.2% · band ±0.2%)",
+      margin = 0.1864, band = 0.1505, src = "base heal low", driving = "spell crit", js = "SIDEGRADE", state = "neu",
       ign = "", wk = "disc" },
   })
 
@@ -1046,12 +1043,12 @@ do
   local EVAL = {
     { p = PROFILES[1], dgClause = "net loss (healing -4.7%)" .. OWNER_TAIL,
       lvClause = "about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL },
-    { p = PROFILES[2], dgClause = "net loss (healing -4.6%)" .. DRUID_TAIL,
+    { p = PROFILES[2], dgClause = "net loss (healing -4.7%)" .. DRUID_TAIL,
       lvClause = "about even (healing +0.2% · band ±0.1%)" .. DRUID_TAIL },
     { p = PROFILES[3], dgClause = "net loss (healing -4.7%)" .. HOLY_TAIL,
       lvClause = "about even (healing +0.2% · band ±0.1%)" .. HOLY_TAIL },
     { p = PROFILES[4], dgClause = "net loss (healing -4.6%)" .. OWNER_TAIL,
-      lvClause = "about even (healing +0.4% · band ±0.1%)" .. OWNER_TAIL },
+      lvClause = "about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL },
   }
   local treeWord = { "Restoration", "Restoration", "Holy", "Discipline" }
   for i, row in ipairs(EVAL) do
@@ -1084,9 +1081,11 @@ do
     local ravL, rarL = evaluate(PROPHET_L, WALL_L, sLev, "Off Hand")
     local tail = (i == 2) and DRUID_TAIL or ((i == 3) and HOLY_TAIL or OWNER_TAIL)
     local dgWant = (i == 1 or i == 3) and ("healing +4.7%" .. tail) or ("healing +4.6%" .. tail)
-    local lvWant = "net loss (healing -" .. (i == 4 and "0.4%" or ((i == 2 or i == 3) and "0.2%") or "0.3%") .. ")" .. tail
-    check(rav == "UPGRADE" and rar == dgWant,
-      "E. evaluate " .. p.name .. " Prophet vs Wall dungeon: the authority's Upgrade (got " .. fmt(rav, rar) .. ")")
+    local dgTok = (i == 1) and "NOT_UPGRADE" or "UPGRADE"
+    if i == 1 then dgWant = "about even (healing +4.7% · band ±4.9%)" .. tail end
+    local lvWant = "net loss (healing -" .. ((i == 2 or i == 3) and "0.2%" or "0.3%") .. ")" .. tail
+    check(rav == dgTok and rar == dgWant,
+      "E. evaluate " .. p.name .. " Prophet vs Wall dungeon: the authority's " .. dgTok .. " (got " .. fmt(rav, rar) .. ")")
     check(ravL == "NOT_UPGRADE" and rarL == lvWant,
       "E. evaluate " .. p.name .. " Prophet vs Wall leveling: the authority's net loss (got " .. fmt(ravL, rarL) .. ")")
     check(type(rad) == "table" and type(rad.healerAuthority) == "table" and rad.healerFallback == nil,
@@ -1125,17 +1124,17 @@ do
   -- Int 9 dungeon: +5.02% / band 0.026% for all four (no Illumination refund —
   -- F3); the paladin row (+5.21% / 5.12%) is unchanged.
   local INT9 = {
-    { PROFILES[1], 5.0240, 0.0264, "Int->Crit level extrapolation +30%" },
-    { PROFILES[2], 4.9858, 0.0259, "Int->Crit level extrapolation +30%" }, -- Bloom + B3-01 re-pin
-    { PROFILES[3], 5.0236, 0.0263, "Int->Crit level extrapolation +30%" },
-    { PROFILES[4], 5.0236, 0.0263, "Int->Crit level extrapolation +30%" },
+    { PROFILES[1], 5.0501, 4.9662, "fight length short", "healing +5.1%" },
+    { PROFILES[2], 4.9310, 0.6699, "fight length short", "healing +4.9%" },
+    { PROFILES[3], 5.0236, 0.0263, "Int->Crit level extrapolation +30%", "healing +5.0%" },
+    { PROFILES[4], 5.0576, 0.0365, "Int->Crit level extrapolation -30%", "healing +5.1%" },
   }
   for _, r in ipairs(INT9) do
     local p = r[1]
     local t, c, d = HA.decide({ Intellect = 9 }, {}, specFor(p, "dungeon"), ownerTotals(), "Shoulder")
     local a = type(d) == "table" and d.healerAuthority or nil
-    check(t == "UPGRADE" and c == "healing +5.0%",
-      "F. " .. p.name .. " Int 9 dungeon: Upgrade — healing +5.0% (got " .. fmt(t, c) .. ")")
+    check(t == "UPGRADE" and c == r[5],
+      "F. " .. p.name .. " Int 9 dungeon: Upgrade — " .. r[5] .. " (got " .. fmt(t, c) .. ")")
     check(type(a) == "table" and near(a.margin * 100, r[2], 5e-4) and near(a.band * 100, r[3], 5e-4)
       and a.bandSource == r[4],
       "F. " .. p.name .. " Int 9 dungeon: margin " .. r[2] .. " / band " .. r[3] .. " / " .. r[4]
@@ -1155,33 +1154,52 @@ do
   -- the same Crit gain lands at 0.4454/0.1171 (leveling) and 0.4473/0.1176
   -- (dungeon/raid) — still a dominance UPGRADE, one rounding step lower.
   local CRIT1 = {
-    shaman = { clause = "healing +0.5%", m = { 0.4507, 0.4507, 0.4507 }, b = { 0.1183, 0.1183, 0.1183 } },
-    druid  = { clause = "healing +0.4%", m = { 0.4454, 0.4473, 0.4473 }, b = { 0.1171, 0.1176, 0.1176 } },
-    holy   = { clause = "healing +0.5%", m = { 0.4507, 0.4507, 0.4507 }, b = { 0.1183, 0.1183, 0.1183 } },
-    disc   = { clause = "healing +0.5%", m = { 0.4507, 0.4507, 0.4507 }, b = { 0.1183, 0.1183, 0.1183 } },
+    shaman = {
+      clause = { "healing +0.5%", "healing +0.6%", "healing +1.4%" },
+      m = { 0.4507, 0.5833, 1.4197 }, b = { 0.1183, 0.1326, 0.2080 },
+      js = { "SIDEGRADE", "SIDEGRADE", "UPGRADE" },
+    },
+    druid  = {
+      clause = { "healing +0.4%", "healing +0.4%", "healing +0.4%" },
+      m = { 0.4450, 0.4424, 0.3798 }, b = { 0.1171, 0.1165, 0.1019 },
+      js = { "SIDEGRADE", "SIDEGRADE", "SIDEGRADE" },
+    },
+    holy   = {
+      clause = { "healing +0.5%", "healing +0.5%", "healing +0.5%" },
+      m = { 0.4507, 0.4507, 0.4507 }, b = { 0.1183, 0.1183, 0.1183 },
+      js = { "SIDEGRADE", "SIDEGRADE", "SIDEGRADE" },
+    },
+    disc   = {
+      clause = { "healing +0.6%", "healing +0.6%", "healing +0.6%" },
+      m = { 0.6257, 0.6257, 0.6257 }, b = { 0.1244, 0.1244, 0.1244 },
+      js = { "SIDEGRADE", "SIDEGRADE", "SIDEGRADE" },
+    },
   }
   for _, p in ipairs(PROFILES) do
     local want = CRIT1[p.tag]
     for i, ctx in ipairs({ "leveling", "dungeon", "raid" }) do
       local t, c, d = HA.decide({ Crit = 14 }, {}, specFor(p, ctx), ownerTotals(), "Shoulder")
       local a = type(d) == "table" and d.healerAuthority or nil
-      check(t == "UPGRADE" and c == want.clause,
-        "F. " .. p.name .. " Crit 1% " .. ctx .. ": dominance UPGRADE " .. want.clause .. " (got " .. fmt(t, c) .. ")")
+      check(t == "UPGRADE" and c == want.clause[i],
+        "F. " .. p.name .. " Crit 1% " .. ctx .. ": UPGRADE " .. want.clause[i] .. " (got " .. fmt(t, c) .. ")")
       check(type(a) == "table" and near(a.margin * 100, want.m[i], 5e-4) and near(a.band * 100, want.b[i], 5e-4)
-        and a.state == "pos" and a.judgeState == "SIDEGRADE",
+        and a.state == "pos" and a.judgeState == want.js[i],
         "F. " .. p.name .. " Crit 1% " .. ctx .. ": margin " .. want.m[i] .. " / band " .. want.b[i] .. " / pos")
     end
   end
-  -- Crit 2%: +0.9013% / band 0.2367% → Upgrade everywhere for the four
-  -- (druid 0.8946% / 0.2352% after the Bloom re-pin — same +0.9% clause).
-  local CRIT2 = { shaman = { 0.9013, 0.2367 }, druid = { 0.8946, 0.2352 },
-    holy = { 0.9013, 0.2367 }, disc = { 0.9013, 0.2367 } }
+  -- Crit 2% dungeon (re-pinned Batch 3 PR 4).
+  local CRIT2 = {
+    shaman = { 1.1643, 0.2630, "healing +1.2%" },
+    druid  = { 0.8848, 0.2330, "healing +0.9%" },
+    holy   = { 0.9013, 0.2367, "healing +0.9%" },
+    disc   = { 1.2513, 0.2488, "healing +1.3%" },
+  }
   for _, p in ipairs(PROFILES) do
     local t, c, d = HA.decide({ Crit = 28 }, {}, specFor(p, "dungeon"), ownerTotals(), "Shoulder")
     local a = type(d) == "table" and d.healerAuthority or nil
-    check(t == "UPGRADE" and c == "healing +0.9%" and type(a) == "table"
+    check(t == "UPGRADE" and c == CRIT2[p.tag][3] and type(a) == "table"
       and near(a.margin * 100, CRIT2[p.tag][1], 5e-4) and near(a.band * 100, CRIT2[p.tag][2], 5e-4),
-      "F. " .. p.name .. " Crit 2% dungeon: Upgrade — healing +0.9% / band " .. CRIT2[p.tag][2] .. "% (got " .. fmt(t, c) .. ")")
+      "F. " .. p.name .. " Crit 2% dungeon: Upgrade — " .. CRIT2[p.tag][3] .. " / band " .. CRIT2[p.tag][2] .. "% (got " .. fmt(t, c) .. ")")
   end
 
   -- Heal 10 leveling: +0.6 / +0.6 / +0.7 / +0.7%.
@@ -1215,8 +1233,8 @@ do
   -- measures +21.3042% / band 5.4226% → +21.3% and a 5.4% band reading
   -- after the Bloom re-pin (Dec 22, 2026).
   local MP5R = {
-    { PROFILES[1], 21.5147, 5.4654, "healing +21.5%", "5.5%" },
-    { PROFILES[2], 21.3042, 5.4226, "healing +21.3%", "5.4%" },
+    { PROFILES[1], 14.9751, 2.9017, "healing +15.0%", "2.9%" },
+    { PROFILES[2], 18.0878, 4.0521, "healing +18.1%", "4.1%" },
     { PROFILES[3], 21.4500, 5.4625, "healing +21.5%", "5.5%" },
     { PROFILES[4], 21.4056, 5.4605, "healing +21.4%", "5.5%" },
   }
@@ -1231,32 +1249,28 @@ do
       "F. " .. p.name .. " raid MP5 10 vs Heal 6: margin " .. r[2] .. " / band " .. r[3]
         .. " (got " .. string.format("%.4f / %.4f", a and a.margin * 100 or 0, a and a.band * 100 or 0) .. ")")
   end
-  -- Dungeon MP5 10 vs Heal 6 = +1.8% (shaman, druid, holy) / +1.7% (disc),
-  -- band ~0.55% (druid margin/band re-pinned for Bloom, Dec 22, 2026).
+  -- Dungeon MP5 10 vs Heal 6 (re-pinned Batch 3 PR 4).
   local MP5D = {
-    { PROFILES[1], "healing +1.8%", 1.8392, 0.5465 },
-    { PROFILES[2], "healing +1.8%", 1.7827, 0.5423 },
-    { PROFILES[3], "healing +1.8%", 1.7850, 0.5465 },
-    { PROFILES[4], "healing +1.7%", 1.7477, 0.5465 },
+    { PROFILES[1], "NOT_UPGRADE", "about even (healing +1.7% · band ±2.1%)", 1.7497, 2.0967 },
+    { PROFILES[2], "UPGRADE", "healing +1.8%", 1.7631, 0.5307 },
+    { PROFILES[3], "UPGRADE", "healing +1.8%", 1.7850, 0.5465 },
+    { PROFILES[4], "UPGRADE", "healing +1.7%", 1.7477, 0.5465 },
   }
   for _, r in ipairs(MP5D) do
     local p = r[1]
     local t, c, d = HA.decide({ MP5 = 10 }, { Healing = 6 }, specFor(p, "dungeon"), ownerTotals(), "Shoulder")
     local a = type(d) == "table" and d.healerAuthority or nil
-    check(t == "UPGRADE" and c == r[2], "F. " .. p.name .. " dungeon MP5 10 vs Heal 6: " .. r[2]
+    check(t == r[2] and c == r[3], "F. " .. p.name .. " dungeon MP5 10 vs Heal 6: " .. r[3]
       .. " (got " .. fmt(t, c) .. ")")
-    check(type(a) == "table" and near(a.margin * 100, r[3], 5e-4) and near(a.band * 100, r[4], 2e-3),
-      "F. " .. p.name .. " dungeon MP5 10 vs Heal 6: margin " .. r[3] .. " / band ~0.55% (got "
+    check(type(a) == "table" and near(a.margin * 100, r[4], 5e-4) and near(a.band * 100, r[5], 2e-3),
+      "F. " .. p.name .. " dungeon MP5 10 vs Heal 6: margin " .. r[4] .. " / band " .. r[5] .. "% (got "
         .. string.format("%.4f / %.4f", a and a.margin * 100 or 0, a and a.band * 100 or 0) .. ")")
   end
 
-  -- Spirit 10, slope 0.10, dungeon: the `spPerSpirit` term (holy priest only)
-  -- puts the holy priest at +1.2654% against +1.0969% for shaman and disc
-  -- (regen only). The druid sits between at +1.1668%: the same regen leg
-  -- plus the Bloom leg on top (Bloom re-pin, Dec 22, 2026).
+  -- Spirit 10, slope 0.10, dungeon (re-pinned Batch 3 PR 4).
   local SPI = {
-    { PROFILES[1], 1.0969, 0.3291, "healing +1.1%", "Spirit regen slope low" },
-    { PROFILES[2], 1.1668, 0.3266, "healing +1.2%", "Spirit regen slope low" },
+    { PROFILES[1], 1.0520, 1.0520, "healing +1.1%", "fight length short" },
+    { PROFILES[2], 1.2696, 0.3230, "healing +1.3%", "Spirit regen slope low" },
     { PROFILES[3], 1.2654, 0.3296, "healing +1.3%", "Spirit regen slope high" },
     { PROFILES[4], 1.0969, 0.3291, "healing +1.1%", "Spirit regen slope high" },
   }
@@ -1274,14 +1288,13 @@ do
           tostring(a and a.bandSource)) .. ")")
   end
 
-  -- regenCasting sweep row at 12 for disc: margin 4.4490% > band 4.3655% →
-  -- still an Upgrade (the honest wide band, no cap — F3).
+  -- regenCasting sweep row at 12 for disc (re-pinned Batch 3 PR 4: Divine Aegis).
   local tD, cD, dD = HA.decide({ Intellect = 9 }, {}, specFor(PROFILES[4], "dungeon"),
     ownerTotals({ regenCasting = 12 }), "Shoulder")
   local aD = type(dD) == "table" and dD.healerAuthority or nil
-  check(tD == "UPGRADE" and cD == "healing +4.4%" and type(aD) == "table"
-    and near(aD.margin * 100, 4.4490, 5e-4) and near(aD.band * 100, 4.3655, 5e-4),
-    "F. PRIEST disc Int 9 dungeon at regen 12: still Upgrade (4.45% vs band 4.37%) (got " .. fmt(tD, cD) .. ")")
+  check(tD == "UPGRADE" and cD == "healing +4.5%" and type(aD) == "table"
+    and near(aD.margin * 100, 4.4828, 5e-4) and near(aD.band * 100, 4.3669, 5e-4),
+    "F. PRIEST disc Int 9 dungeon at regen 12: still Upgrade (4.48% vs band 4.37%) (got " .. fmt(tD, cD) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -1295,8 +1308,8 @@ end
 do
   -- Druid no-slope expectations per context: { clause, margin%, band% }.
   local DRUID_NOSLOPE = {
-    leveling = { "healing +0.1%", 0.0619, 0.0214 },
-    dungeon  = { "healing +0.0%", 0.0390, 0.0136 },
+    leveling = { "healing +0.1%", 0.0662, 0.0329 },
+    dungeon  = { "healing +0.1%", 0.0964, 0.0478 },
   }
   for _, p in ipairs(PROFILES) do
     -- No slope: unmeasured-named, dSpirit zeroed (margin 0, band 0) — except
@@ -1330,7 +1343,7 @@ do
     -- druid (Bloom) and priest holy (spPerSpirit, PRI-01) price throughput.
     local r, w, cause = H.judge({ Spirit = 5 }, {}, specFor(p, "leveling"), ownerTotals())
     if p.tag == "druid" then
-      check(type(r) == "table" and near(r.margin * 100, 0.0619, 5e-4),
+      check(type(r) == "table" and near(r.margin * 100, 0.0662, 5e-4),
         "G. DRUID resto 4-arg judge: judged on Bloom without a slope (got " .. tostring(cause) .. ")")
     elseif p.tag == "holy" then
       check(type(r) == "table" and near(r.margin * 100, 0.0833, 5e-4),
@@ -1354,11 +1367,11 @@ do
         and #a0.ignored == 0 and a0.spiritRegenUnmeasured == nil,
         "G. PRIEST holy slope 0.00: +0.1667% / band 0.0583%, nothing ignored, no regen note")
     elseif p.tag == "druid" then
-      check(t0 == "UPGRADE" and c0 == "healing +0.1%",
-        "G. DRUID resto Spirit 10 slope 0.00 dungeon: dominance UPGRADE +0.1%, no tail (got " .. fmt(t0, c0) .. ")")
-      check(type(a0) == "table" and near(a0.margin * 100, 0.0780, 5e-4) and near(a0.band * 100, 0.0271, 5e-4)
+      check(t0 == "UPGRADE" and c0 == "healing +0.2%",
+        "G. DRUID resto Spirit 10 slope 0.00 dungeon: dominance UPGRADE +0.2%, no tail (got " .. fmt(t0, c0) .. ")")
+      check(type(a0) == "table" and near(a0.margin * 100, 0.1928, 5e-4) and near(a0.band * 100, 0.0955, 5e-4)
         and #a0.ignored == 0,
-        "G. DRUID resto slope 0.00: +0.0780% / band 0.0271% (the Bloom term), nothing ignored")
+        "G. DRUID resto slope 0.00: +0.1928% / band 0.0955% (the scaled Bloom term), nothing ignored")
     else
       check(t0 == "NOT_UPGRADE" and c0 == "about even (healing +0.0% · band ±0.0%)",
         "G. " .. p.name .. " Spirit 10 slope 0.00 dungeon: about even +0.0%, no tail (got " .. fmt(t0, c0) .. ")")
@@ -1383,11 +1396,12 @@ do
       check(tL == "NOT_UPGRADE" and cL == "about even (healing +0.0% · band ±0.0%)",
         "G. " .. p.name .. " Spirit 10 slope 0.10 leveling: about even +0.0% (got " .. fmt(tL, cL) .. ")")
     end
-    -- Slope 0.10, raid: the 300 s window is all regen (+11.2% holy / +11.0%).
+    -- Slope 0.10, raid: re-pinned Batch 3 PR 4 (shaman +7.7%, druid +10.9%, holy +11.2%, disc +11.0%).
     local tR, cR = HA.decide({ Spirit = 10 }, {}, specFor(p, "raid"),
       ownerTotals({ spiritSlopeCasting = 0.10 }), "Shoulder")
-    check(tR == "UPGRADE" and cR == (p.tag == "holy" and "healing +11.2%" or "healing +11.0%"),
-      "G. " .. p.name .. " Spirit 10 slope 0.10 raid: Upgrade " .. (p.tag == "holy" and "+11.2%" or "+11.0%")
+    local wantRaidSpi = ({ shaman = "healing +7.7%", druid = "healing +10.9%", holy = "healing +11.2%", disc = "healing +11.0%" })[p.tag]
+    check(tR == "UPGRADE" and cR == wantRaidSpi,
+      "G. " .. p.name .. " Spirit 10 slope 0.10 raid: Upgrade " .. wantRaidSpi
         .. " (got " .. fmt(tR, cR) .. ")")
   end
 end
@@ -1447,7 +1461,8 @@ do
 
     -- A7(d) Phase 0: same-config 1H Main Hand stat-stick weapon pair is owned by HealerAuthority.
     local wv, wr, wd = evaluate(SWORD_B, SWORD_A, sDun, "Main Hand")
-    check(wv == "UPGRADE" and wr == "healing +2.8%",
+    local wantWep = (p.tag == "druid") and "healing +2.7%" or "healing +2.8%"
+    check(wv == "UPGRADE" and wr == wantWep,
       "H. " .. p.name .. ": A7(d) Phase 0 same-config 1H weapon pair judged by healerAuthority (" .. fmt(wv, wr) .. ")")
     check(type(wd) == "table" and type(wd.healerAuthority) == "table" and wd.healerFallback == nil,
       "H. " .. p.name .. ": A7(d) Phase 0 weapon pair carries healerAuthority record")
@@ -1560,17 +1575,19 @@ do
     and H.STAMP.states[3] == "unverified", "J. H.STAMP carries A5's three-state vocabulary")
   check(type(H.STAMP.measuredCells) == "table" and #H.STAMP.measuredCells == 0,
     "J. H.STAMP.measuredCells is empty — nothing is measured on live characters")
-  check(type(H.STAMP.declaredCells) == "table" and #H.STAMP.declaredCells == 13,
-    "J. H.STAMP.declaredCells names the 13 declared cells (got " .. #(H.STAMP.declaredCells or {}) .. ")")
-  local hasSp, hasWandWeight, hasBloom = false, false, false
+  check(type(H.STAMP.declaredCells) == "table" and #H.STAMP.declaredCells == 14,
+    "J. H.STAMP.declaredCells names the 14 declared cells (got " .. #(H.STAMP.declaredCells or {}) .. ")")
+  local hasSp, hasWandWeight, hasBloom, hasWs = false, false, false, false
   for _, cellName in ipairs(H.STAMP.declaredCells or {}) do
     if cellName == "spPerSpirit" then hasSp = true end
     if cellName == "bloomPerSpirit" then hasBloom = true end
     if cellName == "wand Shoot weight (leveling/dungeon/raid)" then hasWandWeight = true end
+    if cellName == "wsManaPoolRefund (Water Shield, D-10)" then hasWs = true end
   end
   check(hasSp, "J. H.STAMP.declaredCells now names spPerSpirit (D9 / F6)")
   check(hasBloom, "J. H.STAMP.declaredCells now names bloomPerSpirit (Bloom pricing, Dec 22, 2026)")
   check(hasWandWeight, "J. H.STAMP.declaredCells now names wand Shoot weight (leveling/dungeon/raid) (A7d Phase 2)")
+  check(hasWs, "J. H.STAMP.declaredCells now names wsManaPoolRefund (Water Shield, D-10)")
 
   for _, p in ipairs(PROFILES) do
     local _, _, det = decide(WALL, PROPHET, specFor(p, "dungeon"), ownerTotals(), "Off Hand")
@@ -1847,18 +1864,18 @@ do
       .. ", got " .. tostring(lineOf(t, c)) .. ")")
   end
 
-  -- §7.1 SHAMAN resto
+  -- §7.1 SHAMAN resto (re-pinned Batch 3 PR 4)
   local sLev, sDun = specFor(PROFILES[1], "leveling"), specFor(PROFILES[1], "dungeon")
   exact("S1 Wall vs Prophet leveling", WALL, PROPHET, sLev, "NOT_UPGRADE",
     "Not an upgrade — about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL)
   exact("S2 Wall vs Prophet dungeon", WALL, PROPHET, sDun, "NOT_UPGRADE",
-    "Not an upgrade — net loss (healing -4.0%)" .. OWNER_TAIL)
-  exact("S3 Prophet vs Wall dungeon", PROPHET, WALL, sDun, "UPGRADE",
-    "Upgrade — healing +4.7%" .. OWNER_TAIL)
+    "Not an upgrade — net loss (healing -4.1%)" .. OWNER_TAIL)
+  exact("S3 Prophet vs Wall dungeon", PROPHET, WALL, sDun, "NOT_UPGRADE",
+    "Not an upgrade — about even (healing +4.7% · band ±4.9%)" .. OWNER_TAIL)
   exact("S4 Heal 10 leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "Upgrade — healing +0.6%")
   exact("S5 Crit 1% dungeon", { Crit = 14 }, {}, sDun, "UPGRADE",
-    "Upgrade — healing +0.5%")
-  exact("S6 Int 9 dungeon", { Intellect = 9 }, {}, sDun, "UPGRADE", "Upgrade — healing +5.0%")
+    "Upgrade — healing +0.6%")
+  exact("S6 Int 9 dungeon", { Intellect = 9 }, {}, sDun, "UPGRADE", "Upgrade — healing +5.1%")
   exact("S7 Spirit 5 leveling", { Spirit = 5 }, {}, sLev, "NOT_UPGRADE",
     "Not an upgrade — about even (healing +0.0% · band ±0.0%) (Spirit not measured for healers)")
   exact("S8 Haste 10 leveling", { Haste = 10 }, {}, sLev, "UPGRADE", "Upgrade — healing +0.8%")
@@ -1876,13 +1893,13 @@ do
   exact("D3 Prophet vs Wall dungeon", PROPHET, WALL, sDun, "UPGRADE",
     "Upgrade — healing +4.6%" .. DRUID_TAIL)
   exact("D4 Heal 10 leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "Upgrade — healing +0.6%")
-  exact("D5 Int 9 dungeon", { Intellect = 9 }, {}, sDun, "UPGRADE", "Upgrade — healing +5.0%")
+  exact("D5 Int 9 dungeon", { Intellect = 9 }, {}, sDun, "UPGRADE", "Upgrade — healing +4.9%")
   exact("D6 MP5 10 vs Heal 6 leveling", { MP5 = 10 }, { Healing = 6 }, sLev, "NOT_UPGRADE",
     "Not an upgrade — net loss (healing -0.4%)")
   exact("D7 MP5 10 vs Heal 6 dungeon", { MP5 = 10 }, { Healing = 6 }, sDun, "UPGRADE", "Upgrade — healing +1.8%")
   exact("D8 L48 Mantle Khan vs Pads dungeon", { __parsed = true, lines = KHAN, lv = 48, slot = "Shoulder" },
     { __parsed = true, lines = PADS }, specFor(PROFILES[2], "dungeon", 48), "NOT_UPGRADE",
-    "Not an upgrade — net loss (healing -6.0%)" .. KHAN_TAIL)
+    "Not an upgrade — net loss (healing -5.9%)" .. KHAN_TAIL)
 
   -- §7.3 PRIEST holy (PRI-01: Spirit throughput priced without slope, regen disclosed)
   sLev, sDun = specFor(PROFILES[3], "leveling"), specFor(PROFILES[3], "dungeon")
@@ -1905,18 +1922,18 @@ do
   exact("H10 Spirit 5 no slope leveling", { Spirit = 5 }, {}, sLev, "UPGRADE",
     "Upgrade — healing +0.1% (Spirit regen not measured for healers)")
 
-  -- §7.4 PRIEST disc
+  -- §7.4 PRIEST disc (re-pinned Batch 3 PR 4: Divine Aegis)
   sLev, sDun = specFor(PROFILES[4], "leveling"), specFor(PROFILES[4], "dungeon")
   exact("P1 Wall vs Prophet leveling", WALL, PROPHET, sLev, "NOT_UPGRADE",
-    "Not an upgrade — about even (healing +0.4% · band ±0.1%)" .. OWNER_TAIL)
+    "Not an upgrade — about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL)
   exact("P2 Wall vs Prophet dungeon", WALL, PROPHET, sDun, "NOT_UPGRADE",
-    "Not an upgrade — net loss (healing -3.9%)" .. OWNER_TAIL)
+    "Not an upgrade — net loss (healing -4.0%)" .. OWNER_TAIL)
   exact("P3 Prophet vs Wall dungeon", PROPHET, WALL, sDun, "UPGRADE",
     "Upgrade — healing +4.6%" .. OWNER_TAIL)
   exact("P4 Heal 10 leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "Upgrade — healing +0.7%")
   exact("P5 Heal 20 leveling", { Healing = 20 }, {}, sLev, "UPGRADE", "Upgrade — healing +1.5%")
   exact("P6 Crit 1% vs Heal 6 leveling", { Crit = 14 }, { Healing = 6 }, sLev, "NOT_UPGRADE",
-    "Not an upgrade — about even (healing +0.0% · band ±0.2%)")
+    "Not an upgrade — about even (healing +0.2% · band ±0.2%)")
   exact("P7 MP5 10 vs Heal 6 leveling", { MP5 = 10 }, { Healing = 6 }, sLev, "NOT_UPGRADE",
     "Not an upgrade — net loss (healing -0.4%)")
   exact("P8 MP5 10 vs Heal 6 dungeon", { MP5 = 10 }, { Healing = 6 }, sDun, "UPGRADE", "Upgrade — healing +1.7%")
@@ -1934,7 +1951,7 @@ do
   check(c1:find("\226\128\148", 1, true) == nil, "M. the clause itself carries no em dash (it lives in the lead)")
   local _, c2 = decide(PROPHET, WALL, specFor(PROFILES[4], "leveling"))
   c2 = type(c2) == "string" and c2 or ""
-  check(c2:find("healing -0.4%", 1, true) ~= nil, "M. the minus inside the percentage is ASCII hyphen-minus")
+  check(c2:find("healing -0.3%", 1, true) ~= nil, "M. the minus inside the percentage is ASCII hyphen-minus")
   check(c2:find("\226\136\146", 1, true) == nil, "M. never the U+2212 trade-off minus")
   check(c1:sub(-#HOLY_TAIL) == HOLY_TAIL, "M. the ignored tail is last (PRIEST holy discloses Spirit regen per PRI-01)")
   check(c1:find("%) %(Armor") ~= nil, "M. the clause's band parenthetical closes before the tail")

@@ -10,13 +10,12 @@
 --     real 0.0000, so the regen leg honestly prices Spirit at 0 there.
 --
 -- Rulings pinned here:
---   A. Bloom is an EVENT heal: exactly ONE Bloom per fight, at 1.0 x Spirit,
---      added to the fight's total healing. NOT per cast and NOT through
---      spPerSpirit (the per-Healing-Touch-cast knob x coef 0.857 — the
---      known trap). The scoring numerator for a Spirit-only pair is
---      therefore exactly dSpirit, in every context.
---   B. Conservative cadence: 1 per fight window regardless of context
---      (leveling 12s / dungeon 30s / raid 300s all count the same one).
+--   A. Bloom is an EVENT heal: scaled by fight length (fightLen / 12.0),
+--      at 1.0 x Spirit per expiration, added to the fight's total healing.
+--      NOT per cast and NOT through spPerSpirit.
+--   B. Fight-length-scaled cadence (C1-10): leveling 12s -> 1.0x (40 for +40
+--      Spirit), dungeon 30s -> 2.5x (100), raid 300s -> 25.0x (1000), plus
+--      the Bloom expiration rate perturbation band (+/-50%).
 --   C. Bloom needs no measured regen slope: a DRUID resto Spirit pair with
 --      an unmeasured slope is judged on the Bloom leg (regen leg 0), never
 --      refused as spirit_slope_unmeasured; under the authority's unmeasured
@@ -108,33 +107,41 @@ do
     check(near(up.margin, -dn.margin, 1e-12),
       "A. margins are exactly antisymmetric (Bloom is a flat per-fight amount)")
     -- The denominator is the equipped fight total INCLUDING its own Bloom
-    -- (240 Spirit): margin = 40 / (M_heal + 240). Recover it and compare
-    -- against the scorer's baseline, which must carry the same Bloom.
+    -- (240 Spirit * 25.0 expirations in 300s raid = 6000): margin = 1000 / baseM.
     local scorer = H.prepareScorer(DRUID_RAID, tot0, nil)
     check(type(scorer) == "table", "A. prepareScorer succeeds for druid raid totals")
     if type(scorer) == "table" then
-      check(near(up.margin, 40 / scorer.baseM, 1e-12),
-        "A. margin == dSpirit / baseM with baseM carrying the equipped Bloom (margin="
+      local wantRaid = 40 * (300 / 12)
+      check(near(up.margin, wantRaid / scorer.baseM, 1e-12),
+        "A. margin == dSpirit * (300/12) / baseM with baseM carrying the equipped Bloom (margin="
           .. tostring(up.margin) .. ", baseM=" .. tostring(scorer.baseM) .. ")")
-      check(near(scorer.scoreDelta({ Spirit = 40 }) - scorer.baseM, 40, 1e-9),
-        "A/F. scorer numerator for +40 Spirit is exactly 40 (one Bloom, not per cast)")
-      check(near(scorer.scoreDelta({ Spirit = -40 }) - scorer.baseM, -40, 1e-9),
-        "A/F. scorer numerator for -40 Spirit is exactly -40")
+      check(near(scorer.scoreDelta({ Spirit = 40 }) - scorer.baseM, wantRaid, 1e-9),
+        "A/F. scorer numerator for +40 Spirit in raid (300s) is 1000 (25.0 expirations)")
+      check(near(scorer.scoreDelta({ Spirit = -40 }) - scorer.baseM, -wantRaid, 1e-9),
+        "A/F. scorer numerator for -40 Spirit in raid (300s) is -1000")
+      local ev = scorer.evaluateDelta({ Spirit = 40 })
+      check(type(ev) == "table" and ev.band > 0
+          and (ev.bandSource == "Bloom expiration rate low" or ev.bandSource == "Bloom expiration rate high"),
+        "A/C1-10. Bloom expiration rate perturbation band engaged (band="
+          .. tostring(ev and ev.band) .. ", src=" .. tostring(ev and ev.bandSource) .. ")")
     end
   end
 
-  -- B. Same numerator in dungeon and leveling: the cadence is 1 per fight,
-  -- NOT scaled by window length or cast count.
+  -- B. Fight-length-scaled cadence (C1-10): leveling 12s = 40, dungeon 30s = 100, raid 300s = 1000.
+  local expectedByCtx = { dungeon = 100, leveling = 40 }
   for _, spec in ipairs({ DRUID_DUNG, DRUID_LVL }) do
+    local want = expectedByCtx[spec.context]
     local scorer = H.prepareScorer(spec, tot0, nil)
     check(type(scorer) == "table", "B. prepareScorer succeeds for druid " .. spec.context)
     if type(scorer) == "table" then
-      check(near(scorer.scoreDelta({ Spirit = 40 }) - scorer.baseM, 40, 1e-9),
-        "B. " .. spec.context .. ": +40 Spirit numerator is exactly 40 (1 Bloom per fight window)")
+      check(near(scorer.scoreDelta({ Spirit = 40 }) - scorer.baseM, want, 1e-9),
+        "B. " .. spec.context .. ": +40 Spirit numerator is exactly " .. want .. " (C1-10 scaled Bloom)")
     end
     local j = H.judge({ Spirit = 40 }, {}, spec, tot0)
-    check(type(j) == "table" and j.margin > 0,
-      "B. " .. spec.context .. ": +40 Spirit judged with a positive margin")
+    check(type(j) == "table" and j.margin > 0
+        and (j.bandSource == "Bloom expiration rate low" or j.bandSource == "Bloom expiration rate high"),
+      "B. " .. spec.context .. ": +40 Spirit judged positive with Bloom expiration band (src="
+        .. tostring(j and j.bandSource) .. ")")
   end
 end
 
@@ -180,8 +187,8 @@ do
     check(scorer.spiritUnmeasured == false,
       "F. spiritUnmeasured == false for resto druid (Spirit carries a price)")
     local m, _, cause = scorer.scoreDelta({ Spirit = 40 })
-    check(type(m) == "number" and near(m - scorer.baseM, 40, 1e-9),
-      "F. scorer judges the unmeasured-slope Spirit delta on Bloom (cause=" .. tostring(cause) .. ")")
+    check(type(m) == "number" and near(m - scorer.baseM, 40 * (300 / 12), 1e-9),
+      "F. scorer judges the unmeasured-slope Spirit delta on scaled Bloom (cause=" .. tostring(cause) .. ")")
   end
   local scorerU = H.prepareScorer(DRUID_RAID, totNil, { unmeasured = true })
   check(type(scorerU) == "table" and scorerU.spiritUnmeasured == false,
@@ -240,8 +247,8 @@ do
   local scB = H.prepareScorer(DRUID_RAID, totB, nil)
   check(type(scA) == "table" and type(scB) == "table", "E. scorers build for both Spirit totals")
   if type(scA) == "table" and type(scB) == "table" then
-    check(near(scB.baseM - scA.baseM, 260, 1e-9),
-      "E. baseline itself carries its own Bloom (baseM rises by exactly the Spirit difference)")
+    check(near(scB.baseM - scA.baseM, 260 * (300 / 12), 1e-9),
+      "E. baseline itself carries its own scaled Bloom (baseM rises by Spirit diff * 25.0 in raid)")
     local dA = scA.scoreDelta({ Healing = 40 }) - scA.baseM
     local dB = scB.scoreDelta({ Healing = 40 }) - scB.baseM
     check(near(dA, dB, 1e-9),
