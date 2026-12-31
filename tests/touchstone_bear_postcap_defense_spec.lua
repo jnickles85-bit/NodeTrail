@@ -88,15 +88,25 @@ do
     "C. decided by Defense (after 435) (got " .. tostring(d and d.decidedBy) .. ")")
 end
 
--- D. The damaging shape: a Defense gain against a Dodge loss. Pre-fix this
--- read NOT_UPGRADE "decided by Dodge" because the Defense gain was invisible.
+-- D. The damaging shape: a Defense gain against a Dodge loss.
+-- Batch 2 audit B3: Wowhead's trailing duplicate "Defense (Otherwise)" tier
+-- (tier 8) is intentionally preserved as an inert bottom tier so Dodge
+-- (tier 7, a survival stat) is never promoted into MINOR_LOSS_BOTTOM_TIERS.
+-- +10 Defense (above 440) vs -10 Dodge must remain TRADE_OFF (never a
+-- forgiveness UPGRADE).
 do
   local v, r, d = judge("DRUID", "feral_bear", "raid",
     { Defense = 10 }, { Dodge = 10 }, { playerDefense = 450 })
   check(v == "TRADE_OFF", "D. +10 Defense (above cap) vs -10 Dodge is a "
-    .. "Trade-off, not a Downgrade (got " .. tostring(v) .. ")")
+    .. "Trade-off, not a forgiveness Upgrade (got " .. tostring(v) .. ")")
   check(d and d.decidedBy == "Defense (after 440)",
     "D. the Defense gain decides first (got " .. tostring(d and d.decidedBy) .. ")")
+  local p = V.profileFor({ class = "DRUID", weightsKey = "feral_bear", context = "raid", level = 60 })
+  local tiers = p and p.tiers or {}
+  check(#tiers == 8, "D2. bear raid keeps 8 tiers including inert bottom Defense tier (got " .. #tiers .. ")")
+  local last = tiers[#tiers]
+  check(last and last.stats and last.stats[1] == "Defense" and last.afterValue == 440,
+    "D2. tier 8 is the inert Defense (afterValue 440) bottom tier, keeping Dodge out of the forgiven slot")
 end
 
 -- E. No zero-width clamp window anywhere on the bear raid list: no tier

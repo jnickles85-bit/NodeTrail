@@ -299,8 +299,10 @@ do
   check(type(pool) == "table" and pool.Stamina == 117,
     "3: the Holy pool floors Stamina at Holy's own 117, not Ret's 150 (got "
       .. tostring(type(pool) == "table" and pool.Stamina or pool) .. ")")
+  local holyDg = { class = "PALADIN", weightsKey = "holy", level = 39,
+    context = "dungeon" }
   local v = V.orderVerdict({ Healing = 51, Stamina = 30 },
-    { Healing = 50, Stamina = 43 }, holyLev, nil, V.profileFor(holyLev),
+    { Healing = 50, Stamina = 43 }, holyDg, nil, V.profileFor(holyDg),
     nil, pool)
   check(v == "NOT_UPGRADE",
     "3: the +1 Healing / -13 Stamina pair stays NOT_UPGRADE at 11.11% "

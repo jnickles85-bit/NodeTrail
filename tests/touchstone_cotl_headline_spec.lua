@@ -155,8 +155,9 @@ local function rowOf(v, r, d, wornName)
   }
 end
 
--- ── 1. The Jailer pair, both contexts: the composed headline ──────
-for _, cx in ipairs({ "leveling", "dungeon" }) do
+-- Maxroll Dec 2026 Ret leveling omits Attack Power and Stamina, so drive the
+-- Jailer headline invariant on raid and dungeon (where both are ranked).
+for _, cx in ipairs({ "raid", "dungeon" }) do
   local spec = { class = "PALADIN", weightsKey = "ret", level = 40,
     context = cx, profileSource = "talents" }
   local v, r, d = V.evaluate({ canUse = true, line = CAND_LINES },
@@ -170,8 +171,10 @@ for _, cx in ipairs({ "leveling", "dungeon" }) do
     .. tostring(d and d.decidedByLabel) .. ")")
   local row = rowOf(v, r, d, "Lilac Sash")
   local w = UI.weighted(row)
-  check(type(w) == "table"
-    and w.head == "+Attack Power, +Stamina vs \226\136\146Intellect — " .. HEAD_WANT,
+  local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+  local wantHead = "+Attack Power, +Stamina vs \226\136\146Intellect — " .. HEAD_WANT
+    .. (cx == "raid" and RET_CAVEAT or "")
+  check(type(w) == "table" and w.head == wantHead,
     "Jailer (" .. cx .. ") COMPOSED headline is annotated (got: "
     .. tostring(w and w.head) .. ")")
   local composed = w and (w.word .. " — " .. w.head) or ""
@@ -189,8 +192,9 @@ do
   -- A Ret pair decided by another stat: no label, bare headline.
   -- (Crit: a singleton tier on the Ret lists — Strength sits in a
   -- shared tier there and its decider names the whole set.)
+  -- Use dungeon context (Maxroll Ret leveling omits Crit).
   local specR = { class = "PALADIN", weightsKey = "ret", level = 40,
-    context = "leveling", profileSource = "talents" }
+    context = "dungeon", profileSource = "talents" }
   local vr, rr, dr = V.orderVerdict({ Crit = 20 }, { Crit = 10 },
     specR, nil, V.profileFor(specR), nil, POOL40)
   check(vr == "UPGRADE" and type(dr) == "table"

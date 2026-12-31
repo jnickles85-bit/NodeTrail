@@ -1604,3 +1604,32 @@ Verdict: HOLD. One blocker — corrupt SavedVariables can kill Enable before the
 What to skip: no reskin/re-theme proposals (tokens and contrast hold); no changes to the vendored Touchstone tree; no wire protocol / P2 features — out of scope for this pin.
 
 Read-only throughout: git status --porcelain is empty; nothing was edited or appended. This report is ready to append to docs/AUDIT_FINDINGS.md as a new section the moment you say so.
+
+---
+
+## 2026-12-31 · Hark · 501@779f9355 / 502@9986b103 / 503@49d60450
+
+Batch 2 PR audit — Dec 31, 2026. Verdicts at the audited heads: **PR #501 HOLD (3 blockers)**, **PR #502 GO WITH NOTES**, **PR #503 GO**.
+
+### PR #501 (`fix/batch2-generator-and-data` @ `779f9355`) — HOLD
+
+- **B1 · blocker · `data/leveling_stat_priorities.json` (Shaman Elemental & Restoration)** — Both shipped borrowed Druid lines (`Spirit / Spell Power > Intellect / Stamina`, `Spirit / Healing Power > Intellect / Stamina`) under Maxroll attribution, dropping Hit from Elemental. The Maxroll Shaman leveling page (updated Dec 30, 2026) publishes both: Elemental prioritizes weapon upgrades with more Spell Power and gear with Spell Power, Hit, and Crit, with Spirit and Intellect also valuable; Restoration prioritizes weapon upgrades with bonus Healing Done and gear with Intellect, Spirit, and Spell Power / Healing Power. Status: fixing in this round (quoted verbatim from the live page).
+- **B2 · blocker · `data/leveling_stat_priorities.json` (Paladin Holy)** — Shipped `Healing Power > Intellect > Stamina` under Maxroll attribution. Maxroll's Paladin leveling page (updated Dec 8, 2026) lists `Healing Power > Intellect > Critical Strike > Spirit`. Status: fixing in this round (quoted verbatim from the live page).
+- **B3 · blocker · `tools/gen_wowhead_priorities.py` / Bear raid dedupe** — Dropping Wowhead's trailing duplicate `Defense (Otherwise)` tier on Feral Bear raid promoted Dodge into the bottom tier (`MINOR_LOSS_BOTTOM_TIERS`), turning `+10 Defense (above 440) vs -10 Dodge` into a forgiveness `UPGRADE`. Owner's Bear-list design keeps survival stats out of the forgiven slot. Status: fixing in this round (inert bottom tier preserved; D-08 `fetched = 2026-12-13` timestamp fixes retained).
+- **Minor · Warrior `orderNote` attribution** — Weapon Damage first on all three Warrior leveling lists comes from Maxroll's FAQ, not the Stat priority section. Status: fixing in this round.
+- **Minor · `PALADIN.ret` Spell Penetration caveat** — Retribution's Spell Penetration tier was removed under P-06, but its not-ranked caveat entry was missing from `data/wowhead_profile_caveats.json`. Status: fixing in this round.
+- **Verified clean on #501** — PR #311 (Prot Paladin) and PR #401 (Holy Priest) leveling orders identical to `main` with only D-03 cap values moved; Spell Penetration removal complete across raid, dungeon, and leveling; `LEVELING_WHITE_HIT_CAP` `27 -> 24` correctly leveling-only.
+
+### PR #502 (`fix/batch2-weights-orders-f17` @ `9986b103`) — GO WITH NOTES
+
+- **Note 1 · `MightiePack/Modules/Touchstone/Weights.lua` (`PRIEST.spell` vs `PRIEST.damager`)** — Both keys shared the same `PRIEST_SHADOW` table object, so PRI-05 Shadow overrides reached a priest whose client role literal was unreadable, routing around the `PRIEST.healer` hold. Status: fixing in this round (`PRIEST.spell` gets its own pre-override copy; `PRIEST.damager` keeps PRI-05 overrides).
+- **Note 2 · `MightiePack/Modules/Touchstone/Weights.lua` (stale comment)** — The comment above `PRIEST_SHADOW` claiming `DRUID.damager` carries the same ten values is now false after D-07/PRI-05. Status: fixing in this round.
+- **Recorded intent (no change)** — `SHM-12` `ORDERS.SHAMAN.spell` (`Strength -> Spirit`) and `HUN-06` `ORDERS.HUNTER.melee` (`Intellect` above `Stamina`) are intended as ruled; `HUNTER.survival` key name stays as shipped.
+
+### PR #503 (`docs/batch2-doc-hygiene` @ `49d60450`) — GO
+
+- Approved unchanged; merges after PR #501.
+
+### Carries (out of scope for Batch 2)
+
+- `SHAMAN.enhancement` still ranks `Spell Piercing` in raid/dungeon — carried to Batch 3 scoping with a stat-definition check; untouched here.

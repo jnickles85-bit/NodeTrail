@@ -79,7 +79,9 @@ wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 
 MightiePackDB = { modules = { Touchstone = true }, seen = { firstRun = true }, bugCount = 0 }
 StatForgeDB = { ui = { scale = 1 }, firstUse = false }
-ChestAdvisorDB = { gearFor = "resto", context = "leveling" }
+-- Use dungeon context (Maxroll Resto Druid leveling omits MP5; dungeon ranks
+-- MP5 so the deferred MP5 line still flips UPGRADE -> TRADE_OFF).
+ChestAdvisorDB = { gearFor = "resto", context = "dungeon" }
 
 local pkg = {}
 local function loadFile(path)
@@ -246,7 +248,7 @@ C_TooltipInfo = {
 local spec = {
   class = "DRUID", role = "spell", clientRole = "HEALER",
   order = V.classRoleOrder("DRUID", "spell"), level = 20,
-  weightsKey = "resto", context = "leveling", name = "Restoration",
+  weightsKey = "resto", context = "dungeon", name = "Restoration",
 }
 CA.buildSpec = function() return spec end
 

@@ -9,12 +9,12 @@ order-only, cap-aware Lua tables. Re-run after updating the JSON:
     python3 tools/gen_wowhead_priorities.py --check   # exit 1 if stale, write nothing
 
 data/leveling_stat_priorities.json adds a nested Leveling-context list to
-each pack it names. Each list's order is its spec's line in Mightie's WoW
-Forever stat priority doc (docs/forever-l60-stat-priorities-2026-11-29.txt,
-sha256 recorded in the JSON and checked on every run). Hit, Expertise and
-Defense carry the doc's caps (Mightie, 2026-11-30). The Icy Veins page (or
-Mobalytics for Warlock) each list first came from stays recorded as its
-original source.
+each pack it names. Leveling lists are sourced from the Maxroll Dec 2026
+leveling guides (with owner-preserved PR #311 Protection Paladin and PR #401
+Holy Priest exceptions), using same-level caps: 5% weapon/ranged Hit, 4%
+spell Hit, 5% Expertise, and dynamic uncapped Defense. If an optional
+orderDoc block is present, its sha256 and orderVerbatim line membership are
+checked; otherwise each record is self-contained (matching the dungeon file).
 
 data/dungeon_stat_priorities.json adds a nested Dungeon-context list to
 each pack it names (Mightie, Dec 13, 2026). No source publishes a
@@ -136,7 +136,6 @@ STAT_MAP = {
     "haste / cast speed": ["Haste"],
     "speed": ["WeaponSpeed"],
     "mp5": ["MP5"],
-    "mp5": ["MP5"],
     "mana per 5 seconds": ["MP5"],
     "block chance": ["BlockChance"],
     "defense": ["Defense"],
@@ -200,9 +199,9 @@ SPEC_KEYS = {
     ("Rogue", "Assassination", None): ("assassination", "Assassination", "melee"),
     ("Rogue", "Combat", None): ("combat", "Combat", "melee"),
     ("Rogue", "Subtlety", None): ("subtlety", "Subtlety", "melee"),
-    ("Hunter", "Beast Mastery", None): ("beast_mastery", "Beast Mastery", "melee"),
-    ("Hunter", "Marksmanship", None): ("marksmanship", "Marksmanship", "melee"),
-    ("Hunter", "Survival", None): ("survival", "Survival", "melee"),
+    ("Hunter", "Beast Mastery", None): ("beast_mastery", "Beast Mastery", "ranged"),
+    ("Hunter", "Marksmanship", None): ("marksmanship", "Marksmanship", "ranged"),
+    ("Hunter", "Survival", None): ("survival", "Survival", "ranged"),
 }
 
 CLASS_ORDER = [
@@ -594,6 +593,8 @@ def hit_kind_for(line: str, profile_kind: str) -> str:
     lower = (line or "").lower()
     if "poison" in lower or "spell cap" in lower:
         return "spell"
+    if profile_kind == "ranged":
+        return "ranged"
     return "melee"
 
 
@@ -789,19 +790,13 @@ def load_caveats() -> tuple[dict[str, str], dict[str, str]]:
     return out, sources
 
 
-# Leveling caps (Mightie, 2026-11-30): Hit, Expertise and Defense carry
-# caps on leveling lists at the doc's numbers. Hit uses the doc's
-# same-level line ("5% vs same level" weapon, "4% vs same level" spell).
-# Expertise and Defense use the number the spec's line prints (6.5%, 14%,
-# 440); the doc gives no same-level figure for either. A line that names
-# Expertise with no number ("take any you find") gets the doc's 6.5%.
-LEVELING_HIT_CAP = {"melee": 5, "spell": 4}
-LEVELING_EXPERTISE_CAP = 6.5
-LEVELING_DEFENSE_CAP = 440
-# "Hit past 8%" with no upper number: the doc's CAPS section puts the
-# dual-wield auto-attack (white hit) cap at 27%.
-LEVELING_WHITE_HIT_CAP = 27
-LEVELING_CAPPED_WORDS = ("Hit", "Expertise", "Defense")
+# Leveling caps: same-level Hit (5% melee/ranged, 4% spell), 5% Expertise
+# dodge cap, and dynamic/uncapped Defense (no L63 440 raid cap on leveling).
+LEVELING_HIT_CAP = {"melee": 5, "ranged": 5, "spell": 4}
+LEVELING_EXPERTISE_CAP = 5.0
+# Same-level dual-wield auto-attack (white hit) cap: 5% + 19% = 24%.
+LEVELING_WHITE_HIT_CAP = 24
+LEVELING_CAPPED_WORDS = ("Hit", "Expertise")
 SCHOOL_WORDS = {"shadow", "fire", "frost", "arcane", "nature", "holy"}
 
 
@@ -877,12 +872,18 @@ def parse_order_line(line: str, profile_kind: str) -> list[dict]:
         if word == "Hit":
             kind = hit_kind_for(item_text, profile_kind)
             if cont:
-                upper = continuation_upper if continuation_upper is not None else LEVELING_WHITE_HIT_CAP
+                if continuation_upper is not None and kind != "spell":
+                    upper = min(continuation_upper, LEVELING_WHITE_HIT_CAP)
+                elif continuation_upper is not None:
+                    upper = continuation_upper
+                else:
+                    upper = LEVELING_WHITE_HIT_CAP
                 cap = {"afterPercent": last_cap["Hit"], "capPercent": upper, "hitKind": kind,
-                       "comment": f"leveling: the doc's second Hit window, after the {lua_num(last_cap['Hit'])}% leveling cap up to {lua_num(upper)}%"}
+                       "comment": f"leveling: second Hit window, after the {lua_num(last_cap['Hit'])}% leveling cap up to {lua_num(upper)}%"}
             else:
+                kind_label = "spell" if kind == "spell" else ("ranged" if kind == "ranged" else "weapon")
                 cap = {"capPercent": LEVELING_HIT_CAP[kind], "hitKind": kind,
-                       "comment": f"leveling: the doc's same-level {'spell' if kind == 'spell' else 'weapon'} hit cap (Mightie, 2026-11-30)"}
+                       "comment": f"leveling: same-level {kind_label} hit cap"}
             last_cap["Hit"] = cap["capPercent"]
         elif word == "Expertise":
             if cont:
@@ -890,18 +891,11 @@ def parse_order_line(line: str, profile_kind: str) -> list[dict]:
                 if upper is None:
                     raise SystemExit(f"second Expertise window with no upper number: {item_text!r}")
                 cap = {"afterPercent": last_cap["Expertise"], "capPercent": upper,
-                       "comment": f"leveling: the doc's second Expertise window, {lua_num(last_cap['Expertise'])}% to {lua_num(upper)}%"}
+                       "comment": f"leveling: second Expertise window, {lua_num(last_cap['Expertise'])}% to {lua_num(upper)}%"}
             else:
-                m = re.search(r"(\d+(?:\.\d+)?)\s*%", re.sub(r"\([^()]*\)", "", item_text))
-                val = _num(m.group(1)) if m else LEVELING_EXPERTISE_CAP
-                cap = {"capPercent": val,
-                       "comment": "leveling: the doc's Expertise cap" + ("" if m else " (the line prints no number; the doc's 6.5%)")}
+                cap = {"capPercent": LEVELING_EXPERTISE_CAP,
+                       "comment": "leveling: same-level Expertise dodge cap (5%)"}
             last_cap["Expertise"] = cap["capPercent"]
-        elif word == "Defense":
-            m = re.search(r"\b(\d{3})\b", item_text)
-            val = int(m.group(1)) if m else LEVELING_DEFENSE_CAP
-            cap = {"capValue": val, "capUnit": "raw", "comment": "leveling: the doc's Defense cap"}
-            last_cap["Defense"] = val
         return {"raw": [raw_name], "cap": cap}
 
     for group in _split_top(body, (" > ",)):
@@ -954,15 +948,15 @@ def load_leveling() -> dict[tuple[str, str, str | None], dict]:
     Offensive)."""
     if not LEVELING_PATH.is_file():
         return {}
-    data = json.loads(LEVELING_PATH.read_text())
-    doc_lines = leveling_doc_lines(data)
+    data = json.loads(LEVELING_PATH.read_text(encoding="utf-8"))
+    doc_lines = leveling_doc_lines(data) if data.get("orderDoc") else None
     out: dict[tuple[str, str, str | None], dict] = {}
     for rec in data.get("specs") or []:
         k = (rec["class"], rec["spec"], rec.get("profile"))
         if k in out:
             raise SystemExit(f"duplicate leveling list for {k}")
         verb = rec.get("orderVerbatim")
-        if isinstance(verb, str) and "\n" not in verb and "\r" not in verb and verb.strip() and verb.strip() not in doc_lines:
+        if doc_lines is not None and isinstance(verb, str) and "\n" not in verb and "\r" not in verb and verb.strip() and verb.strip() not in doc_lines:
             raise SystemExit(f"leveling orderVerbatim is not a line of the order doc for {rec['class']} {rec['spec']}: {verb!r}")
         out[k] = rec
     for (c, s_, p_) in out:
@@ -979,8 +973,8 @@ def leveling_source_string(rec: dict) -> str:
         f"{rec['url']} (updated {updated}, fetched {fetched}). "
         f"{rec['source']} {rec['spec']} {rec['class']} leveling stat priority, by {author}. "
         + f"Order from {rec['orderSource']}: {rec['orderVerbatim']}. "
-        + "Leveling context below 60 only (Mightie, 2026-11-29). "
-        "Hit, Expertise and Defense carry the doc's caps (Mightie, 2026-11-30). "
+        + "Leveling context below 60 only. "
+        "Same-level caps: Hit 5% weapon/ranged or 4% spell, Expertise 5%, Defense uncapped. "
         "Order-only; no invented numeric weights."
     )
 
@@ -1277,18 +1271,14 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 -- list (Protection) or Defensive (Feral Bear; that page has no
 -- Balanced list). Variants are also in the picker.
 --
--- LEVELING CONTEXT (Mightie, 2026-11-29). A pack may also carry a
--- nested `leveling` order from data/leveling_stat_priorities.json. Its
--- order is the spec's line in Mightie's WoW Forever stat priority doc
--- (docs/forever-l60-stat-priorities-2026-11-29.txt); the Icy Veins page,
--- or Mobalytics for Warlock, it first came from stays named as its
--- original source. It is in force when the Context setting is Leveling
--- and the player is below 60 (an unknown level counts as below);
--- Dungeon, Raid and level 60 keep the Wowhead list. Feral Bear's
--- Defensive list is the doc's Survival line and its Offensive list the
--- Threat line. Leveling Hit, Expertise and Defense carry the doc's caps
--- (Mightie, 2026-11-30): Hit at the doc's same-level 5% weapon or 4%
--- spell, Expertise and Defense at the line's number.
+-- LEVELING CONTEXT. A pack may also carry a nested `leveling` order from
+-- data/leveling_stat_priorities.json, sourced from the Maxroll Dec 2026
+-- leveling guides (with owner-preserved PR #311 Protection Paladin and
+-- PR #401 Holy Priest exceptions). It is in force when the Context setting
+-- is Leveling and the player is below 60 (an unknown level counts as
+-- below); Dungeon, Raid and level 60 keep the Wowhead list. Same-level
+-- leveling caps: Hit 5% weapon/ranged or 4% spell, Expertise 5% dodge cap,
+-- and Defense uncapped/dynamic (no L63 440 raid cap while leveling).
 --
 -- DUNGEON CONTEXT (Mightie, Dec 13, 2026). A pack may also carry a
 -- nested `dungeon` order from data/dungeon_stat_priorities.json. It is
@@ -1297,8 +1287,8 @@ HEADER = '''-- THE WEIGHTS. One order-only profile per class AND talent spec, ke
 -- carry one for any spec today: no source publishes a dungeon-only
 -- ordered list, so the record itself is the source of record — the
 -- spec's Wowhead list adapted to level-62 dungeon bosses (Defense
--- cap 435, melee Hit cap 6% total, spell Hit to 11% total), except
--- the Druid Bear pair, whose dungeon orders are the Dec 13
+-- cap 435, melee/ranged Hit cap 6% total, Expertise 5.5% dodge / 11%
+-- parry), except the Druid Bear pair, whose dungeon orders are the Dec 13
 -- owner-adopted blend. A capped stat may stand twice on such a list, once to
 -- its cap and once after it; the walk clamps each swap by the window
 -- between the two positions, so movement that crosses the cap is
@@ -1365,6 +1355,11 @@ def generate_lua(data: dict) -> str:
             if t["stats"] and re.search(r">\s*\d", line):
                 post_cap_words.add(t["stats"][0])
         apply_second_caps(tiers)
+        # Preserve trailing duplicate post-cap tiers (notably Wowhead's
+        # "Defense (Otherwise)" tier 8 on Feral Bear raid). It is intentionally
+        # kept as an inert bottom tier so Dodge (tier 7, a survival stat) is
+        # never promoted into the MINOR_LOSS_BOTTOM_TIERS forgiven slot
+        # (Batch 2 audit B3).
         caveat = caveats.get(f"{token}.{key}")
         caveat_source = caveat_sources.get(f"{token}.{key}")
         lv_key = (class_name, spec_name, profile) if (class_name, spec_name, profile) in leveling else (class_name, spec_name, None)
@@ -1429,9 +1424,9 @@ def splice(lua: str, verdict_text: str) -> str:
 
 def main() -> int:
     check_only = "--check" in sys.argv[1:]
-    data = json.loads(JSON_PATH.read_text())
+    data = json.loads(JSON_PATH.read_text(encoding="utf-8"))
     lua = generate_lua(data)
-    text = VERDICT_PATH.read_text()
+    text = VERDICT_PATH.read_text(encoding="utf-8")
     new = splice(lua, text)
     if new == text:
         print("Verdict.lua already up to date")
@@ -1439,7 +1434,7 @@ def main() -> int:
     if check_only:
         print("Verdict.lua is out of date with the data files; re-run tools/gen_wowhead_priorities.py")
         return 1
-    VERDICT_PATH.write_text(new)
+    VERDICT_PATH.write_text(new, encoding="utf-8", newline="\n")
     print(f"wrote {VERDICT_PATH.relative_to(ROOT)} ({len(lua.splitlines())} generated lines)")
     return 0
 

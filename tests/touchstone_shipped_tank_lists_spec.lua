@@ -194,8 +194,13 @@ for _, cx in ipairs({
     "feral_bear_offensive " .. cx.ctx .. ": order profile resolves")
   check(tierOf(p, "WeaponDps") ~= nil,
     "feral_bear_offensive " .. cx.ctx .. ": WeaponDps ranked")
-  eq(tierOf(p, "Stamina"), nil,
-    "feral_bear_offensive " .. cx.ctx .. ": Stamina unranked (ranking scope)")
+  if cx.ctx == "leveling" then
+    eq(tierOf(p, "Stamina"), 3,
+      "feral_bear_offensive leveling: Stamina ranked at tier 3 (Maxroll Dec 2026)")
+  else
+    eq(tierOf(p, "Stamina"), nil,
+      "feral_bear_offensive " .. cx.ctx .. ": Stamina unranked (ranking scope)")
+  end
   eq(tierOf(p, "Armor"), nil,
     "feral_bear_offensive " .. cx.ctx .. ": Armor unranked (ranking scope)")
   eq(tierOf(p, "Defense"), nil,
@@ -217,10 +222,10 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
     POOL, "NOT_UPGRADE", "Stamina")
   expect(key .. " DEF within-fence +50%dps", "PALADIN", key, 40, "leveling",
     { WeaponDps = 30.0, Defense = 40 }, { WeaponDps = 20.0, Defense = 50 },
-    POOL, "TRADE_OFF", "Defense (cap status unknown)")
+    POOL, "TRADE_OFF", "Defense")
   expect(key .. " DEF past-fence +50%dps", "PALADIN", key, 40, "leveling",
     { WeaponDps = 30.0 }, { WeaponDps = 20.0, Defense = 60 },
-    POOL, "NOT_UPGRADE", "Defense (cap status unknown)")
+    POOL, "NOT_UPGRADE", "Defense")
   expect(key .. " ARM within-fence +50%dps", "PALADIN", key, 40, "leveling",
     { WeaponDps = 30.0, Armor = 2900 }, { WeaponDps = 20.0, Armor = 3000 },
     POOL, "TRADE_OFF", "Armor")
@@ -246,23 +251,33 @@ expect("prot INT loss +50%dps", "PALADIN", "prot", 40, "leveling",
 -- The ranking-scope reads. The losses are real numbers on real items;
 -- the list ranks none of the three words, so the walk computes the
 -- pair as if they did not exist: a plain Upgrade by Weapon DPS.
-for _, cx in ipairs({
-  { ctx = "dungeon", level = 60, tag = "endgame" },
-  { ctx = "leveling", level = 40, tag = "leveling" },
-}) do
-  expect("bearOff-" .. cx.tag .. " STA unranked +50%dps",
-    "DRUID", "feral_bear_offensive", cx.level, cx.ctx,
+  -- On the Maxroll Dec 2026 leveling list, feral_bear_offensive ranks Stamina
+  -- (bottom tier, tier 3), so -50 Stamina (25% of pool 200) is NOT forgiven
+  -- by weapon relief (it reads TRADE_OFF decided by Weapon DPS).
+  local vS, rS, dS = judge("DRUID", "feral_bear_offensive", 40, "leveling",
+    { WeaponDps = 30.0 }, { WeaponDps = 20.0, Stamina = 50 }, POOL)
+  eq(vS, "TRADE_OFF", "bearOff-leveling STA ranked at tier 3 +50%dps: verdict")
+  eq(type(dS) == "table" and dS.decidedBy or nil, "Weapon DPS",
+    "bearOff-leveling STA ranked at tier 3 +50%dps: decidedBy")
+  check(type(dS) == "table" and type(dS.weaponReliefHeld) == "table",
+    "bearOff-leveling STA ranked at tier 3 +50%dps: carve-out holds Stamina")
+  expect("bearOff-endgame STA unranked +50%dps",
+    "DRUID", "feral_bear_offensive", 60, "dungeon",
     { WeaponDps = 30.0 }, { WeaponDps = 20.0, Stamina = 50 },
     POOL, "UPGRADE", "Weapon DPS")
-  expect("bearOff-" .. cx.tag .. " ARM unranked +50%dps",
-    "DRUID", "feral_bear_offensive", cx.level, cx.ctx,
-    { WeaponDps = 30.0 }, { WeaponDps = 20.0, Armor = 500 },
-    POOL, "UPGRADE", "Weapon DPS")
-  expect("bearOff-" .. cx.tag .. " DEF unranked +50%dps",
-    "DRUID", "feral_bear_offensive", cx.level, cx.ctx,
-    { WeaponDps = 30.0 }, { WeaponDps = 20.0, Defense = 20 },
-    POOL, "UPGRADE", "Weapon DPS")
-end
+  for _, cx in ipairs({
+    { ctx = "dungeon", level = 60, tag = "endgame" },
+    { ctx = "leveling", level = 40, tag = "leveling" },
+  }) do
+    expect("bearOff-" .. cx.tag .. " ARM unranked +50%dps",
+      "DRUID", "feral_bear_offensive", cx.level, cx.ctx,
+      { WeaponDps = 30.0 }, { WeaponDps = 20.0, Armor = 500 },
+      POOL, "UPGRADE", "Weapon DPS")
+    expect("bearOff-" .. cx.tag .. " DEF unranked +50%dps",
+      "DRUID", "feral_bear_offensive", cx.level, cx.ctx,
+      { WeaponDps = 30.0 }, { WeaponDps = 20.0, Defense = 20 },
+      POOL, "UPGRADE", "Weapon DPS")
+  end
 
 -- ── 5. Bear controls ──────────────────────────────────────────────
 -- The same -50 Stamina with NO DPS gain: the pair is not an upgrade,

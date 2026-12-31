@@ -72,17 +72,12 @@ end
 -- 1. Resolution and the encoded orders, on all three Protection packs
 -- ===========================================================================
 local WANT_DG = "Stamina,Spell Damage,Hit,Defense,Armor,Block Chance,Expertise,"
-  .. "Agility,Defense,Avoidance,Crit,Hit,Haste,Strength,Intellect"
+  .. "Agility,Defense,Avoidance,Crit,Haste,Strength,Intellect"
 local WANT_RD = "Stamina,Spell Damage,Hit,Defense,Armor,Expertise,Agility,"
   .. "Block Chance,Defense,Parry,Dodge,Crit,Hit,Expertise,Haste,Strength,Intellect"
--- Neon's PR 2 refresh (adopted by the owner, Dec 13, 2026): Protection gains
--- DISTINCT Defensive and Offensive dungeon blocks instead of one Balanced list
--- standing in for all three variants. The Balanced order stays byte-identical
--- (the Dec 13 baseline); the two new blocks carry their own orders, each
--- leading with what that variant leads with in Raid.
 local WANT_DG_DEF = "Stamina,Defense,Armor,Agility,Block Chance,Defense,"
-  .. "Spell Damage,Avoidance,Hit,Expertise,Crit,Hit,Haste,Strength,Intellect"
-local WANT_DG_OFF = "Spell Damage,Hit,Expertise,Crit,Stamina,Hit,Haste,"
+  .. "Spell Damage,Avoidance,Hit,Expertise,Crit,Haste,Strength,Intellect"
+local WANT_DG_OFF = "Spell Damage,Hit,Expertise,Crit,Stamina,Haste,"
   .. "Defense,Armor,Block Chance,Agility,Defense,Avoidance,Strength,Intellect"
 local ORDER_FOR = {
   prot = WANT_DG, prot_defensive = WANT_DG_DEF, prot_offensive = WANT_DG_OFF,
@@ -129,12 +124,12 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
     "PALADIN." .. key .. " dungeon melee Hit caps at 6% total")
   check(def1 ~= nil and def1.capValue == 435 and def1.capUnit == "raw",
     "PALADIN." .. key .. " dungeon Defense caps at 435")
-  check(exp ~= nil and exp.capPercent == 6.5 and exp.valueUnit == "percent",
-    "PALADIN." .. key .. " dungeon Expertise caps at 6.5%")
+  check(exp ~= nil and exp.capPercent == 5.5 and exp.valueUnit == "percent",
+    "PALADIN." .. key .. " dungeon Expertise caps at 5.5% (D-03)")
   check(def2 ~= nil and def2.afterValue == 435 and def2.capUnit == "raw",
     "PALADIN." .. key .. " dungeon Defense stands again after 435")
-  check(hit2 ~= nil and hit2.capPercent == 11 and hit2.afterPercent == 6,
-    "PALADIN." .. key .. " dungeon spell Hit runs 6% to 11% total")
+  check(hit2 == nil,
+    "PALADIN." .. key .. " dungeon carries no phantom 11% spell Hit tier (Batch 2)")
   check(type(dg.source) == "string"
       and dg.source:find("DIRECTIONAL", 1, true) ~= nil
       and dg.source:find("435", 1, true) ~= nil,

@@ -71,7 +71,10 @@ ChestAdvisorDB = { gearFor = "holy", context = "leveling", role = {} }
 local pkg = { PackVersion = function() return "0.5.0" end }
 _G.MightiePack = pkg
 
-function UnitClass(unit) if unit == "player" then return "Paladin", "PALADIN", 2 end end
+-- Use PRIEST.holy (PR #401 preserves Spirit on Holy Priest leveling; Maxroll
+-- PALADIN.holy leveling omits Spirit) so the keepWithCause spirit-slope decline
+-- path and net +4 Healing Power fold stay 100% live and non-vacuous.
+function UnitClass(unit) if unit == "player" then return "Priest", "PRIEST", 5 end end
 function UnitLevel(unit) if unit == "player" then return 39 end end
 function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 function GetInventoryItemLink() return nil end
@@ -103,16 +106,16 @@ pcall(CA.Enable)
 -- Retribution 0, no Gear-for pick — the tree names the spec, so the
 -- line reads [Holy (talents)] as it did in game.
 C_SpecializationInfo = {
-  GetSpecialization = function() return 1 end,
-  GetSpecializationInfo = function() return 1486, "Paladin", "", 0, "DAMAGER" end,
+  GetSpecialization = function() return 2 end,
+  GetSpecializationInfo = function() return 257, "Priest", "", 0, "DAMAGER" end,
 }
 C_ClassTalents = {
   GetActiveConfigID = function() return 7 end,
-  GetTraitTreeForSpec = function(id) return id == 1486 and 860 or nil end,
+  GetTraitTreeForSpec = function(id) return id == 257 and 860 or nil end,
 }
 C_Traits = {
   GetGroupDisplayInfoByTreeID = function(t)
-    local names = { "Holy", "Protection", "Retribution" }
+    local names = { "Discipline", "Holy", "Shadow" }
     local out = {}
     for i, n in ipairs(names) do
       out[i] = { groupID = 100 + i, treeID = t, orderIndex = i - 1, displayName = n }
@@ -120,7 +123,7 @@ C_Traits = {
     return out
   end,
   GetGroupCurrencyInfo = function(_, ids)
-    local points = { 27, 0, 0 }
+    local points = { 0, 27, 0 }
     local out = {}
     for i, id in ipairs(ids) do
       out[i] = { traitNodeGroupID = id, currencyInfos = { { spent = points[id - 100] } } }

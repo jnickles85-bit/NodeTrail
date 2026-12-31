@@ -341,8 +341,8 @@ check(kit.leveling.tiers[4] and kit.leveling.tiers[4].name == "Crit"
     and kit.leveling.tiers[4].stats[1] == "Crit",
   "the Shockadin leveling Crit stands fourth (the single crit stat, pricing spell crit)")
 check(kit.leveling.tiers[5] and kit.leveling.tiers[5].name == "Expertise"
-    and kit.leveling.tiers[5].capPercent == 6.5 and kit.leveling.tiers[5].valueUnit == "percent",
-  "the Shockadin leveling Expertise is the last tier, on the doc's 6.5% cap")
+    and kit.leveling.tiers[5].capPercent == 5 and kit.leveling.tiers[5].valueUnit == "percent",
+  "the Shockadin leveling Expertise is the last tier, on the Batch 2 5% leveling cap (P-08)")
 check(kit.leveling.intellectCotl == nil,
   "the Shockadin leveling list ranks no Intellect, so it carries no Champion of the Light note")
 -- the doc's Shockadin line ranks nothing past Expertise: no tier is invented
@@ -486,8 +486,8 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 check(names(pal.ret) ==
     "Hit,Expertise,Weapon DPS,Crit,Haste,Weapon Skill,Strength,Spell Damage,Agility,"
-    .. "Intellect,Attack Power,Spell Penetration,Stamina",
-  "Retribution's raid order is untouched (got " .. names(pal.ret) .. ")")
+    .. "Intellect,Attack Power,Stamina",
+  "Retribution's raid order drops Spell Penetration (P-06; got " .. names(pal.ret) .. ")")
 check(names(pal.holy) ==
     "Healing Power,Crit,Intellect,MP5,Haste,Spirit,Stamina",
   "Holy's raid order is untouched (got " .. names(pal.holy) .. ")")
@@ -521,9 +521,8 @@ end
 -- tests/threat_paladin_expertise_spec.lua (85 checks) still passes as shipped,
 -- and this card edits no Model file at all.
 check(names(pal.ret.leveling) ==
-    "Weapon DPS,Hit,Expertise,Strength & Spell Damage & Holy Damage,Intellect,Crit,"
-    .. "Agility & Attack Power,Stamina",
-  "D. the Retribution leveling order is untouched (got " .. names(pal.ret.leveling) .. ")")
+    "Weapon DPS,Hit,Strength,Intellect,Agility",
+  "D. the Retribution leveling order is the Maxroll Dec 2026 list (got " .. names(pal.ret.leveling) .. ")")
 
 if failed > 0 then
   io.stderr:write(("touchstone_shockadin_spec: %d check(s), %d failed\n"):format(checks, failed))

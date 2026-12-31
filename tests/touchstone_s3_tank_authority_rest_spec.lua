@@ -1553,21 +1553,22 @@ do
   -- AC12: the §14 counts for the two paladin keys and the five new keys
   -- (card t_48df0c04). perCtx carries one moved count per context for the
   -- paladin keys (9/9/9) and the measured figure per context for the five.
+  -- Re-pinned Batch 2 (Maxroll Dec 2026 leveling; D-08 bear unchanged).
   local WANT = {
     ["PALADIN.prot_defensive"] = { rows = 42, answered = 42, fallback = 0, moved = 27,
       perCtx = { leveling = 9, dungeon = 9, raid = 9 }, trade = 18, up = 9 },
     ["PALADIN.prot_offensive"] = { rows = 42, answered = 42, fallback = 0, moved = 27,
       perCtx = { leveling = 9, dungeon = 9, raid = 9 }, trade = 26, up = 1 },
-    ["WARRIOR.prot"] = { rows = 45, answered = 45, fallback = 0, moved = 12,
-      perCtx = { leveling = 2, dungeon = 5, raid = 5 }, trade = 12, up = 0 },
-    ["WARRIOR.prot_defensive"] = { rows = 45, answered = 45, fallback = 0, moved = 10,
-      perCtx = { leveling = 2, dungeon = 4, raid = 4 }, trade = 10, up = 0 },
-    ["WARRIOR.prot_offensive"] = { rows = 45, answered = 45, fallback = 0, moved = 10,
-      perCtx = { leveling = 2, dungeon = 4, raid = 4 }, trade = 8, up = 2 },
-    ["DRUID.feral_bear"] = { rows = 42, answered = 42, fallback = 0, moved = 11,
-      perCtx = { leveling = 2, dungeon = 7, raid = 2 }, trade = 10, up = 1 },
+    ["WARRIOR.prot"] = { rows = 45, answered = 45, fallback = 0, moved = 11,
+      perCtx = { leveling = 1, dungeon = 5, raid = 5 }, trade = 11, up = 0 },
+    ["WARRIOR.prot_defensive"] = { rows = 45, answered = 45, fallback = 0, moved = 9,
+      perCtx = { leveling = 1, dungeon = 4, raid = 4 }, trade = 9, up = 0 },
+    ["WARRIOR.prot_offensive"] = { rows = 45, answered = 45, fallback = 0, moved = 9,
+      perCtx = { leveling = 1, dungeon = 4, raid = 4 }, trade = 7, up = 2 },
+    ["DRUID.feral_bear"] = { rows = 42, answered = 42, fallback = 0, moved = 15,
+      perCtx = { leveling = 6, dungeon = 7, raid = 2 }, trade = 12, up = 3 },
     ["DRUID.feral_bear_offensive"] = { rows = 42, answered = 42, fallback = 0, moved = 19,
-      perCtx = { leveling = 6, dungeon = 7, raid = 6 }, trade = 8, up = 11 },
+      perCtx = { leveling = 6, dungeon = 7, raid = 6 }, trade = 11, up = 8 },
   }
   for key, want in pairs(WANT) do
     local t = tally(key)

@@ -323,26 +323,25 @@ check(ALL.answered == 252 and ALL.fallback == 12,
 -- it on the druid rows — Bloom's constant in the fight total shrinks the
 -- druid margins slightly, so six borderline druid runs no longer cross
 -- the authority's gate. The other three profiles are untouched.
--- RE-PIN (PRI-01): PRIEST.holy now prices spPerSpirit throughput without a
--- measured regen slope, dropping 6 borderline holy rows (79 -> 73 moved).
-check(ALL.moved == 73, "73 of 264 runs moved (got " .. ALL.moved .. ")")
+-- RE-PIN (Batch 2 audit B1, Maxroll Dec 30, 2026 Shaman Resto leveling): 79 -> 78 moved.
+check(ALL.moved == 78, "78 of 264 runs moved (got " .. ALL.moved .. ")")
 
 -- Moved counts per profile and context (strict dominance keeps pure-gain
 -- zero-loss upgrades as UPGRADE instead of demoting them to about even).
 local MOVED = {
-  shaman = { leveling = 8, dungeon = 7, raid = 7 },
-  druid  = { leveling = 6, dungeon = 4, raid = 5 },
+  shaman = { leveling = 9, dungeon = 7, raid = 7 },
+  druid  = { leveling = 8, dungeon = 4, raid = 5 },
   holy   = { leveling = 6, dungeon = 4, raid = 5 },
-  disc   = { leveling = 8, dungeon = 6, raid = 7 },
+  disc   = { leveling = 10, dungeon = 6, raid = 7 },
 }
 local TRANS = {
   shaman = {
-    leveling = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 3, ["TRADE_OFF->UPGRADE"] = 1 },
+    leveling = { ["NOT_UPGRADE->UPGRADE"] = 3, ["UPGRADE->NOT_UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 3, ["TRADE_OFF->UPGRADE"] = 1 },
     dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 2, ["TRADE_OFF->UPGRADE"] = 1 },
     raid     = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
   },
   druid = {
-    leveling = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 1, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    leveling = { ["NOT_UPGRADE->UPGRADE"] = 3, ["UPGRADE->NOT_UPGRADE"] = 2, ["TRADE_OFF->UPGRADE"] = 1, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
     dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 3, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
     raid     = { ["UPGRADE->NOT_UPGRADE"] = 3, ["TRADE_OFF->UPGRADE"] = 2 },
   },
@@ -352,7 +351,7 @@ local TRANS = {
     raid     = { ["UPGRADE->NOT_UPGRADE"] = 3, ["TRADE_OFF->UPGRADE"] = 2 },
   },
   disc = {
-    leveling = { ["UPGRADE->NOT_UPGRADE"] = 5, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
+    leveling = { ["NOT_UPGRADE->UPGRADE"] = 3, ["UPGRADE->NOT_UPGRADE"] = 3, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
     dungeon  = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->NOT_UPGRADE"] = 2 },
     raid     = { ["UPGRADE->NOT_UPGRADE"] = 4, ["TRADE_OFF->UPGRADE"] = 2, ["TRADE_OFF->NOT_UPGRADE"] = 1 },
   },

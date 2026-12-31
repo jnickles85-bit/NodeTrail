@@ -1,14 +1,14 @@
 {
   "fetched": "2026-12-13",
-  "rule": "Mightie, Dec 13, 2026: a pack may carry a nested Dungeon-context list, in force when the Context setting is Dungeon, at any level. Raid and a nil context keep the pack's Wowhead list; Leveling keeps its own nested list. Only Protection Paladin carries one today, because no source publishes a dungeon-only ordered list for any spec: the list is the spec's own Wowhead endgame list adapted to level-62 dungeon bosses at the caps the research records (Defense 435, melee Hit 6% total, spell Hit to 11% total). Caps are spelled out per tier in the record; there is no order doc for dungeon lists, so the record itself is the source of record and its orderVerbatim is checked against its tiers by the generator.",
+  "rule": "Mightie, Dec 13, 2026: a pack may carry a nested Dungeon-context list, in force when the Context setting is Dungeon, at any level. Raid and a nil context keep the pack's Wowhead list; Leveling keeps its own nested list. Only Protection Paladin carries one today, because no source publishes a dungeon-only ordered list for any spec: the list is the spec's own Wowhead endgame list adapted to level-62 dungeon bosses at the caps the research records (Defense 435, melee/ranged/spell Hit 6% total, Expertise 5.5% dodge / 11% parry). Caps are spelled out per tier in the record; there is no order doc for dungeon lists, so the record itself is the source of record and its orderVerbatim is checked against its tiers by the generator.",
   "source": "Dungeon-context stat lists for WoW: Forever",
   "specs": [
     {
       "class": "Paladin",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin DUNGEON order — Wowhead's Forever Protection Balanced list (the pack's own endgame list) adapted to level-62 dungeon bosses, per the Dec 13, 2026 Prot priorities review with Gemini Neon's corrections, adopted by the owner the same day. No source publishes a dungeon-only ordered list; the adaptation moves only what the dungeon caps and the review's rulings move: melee Hit caps at 6% total (level-62), Defense at 435 (level-62 crit immunity), the spell Hit window runs to 11% total, Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, below Strength — the exact tail of Wowhead's Balanced list and of the pack's own shipped Raid list, both of which end Strength above Intellect. Both lead sources bury Intellect for Protection (Maxroll ranks it below Agility; Wowhead ranks it last), and the review's first draft, which stood it eighth, was the reviewer's own deviation from both. The owner's first correction (Dec 13, 2026) stood it just above Strength, but that placement failed its acceptance drive: the walk's minor-loss relief forgives a loss only on a profile's LAST tier (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1), so second-from-bottom Intellect still let a 9-point Intellect loss refuse the Jailer's Discarded Chain pair the owner ruled on Dec 8, 2026. The reviewer had assumed lower-tier stats shared softer fence handling rather than forgiveness being gated strictly to the bottom slot — the miss was the reviewer's, caught by the builder — and the owner's Option A ruling of Dec 13, 2026 stands Intellect dead last, restoring the Dec 8 reads through the identical mechanism that produced them, with the Dungeon tail in exact parity with Raid. (A bundled bottom tier tying Intellect with Strength was considered and parked: it stays a possible future follow-up for Dungeon and Raid together, not this list alone.) Defense stands twice, as on the Balanced list: to the cap at fourth, and after the cap behind Agility — a swap is judged at the pre-cap position whenever either side of it is below the cap, and at the post-cap position only when both sides stay capped, so a swap can never quietly drop the tank under crit immunity. Weapon DPS, Spirit, Healing Power and HP5 are unranked, as on the Balanced list.",
-      "orderVerbatim": "Stamina > Spell Power > Hit (to 6% total) > Defense (to 435) > Armor > Block Chance > Expertise (to 6.5%) > Agility > Defense (after 435) > Parry / Dodge (tied) > Crit > Hit (to 11% total, spell) > Haste > Strength > Intellect",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin DUNGEON order — Wowhead's Forever Protection Balanced list (the pack's own endgame list) adapted to level-62 dungeon bosses, per the Dec 13, 2026 Prot priorities review with Gemini Neon's corrections, adopted by the owner the same day. No source publishes a dungeon-only ordered list; the adaptation moves only what the dungeon caps and the review's rulings move: melee Hit caps at 6% total (level-62), Defense at 435 (level-62 crit immunity), Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, below Strength — the exact tail of Wowhead's Balanced list and of the pack's own shipped Raid list, both of which end Strength above Intellect. Both lead sources bury Intellect for Protection (Maxroll ranks it below Agility; Wowhead ranks it last), and the review's first draft, which stood it eighth, was the reviewer's own deviation from both. The owner's first correction (Dec 13, 2026) stood it just above Strength, but that placement failed its acceptance drive: the walk's minor-loss relief forgives a loss only on a profile's LAST tier (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1), so second-from-bottom Intellect still let a 9-point Intellect loss refuse the Jailer's Discarded Chain pair the owner ruled on Dec 8, 2026. The reviewer had assumed lower-tier stats shared softer fence handling rather than forgiveness being gated strictly to the bottom slot — the miss was the reviewer's, caught by the builder — and the owner's Option A ruling of Dec 13, 2026 stands Intellect dead last, restoring the Dec 8 reads through the identical mechanism that produced them, with the Dungeon tail in exact parity with Raid. (A bundled bottom tier tying Intellect with Strength was considered and parked: it stays a possible future follow-up for Dungeon and Raid together, not this list alone.) Defense stands twice, as on the Balanced list: to the cap at fourth, and after the cap behind Agility — a swap is judged at the pre-cap position whenever either side of it is below the cap, and at the post-cap position only when both sides stay capped, so a swap can never quietly drop the tank under crit immunity. Weapon DPS, Spirit, Healing Power and HP5 are unranked, as on the Balanced list. Phantom 11% dungeon spell-hit window removed (Batch 2, Dec 31, 2026).",
+      "orderVerbatim": "Stamina > Spell Power > Hit (to 6% total) > Defense (to 435) > Armor > Block Chance > Expertise (to 5.5%) > Agility > Defense (after 435) > Parry / Dodge (tied) > Crit > Haste > Strength > Intellect",
       "profile": "Balanced",
-      "source": "Protection Paladin dungeon order (Dec 13, 2026): Wowhead's Forever Protection Paladin Balanced list (https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank, updated 2026-10-28) adapted to level-62 dungeon bosses — Defense cap 435, melee Hit cap 6% total, spell Hit to 11% total — with Gemini Neon's corrections and the owner's adoption, Dec 13, 2026. DIRECTIONAL: no source publishes a dungeon-only ordered list; the caps are the level-62 figures in Wowhead's cap table. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights.",
+      "source": "Protection Paladin dungeon order (Dec 13, 2026): Wowhead's Forever Protection Paladin Balanced list (https://www.wowhead.com/forever/guide/classes/paladin/protection/stat-priority-pve-tank, updated 2026-10-28) adapted to level-62 dungeon bosses — Defense cap 435, melee Hit cap 6% total — with Gemini Neon's corrections and the owner's adoption, Dec 13, 2026. DIRECTIONAL: no source publishes a dungeon-only ordered list; the caps are the level-62 figures in Wowhead's cap table. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights.",
       "spec": "Protection",
       "tiers": [
         [
@@ -37,7 +37,7 @@
           "Block Chance"
         ],
         {
-          "capPercent": 6.5,
+          "capPercent": 5.5,
           "stats": [
             "Expertise"
           ]
@@ -58,14 +58,6 @@
         [
           "Crit"
         ],
-        {
-          "afterPercent": 6,
-          "capPercent": 11,
-          "hitKind": "spell",
-          "stats": [
-            "Hit"
-          ]
-        },
         [
           "Haste"
         ],
@@ -79,8 +71,8 @@
     },
     {
       "class": "Warrior",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 6.5% then the hard cap at 14%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
-      "orderVerbatim": "Stamina > Defense (to 435) > Armor > Agility > Defense (after 435) > Parry > Dodge > Block Value > Expertise (to 6.5%) > Block Chance > Attack Power / Strength > Hit (to 6% melee) > Crit > Expertise (to 14%) > Haste",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 5.5% then the hard cap at 11%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
+      "orderVerbatim": "Stamina > Defense (to 435) > Armor > Agility > Defense (after 435) > Parry > Dodge > Block Value > Expertise (to 5.5%) > Block Chance > Attack Power / Strength > Hit (to 6% melee) > Crit > Expertise (to 11%) > Haste",
       "profile": "Defensive",
       "source": "Protection Warrior Defensive dungeon order (Dec 13, 2026): the pack's own Raid (Defensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
       "spec": "Protection",
@@ -116,7 +108,7 @@
           "Block Value"
         ],
         {
-          "capPercent": 6.5,
+          "capPercent": 5.5,
           "stats": [
             "Expertise"
           ]
@@ -139,8 +131,8 @@
           "Crit"
         ],
         {
-          "afterPercent": 6.5,
-          "capPercent": 14,
+          "afterPercent": 5.5,
+          "capPercent": 11,
           "stats": [
             "Expertise"
           ]
@@ -152,14 +144,14 @@
     },
     {
       "class": "Warrior",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Balanced DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Balanced) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 6.5% then the hard cap at 14%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
-      "orderVerbatim": "Expertise (to 6.5%) > Stamina > Hit (to 6% melee) > Expertise (to 14%) > Crit > Armor > Agility > Block Value > Attack Power / Strength > Defense (to 435) > Haste > Defense (after 435) > Parry > Dodge > Block Chance",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Balanced DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Balanced) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 5.5% then the hard cap at 11%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
+      "orderVerbatim": "Expertise (to 5.5%) > Stamina > Hit (to 6% melee) > Expertise (to 11%) > Crit > Armor > Agility > Block Value > Attack Power / Strength > Defense (to 435) > Haste > Defense (after 435) > Parry > Dodge > Block Chance",
       "profile": "Balanced",
       "source": "Protection Warrior Balanced dungeon order (Dec 13, 2026): the pack's own Raid (Balanced) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
       "spec": "Protection",
       "tiers": [
         {
-          "capPercent": 6.5,
+          "capPercent": 5.5,
           "stats": [
             "Expertise"
           ]
@@ -175,8 +167,8 @@
           ]
         },
         {
-          "afterPercent": 6.5,
-          "capPercent": 14,
+          "afterPercent": 5.5,
+          "capPercent": 11,
           "stats": [
             "Expertise"
           ]
@@ -225,14 +217,14 @@
     },
     {
       "class": "Warrior",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 6.5% then the hard cap at 14%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
-      "orderVerbatim": "Expertise (to 6.5%) > Hit (to 6% melee) > Expertise (to 14%) > Crit > Attack Power / Strength > Stamina > Haste > Agility > Block Value > Defense (to 435) > Armor > Defense (after 435) > Parry > Dodge > Block Chance",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Warrior Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise runs the soft cap at 5.5% then the hard cap at 11%. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
+      "orderVerbatim": "Expertise (to 5.5%) > Hit (to 6% melee) > Expertise (to 11%) > Crit > Attack Power / Strength > Stamina > Haste > Agility > Block Value > Defense (to 435) > Armor > Defense (after 435) > Parry > Dodge > Block Chance",
       "profile": "Offensive",
       "source": "Protection Warrior Offensive dungeon order (Dec 13, 2026): the pack's own Raid (Offensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
       "spec": "Protection",
       "tiers": [
         {
-          "capPercent": 6.5,
+          "capPercent": 5.5,
           "stats": [
             "Expertise"
           ]
@@ -245,8 +237,8 @@
           ]
         },
         {
-          "afterPercent": 6.5,
-          "capPercent": 14,
+          "afterPercent": 5.5,
+          "capPercent": 11,
           "stats": [
             "Expertise"
           ]
@@ -298,8 +290,8 @@
     },
     {
       "class": "Druid",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Defensive DUNGEON order — an owner-adopted BLEND, not a copy of the Raid list. No source publishes a dungeon-only ordered list, so the Dec 13 review's bear list was recorded here as the owner record (the same blend was declined for the Raid lane, which keeps the Wowhead 2026-12-06 capture). It ranks Stamina > Defense (to 435) > Armor / Bonus Armor > Agility > Dodge > Defense (after 435) > Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Strength > Attack Power / Feral AP > Crit > Haste — adding Hit, Expertise, Weapon DPS, Strength, Attack Power / Feral AP, Crit and Haste that the Raid list does not carry, bundling Bonus Armor with Armor and Feral AP with Attack Power, and keeping one post-cap Defense tier. Caps are the level-62 dungeon figures: Defense 435 (standing twice — to the cap and after it), melee Hit 6% total. Parry is absent because a bear cannot parry. Haste stands alone at the bottom so Agility is never the forgiven slot. Order-only; no invented numeric weights.",
-      "orderVerbatim": "Stamina > Defense (to 435) > Armor / Bonus Armor > Agility > Dodge > Defense (after 435) > Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Strength > Attack Power / Feral AP > Crit > Haste",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Defensive DUNGEON order — an owner-adopted BLEND, not a copy of the Raid list. No source publishes a dungeon-only ordered list, so the Dec 13 review's bear list was recorded here as the owner record (the same blend was declined for the Raid lane, which keeps the Wowhead 2026-12-06 capture). It ranks Stamina > Defense (to 435) > Armor / Bonus Armor > Agility > Dodge > Defense (after 435) > Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Strength > Attack Power / Feral AP > Crit > Haste — adding Hit, Expertise, Weapon DPS, Strength, Attack Power / Feral AP, Crit and Haste that the Raid list does not carry, bundling Bonus Armor with Armor and Feral AP with Attack Power, and keeping one post-cap Defense tier. Caps are the level-62 dungeon figures: Defense 435 (standing twice — to the cap and after it), melee Hit 6% total. Parry is absent because a bear cannot parry. Haste stands alone at the bottom so Agility is never the forgiven slot. Order-only; no invented numeric weights.",
+      "orderVerbatim": "Stamina > Defense (to 435) > Armor / Bonus Armor > Agility > Dodge > Defense (after 435) > Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Strength > Attack Power / Feral AP > Crit > Haste",
       "profile": "Defensive",
       "source": "Feral Bear Defensive dungeon order (Dec 13, 2026): the owner-adopted bear blend recorded in data/dungeon_stat_priorities.json — not the Raid list — with the level-62 dungeon caps applied (Defense 435, melee Hit 6% total). Adopted by the owner the same day. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures.",
       "spec": "Feral (Bear)",
@@ -337,7 +329,7 @@
           ]
         },
         {
-          "capPercent": 6.5,
+          "capPercent": 5.5,
           "stats": [
             "Expertise"
           ]
@@ -362,14 +354,14 @@
     },
     {
       "class": "Druid",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Offensive DUNGEON order — an owner-adopted BLEND, not a copy of the Raid list. No source publishes a dungeon-only ordered list, so the Dec 13 review's bear list was recorded here as the owner record (the same blend was declined for the Raid lane, which keeps the Wowhead 2026-12-06 capture). It ranks Expertise (to 6.5%) > Hit (to 6% melee) > Weapon DPS > Crit > Strength > Agility > Attack Power / Feral AP > Weapon Skill > Haste — Weapon DPS stands ahead of Crit, Attack Power / Feral AP is added, and Haste stands alone at the bottom where the Raid list ranks it fourth, so Agility is never the forgiven slot. The only cap is melee Hit 6% total (level-62 dungeon figure); this list ranks no Defense. Order-only; no invented numeric weights.",
-      "orderVerbatim": "Expertise (to 6.5%) > Hit (to 6% melee) > Weapon DPS > Crit > Strength > Agility > Attack Power / Feral AP > Weapon Skill > Haste",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Feral Bear Offensive DUNGEON order — an owner-adopted BLEND, not a copy of the Raid list. No source publishes a dungeon-only ordered list, so the Dec 13 review's bear list was recorded here as the owner record (the same blend was declined for the Raid lane, which keeps the Wowhead 2026-12-06 capture). It ranks Expertise (to 5.5%) > Hit (to 6% melee) > Weapon DPS > Crit > Strength > Agility > Attack Power / Feral AP > Weapon Skill > Haste — Weapon DPS stands ahead of Crit, Attack Power / Feral AP is added, and Haste stands alone at the bottom where the Raid list ranks it fourth, so Agility is never the forgiven slot. The only cap is melee Hit 6% total (level-62 dungeon figure); this list ranks no Defense. Order-only; no invented numeric weights.",
+      "orderVerbatim": "Expertise (to 5.5%) > Hit (to 6% melee) > Weapon DPS > Crit > Strength > Agility > Attack Power / Feral AP > Weapon Skill > Haste",
       "profile": "Offensive",
       "source": "Feral Bear Offensive dungeon order (Dec 13, 2026): the owner-adopted bear blend recorded in data/dungeon_stat_priorities.json — not the Raid list — with the level-62 dungeon Hit cap applied (melee Hit 6% total). Adopted by the owner the same day. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the cap is the level-62 dungeon figure.",
       "spec": "Feral (Bear)",
       "tiers": [
         {
-          "capPercent": 6.5,
+          "capPercent": 5.5,
           "stats": [
             "Expertise"
           ]
@@ -407,8 +399,8 @@
     },
     {
       "class": "Paladin",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, the Dec 13 baseline. Defense stands twice, as on the Balanced list. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
-      "orderVerbatim": "Stamina > Defense (to 435) > Armor > Agility > Block Chance > Defense (after 435) > Spell Damage > Parry / Dodge (tied) > Hit (to 6% melee) > Expertise (to 6.5%) > Crit > Hit (to 11% total, spell) > Haste > Strength > Intellect",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, the Dec 13 baseline. Defense stands twice, as on the Balanced list. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Phantom 11% dungeon spell-hit window removed (Batch 2, Dec 31, 2026).",
+      "orderVerbatim": "Stamina > Defense (to 435) > Armor > Agility > Block Chance > Defense (after 435) > Spell Damage > Parry / Dodge (tied) > Hit (to 6% melee) > Expertise (to 5.5%) > Crit > Haste > Strength > Intellect",
       "profile": "Defensive",
       "source": "Protection Paladin Defensive dungeon order (Dec 13, 2026): the pack's own Raid (Defensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
       "spec": "Protection",
@@ -452,7 +444,7 @@
           ]
         },
         {
-          "capPercent": 6.5,
+          "capPercent": 5.5,
           "stats": [
             "Expertise"
           ]
@@ -460,14 +452,6 @@
         [
           "Crit"
         ],
-        {
-          "afterPercent": 6,
-          "capPercent": 11,
-          "hitKind": "spell",
-          "stats": [
-            "Hit"
-          ]
-        },
         [
           "Haste"
         ],
@@ -481,8 +465,8 @@
     },
     {
       "class": "Paladin",
-      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, the Dec 13 baseline. Defense stands twice, as on the Balanced list. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
-      "orderVerbatim": "Spell Damage > Hit (to 6% melee) > Expertise (to 6.5%) > Crit > Stamina > Hit (to 11% total, spell) > Haste > Defense (to 435) > Armor > Block Chance > Agility > Defense (after 435) > Parry / Dodge (tied) > Strength > Intellect",
+      "orderNote": "DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise (to 5.5%) stands at #3 and Block Chance at #9 (after removal of the phantom 11% dungeon spell-hit window, P-12). Intellect stands dead last, the Dec 13 baseline. Defense stands twice, as on the Balanced list. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Phantom 11% dungeon spell-hit window removed (Batch 2, Dec 31, 2026).",
+      "orderVerbatim": "Spell Damage > Hit (to 6% melee) > Expertise (to 5.5%) > Crit > Stamina > Haste > Defense (to 435) > Armor > Block Chance > Agility > Defense (after 435) > Parry / Dodge (tied) > Strength > Intellect",
       "profile": "Offensive",
       "source": "Protection Paladin Offensive dungeon order (Dec 13, 2026): the pack's own Raid (Offensive) list with the level-62 dungeon caps applied — Defense 435, melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures. Order-only; no invented numeric weights.",
       "spec": "Protection",
@@ -498,7 +482,7 @@
           ]
         },
         {
-          "capPercent": 6.5,
+          "capPercent": 5.5,
           "stats": [
             "Expertise"
           ]
@@ -509,14 +493,6 @@
         [
           "Stamina"
         ],
-        {
-          "afterPercent": 6,
-          "capPercent": 11,
-          "hitKind": "spell",
-          "stats": [
-            "Hit"
-          ]
-        },
         [
           "Haste"
         ],
@@ -719,7 +695,7 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Weapon DPS"
@@ -749,7 +725,7 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Crit > Strength > Agility > Haste > Attack Power > Hit (after 6%) > Stamina",
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Crit > Strength > Agility > Haste > Attack Power > Hit (after 6%) > Stamina",
       "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Arms Warrior DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, and the white-hit window opens where that cap puts its floor. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
@@ -768,7 +744,7 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Weapon DPS"
@@ -798,7 +774,7 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Crit > Strength > Agility > Haste > Attack Power > Hit (after 6%) > Stamina",
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Crit > Strength > Agility > Haste > Attack Power > Hit (after 6%) > Stamina",
       "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Fury Warrior DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, and the white-hit window opens where that cap puts its floor. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
@@ -817,19 +793,11 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Weapon Skill"
         ],
-        {
-          "stats": [
-            "Hit"
-          ],
-          "afterPercent": 6,
-          "capPercent": 11,
-          "hitKind": "spell"
-        },
         [
           "Weapon DPS"
         ],
@@ -852,8 +820,8 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon Skill > Hit (to 11% total, poison) > Weapon DPS > Agility > Crit > Haste > Strength > Attack Power > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Assassination Rogue DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total and the poison window to 11% total (the spell cap on the level-62 table); Assassination keeps its high poison Hit and its Weapon Skill tier. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 5.5%) > Weapon Skill > Weapon DPS > Agility > Crit > Haste > Strength > Attack Power > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Assassination Rogue DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total (the level-62 unified/poison cap; the phantom 11% dungeon spell-hit window is removed under R-02). Assassination keeps its Weapon Skill tier. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
       "class": "Rogue",
@@ -880,7 +848,7 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Strength"
@@ -901,7 +869,7 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Weapon DPS > Agility > Crit > Expertise (to 6.5%) > Strength > Attack Power > Haste > Hit (after 6%) > Stamina",
+      "orderVerbatim": "Hit (to 6% melee) > Weapon DPS > Agility > Crit > Expertise (to 5.5%) > Strength > Attack Power > Haste > Hit (after 6%) > Stamina",
       "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Combat Rogue DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, and the white-hit window opens where that cap puts its floor. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
@@ -929,7 +897,7 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Strength"
@@ -950,7 +918,7 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Weapon DPS > Agility > Crit > Expertise (to 6.5%) > Strength > Attack Power > Haste > Hit (after 6%) > Stamina",
+      "orderVerbatim": "Hit (to 6% melee) > Weapon DPS > Agility > Crit > Expertise (to 5.5%) > Strength > Attack Power > Haste > Hit (after 6%) > Stamina",
       "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Subtlety Rogue DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, and the white-hit window opens where that cap puts its floor. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
@@ -969,7 +937,7 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Weapon DPS"
@@ -998,20 +966,20 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Agility / Strength > Crit > Haste > Attack Power / Feral AP > Intellect > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Feral (Cat) Druid DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 6.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Agility / Strength > Crit > Haste > Attack Power / Feral AP > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Feral (Cat) Druid DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 5.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
       "class": "Hunter",
       "spec": "Beast Mastery",
-      "source": "Beast Mastery Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "source": "Beast Mastery Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — ranged Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
       "tiers": [
         {
           "stats": [
             "Hit"
           ],
           "capPercent": 6,
-          "hitKind": "melee"
+          "hitKind": "ranged"
         },
         [
           "Weapon DPS"
@@ -1045,14 +1013,14 @@
     {
       "class": "Hunter",
       "spec": "Marksmanship",
-      "source": "Marksmanship Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "source": "Marksmanship Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — ranged Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
       "tiers": [
         {
           "stats": [
             "Hit"
           ],
           "capPercent": 6,
-          "hitKind": "melee"
+          "hitKind": "ranged"
         },
         [
           "Weapon DPS"
@@ -1086,14 +1054,14 @@
     {
       "class": "Hunter",
       "spec": "Survival",
-      "source": "Survival Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — melee Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
+      "source": "Survival Hunter dungeon order (Dec 13, 2026): the pack's own Raid list with the level-62 dungeon caps applied — ranged Hit 6% total. Adopted by the owner the same day. Recorded in data/dungeon_stat_priorities.json. Order-only; no invented numeric weights. DIRECTIONAL: no source publishes a dungeon-only ordered list for this spec; the caps are the level-62 dungeon figures and the order is the Raid list's.",
       "tiers": [
         {
           "stats": [
             "Hit"
           ],
           "capPercent": 6,
-          "hitKind": "melee"
+          "hitKind": "ranged"
         },
         [
           "Weapon DPS"
@@ -1118,7 +1086,7 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Intellect"
@@ -1130,7 +1098,7 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6%) > Weapon DPS > Agility > Attack Power / Ranged Attack Power > Crit > Haste > Strength > Expertise (to 6.5%) > Intellect > Spirit > Stamina",
+      "orderVerbatim": "Hit (to 6%) > Weapon DPS > Agility > Attack Power / Ranged Attack Power > Crit > Haste > Strength > Expertise (to 5.5%) > Intellect > Spirit > Stamina",
       "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Survival Hunter DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: the 8% ability cap to the level-62 6%; Weapon DPS is the ranged weapon's DPS. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
@@ -1149,7 +1117,7 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Weapon DPS"
@@ -1187,8 +1155,8 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Crit > Haste > Intellect > Strength > Spell Damage / Nature Damage / Fire Damage > Spell Piercing > Agility > Attack Power > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Enhancement Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 6.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Crit > Haste > Intellect > Strength > Spell Damage / Nature Damage / Fire Damage > Spell Piercing > Agility > Attack Power > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Enhancement Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 5.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
       "class": "Paladin",
@@ -1206,7 +1174,7 @@
           "stats": [
             "Expertise"
           ],
-          "capPercent": 6.5
+          "capPercent": 5.5
         },
         [
           "Weapon DPS"
@@ -1236,14 +1204,11 @@
           "Attack Power"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 6.5%) > Weapon DPS > Crit > Haste > Weapon Skill > Strength > Spell Damage > Agility > Intellect > Attack Power > Spell Piercing > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Retribution Paladin DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 6.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.",
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Crit > Haste > Weapon Skill > Strength > Spell Damage > Agility > Intellect > Attack Power > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Retribution Paladin DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 5.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, P-06; no Holy resistance).",
       "intellectCotl": true
     },
     {
@@ -1277,17 +1242,14 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Spirit"
         ],
         [
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% spell) > Crit > Haste > Spell Damage > Arcane Damage > Nature Damage > Intellect > Spell Piercing > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Balance Druid DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% spell) > Crit > Haste > Spell Damage > Arcane Damage > Nature Damage > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Balance Druid DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     },
     {
       "class": "Mage",
@@ -1312,9 +1274,6 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Haste"
         ],
         [
@@ -1324,8 +1283,8 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% spell) > Spell Damage / Arcane Damage > Crit > Intellect > Spell Piercing > Haste > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Arcane Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% spell) > Spell Damage / Arcane Damage > Crit > Intellect > Haste > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Arcane Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     },
     {
       "class": "Mage",
@@ -1350,9 +1309,6 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Haste"
         ],
         [
@@ -1362,8 +1318,8 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% spell) > Spell Damage / Fire Damage > Crit > Intellect > Spell Piercing > Haste > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Fire Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% spell) > Spell Damage / Fire Damage > Crit > Intellect > Haste > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Fire Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     },
     {
       "class": "Mage",
@@ -1389,9 +1345,6 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Haste"
         ],
         [
@@ -1401,8 +1354,8 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% spell) > Spell Damage / Frost Damage / Arcane Damage > Crit > Intellect > Spell Piercing > Haste > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Frost Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% spell) > Spell Damage / Frost Damage / Arcane Damage > Crit > Intellect > Haste > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Frost Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     },
     {
       "class": "Warlock",
@@ -1430,17 +1383,14 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Stamina"
         ],
         [
           "Spirit"
         ]
       ],
-      "orderVerbatim": "Spell Power / Shadow Damage > Crit > Hit (to 6% spell) > Haste > Intellect > Spell Piercing > Stamina > Spirit",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Affliction Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Spell Power / Shadow Damage > Crit > Hit (to 6% spell) > Haste > Intellect > Stamina > Spirit",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Affliction Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     },
     {
       "class": "Warlock",
@@ -1469,17 +1419,14 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Stamina"
         ],
         [
           "Spirit"
         ]
       ],
-      "orderVerbatim": "Spell Power / Fire Damage / Shadow Damage > Hit (to 6% spell) > Crit > Haste > Intellect > Spell Piercing > Stamina > Spirit",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Demonology Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Spell Power / Fire Damage / Shadow Damage > Hit (to 6% spell) > Crit > Haste > Intellect > Stamina > Spirit",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Demonology Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     },
     {
       "class": "Warlock",
@@ -1510,17 +1457,14 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Stamina"
         ],
         [
           "Spirit"
         ]
       ],
-      "orderVerbatim": "Spell Power / Fire Damage > Shadow Damage > Crit > Hit (to 6% spell) > Haste > Intellect > Spell Piercing > Stamina > Spirit",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Destruction Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Spell Power / Fire Damage > Shadow Damage > Crit > Hit (to 6% spell) > Haste > Intellect > Stamina > Spirit",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Destruction Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     },
     {
       "class": "Priest",
@@ -1555,7 +1499,7 @@
         ]
       ],
       "orderVerbatim": "Hit (to 6% spell) > Haste > Spell Damage / Shadow Damage > Crit > Intellect > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Shadow Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. OWNER RULING (Jeremy, Dec 22, 2026): Spell Piercing comes off this list with the Raid list \u2014 Spell Penetration is named, not ranked, and priced nowhere in the pack; the 6% dungeon Hit cap is untouched."
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Shadow Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. OWNER RULING (Jeremy, Dec 22, 2026): Spell Piercing comes off this list with the Raid list — Spell Penetration is named, not ranked, and priced nowhere in the pack; the 6% dungeon Hit cap is untouched."
     },
     {
       "class": "Shaman",
@@ -1583,9 +1527,6 @@
           "Haste"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Intellect"
         ],
         [
@@ -1595,8 +1536,8 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% spell) > Spell Damage > Nature Damage / Fire Damage > Crit > Haste > Spell Piercing > Intellect > Spirit > Stamina",
-      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Elemental Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
+      "orderVerbatim": "Hit (to 6% spell) > Spell Damage > Nature Damage / Fire Damage > Crit > Haste > Intellect > Spirit > Stamina",
+      "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Elemental Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     }
   ]
 }

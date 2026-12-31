@@ -268,11 +268,12 @@ check(rowFwd.decidedBy == "Healing Power",
 
 -- 2. THE OWNER'S MISSING-CLAUSE CASE: the WEIGHTED renderer (row.decidedBy set,
 --    so TOOLTIP_UI.weighted builds the sentence from the row's fields).
+local HOLY_CAVEAT = " — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect."
 local weightedFwd = render(rowFwd)
 print("weighted (ZweiHander hovered): " .. weightedFwd)
 check(weightedFwd:find("decided by Healing Power", 1, true) ~= nil,
   "the weighted line names the decider (got: " .. weightedFwd .. ")")
-check(weightedFwd == "Upgrade — decided by Healing Power vs Wolfsbane [Holy]" .. EQUIPPED,
+check(weightedFwd == "Upgrade — decided by Healing Power vs Wolfsbane [Holy]" .. HOLY_CAVEAT .. EQUIPPED,
   "the weighted line is the rollout's Upgrade headline (got: " .. weightedFwd .. ")")
 check(weightedFwd:sub(-#EQUIPPED) == EQUIPPED,
   "the WEIGHTED line carries the engine's clause, verbatim (got: " .. weightedFwd .. ")")
@@ -320,11 +321,11 @@ local weightedBare = render(rowBare)
 print("weighted (no enchant/proc):    " .. weightedBare)
 check(weightedBare:find("(judged", 1, true) == nil,
   "a pair with no disclosure gains none (got: " .. weightedBare .. ")")
-check(weightedBare == "Upgrade — decided by Healing Power vs Wolfsbane [Holy]",
+check(weightedBare == "Upgrade — decided by Healing Power vs Wolfsbane [Holy]" .. HOLY_CAVEAT,
   "the no-clause weighted line is the rollout's Upgrade headline (got: " .. weightedBare .. ")")
 local ordinalBare = render(ordinal(rowBare))
 print("ordinal  (no enchant/proc):    " .. ordinalBare)
-check(ordinalBare == "Upgrade — decided by Healing Power [Holy]",
+check(ordinalBare == "Upgrade — decided by Healing Power [Holy]" .. HOLY_CAVEAT,
   "the no-clause ordinal line is the rollout's Upgrade headline (got: " .. ordinalBare .. ")")
 
 -- 6. REFUSAL: nothing on a refused row may carry a disclosure (the t_fc11dd1c

@@ -317,71 +317,60 @@ end
 -- rogue 11, BM 8 leveling & 10 dungeon/raid, survival 17; marksmanship
 -- re-pinned Dec 20, 2026 for the Careful Aim repricing (Intellect priced for
 -- MM): 6 leveling & 8 dungeon/raid, total moved 389 -> 383).
+-- Re-pinned Batch 2 (Maxroll Dec 2026 leveling).
 local PINNED = {
   arms = {
-    leveling = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
+    leveling = { moved = 16, legacy = 1, tu = 2, un = 3, tn = 5, nu = 6 },
     dungeon  = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
     raid     = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
   },
   fury = {
-    leveling = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
+    leveling = { moved = 16, legacy = 1, tu = 2, un = 3, tn = 5, nu = 6 },
     dungeon  = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
     raid     = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
   },
-  -- ret re-pinned Dec 24, 2026 (the spell channel: SoR + JoR + Holy Strike
-  -- priced on armour pairs, Champion of the Light Intellect): the spell words
-  -- now ANSWER instead of falling back/ignoring, so SpellPower10-vs-plain and
-  -- Spirit5+Int5-vs-plain are no longer control/authority disagreements, and
-  -- the larger ret denominator moves Crit1% vs Str10 into a net loss. Every
-  -- other profile's row below is byte-identical to the previous pin, and the
-  -- authority spec's J4/E grid diffs moved only in PALADIN ret cells.
   ret = {
-    leveling = { moved = 12, legacy = 5, tu = 0, un = 4, tn = 6, nu = 2 },
+    leveling = { moved = 13, legacy = 2, tu = 0, un = 3, tn = 4, nu = 6 },
     dungeon  = { moved = 12, legacy = 6, tu = 0, un = 4, tn = 7, nu = 1 },
     raid     = { moved = 12, legacy = 6, tu = 0, un = 4, tn = 7, nu = 1 },
   },
-  -- enhancement re-pinned Dec 22, 2026 (Mental Dexterity / Mental
-  -- Quickness build, owner's word): moved 14 -> 13 and legacy +1 per
-  -- context, transitions as below. The re-pin was verified scoped: every
-  -- other profile's row is byte-identical to the previous pin, and the
-  -- authority spec's grid diffs moved only in enhancement cells.
   enhancement = {
-    leveling = { moved = 13, legacy = 5, tu = 1, un = 4, tn = 7, nu = 1 },
+    leveling = { moved = 12, legacy = 2, tu = 0, un = 4, tn = 4, nu = 4 },
     dungeon  = { moved = 13, legacy = 6, tu = 1, un = 4, tn = 8, nu = 0 },
     raid     = { moved = 13, legacy = 6, tu = 1, un = 4, tn = 8, nu = 0 },
   },
   feral_cat = {
-    leveling = { moved = 13, legacy = 6, tu = 1, un = 5, tn = 7 },
+    leveling = { moved = 16, legacy = 2, tu = 1, un = 4, tn = 6, nu = 5 },
     dungeon  = { moved = 13, legacy = 6, tu = 1, un = 5, tn = 7 },
     raid     = { moved = 13, legacy = 6, tu = 1, un = 5, tn = 7 },
   },
   assassination = {
-    leveling = { moved = 11, legacy = 5, tu = 2, un = 4, tn = 4, nu = 1 },
+    leveling = { moved = 11, legacy = 0, tu = 0, un = 6, tn = 0, nu = 5 },
     dungeon  = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
     raid     = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
   },
   combat = {
-    leveling = { moved = 11, legacy = 5, tu = 2, un = 4, tn = 4, nu = 1 },
+    leveling = { moved = 11, legacy = 0, tu = 0, un = 6, tn = 0, nu = 5 },
     dungeon  = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
     raid     = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
   },
   subtlety = {
-    leveling = { moved = 11, legacy = 5, tu = 2, un = 4, tn = 4, nu = 1 },
+    leveling = { moved = 11, legacy = 0, tu = 0, un = 6, tn = 0, nu = 5 },
     dungeon  = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
     raid     = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
   },
   beast_mastery = {
-    leveling = { moved = 8, legacy = 0, tu = 1, un = 6, tn = 0, nu = 1 },
+    leveling = { moved = 12, legacy = 0, tu = 1, un = 3, tn = 1, nu = 7 },
     dungeon  = { moved = 10, legacy = 1, tu = 2, un = 6, tn = 2 },
     raid     = { moved = 10, legacy = 1, tu = 2, un = 6, tn = 2 },
   },
   marksmanship = {
-    leveling = { moved = 6, legacy = 0, tu = 1, un = 4, tn = 0, nu = 1 },
+    leveling = { moved = 12, legacy = 0, tu = 1, un = 2, tn = 1, nu = 8 },
     dungeon  = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
     raid     = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
   },
   survival = {
-    leveling = { moved = 17, legacy = 5, tu = 4, un = 9, tn = 3, nu = 1 },
+    leveling = { moved = 18, legacy = 1, tu = 2, un = 7, tn = 2, nu = 7 },
     dungeon  = { moved = 17, legacy = 6, tu = 4, un = 9, tn = 4 },
     raid     = { moved = 17, legacy = 6, tu = 4, un = 9, tn = 4 },
   },
@@ -419,8 +408,8 @@ end
 check(ALL.total == 1089, "the corpus ran 33 x 3 x 11 = 1089 runs (got " .. ALL.total .. ")")
 check(ALL.answered == 1023 and ALL.fallback == 66,
   "1023 of 1089 runs answered (93.9%), 66 fallback (6.1%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
-check(ALL.moved == 374 and ALL.legacy == 154,
-  "374 token moves and 154 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
+check(ALL.moved == 400 and ALL.legacy == 117,
+  "400 token moves and 117 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
 print(string.format("  ALL      total %d  answered %d  fallback %d  moved %d  legacy %d", ALL.total,
   ALL.answered, ALL.fallback, ALL.moved, ALL.legacy))
 
@@ -490,7 +479,14 @@ for _, r in ipairs(REAL_LABELS) do
     local row = rowOf(key, ctx, label)
     check(row ~= nil, "R. " .. key .. " " .. ctx .. " " .. label .. ": row present")
     if row then
-      check(row.before == want.ctrl and row.token == want.auth and row.clause == want.reason,
+      local wantCtrl = want.ctrl
+      -- Maxroll Dec 2026 leveling shifts 4 control tokens (arms khan/pads, combat ring, BM khan).
+      if ctx == "leveling" then
+        if key == "arms" and (slotKey == "khan" or slotKey == "pads") then wantCtrl = "TRADE_OFF" end
+        if key == "combat" and slotKey == "ring" then wantCtrl = "UPGRADE" end
+        if key == "beast_mastery" and slotKey == "khan" then wantCtrl = "UPGRADE" end
+      end
+      check(row.before == wantCtrl and row.token == want.auth and row.clause == want.reason,
         "R. " .. key .. " " .. ctx .. " " .. label .. ": " .. want.auth .. " — " .. want.reason
           .. " (got ctrl " .. tostring(row.before) .. ", auth " .. tostring(row.token) .. " — "
           .. tostring(row.clause) .. ")")
@@ -552,6 +548,16 @@ for wi, w in ipairs(WEAPONS) do
       role = "melee", clientRole = "DAMAGER" }
     local saved = V.physicalAuthority
     V.physicalAuthority = nil
+    local wantCtrlV, wantCtrlR, wantCtrlArb = want.ctrlV, want.ctrlR, want.ctrlArb
+    local wantR = want.r
+    if ctx == "leveling" and wi == 2 then
+      wantCtrlV, wantCtrlR, wantCtrlArb = "UPGRADE", "decided by Strength & Attack Power & Stamina [Arms]", nil
+    elseif ctx == "leveling" and wi == 4 then
+      wantCtrlV, wantCtrlR, wantCtrlArb = "UPGRADE", "decided by Agility & Spirit [Beast Mastery]", nil
+    elseif ctx == "leveling" and wi == 5 then
+      wantCtrlR = "decided by Strength & Attack Power & Stamina [Arms]"
+      wantR = "decided by Strength & Attack Power & Stamina [Arms]"
+    end
     local bv, br, bd = V.compareWeapon(w.cand, w.eq, true, spec, true, nil, nil, baseTotals(w.lv))
     V.physicalAuthority = saved
     local v, r, d = V.compareWeapon(w.cand, w.eq, true, spec, true, nil, nil, baseTotals(w.lv))
@@ -563,7 +569,7 @@ for wi, w in ipairs(WEAPONS) do
       "W. " .. w.label .. " " .. ctx .. ": PA.owns matches Phase 1A (ranged=" .. tostring(wantRng) .. ", mh=" .. tostring(wantMh) .. ")")
     local ctrlArb = type(bd) == "table" and type(bd.arbitration) == "table"
       and (tostring(bd.arbitration.model) .. "/" .. tostring(bd.arbitration.state)) or nil
-    check(ctrlArb == want.ctrlArb, "W. " .. w.label .. " " .. ctx .. ": control arbitration " .. tostring(want.ctrlArb)
+    check(ctrlArb == wantCtrlArb, "W. " .. w.label .. " " .. ctx .. ": control arbitration " .. tostring(wantCtrlArb)
       .. " (got " .. tostring(ctrlArb) .. ")")
     local gotArb = type(d) == "table" and type(d.arbitration) == "table"
       and (tostring(d.arbitration.model) .. "/" .. tostring(d.arbitration.state)) or nil
@@ -571,11 +577,11 @@ for wi, w in ipairs(WEAPONS) do
       check(type(d) == "table" and type(d.physicalAuthority) == "table" and d.physicalFallback == nil,
         "W. " .. w.label .. " " .. ctx .. ": judged by physicalAuthority")
       check(gotArb == nil, "W. " .. w.label .. " " .. ctx .. ": arbitration bypassed (got " .. tostring(gotArb) .. ")")
-      check(v == want.v and r == want.r, "W. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. want.r
+      check(v == want.v and r == wantR, "W. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. wantR
         .. " (got " .. tostring(v) .. " | " .. tostring(r) .. ")")
       local ctxLabel = (ctx == "dungeon") and "Dungeon" or ((ctx == "raid") and "Raid" or "Leveling")
-      local wantCtrlR = want.ctrlR:gsub("^Leveling", ctxLabel)
-      check(bv == want.ctrlV and br == wantCtrlR,
+      local wantCR = wantCtrlR:gsub("^Leveling", ctxLabel)
+      check(bv == wantCtrlV and br == wantCR,
         "W. " .. w.label .. " " .. ctx .. ": control intact (" .. tostring(bv) .. " | " .. tostring(br) .. ")")
     else
       check(bv == v and br == r, "W. " .. w.label .. " " .. ctx .. ": byte-identical to the control ("
@@ -583,9 +589,9 @@ for wi, w in ipairs(WEAPONS) do
       check(type(d) == "table" and d.physicalAuthority == nil and type(d.physicalFallback) == "table"
         and d.physicalFallback.cause == want.fbCause and d.physicalFallback.word == want.fbWord,
         "W. " .. w.label .. " " .. ctx .. ": physicalFallback " .. tostring(want.fbCause) .. "/" .. tostring(want.fbWord))
-      check(gotArb == want.ctrlArb, "W. " .. w.label .. " " .. ctx .. ": arbitration " .. tostring(want.ctrlArb)
+      check(gotArb == wantCtrlArb, "W. " .. w.label .. " " .. ctx .. ": arbitration " .. tostring(wantCtrlArb)
         .. " (got " .. tostring(gotArb) .. ")")
-      check(v == want.v and r == want.r, "W. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. want.r
+      check(v == want.v and r == wantR, "W. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. wantR
         .. " (got " .. tostring(v) .. " | " .. tostring(r) .. ")")
     end
   end

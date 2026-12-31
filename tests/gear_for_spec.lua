@@ -280,12 +280,14 @@ for class, byRole in pairs(Verdict.WEIGHTS) do
         class .. "." .. tostring(word) .. " records the Wowhead URL")
       check(type(pack.updated) == "string" and pack.updated:find("^%d%d%d%d%-%d%d%-%d%d$"),
         class .. "." .. tostring(word) .. " records the page updated date")
-      check(pack.fetched == "2026-11-29",
-        class .. "." .. tostring(word) .. " records fetched 2026-11-29")
+      local wantFetched = (class == "DRUID" and (word == "feral_bear" or word == "feral_bear_offensive"))
+        and "2026-12-13" or "2026-11-29"
+      check(pack.fetched == wantFetched,
+        class .. "." .. tostring(word) .. " records fetched " .. wantFetched)
       check(type(pack.source) == "string" and pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
         class .. "." .. tostring(word) .. " source cites the Wowhead page")
       check(type(pack.source) == "string" and pack.source:find("updated " .. pack.updated, 1, true)
-          and pack.source:find("fetched 2026-11-29", 1, true),
+          and pack.source:find("fetched " .. wantFetched, 1, true),
         class .. "." .. tostring(word) .. " source records updated + fetched dates")
       check(type(pack.source) == "string" and pack.source:find("Order-only", 1, true),
         class .. "." .. tostring(word) .. " source says the profile is order-only")
@@ -1059,7 +1061,8 @@ check(type(rEnh) == "string" and rEnh:find("decided by Intellect", 1, true)
   "Enhancement verdicts include the caveat (got " .. tostring(rEnh) .. ")")
 check(dEnh and dEnh.caveat == enhPack.caveat, "the verdict detail carries profile.caveat")
 local retPack = Verdict.WEIGHTS.PALADIN.ret
-check(retPack and retPack.caveat == nil, "Retribution has no caveat field")
+check(retPack and type(retPack.caveat) == "string" and retPack.caveat:find("not ranked for Retribution", 1, true) ~= nil,
+  "Retribution carries the Spell Penetration not-ranked caveat")
 local vRetC, rRetC = Verdict.weightedVerdict({ Strength = 10 }, { Strength = 0 },
   { class = "PALADIN", weightsKey = "ret", clientRole = "DAMAGER" })
 check(vRetC == "UPGRADE" and type(rRetC) == "string"

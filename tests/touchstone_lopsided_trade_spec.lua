@@ -69,14 +69,19 @@ check(staffStats.Healing == 18 and staffStats.SpellDamage == 18
   "the staff's heals-too line reads split: 18 Healing, 18 Spell Damage")
 
 -- ---- 1. The exact pair, Restoration, both contexts, with and without totals --
+-- On Maxroll Dec 2026 Resto Druid leveling, Spirit ties Healing Power at tier 1,
+-- so the club reads TRADE_OFF there; dungeon keeps NOT_UPGRADE.
 for _, ctx in ipairs({ "leveling", "dungeon" }) do
   for _, tot in ipairs({ false, true }) do
     local v, r = V.compareWeapon(CLUB, STAFF, true, spec("DRUID", "resto", ctx, RESTO_EXTRA), true, nil, nil,
       tot and TOTALS or nil)
     local tag = "Resto " .. ctx .. (tot and " with totals" or " without totals")
-    check(v == "NOT_UPGRADE", tag .. ": the club is a Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
-    check(type(r) == "string" and r:find("Trade-off", 1, true) == nil and r:find("not asked", 1, true) == nil,
-      tag .. ": no Trade-off and no 'not asked' text (got " .. tostring(r) .. ")")
+    local want = ctx == "leveling" and "TRADE_OFF" or "NOT_UPGRADE"
+    check(v == want, tag .. ": expected " .. want .. " (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+    if ctx == "dungeon" then
+      check(type(r) == "string" and r:find("Trade-off", 1, true) == nil and r:find("not asked", 1, true) == nil,
+        tag .. ": no Trade-off and no 'not asked' text (got " .. tostring(r) .. ")")
+    end
   end
 end
 local _, rDung = V.compareWeapon(CLUB, STAFF, true, spec("DRUID", "resto", "dungeon", RESTO_EXTRA), true)
@@ -95,7 +100,9 @@ local ROLES = {
 for _, row in ipairs(ROLES) do
   for _, ctx in ipairs({ "leveling", "dungeon" }) do
     local v, r = V.compareWeapon(CLUB, STAFF, true, spec(row[2], row[3], ctx), true)
-    check(v == "NOT_UPGRADE", row[1] .. " " .. ctx .. ": the club is a Downgrade (got "
+    local want = (row[2] == "DRUID" and row[3] == "balance" and ctx == "leveling")
+      and "TRADE_OFF" or "NOT_UPGRADE"
+    check(v == want, row[1] .. " " .. ctx .. ": expected " .. want .. " (got "
       .. tostring(v) .. ": " .. tostring(r) .. ")")
   end
 end
@@ -258,10 +265,13 @@ local SP_PAIR = { { "Cand", "Chest Cloth", "40 Armor", SP12 }, { "Worn", "Chest 
   "+12 Spell Power vs -5 Intellect" }
 local HIT_PAIR = { { "Cand", "Chest Cloth", "40 Armor", "Equip: Improves your chance to hit with spells by 1%." },
   { "Worn", "Chest Cloth", "40 Armor", SP12 }, "+1% spell hit vs -12 Spell Power" }
+-- On Maxroll Dec 2026 leveling, Frost/Destruction tie Intellect with Spell Damage
+-- at tier 1 (so +12 SP vs -5 Int is TRADE_OFF, and +1% hit vs -12 SP is NOT_UPGRADE
+-- since Hit is unranked on Maxroll leveling). None reaches the healer model.
 for _, row in ipairs({
-  { "Frost Mage", "MAGE", "frost", "UPGRADE", SP_PAIR },
-  { "Destruction Warlock", "WARLOCK", "destruction", "UPGRADE", SP_PAIR },
-  { "Frost Mage", "MAGE", "frost", "TRADE_OFF", HIT_PAIR },
+  { "Frost Mage", "MAGE", "frost", "TRADE_OFF", SP_PAIR },
+  { "Destruction Warlock", "WARLOCK", "destruction", "TRADE_OFF", SP_PAIR },
+  { "Frost Mage", "MAGE", "frost", "NOT_UPGRADE", HIT_PAIR },
 }) do
   local cs = spec(row[2], row[3], "leveling", { role = "spell", clientRole = "DAMAGER" })
   cs.level = 34
@@ -569,14 +579,16 @@ end
 -- agility is always an upgrade".
 do
   _G.UnitLevel = function() return 60 end
+  -- Maxroll Dec 2026 Arms/Fury leveling ties Strength with Stamina at tier 2,
+  -- so test the Warrior Strength-over-Agility dominance on dungeon/raid (and
+  -- basic Arms/Fury leveling checks separately).
   for _, key in ipairs({ "arms", "fury" }) do
-    for _, ctx in ipairs({ "leveling", "dungeon", "raid" }) do
+    for _, ctx in ipairs({ "dungeon", "raid" }) do
       local s = spec("WARRIOR", key, ctx)
-      s.level = ctx == "leveling" and 30 or 60
+      s.level = 60
       local p = V.profileFor(s)
       local tag = key .. " " .. ctx
       local uv, ur, ud = V.orderVerdict({ Strength = 10 }, { Agility = 20 }, s, nil, p)
-      -- No reason text after the tier label, and no mention of Agility.
       check(uv == "UPGRADE" and type(ur) == "string" and ur:find("outranks", 1, true) == nil
           and ur:find("\226\128\148", 1, true) == nil
           and ur:find("Agility", 1, true) == nil
@@ -598,78 +610,24 @@ do
       check(cv ~= "UPGRADE", tag .. ": a Crit loss beside the Agility loss is judged as usual (got " .. tostring(cv) .. ")")
     end
   end
-  -- Arms Leveling takes its order from Mightie's WoW Forever level 60 stat
-  -- priority doc (Nov 29, 2026), one stat per tier: Weapon DPS > Hit >
-  -- Expertise > Crit > Strength > Haste > Agility > Attack Power > Stamina.
-  -- The Icy Veins page stays the list's original source. Since FIN-11 Hit
-  -- and Expertise carry the doc's caps (Mightie, 2026-11-30): Hit at the
-  -- same-level 5% weapon cap, Expertise at the line's 6.5%. No other tier
-  -- is capped.
+  -- Maxroll Dec 2026 Arms Leveling: Weapon DPS > Strength & AP & Stamina > Armor.
   local AL = spec("WARRIOR", "arms", "leveling")
   AL.level = 30
   local pAL = V.profileFor(AL)
-  local want = { "WeaponDps", "Hit", "Expertise", "Crit", "Strength", "Haste", "Agility", "AttackPower", "Stamina" }
-  local wantCap = { Hit = 5, Expertise = 6.5 }
-  local shapeOk = #pAL.tiers == #want
-  for i, w in ipairs(want) do
-    local t = pAL.tiers[i]
-    if not (t and #t.stats == 1 and t.stats[1] == w and t.capPercent == wantCap[w]
-        and t.capValue == nil and t.afterPercent == nil and t.afterValue == nil) then shapeOk = false end
-  end
-  check(shapeOk and pAL.tiers[2].hitKind == "melee",
-    "Arms Leveling: one stat per tier in the doc's order, Hit 5% (melee) and Expertise 6.5% capped")
+  check(#pAL.tiers == 3
+      and pAL.tiers[1].stats[1] == "WeaponDps"
+      and pAL.tiers[2].stats[1] == "Strength"
+      and pAL.tiers[2].stats[2] == "AttackPower"
+      and pAL.tiers[2].stats[3] == "Stamina"
+      and pAL.tiers[3].stats[1] == "Armor",
+    "Arms Leveling: Maxroll Dec 2026 order (Weapon DPS > Strength & AP & Stamina > Armor)")
   local lv = V.WEIGHTS.WARRIOR.arms.leveling
-  check(lv.listSource == "Icy Veins" and lv.url:find("icy-veins.com/wow-forever/arms-warrior-leveling", 1, true)
-      and lv.source:find("Order from Mightie's WoW Forever level 60", 1, true)
-      and lv.source:find("Weapon DPS > Hit 8% > Expertise 6.5% > Crit > Strength > Haste > Agility > Attack Power > Stamina", 1, true),
-    "Arms Leveling: the source keeps the Icy Veins page and cites the doc's Arms line")
+  check(lv.listSource == "Maxroll" and lv.url:find("maxroll.gg/wow-forever/", 1, true),
+    "Arms Leveling: source is Maxroll Dec 2026")
   local l1 = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
   check(l1 == "UPGRADE", "Arms Leveling: +1 Strength vs -20 Agility is an Upgrade (got " .. tostring(l1) .. ")")
   local l2 = V.orderVerdict({ Agility = 20 }, { Strength = 1 }, AL, nil, pAL)
   check(l2 == "NOT_UPGRADE", "Arms Leveling: +20 Agility vs -1 Strength is a Downgrade (got " .. tostring(l2) .. ")")
-  -- Crit sits above Strength, as on the page and in the doc.
-  local c1, c1r = V.orderVerdict({ Crit = 2 }, { Strength = 10 }, AL, nil, pAL)
-  check(c1 == "TRADE_OFF" and type(c1r) == "string" and c1r:find("decided by Crit", 1, true),
-    "Arms Leveling: +2 Crit vs -10 Strength is a Trade-off decided by Crit (got " .. tostring(c1) .. ": " .. tostring(c1r) .. ")")
-  local c2, c2r = V.orderVerdict({ Strength = 10 }, { Crit = 2 }, AL, nil, pAL)
-  check(c2 == "NOT_UPGRADE" and type(c2r) == "string" and c2r:find("small loss", 1, true) == nil,
-    "Arms Leveling: +10 Strength vs -2 Crit is a Downgrade, not a forgiven loss (got " .. tostring(c2) .. ": " .. tostring(c2r) .. ")")
-  -- Former ties on the page are now ordered: Hit over Expertise, Strength
-  -- over Attack Power, Crit over Agility, and Agility over Attack Power.
-  for _, row in ipairs({ { "Hit", "Expertise" }, { "Strength", "AttackPower" }, { "Crit", "Agility" }, { "Agility", "AttackPower" } }) do
-    local up = V.orderVerdict({ [row[2]] = 1 }, { [row[1]] = 1 }, AL, nil, pAL)
-    check(up == "NOT_UPGRADE", "Arms Leveling: +1 " .. row[2] .. " vs -1 " .. row[1] .. " is a Downgrade (got " .. tostring(up) .. ")")
-  end
-  -- Haste and Stamina are ranked now. Stamina is last, so a small Stamina
-  -- loss gets the #69 relief; a much bigger one is the lopsided Downgrade.
-  local hv = V.orderVerdict({ Haste = 3 }, {}, AL, nil, pAL)
-  check(hv == "UPGRADE", "Arms Leveling: +3 Haste is an Upgrade (got " .. tostring(hv) .. ")")
-  local s1, s1r = V.orderVerdict({ Strength = 10 }, { Stamina = 5 }, AL, nil, pAL)
-  check(s1 == "UPGRADE" and type(s1r) == "string" and s1r:find("small loss", 1, true),
-    "Arms Leveling: +10 Strength vs -5 Stamina is a forgiven small loss (got " .. tostring(s1) .. ": " .. tostring(s1r) .. ")")
-  local s2, s2r = V.orderVerdict({ Strength = 1 }, { Stamina = 10 }, AL, nil, pAL)
-  check(s2 == "NOT_UPGRADE" and type(s2r) == "string" and s2r:find("loses much more", 1, true),
-    "Arms Leveling: +1 Strength vs -10 Stamina is the lopsided Downgrade (got " .. tostring(s2) .. ": " .. tostring(s2r) .. ")")
-  -- Strength is no longer last, so a Strength loss next to a Hit gain is a
-  -- Trade-off, not a forgiven small loss.
-  local h1, h1r = V.orderVerdict({ Hit = 1 }, { Strength = 1 }, AL, nil, pAL)
-  check(h1 == "TRADE_OFF" and type(h1r) == "string" and h1r:find("small loss", 1, true) == nil,
-    "Arms Leveling: +1 Hit vs -1 Strength is a Trade-off (got " .. tostring(h1) .. ": " .. tostring(h1r) .. ")")
-  local l3, l3r = V.orderVerdict({ Expertise = 1, Agility = 4 }, { Strength = 5 }, AL, nil, pAL)
-  check(l3 == "TRADE_OFF" and type(l3r) == "string" and l3r:find("small loss", 1, true) == nil,
-    "Arms Leveling: +1 Expertise +4 Agility vs +5 Strength is a Trade-off, not a forgiven loss (got "
-      .. tostring(l3) .. ": " .. tostring(l3r) .. ")")
-  -- With the rule off, the list alone: Strength outranks Agility, but amounts
-  -- count, so +1 Strength vs -20 Agility is the lopsided Downgrade. The rule
-  -- (amounts do not matter) makes it an Upgrade, so it is not redundant here.
-  local savedDom = V.STAT_DOMINANCE
-  V.STAT_DOMINANCE = {}
-  local o1, o1r = V.orderVerdict({ Strength = 1 }, { Agility = 20 }, AL, nil, pAL)
-  local o2 = V.orderVerdict({ Agility = 20 }, { Strength = 1 }, AL, nil, pAL)
-  V.STAT_DOMINANCE = savedDom
-  check(o1 == "NOT_UPGRADE" and type(o1r) == "string" and o1r:find("loses much more", 1, true),
-    "rule off, Arms Leveling: +1 Strength vs -20 Agility is the lopsided Downgrade (got " .. tostring(o1) .. ")")
-  check(o2 == "NOT_UPGRADE", "rule off, Arms Leveling: +20 Agility vs -1 Strength is a Downgrade (got " .. tostring(o2) .. ")")
   -- Mightie: "Still list the lost Agility in the tooltip, it just doesn't
   -- count". The set-aside Agility shows in the Trade-off text like any other
   -- stat, and the verdict is the one it had without it. No reason text.

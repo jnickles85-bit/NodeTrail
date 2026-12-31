@@ -374,9 +374,11 @@ do
 
   -- The published hook is read at CALL time: `Verdict.physicalAuthority = nil`
   -- is the control run (ladder + the legacy physical seams, as at 4827cc4).
+  -- Re-pinned Batch 2 (Maxroll Dec 2026 leveling): Arms leveling ties Strength
+  -- & Attack Power & Stamina above Armor, so Khan vs Pads reads TRADE_OFF.
   local sArmsL48 = specFor("WARRIOR", "arms", "leveling", 48)
   local cv, cr = control(KHAN, PADS, sArmsL48, nil, "Shoulder", base48())
-  check(cv == "UPGRADE" and cr == "decided by Agility [Arms] — small loss on low-priority stat (Stamina)",
+  check(cv == "TRADE_OFF" and cr:find("decided by Strength & Attack Power & Stamina [Arms]", 1, true) == 1,
     "A. control (authority nil): Khan vs Pads is today's ladder answer (got " .. fmt(cv, cr) .. ")")
   local av, ar = evaluate(KHAN, PADS, sArmsL48, nil, "Shoulder", base48())
   check(av == "UPGRADE"
@@ -619,8 +621,9 @@ local GRID_WORDS = {
 -- "attack power" (12 bytes) to "spell power" (11 bytes) = -9 bytes (63063 ->
 -- 63054). Text only — zero margins, bands, states, E cells, or W cells moved.
 local J4_LEN, J4_HASH = 63054, 402983805
-local E_LEN, E_HASH = 134317, 2043442465
-local W_LEN, W_HASH = 1569, 839192443
+-- Re-pinned Batch 2 audit (PALADIN.ret SpellPen caveat + B1/B2/B3).
+local E_LEN, E_HASH = 135910, 711650306
+local W_LEN, W_HASH = 1525, 1808541313
 local WEAPON_FIXTURES = {
   { label = "W1 2H dps swap (Slow vs Old)",
     cand = { "Slow 2H", "Two-Hand Sword", "100 - 150 Damage  Speed 3.60", "(34.7 damage per second)", "+20 Strength" },
@@ -996,29 +999,30 @@ do
   -- The evaluate-level control and armed lines for the §12.1 pairs.
   local EV = {
     { label = "Khan vs Pads arms", cand = KHAN, eq = PADS, spec = specFor("WARRIOR", "arms", "leveling", 48),
-      ctrlV = "UPGRADE", ctrlR = "decided by Agility [Arms] — small loss on low-priority stat (Stamina)",
+      ctrlV = "TRADE_OFF",
+      ctrlR = "decided by Strength & Attack Power & Stamina [Arms] — +Armor vs −Stamina — the 5 Stamina you'd give up is only 3% of the 160 Stamina you have, and the 155 Armor you'd gain is 6% of the 2800 Armor you have, so the loss does not settle it",
       authV = "UPGRADE", authR = "physical DPS +0.7% " .. TAIL5 },
     { label = "Khan vs Pads ret leveling", cand = KHAN, eq = PADS, spec = specFor("PALADIN", "ret", "leveling", 48),
-      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Strength & Spell Damage & Holy Damage [Retribution]",
+      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Intellect (ranked for Champion of the Light) [Retribution]",
       authV = "UPGRADE", authR = "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads ret dungeon", cand = KHAN, eq = PADS, spec = specFor("PALADIN", "ret", "dungeon", 48),
       ctrlV = "NOT_UPGRADE", ctrlR = "decided by Spell Damage [Retribution]",
       authV = "UPGRADE", authR = "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads BM", cand = KHAN, eq = PADS, spec = specFor("HUNTER", "beast_mastery", "leveling", 48),
-      ctrlV = "TRADE_OFF", ctrlR = "decided by Agility [Beast Mastery] — +Agility vs −Intellect, −Stamina",
+      ctrlV = "UPGRADE", ctrlR = "decided by Agility & Spirit [Beast Mastery]",
       authV = "UPGRADE", authR = "physical DPS +3.2% " .. TAIL5 },
     { label = "Pads vs Khan arms", cand = PADS, eq = KHAN, spec = specFor("WARRIOR", "arms", "leveling", 48),
-      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Agility [Arms]",
+      ctrlV = "TRADE_OFF", ctrlR = "decided by Strength & Attack Power & Stamina [Arms] — +Stamina vs −Armor",
       authV = "NOT_UPGRADE", authR = "net loss (physical DPS -0.7%) " .. TAIL5 },
     { label = "Safety vs FeralShoes arms", cand = SAFETY, eq = FERALSHOES, spec = specFor("WARRIOR", "arms", "leveling", 48),
-      ctrlV = "UPGRADE", ctrlR = "decided by Stamina [Arms]",
+      ctrlV = "UPGRADE", ctrlR = "decided by Strength & Attack Power & Stamina [Arms]",
       authV = "NOT_UPGRADE", authR = "about even (physical DPS +0.0% · band ±0.0%) (Stamina, Armor not measured for physical DPS)" },
     { label = "FeralShoes vs Safety arms", cand = FERALSHOES, eq = SAFETY, spec = specFor("WARRIOR", "arms", "leveling", 48),
-      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Stamina [Arms]",
+      ctrlV = "NOT_UPGRADE", ctrlR = "decided by Strength & Attack Power & Stamina [Arms]",
       authV = "NOT_UPGRADE", authR = "about even (physical DPS +0.0% · band ±0.0%) (Stamina, Armor not measured for physical DPS)" },
     { label = "Ring vs Vana combat", cand = RING, eq = VANA, spec = specFor("ROGUE", "combat", "leveling", 48),
-      ctrlV = "TRADE_OFF",
-      ctrlR = "decided by Agility [Combat] — +Agility, +Attack Power vs −Strength, −Stamina",
+      ctrlV = "UPGRADE",
+      ctrlR = "decided by Agility [Combat]",
       authV = "UPGRADE", authR = "physical DPS +0.8% (Stamina, Healing, Spell Damage not measured for physical DPS)" },
   }
   for _, e in ipairs(EV) do
@@ -1328,7 +1332,17 @@ do
       local v, r, d = call()
       local ctrlArb = type(bd) == "table" and type(bd.arbitration) == "table"
         and (tostring(bd.arbitration.model) .. "/" .. tostring(bd.arbitration.state)) or nil
-      check(ctrlArb == want.ctrlArb, "H. " .. w.label .. " " .. ctx .. " control arbitration " .. tostring(want.ctrlArb)
+      local wantCtrlV, wantCtrlR, wantCtrlArb = want.ctrlV, want.ctrlR, want.ctrlArb
+      local wantR = want.r
+      if ctx == "leveling" and wi == 2 then
+        wantCtrlV, wantCtrlR, wantCtrlArb = "UPGRADE", "decided by Strength & Attack Power & Stamina [Arms]", nil
+      elseif ctx == "leveling" and wi == 4 then
+        wantCtrlV, wantCtrlR, wantCtrlArb = "UPGRADE", "decided by Agility & Spirit [Beast Mastery]", nil
+      elseif ctx == "leveling" and wi == 5 then
+        wantCtrlR = "decided by Strength & Attack Power & Stamina [Arms]"
+        wantR = "decided by Strength & Attack Power & Stamina [Arms]"
+      end
+      check(ctrlArb == wantCtrlArb, "H. " .. w.label .. " " .. ctx .. " control arbitration " .. tostring(wantCtrlArb)
         .. " (got " .. tostring(ctrlArb) .. ")")
       local gotArb = type(d) == "table" and type(d.arbitration) == "table"
         and (tostring(d.arbitration.model) .. "/" .. tostring(d.arbitration.state)) or nil
@@ -1336,12 +1350,12 @@ do
         check(type(d) == "table" and type(d.physicalAuthority) == "table" and d.physicalFallback == nil,
           "H. " .. w.label .. " " .. ctx .. ": judged by physicalAuthority")
         check(gotArb == nil, "H. " .. w.label .. " " .. ctx .. ": arbitration seam bypassed (got " .. tostring(gotArb) .. ")")
-        check(v == want.v and r == want.r, "H. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. want.r
+        check(v == want.v and r == wantR, "H. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. wantR
           .. " (got " .. fmt(v, r) .. ")")
         local ctxLabel = (ctx == "dungeon") and "Dungeon" or ((ctx == "raid") and "Raid" or "Leveling")
-        local wantCtrlR = want.ctrlR:gsub("^Leveling", ctxLabel)
-        check(bv == want.ctrlV and br == wantCtrlR,
-          "H. " .. w.label .. " " .. ctx .. " control intact: " .. want.ctrlV .. " — " .. wantCtrlR
+        local wantCR = wantCtrlR:gsub("^Leveling", ctxLabel)
+        check(bv == wantCtrlV and br == wantCR,
+          "H. " .. w.label .. " " .. ctx .. " control intact: " .. wantCtrlV .. " — " .. wantCR
             .. " (got " .. fmt(bv, br) .. ")")
       else
         check(bv == v and br == r, "H. " .. w.label .. " " .. ctx
@@ -1349,9 +1363,9 @@ do
         check(type(d) == "table" and d.physicalAuthority == nil and type(d.physicalFallback) == "table"
           and d.physicalFallback.cause == want.fbCause and d.physicalFallback.word == want.fbWord,
           "H. " .. w.label .. " " .. ctx .. ": physicalFallback " .. tostring(want.fbCause) .. "/" .. tostring(want.fbWord))
-        check(gotArb == want.ctrlArb, "H. " .. w.label .. " " .. ctx .. ": arbitration seam " .. tostring(want.ctrlArb)
+        check(gotArb == wantCtrlArb, "H. " .. w.label .. " " .. ctx .. ": arbitration seam " .. tostring(wantCtrlArb)
           .. " (got " .. tostring(gotArb) .. ")")
-        check(v == want.v and r == want.r, "H. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. want.r
+        check(v == want.v and r == wantR, "H. " .. w.label .. " " .. ctx .. ": " .. want.v .. " — " .. wantR
           .. " (got " .. fmt(v, r) .. ")")
       end
     end

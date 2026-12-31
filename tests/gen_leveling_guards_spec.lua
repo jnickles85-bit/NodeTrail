@@ -120,6 +120,10 @@ end
 
 local LOAD = "import json\nP='data/leveling_stat_priorities.json'\nd=json.load(open(P))\n"
   .. "arms=[r for r in d['specs'] if r['spec']=='Arms'][0]\n"
+local SYNTH_DOC = "import hashlib\n"
+  .. "doc_lines=open('" .. DOC .. "','rb').read().replace(b'\\r\\n',b'\\n')\n"
+  .. "d['orderDoc']={'path':'" .. DOC .. "','sha256':hashlib.sha256(doc_lines).hexdigest()}\n"
+  .. "arms['orderVerbatim']=doc_lines.decode('utf-8').splitlines()[0].strip()\n"
 local SAVE = "\nopen(P,'w').write(json.dumps(d,indent=2,ensure_ascii=False)+'\\n')\n"
 
 local function expectFail(name, py, want)
@@ -145,17 +149,17 @@ end
 expectFail("newline-cr", "arms['orderNote'] = arms['orderNote'] + '\\rX'", "leveling orderNote must be one non-empty line")
 expectFail("empty-note", "arms['orderNote'] = '  '", "leveling orderNote must be one non-empty line")
 expectFail("missing-verbatim", "del arms['orderVerbatim']", "leveling orderVerbatim must be one non-empty line")
-expectFail("not-in-doc", "arms['orderVerbatim'] = arms['orderVerbatim'].replace('Haste > Agility', 'Agility > Haste')",
+expectFail("not-in-doc", SYNTH_DOC .. "arms['orderVerbatim'] = 'Arms: Strength > Agility'",
   "leveling orderVerbatim is not a line of the order doc")
-expectFail("tiers-swapped", "t=arms['tiers']; t[3], t[4] = t[4], t[3]", "leveling tiers do not match orderVerbatim")
-expectFail("tiers-missing", "arms['tiers'].pop()", "leveling tiers do not match orderVerbatim")
+expectFail("tiers-swapped", "t=arms['tiers']; t[1], t[2] = t[2], t[1]", "leveling tiers do not match orderVerbatim")
+expectFail("tiers-missing", "arms['tiers'].pop(); arms['verbatim']=[]; arms['pageTiers']=[]", "leveling tiers do not match orderVerbatim")
 expectFail("tiers-merged", "t=arms['tiers']; t[1:3] = [t[1] + t[2]]", "leveling tiers do not match orderVerbatim")
-expectFail("doc-sha", "open('" .. DOC .. "','a').write('\\nextra line')", "leveling order doc sha256 mismatch")
-expectFail("doc-sha-recorded", "d['orderDoc']['sha256'] = '0' * 64", "leveling order doc sha256 mismatch")
+expectFail("doc-sha", SYNTH_DOC .. "open('" .. DOC .. "','a').write('\\nextra line')", "leveling order doc sha256 mismatch")
+expectFail("doc-sha-recorded", SYNTH_DOC .. "d['orderDoc']={'path':'" .. DOC .. "','sha256':'0'*64}", "leveling order doc sha256 mismatch")
 expectFail("page-stat-undeclared",
-  "w=[r for r in d['specs'] if r['spec']=='Protection' and r['class']=='Warrior'][0]; w['pageStatsNotOnDocLine'].pop()",
+  "w=[r for r in d['specs'] if r['spec']=='Protection' and r['class']=='Warrior'][0]; w['pageTiers']=[['Spirit']]; w['verbatim']=['Spirit']; w['pageStatsNotOnDocLine']=[]",
   "leveling page stats not on the doc line")
-expectFail("page-len", "arms['pageTiers'].pop()", "leveling verbatim/pageTiers length mismatch")
+expectFail("page-len", "arms['verbatim']=['a','b','c']; arms['pageTiers']=[['a'],['b']]", "leveling verbatim/pageTiers length mismatch")
 
 runCmd(IS_WIN and ("rmdir /s /q " .. qPath(tmp)) or ("rm -rf " .. qPath(tmp)))
 

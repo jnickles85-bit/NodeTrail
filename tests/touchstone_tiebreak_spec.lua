@@ -136,8 +136,8 @@ if type(prof) == "table" then
   -- OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS moved off tier 6 up to tier 3,
   -- after the Hit/Expertise caps and ahead of crit/stats — the general melee shape.
   check(table.concat(names, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Weapon Skill,"
-      .. "Strength,Spell Damage,Agility,Intellect,Attack Power,Spell Penetration,Stamina",
-    "the shipped tier list is Wowhead's order with the owner-adopted Weapon DPS placement (got "
+      .. "Strength,Spell Damage,Agility,Intellect,Attack Power,Stamina",
+    "the shipped tier list drops Spell Penetration (P-06; got "
       .. table.concat(names, ",") .. ")")
   check(prof.tiers[1].capPercent == 8 and prof.tiers[2].capPercent == 6.5,
     "Hit is capped at 8% and Expertise at 6.5%")
@@ -157,7 +157,8 @@ check(type(wb) == "table" and wb.decidedBy == "Stamina",
   "the boots pair is decided by Stamina (got " .. tostring(wb and wb.decidedBy) .. ")")
 check(type(wb) == "table" and wb.tiebreak == nil,
   "there is no tiebreak flag on an order-only verdict")
-check(type(rb) == "string" and rb == "decided by Stamina [Retribution]",
+local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+check(type(rb) == "string" and rb == "decided by Stamina [Retribution]" .. RET_CAVEAT,
   "the reason names the deciding tier (got " .. tostring(rb) .. ")")
 
 -- ---- 1c. The same pair reversed is a Stamina downgrade --------------------
@@ -165,7 +166,7 @@ local vr, rr, wr = judge(FERAL_LINES, SAFETY_LINES, RET_SPEC)
 check(vr == "NOT_UPGRADE", "the reversed boots pair is not an upgrade, got " .. tostring(vr))
 check(type(wr) == "table" and wr.decidedBy == "Stamina",
   "the reverse is also decided by Stamina (got " .. tostring(wr and wr.decidedBy) .. ")")
-check(type(rr) == "string" and rr == "decided by Stamina [Retribution]",
+check(type(rr) == "string" and rr == "decided by Stamina [Retribution]" .. RET_CAVEAT,
   "the reason names the deciding tier (got " .. tostring(rr) .. ")")
 
 -- ---- 1d. Strength (tier 7) beats any Stamina / unlisted Armor swing --------
@@ -221,7 +222,7 @@ check(vc == "NOT_UPGRADE", "the cloak case is still a downgrade, got " .. tostri
 check(type(wc) == "table" and wc.decidedBy == "Strength",
   "the cloak case is decided by Strength (got " .. tostring(wc and wc.decidedBy) .. ")")
 check(type(wc) == "table" and wc.tiebreak == nil, "and no tiebreaker is involved")
-check(rc == "decided by Strength [Retribution]",
+check(rc == "decided by Strength [Retribution]" .. RET_CAVEAT,
   "the cloak reason names the deciding tier (got " .. tostring(rc) .. ")")
 
 -- ---- 1h. Gloves: +1 Strength vs an Agility loss ----------------------------
@@ -234,11 +235,11 @@ check(vg == "NOT_UPGRADE", "the gloves pair is a lopsided Downgrade, got " .. to
 check(type(rg) == "string" and rg:find("decided by Agility", 1, true)
     and rg:find("loses much more than it gains (+Strength vs −Agility)", 1, true),
   "Dagmire vs Fang names both sides (got " .. tostring(rg) .. ")")
--- Tier-weighted points (Verdict.lopsidedTierWeight, 13 tiers): Strength is
--- tier 7 (7/13), Agility tier 9 (5/13), so 7/13 gained vs 20/13 lost.
+-- Tier-weighted points (Verdict.lopsidedTierWeight, 12 tiers after P-06):
+-- Strength is tier 7 (6/12), Agility tier 9 (4/12), so 6/12 gained vs 16/12 lost.
 check(type(wg) == "table" and type(wg.lopsided) == "table"
-    and math.abs(wg.lopsided.gained - 7 / 13) < 1e-9 and math.abs(wg.lopsided.lost - 20 / 13) < 1e-9,
-  "the gloves detail carries the tier-weighted points (7/13 gained, 20/13 lost)")
+    and math.abs(wg.lopsided.gained - 6 / 12) < 1e-9 and math.abs(wg.lopsided.lost - 16 / 12) < 1e-9,
+  "the gloves detail carries the tier-weighted points (6/12 gained, 16/12 lost)")
 local candStats = V.statTable(DAG_LINES, "candidate")
 local wornStats = V.statTable(FANG_LINES, "worn")
 check(type(candStats) == "table" and candStats.Agility == 2 and candStats.Strength == 5,
@@ -273,28 +274,32 @@ local TROPHY_LINES = {
   "101 Armor", "+5 Intellect", "+3 Spirit",
 }
 local AGI_NAME = "Keenedge Belt"
+-- On RET_SPEC Crit outranks Intellect; use Attack Power (below Intellect on
+-- RET_SPEC) so Trophy vs Keenedge stays a genuine Trade-off decided by Intellect.
 local AGI_LINES = {
   AGI_NAME, "Binds when equipped", "Waist Mail",
-  "104 Armor", "+2 Stamina", "Equip: Improves your chance to get a critical strike by 1%.",
+  "104 Armor", "+2 Stamina", "Equip: Increases attack power by 10.",
 }
 local STORM_LINK = link(14783, STORM_NAME)
 local AGI_LINK = link(14784, AGI_NAME)
 local vte, rte, wte = judge(TROPHY_LINES, STORM_LINES, RET_SPEC)
 check(vte == "NOT_UPGRADE" and type(wte) == "table" and wte.decidedBy == "Strength"
-    and rte == "decided by Strength [Retribution]",
+    and rte == "decided by Strength [Retribution]" .. RET_CAVEAT,
   "endgame: Trophy Belt vs Stormbringer Belt is a Downgrade by Strength (got "
     .. tostring(vte) .. ": " .. tostring(rte) .. ")")
 local vtl, rtl, wtl = judge(TROPHY_LINES, STORM_LINES, RET_LEVELING)
 check(vtl == "NOT_UPGRADE" and type(wtl) == "table"
-    and wtl.decidedBy == "Strength & Spell Damage & Holy Damage",
-  "leveling: Trophy Belt vs Stormbringer Belt is a Downgrade by the doc's Strength tier (got "
+    and wtl.decidedBy == "Strength",
+  "leveling: Trophy Belt vs Stormbringer Belt is a Downgrade by Maxroll Strength (got "
     .. tostring(vtl) .. ": " .. tostring(rtl) .. ")")
-local vt, rt, wt = judge(TROPHY_LINES, AGI_LINES, RET_LEVELING)
+-- Drive the Trophy vs Keenedge tiebreak clause on RET_SPEC (endgame), since
+-- Maxroll Ret leveling omits Crit and places Agility at the bottom tier.
+local vt, rt, wt = judge(TROPHY_LINES, AGI_LINES, RET_SPEC)
 check(vt == "TRADE_OFF", "Trophy Belt vs a Crit belt is a Trade-off, got " .. tostring(vt))
 check(type(wt) == "table" and wt.decidedBy == "Intellect",
   "the belt pair is decided by Intellect (got " .. tostring(wt and wt.decidedBy) .. ")")
 check(type(rt) == "string" and rt:find("decided by Intellect", 1, true)
-    and rt:find("+Intellect vs −Crit", 1, true),
+    and rt:find("+Intellect vs −Attack Power", 1, true),
   "the belt reason names both sides (got " .. tostring(rt) .. ")")
 -- RE-PINNED (Jeremy, Dec 13, 2026): the owner leveling append ranks Stamina
 -- dead last on Retribution's list, so Stamina is a RANKED word here now and the
@@ -303,7 +308,7 @@ check(type(rt) == "string" and rt:find("decided by Intellect", 1, true)
 check(type(rt) == "string" and rt:find("Spirit", 1, true) == nil
     and rt:find("Armor", 1, true) == nil,
   "unranked Spirit and Armor do not decide the belt pair (got " .. tostring(rt) .. ")")
-check(type(wt) == "table" and wt.tradeOffText == "+Intellect vs −Crit, −Stamina",
+check(type(wt) == "table" and wt.tradeOffText == "+Intellect vs −Attack Power, −Stamina",
   "detail.tradeOffText is the both-sides clause, Stamina ranked (got "
     .. tostring(wt and wt.tradeOffText) .. ")")
 
@@ -532,10 +537,10 @@ check(plainHead == "Upgrade — decided by Strength vs Lambent Scale Cloak [Retr
   "a Strength upgrade uses the decided-by sentence (got " .. plainHead .. ")")
 
 -- ---- 2e. Trophy Belt tooltip keeps decided-by and names both sides ---------
-local beltLines = ChestAdvisor.tooltipLines(rowFor(TROPHY_LINES, AGI_LINES, AGI_LINK, RET_LEVELING))
+local beltLines = ChestAdvisor.tooltipLines(rowFor(TROPHY_LINES, AGI_LINES, AGI_LINK, RET_SPEC))
 local beltHead = plain(beltLines and beltLines[1] and beltLines[1].text)
 print("rendered: " .. beltHead)
-check(beltHead == "Not an upgrade — +Intellect vs −Crit, −Stamina — decided by Intellect vs " .. AGI_NAME .. " [Retribution]",
+check(beltHead == "Not an upgrade — +Intellect vs −Attack Power, −Stamina — decided by Intellect vs " .. AGI_NAME .. " [Retribution]",
   "the belt headline names both sides and keeps decided-by (got " .. beltHead .. ")")
 check(beltLines and beltLines[1] and beltLines[1].colour == "grey",
   "a Trade-off reads in the not-an-upgrade grey (got "

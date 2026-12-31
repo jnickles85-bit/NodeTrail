@@ -6,6 +6,49 @@
     },
     "PRIEST.shadow": {
       "text": "Spell Penetration is named, not measured: it is not ranked for Shadow and no price is invented for it."
+    },
+    "DRUID.balance": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Balance and no price is invented for it."
+    },
+    "SHAMAN.elemental": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Elemental and no price is invented for it."
+    },
+    "MAGE.arcane": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Arcane and no price is invented for it."
+    },
+    "MAGE.fire": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Fire and no price is invented for it."
+    },
+    "MAGE.frost": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Frost and no price is invented for it."
+    },
+    "WARLOCK.affliction": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Affliction and no price is invented for it."
+    },
+    "WARLOCK.demonology": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Demonology and no price is invented for it."
+    },
+    "WARLOCK.destruction": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Destruction and no price is invented for it."
+    },
+    "PALADIN.ret": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+    },
+    "PALADIN.holy": {
+      "text": "Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect.",
+      "source": "https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide"
+    },
+    "PALADIN.prot": {
+      "text": "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+      "source": "https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide"
+    },
+    "PALADIN.prot_defensive": {
+      "text": "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+      "source": "https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide"
+    },
+    "PALADIN.prot_offensive": {
+      "text": "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+      "source": "https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide"
     }
   }
 }

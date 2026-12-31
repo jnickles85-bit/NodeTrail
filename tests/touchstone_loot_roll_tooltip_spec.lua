@@ -338,7 +338,7 @@ end
 -- 0. BAG HOVER — byte-identical to the base commit
 -- ═══════════════════════════════════════════════════════════════════════════════
 local EXPECTED_BAG = {
-  [[|cff22c55eUpgrade — decided by Intellect vs Worn Chest of the Parish [Holy (chosen)]|r]],
+  [[|cff22c55eUpgrade — decided by Intellect vs Worn Chest of the Parish [Holy (chosen)] — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect.|r]],
   [[|cff9d9d9d+3 Int, +2 Armor, +1 Spi |cff9d9d9d(partial read: "Chest" and "Chest" ignored)|r|r]],
 }
 do
@@ -357,7 +357,7 @@ end
 -- 1. AH HOVER (house open) — byte-identical to the base commit
 -- ═══════════════════════════════════════════════════════════════════════════════
 local EXPECTED_AH = {
-  [[|cff9d9d9dNot an upgrade — decided by Healing Power vs Worn Chest of the Parish [Holy (chosen)]|r]],
+  [[|cff9d9d9dNot an upgrade — decided by Healing Power vs Worn Chest of the Parish [Holy (chosen)] — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect.|r]],
   [[|cff9d9d9d-4 Int, -4 Armor, -6 Healing, -5 Spi |cff9d9d9d(partial read: "Chest" and "Chest" ignored)|r|r]],
 }
 do
