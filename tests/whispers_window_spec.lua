@@ -5684,8 +5684,8 @@ do
       "W37. B-03: the secure row runs /targetexact <name> (got "
         .. tostring(secureTarget:GetAttribute("macrotext")) .. ")")
     check(secureTarget:IsShown() == true, "W37. B-03: the secure row is shown while the menu is open")
-    check(secureTarget:GetParent() == W.frame and W.contextMenu.menu ~= secureTarget,
-      "W37. B-03: the secure row is its own frame, separate from the unprotected menu")
+    check(secureTarget:GetParent() == UIParent and W.contextMenu.menu ~= secureTarget,
+      "W37. B-03: the secure row is its own frame parented to UIParent, separate from the unprotected menu")
   end
   rows.add_friend:GetScript("OnClick")(rows.add_friend)
   check(#friendState.addedFriends == 1 and friendState.addedFriends[1] == "Dan",
@@ -6225,6 +6225,145 @@ do
         and btn:IsShown() == false,
       "W37d. a successful Hide clears the pending flag and hides the row")
   end
+  W.contextMenu:Close()
+  Win.Hide()
+end
+
+-- ── W37e: N31-C1 secure Target row UIParent parenting and anchoring ──────────
+-- The protected SecureActionButtonTemplate button must be parented to UIParent
+-- (never W.frame), anchored in UIParent coordinate space (never to the
+-- unprotected menu), convert effective scales accurately, clear its points on
+-- CloseSecureTarget only out of combat, and fail closed when menu coordinates
+-- cannot be read.
+do
+  local world = freshWorld({ clock = { now = 8000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local dan = addConversation(world, "wow::WOW::dan", {
+    channel = "WOW", displayName = "Dan", contactDisplayName = "Dan", factionName = "Alliance",
+  })
+  dan.messages = { { id = "d1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Dan" } }
+  local alice = addConversation(world, "wow::WOW::alice", {
+    channel = "WOW", displayName = "Alice", contactDisplayName = "Alice", factionName = "Alliance",
+  })
+  alice.messages = { { id = "a1", direction = "in", kind = "user", text = "hi", sentAt = 101, playerName = "Alice" } }
+  _G.C_FriendList = Strict.friendList({ friends = { Dan = { connected = true }, Alice = { connected = true } }, ignored = {} })
+  _G.UnitName = function(unit) if unit == "player" then return "Tester" end return nil end
+  _G.UnitFactionGroup = function(unit) if unit == "player" then return "Alliance" end return nil end
+  _G.UnitIsConnected = function(name) if name == "Dan" or name == "Alice" then return true end return nil end
+  _G.IsInGroup = function() return false end
+  _G.IsInRaid = function() return false end
+  _G.GetNumGroupMembers = function() return 0 end
+  _G.UnitInParty = function() return false end
+  _G.UnitInRaid = function() return false end
+  _G.GetNumGuildMembers = function() return 1 end
+  _G.GetGuildRosterInfo = function(index) if index == 1 then return "Tester" end return nil end
+  local combat = false
+  _G.InCombatLockdown = function() return combat end
+
+  Win.Show()
+  check(Win.OpenContextMenu("wow::WOW::dan", "rail", 600, 500) == true,
+    "W37e. precondition: the contact menu opens for Dan")
+  local menu = W.contextMenu and W.contextMenu.menu
+  local btn = W.secureTarget
+  check(type(menu) == "table" and type(btn) == "table",
+    "W37e. precondition: menu and secureTarget exist")
+
+  -- (a) Parented to UIParent (not W.frame) and anchored to UIParent (never menu).
+  check(btn:GetParent() == UIParent and btn:GetParent() ~= W.frame,
+    "W37e. secureTarget is parented to UIParent, not W.frame")
+  local pt, rel, relPt = btn:GetPoint(1)
+  check(pt == "TOPLEFT" and rel == UIParent and relPt == "BOTTOMLEFT" and rel ~= menu,
+    "W37e. secureTarget anchors TOPLEFT to UIParent BOTTOMLEFT, never to menu (got "
+      .. tostring(pt) .. ", " .. tostring(rel and rel.Name) .. ", " .. tostring(relPt) .. ")")
+
+  -- (b) Effective-scale math converts (left, bottom - 4) accurately when
+  -- menu:GetEffectiveScale() ~= UIParent:GetEffectiveScale().
+  local origMenuGetLeft = menu.GetLeft
+  local origMenuGetBottom = menu.GetBottom
+  local origMenuScale = menu.GetEffectiveScale
+  local origParentScale = UIParent.GetEffectiveScale
+  local origParentLeft = UIParent.GetLeft
+  local origParentBottom = UIParent.GetBottom
+  menu.GetLeft = function() return 250 end
+  menu.GetBottom = function() return 404 end
+  menu.GetEffectiveScale = function() return 0.8 end
+  UIParent.GetEffectiveScale = function() return 1.0 end
+  UIParent.GetLeft = function() return 0 end
+  UIParent.GetBottom = function() return -1080 end
+  check(Win.ShowSecureTarget("wow::WOW::dan") == btn,
+    "W37e. ShowSecureTarget succeeds with mismatched effective scales")
+  local spt, srel, srelPt, sx, sy = btn:GetPoint(1)
+  local expectedX = 250 * 0.8 - 0
+  local expectedY = (404 - 4) * 0.8 - (-1080)
+  check(spt == "TOPLEFT" and srel == UIParent and srelPt == "BOTTOMLEFT"
+    and math.abs(sx - expectedX) < 0.0001 and math.abs(sy - expectedY) < 0.0001,
+    "W37e. effective scale converts (left, bottom - 4) to UIParent space (expected "
+      .. tostring(expectedX) .. ", " .. tostring(expectedY) .. ", got "
+      .. tostring(sx) .. ", " .. tostring(sy) .. ")")
+  menu.GetLeft = origMenuGetLeft
+  menu.GetBottom = origMenuGetBottom
+  menu.GetEffectiveScale = origMenuScale
+  UIParent.GetEffectiveScale = origParentScale
+  UIParent.GetLeft = origParentLeft
+  UIParent.GetBottom = origParentBottom
+
+  -- (c) CloseSecureTarget calls ClearAllPoints + Hide out of combat, and
+  -- calls NEITHER when InCombatLockdown() is true.
+  local clearCalls, hideCalls = 0, 0
+  local origClear = btn.ClearAllPoints
+  local origHide = btn.Hide
+  btn.ClearAllPoints = function(self, ...)
+    clearCalls = clearCalls + 1
+    return origClear(self, ...)
+  end
+  btn.Hide = function(self, ...)
+    hideCalls = hideCalls + 1
+    return origHide(self, ...)
+  end
+  combat = true
+  check(Win.CloseSecureTarget() == false and W._secureTargetHidePending == true,
+    "W37e. CloseSecureTarget queues hide in combat")
+  check(clearCalls == 0 and hideCalls == 0,
+    "W37e. CloseSecureTarget calls neither ClearAllPoints nor Hide in combat (clear="
+      .. tostring(clearCalls) .. ", hide=" .. tostring(hideCalls) .. ")")
+  combat = false
+  check(Win.CloseSecureTarget() == true and W._secureTargetHidePending == nil,
+    "W37e. CloseSecureTarget succeeds out of combat")
+  check(clearCalls == 1 and hideCalls == 1 and btn:GetNumPoints() == 0 and btn:IsShown() == false,
+    "W37e. CloseSecureTarget calls ClearAllPoints and Hide out of combat (clear="
+      .. tostring(clearCalls) .. ", hide=" .. tostring(hideCalls) .. ", points="
+      .. tostring(btn:GetNumPoints()) .. ")")
+  btn.ClearAllPoints = origClear
+  btn.Hide = origHide
+
+  -- (d) Unreadable/nil menu coordinates while btn is still shown fail closed:
+  -- CloseSecureTarget clears points, hides btn, clears _secureTargetKey, and
+  -- does NOT overwrite macrotext/strata/level before validation.
+  check(Win.ShowSecureTarget("wow::WOW::dan") == btn and btn:IsShown() == true
+    and btn:GetAttribute("macrotext") == "/targetexact Dan",
+    "W37e. precondition: secureTarget is shown for Dan before unreadable-coord check")
+  menu.GetLeft = function() return nil end
+  menu.GetBottom = function() return nil end
+  check(Win.ShowSecureTarget("wow::WOW::alice") == nil,
+    "W37e. ShowSecureTarget fails closed when menu:GetLeft/GetBottom return nil")
+  check(btn:GetNumPoints() == 0 and btn:IsShown() == false and W._secureTargetKey == nil,
+    "W37e. failed-closed ShowSecureTarget clears anchor, hides shown btn, and clears _secureTargetKey")
+  check(btn:GetAttribute("macrotext") == "/targetexact Dan",
+    "W37e. failed-closed ShowSecureTarget does not overwrite macrotext before validation")
+  menu.GetLeft = origMenuGetLeft
+  menu.GetBottom = origMenuGetBottom
+
+  -- (e) SecureTargetButton fails closed (returns nil) when UIParent is absent.
+  local savedUIParent = rawget(_G, "UIParent")
+  local savedSecureTarget = W.secureTarget
+  W.secureTarget = nil
+  rawset(_G, "UIParent", nil)
+  check(Win.SecureTargetButton() == nil,
+    "W37e. SecureTargetButton returns nil when UIParent is absent")
+  rawset(_G, "UIParent", savedUIParent)
+  W.secureTarget = savedSecureTarget
+
   W.contextMenu:Close()
   Win.Hide()
 end
