@@ -8274,10 +8274,16 @@ function Win.Toast(conversationKey, message, isActive)
   W._toastRemaining = M.TOAST_SECONDS
   setText(W.toastName, name)
   local previewText = tostring(message.text or "")
-  -- Only when the title adds context: in a 1:1 thread the title IS the
-  -- speaker, already on the name line above, so prefixing repeats it.
-  if threadTitle ~= nil and threadTitle ~= rawName
-    and type(rawName) == "string" and rawName ~= "" then
+  -- Only when the title adds context: when the title IS the speaker it
+  -- repeats the name line above, so prefixing adds nothing. The
+  -- comparison is against the DISPLAYED name, not the raw sender string
+  -- (#488 nit 9): a BattleTag raw name ("Alice#1234") displays as its
+  -- base ("Alice"), so an exact compare against rawName missed and the
+  -- toast read "Alice" / "Alice: ...". Case is folded on both sides,
+  -- and the title is BattleTag-based the same way.
+  local titleBase = threadTitle ~= nil and (battleTagBase(threadTitle) or threadTitle) or nil
+  if threadTitle ~= nil and type(rawName) == "string" and rawName ~= ""
+    and string.lower(titleBase) ~= string.lower(name) then
     previewText = threadTitle .. ": " .. previewText
   end
   setText(W.toastPreview, Win.ToastPreviewText(previewText))
