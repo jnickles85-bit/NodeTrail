@@ -2716,12 +2716,20 @@ local function parseEnchantPayload(rawLine)
     local w1, n1, w2, n2 = payload:match(
         "^(%a+)%s+%+%s*(%d+)%s+and%s+(%a+)%s+%+%s*(%d+)$")
     if w1 and w2 then
-        return { [cap(w1)] = tonumber(n1), [cap(w2)] = tonumber(n2) }, nil
+        local k1, k2 = cap(w1), cap(w2)
+        if KNOWN[k1] == true and KNOWN[k2] == true then
+            return { [k1] = tonumber(n1), [k2] = tonumber(n2) }, nil
+        end
+        return nil, rawLine
     end
     -- One pair: "word +num"
     local w, n = payload:match("^(%a+)%s+%+%s*(%d+)$")
     if w then
-        return { [cap(w)] = tonumber(n) }, nil
+        local k = cap(w)
+        if KNOWN[k] == true then
+            return { [k] = tonumber(n) }, nil
+        end
+        return nil, rawLine
     end
     return nil, rawLine
 end
@@ -8713,6 +8721,13 @@ function Verdict.currentCapPercent(word, spec, hitKind)
 				-- test (or a unified-rating client) supplies only one.
 				if spec.playerHitPercent == false then return nil end
 				if type(spec.playerHitPercent) == "number" then return spec.playerHitPercent end
+			elseif hitKind == "ranged" then
+				if spec.playerRangedHitPercent == false then return nil end
+				if type(spec.playerRangedHitPercent) == "number" then
+					return spec.playerRangedHitPercent
+				end
+				if spec.playerHitPercent == false then return nil end
+				if type(spec.playerHitPercent) == "number" then return spec.playerHitPercent end
 			else
 				if spec.playerHitPercent == false then return nil end
 				if type(spec.playerHitPercent) == "number" then return spec.playerHitPercent end
@@ -10516,7 +10531,13 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						rest = rest + t.loss / t.pool
 					end
 				end
-				if sn / sd2 + rest > gnum / gden then
+				local exceeds
+				if rest == 0 then
+					exceeds = sn * gden > gnum * sd2
+				else
+					exceeds = sn / sd2 + rest > gnum / gden
+				end
+				if exceeds then
 					local lossWords, lossNames = {}, {}
 					for _, t in ipairs(terms) do
 						lossWords[#lossWords + 1] = t.word
@@ -14774,7 +14795,7 @@ Verdict.OFF_HAND_BUCKETS = {
 	-- reads instead of declining the one item the slot exists for. A SHIELD is
 	-- still out of scope for a rogue (G1 fires: the class cannot wear one).
 	ROGUE   = { roles = { shield = "irrelevant", offHandWeapon = true } },
-	HUNTER  = { roles = { shield = "irrelevant" } },  -- no off-hand item in this era
+	HUNTER  = { roles = { shield = "irrelevant", offHandWeapon = true } },  -- dual-wields; shield remains out of scope
 	-- Everything else (a class token we do not know) is genuinely absent ->
 	-- no bucket -> G3, which is the correct reason for an unresolved identity.
 }
@@ -16686,6 +16707,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				weaponMeta = weaponMeta,
 			}
 		end
+		local wAuthorityOwned = false
 		local wAuthorityFallback = nil
 		local wAuthorityKey = nil
 		if wandSameConfig then
@@ -16699,6 +16721,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			local HA = Verdict.healerAuthority
 			if type(HA) == "table" and type(HA.owns) == "function"
 				and HA.owns(spec, "wand") == true and type(HA.decide) == "function" then
+				wAuthorityOwned = true
 				local ht, hr, hd, hfb = HA.decide(wandCand, wandEq, spec, totals, "wand", wTieCtx)
 				if ht ~= nil then
 					local av, ar = answer(ht, hr, hd)
@@ -16709,6 +16732,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				local CA = Verdict.casterAuthority
 				if type(CA) == "table" and type(CA.owns) == "function"
 					and CA.owns(spec, "wand") == true and type(CA.decide) == "function" then
+					wAuthorityOwned = true
 					local ct, cr, cd, cfb = CA.decide(wandCand, wandEq, spec, totals, "wand", wTieCtx)
 					if ct ~= nil then
 						local av, ar = answer(ct, cr, cd)
@@ -16721,6 +16745,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			local TA = Verdict.tankAuthority
 			if type(TA) == "table" and type(TA.owns) == "function"
 				and TA.owns(spec, "thrown") == true and type(TA.decide) == "function" then
+				wAuthorityOwned = true
 				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, "thrown", wTieCtx)
 				if at ~= nil then
 					local av, ar2 = answer(at, ar, ad)
@@ -16731,6 +16756,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				local PY = Verdict.physicalAuthority
 				if type(PY) == "table" and type(PY.owns) == "function"
 					and PY.owns(spec, "thrown") == true and type(PY.decide) == "function" then
+					wAuthorityOwned = true
 					local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, "thrown", nil, wTieCtx)
 					if pt ~= nil then
 						local av, ar = answer(pt, pr, pd)
@@ -16743,6 +16769,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			local TA = Verdict.tankAuthority
 			if type(TA) == "table" and type(TA.owns) == "function"
 				and TA.owns(spec, wSlotWord) == true and type(TA.decide) == "function" then
+				wAuthorityOwned = true
 				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 				if at ~= nil then
 					local av, ar2 = answer(at, ar, ad)
@@ -16753,6 +16780,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				local HA = Verdict.healerAuthority
 				if type(HA) == "table" and type(HA.owns) == "function"
 					and HA.owns(spec, wSlotWord) == true and type(HA.decide) == "function" then
+					wAuthorityOwned = true
 					local ht, hr, hd, hfb = HA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 					if ht ~= nil then
 						local av, ar = answer(ht, hr, hd)
@@ -16763,6 +16791,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					local CA = Verdict.casterAuthority
 					if type(CA) == "table" and type(CA.owns) == "function"
 						and CA.owns(spec, wSlotWord) == true and type(CA.decide) == "function" then
+						wAuthorityOwned = true
 						local ct, cr, cd, cfb = CA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 						if ct ~= nil then
 							local av, ar = answer(ct, cr, cd)
@@ -16773,6 +16802,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 						local PY = Verdict.physicalAuthority
 						if type(PY) == "table" and type(PY.owns) == "function"
 							and PY.owns(spec, wSlotWord) == true and type(PY.decide) == "function" then
+							wAuthorityOwned = true
 							local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, wSlotWord, weaponMeta, wTieCtx)
 							if pt ~= nil then
 								local av, ar = answer(pt, pr, pd)
@@ -16810,7 +16840,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		-- reason (the cause sentence, the role hint), kept so the lopsided
 		-- restore below can carry it onto the Downgrade it restores.
 		local seamSuffix = nil
-		if tv == TRADE_OFF and type(totals) == "table" then
+		if tv == TRADE_OFF and type(totals) == "table" and not wAuthorityOwned and wAuthorityFallback == nil then
 			local Arb = rawget(_G, "Arbitration")
 			if type(Arb) == "table" and Arb.ENABLED == true then
 				td = (type(td) == "table") and td or {}
@@ -16889,7 +16919,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 			end
 		end
 		if (tv == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
-			and not Verdict.healingContext(spec) then
+			and not Verdict.healingContext(spec)
+			and not wAuthorityOwned and wAuthorityFallback == nil then
 			local mv, mReason, mDetail = Verdict.arbitrateModel(tierCand, tierEq, spec, totals)
 			if mv ~= nil then
 				if lopV ~= nil then td = lopD end
