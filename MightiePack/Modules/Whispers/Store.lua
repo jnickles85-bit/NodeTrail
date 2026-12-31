@@ -635,13 +635,18 @@ end
 
 -- M-04b: the one-pass form of the EvictOldest drain for a full Apply pass.
 -- One collect + one sort (O(N log N)) per bucket instead of re-counting and
--- re-scanning the bucket once per evicted record (O(N^2)). Semantics are
--- EvictOldest's exactly: the count is the non-unused records (retained and
--- protected records still count toward the cap), candidates are the
--- non-unused, non-retained, non-protected records ordered by oldest
--- lastActivityAt (tie: lower key), and at most the excess over the cap is
--- removed — bounded by StoreRetention.MAX_APPLY_EVICTIONS as a fail-safe.
--- Returns the removed keys in eviction order.
+-- re-scanning the bucket once per evicted record (O(N^2)). The per-bucket
+-- math is EvictOldest's exactly: the count is the non-unused records
+-- (retained and protected records still count toward the cap), candidates
+-- are the non-unused, non-retained, non-protected records ordered by
+-- oldest lastActivityAt (tie: lower key), and at most the excess over the
+-- cap is removed — bounded by StoreRetention.MAX_APPLY_EVICTIONS as a
+-- fail-safe. The SCOPE differs from EvictOldest, and the difference is
+-- Apply's, not this function's (#486 note 2): EvictOldest with a
+-- protectedKey considers only that key's bucket, while Apply runs this
+-- over BOTH buckets with the protectedKey set — the protected key is
+-- skipped as a candidate in its own bucket, and the other bucket still
+-- drains. Returns the removed keys in eviction order.
 local function evictBucketOverCap(state, bucket, protectedKey)
   local evicted = {}
   local cap = capForBucket(state, bucket)

@@ -210,6 +210,37 @@ local removedCount = 0
 for _ in pairs(removed or {}) do removedCount = removedCount + 1 end
 check(removedCount == 410, "RET: Apply reports the 410 removed keys (got " .. removedCount .. ")")
 
+-- ── RET2: Apply with a protectedKey drains BOTH buckets (#486 note 2) ─────
+-- EvictOldest with a protectedKey considers only that key's bucket; Apply
+-- is NOT scoped that way — it runs the one-pass drain over threads AND
+-- conversations with the protectedKey set, skipping only the protected
+-- key itself as a candidate. This pins the behaviour the M-04b comment
+-- now describes (the pin passes before and after the comment fix by
+-- design: the behaviour was right, the comment's claim was not).
+do
+  local scoped = Store.New({
+    maxMessagesPerConversation = 200,
+    maxConversations = 2,
+    maxThreads = 1,
+    messageMaxAge = HUGE_AGE,
+    conversationMaxAge = HUGE_AGE,
+  }, function() return NOW end)
+  scoped.onConversationRemoved = function() end
+  local oneMsg = { { id = "x", direction = "in", kind = "user", text = "line", sentAt = 10, channel = "WOW" } }
+  seedConversation(scoped, "wow::WOW::prot", { channel = "WOW", displayName = "Prot", lastActivityAt = 100 }, oneMsg)
+  seedConversation(scoped, "wow::WOW::mid", { channel = "WOW", displayName = "Mid", lastActivityAt = 200 }, oneMsg)
+  seedConversation(scoped, "wow::WOW::new", { channel = "WOW", displayName = "New", lastActivityAt = 300 }, oneMsg)
+  seedConversation(scoped, "group::guild::told", { channel = "GUILD", displayName = "TOld", lastActivityAt = 50 }, oneMsg)
+  seedConversation(scoped, "group::guild::tnew", { channel = "GUILD", displayName = "TNew", lastActivityAt = 60 }, oneMsg)
+  Store.StoreRetention.Apply(scoped, NOW, "wow::WOW::prot")
+  check(Store.Find(scoped, "group::guild::told") == nil and Store.Find(scoped, "group::guild::tnew") ~= nil,
+    "RET2: Apply drains the threads bucket even when the protectedKey is a whisper key")
+  check(Store.Find(scoped, "wow::WOW::prot") ~= nil,
+    "RET2: the protected key survives its own bucket's drain despite being the oldest")
+  check(Store.Find(scoped, "wow::WOW::mid") == nil and Store.Find(scoped, "wow::WOW::new") ~= nil,
+    "RET2: the conversations drain skips the protected key and evicts the next-oldest")
+end
+
 -- Pinned conversations: a generous safety cap, oldest trimmed first.
 local pinState = scaleState()
 local pinKey = "wow::WOW::pinnedfriend"
