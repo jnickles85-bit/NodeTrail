@@ -1250,11 +1250,12 @@ do
   check(source:find("SetItemRef", 1, true) ~= nil, "Window.lua uses SetItemRef for link clicks")
 end
 
--- ── W9d: hyperlinks in combat — SetItemRef is held, never called ─────────
--- Live report (Dec 30 2026): a link clicked in the transcript during combat
--- printed ADDON_ACTION_BLOCKED — SetItemRef is protected under lockdown and
--- a pcall does not stop the refusal. The click is held and the combat
--- watcher's regen branch opens it after combat.
+-- ── W9d: hyperlinks in combat — the click is held, never dispatched ─────
+-- Hardening (Dec 30 2026, Hark's notes on PR #492): SetItemRef is the
+-- client's link dispatcher; what it triggers runs under addon taint, and
+-- under combat lockdown those refusals print ADDON_ACTION_BLOCKED past a
+-- pcall. So in combat the click is held and the combat watcher's regen
+-- branch dispatches it after combat; a hold older than ~10s is dropped.
 do
   local world = freshWorld()
   local Win, rt, W = world.Win, world.rt, world.W
@@ -1287,6 +1288,28 @@ do
   check(W._pendingLink == nil, "W9d. the held slot is cleared once opened")
   check(Win.OpenHeldLink() == false, "W9d. opening with nothing held is a no-op")
   check(#refs == 1, "W9d. the no-op opens nothing")
+
+  -- The held link ages out: a click held through a long fight is dropped,
+  -- not popped open minutes later (Hark note 1 on PR #492).
+  local fakeNow = 100
+  _G.GetTime = function() return fakeNow end
+  _G.InCombatLockdown = function() return true end
+  check(Win.HandleHyperlinkClick(link, "[Linen Cloth]", "LeftButton") == true,
+    "W9d. a click is held with the clock running")
+  fakeNow = 111
+  _G.InCombatLockdown = function() return false end
+  check(Win.OpenHeldLink() == false, "W9d. a hold older than 10 seconds is dropped")
+  check(#refs == 1, "W9d. the stale hold never reaches SetItemRef")
+  check(W._pendingLink == nil, "W9d. the stale hold is cleared when dropped")
+  fakeNow = 200
+  _G.InCombatLockdown = function() return true end
+  check(Win.HandleHyperlinkClick(link, "[Linen Cloth]", "LeftButton") == true,
+    "W9d. a fresh click is held again")
+  fakeNow = 205
+  _G.InCombatLockdown = function() return false end
+  check(Win.OpenHeldLink() == true, "W9d. a hold inside 10 seconds still opens")
+  check(#refs == 2 and refs[2].link == link, "W9d. the fresh hold goes through SetItemRef")
+  _G.GetTime = nil
 
   -- The flush is wired into the combat watcher, not left as dead code:
   -- the definition plus the PLAYER_REGEN_ENABLED call site.

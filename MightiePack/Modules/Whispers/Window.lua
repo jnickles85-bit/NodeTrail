@@ -7401,18 +7401,43 @@ function Win.InsertLinkIntoComposer(link)
   return true
 end
 
--- SetItemRef is a protected call: under combat lockdown the client refuses
--- it and fires ADDON_ACTION_BLOCKED, and a pcall does not stop the refusal
--- (the SetPropagateKeyboardInput lesson, learned live Dec 30 2026: a link
--- clicked in the transcript during combat printed the block). A link
--- clicked in combat is therefore HELD, not called: the combat watcher's
--- PLAYER_REGEN_ENABLED branch opens it once lockdown lifts — the B-03
--- flush pattern. The latest click wins; the held link lives in W, so a
--- reload simply drops it.
+-- SetItemRef is FrameXML, not a protected API itself — but it is the
+-- client's link dispatcher, and what it triggers (a player link's secure
+-- menu paths, for one) runs under this addon's taint: under combat
+-- lockdown those refusals surface as ADDON_ACTION_BLOCKED, and a pcall
+-- does not stop them. A link clicked in combat is therefore HELD, not
+-- dispatched: the combat watcher's PLAYER_REGEN_ENABLED branch opens it
+-- once lockdown lifts — the B-03 flush pattern. The latest click wins; a
+-- hold older than HELD_LINK_MAX_AGE seconds is dropped instead of popping
+-- open long after the click; a reload drops it with the rest of W.
+-- (Hardening, Dec 30 2026: the live block report that prompted this had
+-- no link click in it — this closes a plausible path, not that report.
+-- Wording per Hark's review of PR #492.)
+local HELD_LINK_MAX_AGE = 10
+
+local function heldLinkNow()
+  local getTime = rawget(_G, "GetTime")
+  if type(getTime) ~= "function" then
+    return nil
+  end
+  local ok, now = pcall(getTime)
+  if ok and type(now) == "number" then
+    return now
+  end
+  return nil
+end
+
 function Win.OpenHeldLink()
   local held = W._pendingLink
   W._pendingLink = nil
   if type(held) ~= "table" or type(held.link) ~= "string" then
+    return false
+  end
+  -- A stale hold is dropped, never opened: the click that asked for it is
+  -- long past. A missing clock reading (either end) treats it as fresh —
+  -- the hold itself is the safety property, not the stamp.
+  local heldAt, now = tonumber(held.at), heldLinkNow()
+  if heldAt ~= nil and now ~= nil and now - heldAt > HELD_LINK_MAX_AGE then
     return false
   end
   local setItemRef = rawget(_G, "SetItemRef")
@@ -7433,7 +7458,8 @@ function Win.HandleHyperlinkClick(link, text, button)
   -- combatBlocksPropagation() is this file's combat-lockdown test (the
   -- pkg.InCombat read with the InCombatLockdown fallback).
   if combatBlocksPropagation() then
-    W._pendingLink = { link = link, text = text or link, button = button or "LeftButton" }
+    W._pendingLink = { link = link, text = text or link, button = button or "LeftButton",
+      at = heldLinkNow() }
     return true
   end
   local setItemRef = rawget(_G, "SetItemRef")
