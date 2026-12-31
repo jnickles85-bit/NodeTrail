@@ -508,27 +508,28 @@ T.REFERENCE = {
 -- Classic +50% threat talent is gone on Forever (it is damage reduction only,
 -- design §2.3). Reckoning is what gives BlockChance a sub-40 threat value.
 -- §7.10 Shieldsworn (Rank 1/1 passive, owner tooltip read 2026-12-15) is
--- deliberately NOT a per-bracket talent field here: the sheet does not model
--- its Holy Strike cooldown -4 s (10 s -> 6 s) or the per-Holy-Strike Holy
--- Shield / Shield Specialization proc and 6 s spell-block survival channel.
--- Those channels are recorded in the ABILITY_DEFS comments and the header;
--- block value is not converted to damage, so BLOCK stays threat-zero.
+-- tracked per bracket (`shieldsworn`, false 1-4..35-39, true 40-44..60) and
+-- overridable live via `spec.shieldswornRank`. When active, Holy Strike CD
+-- drops from base 12 s to 6 s and (with Holy Shield active + shield equipped)
+-- adds 1/6 Holy Shield procs/sec without consuming block-cap charges. The 6 s
+-- spell-block survival channel remains unmodelled in Tank.lua. Block value is
+-- not converted to damage, so BLOCK stays threat-zero.
 -- Owner live check (L49, Dec 19, 2026) confirmed Hammer of the Righteous
 -- does not exist on the live build -> removed from TALENT_BY_BRACKET and ABILITY_DEFS.
 local TALENT_BY_BRACKET = {
-  ["1-4"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false },
-  ["5-9"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false },
-  ["10-14"] = { precision = 3, ironCreed = 2, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = true,  holyShield = false },
-  ["15-19"] = { precision = 3, ironCreed = 5, reckoning = 2, shieldSpecialization = 0, redoubt = 0, righteousFury = true,  holyShield = false },
-  ["20-24"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 0, righteousFury = true,  holyShield = false },
-  ["25-29"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 4, righteousFury = true,  holyShield = false },
-  ["30-34"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = false },
-  ["35-39"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = false },
-  ["40-44"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
-  ["45-49"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
-  ["50-54"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
-  ["55-59"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
-  ["60"]    = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 5, righteousFury = true,  holyShield = true },
+  ["1-4"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false, shieldsworn = false },
+  ["5-9"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false, shieldsworn = false },
+  ["10-14"] = { precision = 3, ironCreed = 2, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = true,  holyShield = false, shieldsworn = false },
+  ["15-19"] = { precision = 3, ironCreed = 5, reckoning = 2, shieldSpecialization = 0, redoubt = 0, righteousFury = true,  holyShield = false, shieldsworn = false },
+  ["20-24"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 0, righteousFury = true,  holyShield = false, shieldsworn = false },
+  ["25-29"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 4, righteousFury = true,  holyShield = false, shieldsworn = false },
+  ["30-34"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 5, righteousFury = true,  holyShield = false, shieldsworn = false },
+  ["35-39"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 5, righteousFury = true,  holyShield = false, shieldsworn = false },
+  ["40-44"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 5, righteousFury = true,  holyShield = true,  shieldsworn = true },
+  ["45-49"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 5, righteousFury = true,  holyShield = true,  shieldsworn = true },
+  ["50-54"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 5, righteousFury = true,  holyShield = true,  shieldsworn = true },
+  ["55-59"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 5, righteousFury = true,  holyShield = true,  shieldsworn = true },
+  ["60"]    = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 5, righteousFury = true,  holyShield = true,  shieldsworn = true },
 }
 for _, tal in pairs(TALENT_BY_BRACKET) do
   tal.improvedRighteousFuryThreatBonus = 0
@@ -544,10 +545,11 @@ T.TALENT_BY_BRACKET = TALENT_BY_BRACKET
 -- base60 is the declared rank base at L60, scaled down by level/60 in the
 -- per-bracket sheet (a declared linear rank curve — unverified). k is the
 -- declared spell-power coefficient. Unlock levels: Holy Strike 6, Retribution
--- Aura 6, Seal of Fury 10, Judgement 10, Righteous Fury 16, Consecration 20,
+-- Aura 6, Seal of Fury 10, Judgement 10, Righteous Fury 10, Consecration 20,
 -- Holy Shield 40 (owner live check L49 Dec 19, 2026 confirmed Hammer of the
--- Righteous does not exist on the live build). `holy=true` abilities take
--- Righteous Fury (1.80). `ironCreed=true` takes +5%/rank on Holy Strike.
+-- Righteous does not exist on the live build). Righteous Fury (1.80) applies
+-- to all threat (B3-08; improvedRighteousFuryThreatBonus stays 0, flagged D-1).
+-- `ironCreed=true` takes +5%/rank on Holy Strike.
 -- `hitType`: melee / ranged / spell (per-ability caps) or none (no hit roll).
 local ABILITY_DEFS = {
   -- white swings: main-hand DPS (weapon DPS + AP/14) through the weapon term.
@@ -574,13 +576,11 @@ local ABILITY_DEFS = {
   -- rank-curved `weaponM` set per bracket in `buildSheet` via
   -- `T.HOLY_STRIKE_WEAPON_M`. The Holy part's rank base stays declared (base60 93).
   -- §7.10 Shieldsworn (Rank 1/1 passive, at 40 per the leveling note; owner
-  -- tooltip read 2026-12-15): Holy Strike cooldown -4 s (10 s -> 6 s measured)
-  -- and it strikes with the shield, triggering Shield Specialization / an
-  -- active Holy Shield without consuming charges and allowing the paladin to
-  -- block spells for 6 s. NOT modelled here: rotation rates stay declared and
-  -- the cooldown change is not applied; the new channels are noted (a
-  -- per-Holy-Strike Holy Shield proc, a spell-block survival channel the
-  -- survival model lacks). Block value is NOT converted to damage.
+  -- tooltip read 2026-12-15): base Holy Strike CD is 12 s; Shieldsworn cuts
+  -- it to 6 s and triggers an active Holy Shield without consuming charges
+  -- (added on top of blockEvents in computeThreat when holyShield + shield
+  -- are active). The 6 s spell-block survival channel remains unmodelled in
+  -- Tank.lua. Block value is NOT converted to damage.
   {
     id = "holy_strike_weapon", label = "Holy Strike (weapon part)", unlockTop = 6,
     base60 = 0, k = 0, rate = 1 / 12,
@@ -761,6 +761,7 @@ T.WARRIOR_STAMP = {
   pendingMeasurement = {
     "shield_slam.flat", "shield_slam.bvCoef", "revenge.flat", "revenge.mult",
     "thunder_clap.mult", "sunder_armor.kAP", "target avoidance", "expertise-rating conversion",
+    "thunder_clap.kAP",
   },
   declaredCells = {
     "all rank bases", "all rotation rates", "reference pools", "reference weapon",
@@ -788,6 +789,9 @@ T.WARRIOR_DEFIANCE_PCT = { 0, 0.07, 0.13, 0.20 } -- 1-based: index = rank + 1, D
 T.WARRIOR_AGI_PER_CRIT60 = 20 -- 20 Agi = 1% crit at 60, scaled by top/60
 T.WARRIOR_HS_RATE_CAP = 0.20  -- Heroic Strike: min(0.20 s^-1, 1/weaponSpeed)
 T.WARRIOR_REVENGE_RATE_CAP = 0.20 -- Revenge: min(1/5 s, own avoidance)
+-- B3-05 / C1-8 (flagged D-2): Thunder Clap AP coefficient perturbation band.
+T.THUNDER_CLAP_KAP_CENTER = 0.031 -- ~3.1% AP (Foreverhead log fit)
+T.THUNDER_CLAP_KAP_HIGH = 0.09    -- ~9.0% AP (forum upper bound)
 
 -- The declared warrior reference character (design §4.1), scaled by top/47
 -- (the paladin reference's scale rule). No owner warrior live read exists
@@ -859,11 +863,13 @@ local WARRIOR_ABILITY_DEFS = {
   },
   -- Thunder Clap R6: base 103, Classic measured multiplier 2.5 ("reduced" on
   -- Forever -> band alternative 1.0, pending); 6 s cooldown, slow upkeep.
+  -- B3-05 / C1-8: AP term declared 0 in point estimate, perturbed at 3.1% / 9.0%.
   {
     id = "thunder_clap", label = "Thunder Clap", unlockTop = 6,
     base60 = 103, kAP = 0, weaponM = 0, bvCoef = 0, flat60 = 0, threatMult = 2.5,
     hit = true, crit = true, rate = 1 / 30,
-    multPending = true, pendingMeasurement = { "thunder_clap.mult" },
+    multPending = true, kAPPending = true,
+    pendingMeasurement = { "thunder_clap.mult", "thunder_clap.kAP" },
   },
   -- Sunder Armor R5: flat 206 (client effect). The AP term is server-side and
   -- declared 0 in the point estimate (D16, pending; carried in the band at
@@ -1243,6 +1249,7 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
       local kAP = a.kAP or 0
       if p.kAPScale ~= nil then kAP = kAP * p.kAPScale end
       if id == "sunder_armor" and p.sunderAP then kAP = p.sunderAP end
+      if id == "thunder_clap" and p.thunderClapAP then kAP = p.thunderClapAP end
       local wm = a.weaponM or 0
       if p.weaponScale ~= nil then wm = wm * p.weaponScale end
       local bvcoef = a.bvCoef or 0
@@ -1366,6 +1373,10 @@ local function buildWarriorPerturbations(sheet, ctx, snap, d)
   -- Pending-measurement alternatives (design §7 items 13-17).
   add("Sunder Armor AP term on (25% of flat at ref AP)",
     { sunderAP = 0.25 * sunderFlat / math.max(1, refAP) })
+  add("Thunder Clap AP term center (3.1% AP, Foreverhead fit)",
+    { thunderClapAP = T.THUNDER_CLAP_KAP_CENTER })
+  add("Thunder Clap AP term high (9.0% AP, forum upper bound)",
+    { thunderClapAP = T.THUNDER_CLAP_KAP_HIGH })
   add("Shield Slam flat threat x1.5 ('very high')", { flatScale = { shield_slam = 1.5 } })
   add("Thunder Clap threat multiplier 1.0 (reduced)", { multScale = { thunder_clap = 1.0 / 2.5 } })
   add("Revenge flat excluded (multiplier only)", { flatScale = { revenge = 0.0 } })
@@ -1733,9 +1744,10 @@ end
 -- are untouched.
 -- ═══════════════════════════════════════════════════════════════════════════
 
--- A5 stamp for the bear kit: NOTHING is measured on live characters (no owner
--- bear read exists). The paladin's five measured SP cells are not bear cells;
--- the pending list is the sitting agenda (design §16).
+-- A5 stamp for the bear kit: B3-30 flips measuredByOwner = true (owner Dec 31
+-- ruling: official Blizzard patch notes count as owner-grade) and promotes the
+-- 5 patch-note-verified threat multipliers from pendingMeasurement (12 -> 7)
+-- into measuredCells (0 -> 5). Zero constant changes.
 T.BEAR_STAMP = {
   state = "formula-derived from a declared sheet",
   verified = false,
@@ -1745,11 +1757,13 @@ T.BEAR_STAMP = {
     "formula-derived from a declared sheet",
     "unverified",
   },
-  measuredByOwner = false,
-  measuredCells = {}, -- nothing measured for this kit
-  pendingMeasurement = { -- the cells a sitting would settle (§16)
+  measuredByOwner = true,
+  measuredCells = {
     "bear_form.threatMult", "maul.threatMult", "lacerate.hitMult", "lacerate.bleedMult",
-    "primal_bite.threatMult", "faerie_fire.flat", "lacerate.directHitWeaponShare",
+    "primal_bite.threatMult",
+  },
+  pendingMeasurement = { -- the remaining cells a sitting would settle (§16)
+    "faerie_fire.flat", "lacerate.directHitWeaponShare",
     "swipe.threatMult", "swipe.apCoef", "demoralizing_roar.rankLadder", "target avoidance",
     "expertise-rating conversion",
   },
@@ -1825,11 +1839,12 @@ local BEAR_TALENT_BY_BRACKET = {
   ["45-49"] = { points = 40, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
   ["50-54"] = { points = 45, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
   ["55-59"] = { points = 50, sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
-  ["60"]    = { points = 51, spec = "46 Feral / 5 Restoration (Heart of the Wild 5)", sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5 },
+  ["60"]    = { points = 51, spec = "Archon 9/32/10 (Naturalist 5, Genesis 5)", sharpenedClaws = 2, feralInstinct = 3, savageFury = 2, predatoryStrikes = 3, lacerate = 1, leaderOfThePack = 1, primalBite = 1, naturalInstinct = 2, rendAndTear = 5, naturalist = 5, genesis = 5 },
 }
 for _, tal in pairs(BEAR_TALENT_BY_BRACKET) do
   tal.note = "declared threat-relevant talents only; non-threat points not listed"
-  tal.naturalist = 0 -- recorded, not modelled: the declared 46/5 build puts its 5 Restoration points in Heart of the Wild
+  if tal.naturalist == nil then tal.naturalist = 0 end
+  if tal.genesis == nil then tal.genesis = 0 end
 end
 T.BEAR_TALENT_BY_BRACKET = BEAR_TALENT_BY_BRACKET
 
@@ -1901,7 +1916,7 @@ local BEAR_ABILITY_DEFS = {
   {
     id = "lacerate_bleed", label = "Lacerate (bleed, 15 s)", unlockTop = 25,
     base60 = 75, kAP = 0, weaponM = 0, flat60 = 0, mult = 2.3,
-    hitType = "melee", crit = false, rate = 1 / 3,
+    hitType = "melee", crit = false, rate = 1 / 3, periodic = true,
     talent = "lacerate", laceratePair = true,
     multPending = true, pendingMeasurement = { "lacerate.bleedMult" },
   },
@@ -2148,7 +2163,7 @@ end
 local function computeBearThreat(snap, sheet, ctx, d, p)
   p = p or {}
   d = d or ZERO_BEAR_DELTA
-  local tal = sheet.talentProfile or {}
+  local tal = (snap and snap.tal) or sheet.talentProfile or {}
   local top = sheet.top
   local formSpeed = sheet.formSpeed or T.BEAR_FORM_SPEED
   if not num(formSpeed) or formSpeed <= 0 then return nil end
@@ -2224,6 +2239,8 @@ local function computeBearThreat(snap, sheet, ctx, d, p)
   local savageFury = tal.savageFury or 0
   local feralInstinct = tal.feralInstinct or 0
   local rendAndTear = tal.rendAndTear or 0
+  local naturalist = tal.naturalist or 0
+  local genesis = tal.genesis or 0
 
   local total, terms = 0, {}
   for _, a in ipairs(sheet.abilities) do
@@ -2268,6 +2285,12 @@ local function computeBearThreat(snap, sheet, ctx, d, p)
       if a.savageFury then dmg = dmg * (1 + 0.05 * savageFury) end
       if a.feralInstinct then dmg = dmg * (1 + 0.10 * feralInstinct) end
       if a.rendAndTear and lacerateUp then dmg = dmg * (1 + 0.03 * rendAndTear) end
+      if (base > 0 or kAP > 0 or wm > 0) and naturalist > 0 then
+        dmg = dmg * (1 + 0.02 * naturalist)
+      end
+      if (id == "lacerate_bleed" or a.periodic == true) and genesis > 0 then
+        dmg = dmg * (1 + 0.02 * genesis)
+      end
 
       local mult = a.mult or 1.0
       if p.multScale ~= nil and p.multScale[id] ~= nil then
@@ -2596,6 +2619,22 @@ local function resolveBearTotals(spec, totals, sheet)
   if snap.level == nil then snap.level = sheet.top
   elseif not num(snap.level) then
     return nil, "threat totals are incomplete: level is not a number", "incomplete_totals"
+  end
+  -- C1-6: live Bear trait overrides from PlayerTraits (non-mutating).
+  if type(spec) == "table" and (num(spec.predatoryStrikesRank) or num(spec.hotwRank)) then
+    local effTal = {}
+    for k, v in pairs(sheet.talentProfile or {}) do effTal[k] = v end
+    if num(spec.predatoryStrikesRank) then
+      local r = math.floor(spec.predatoryStrikesRank)
+      if r < 0 then r = 0 elseif r > 3 then r = 3 end
+      effTal.predatoryStrikes = r
+    end
+    if num(spec.hotwRank) then
+      local r = math.floor(spec.hotwRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      effTal.hotw = r
+    end
+    snap.tal = effTal
   end
   return snap, nil, nil
 end
@@ -2930,13 +2969,48 @@ local function resolveThreatTotals(spec, totals, sheet)
   if snap.weaponSpeed == nil then snap.weaponSpeed = ref.weaponSpeed end
   if snap.attackPower == nil then snap.attackPower = 2 * snap.strength end
   if snap.expertise == nil or not num(snap.expertise) then snap.expertise = 0 end
+  -- C1-9: live Paladin trait overrides from PlayerTraits (non-mutating).
+  if type(spec) == "table" then
+    local hasTalOverride = num(spec.paladinPrecisionRank) or num(spec.ironCreedRank)
+      or num(spec.reckoningRank) or num(spec.shieldswornRank)
+    if hasTalOverride then
+      local effTal = {}
+      for k, v in pairs(sheet.talentProfile or {}) do effTal[k] = v end
+      if num(spec.paladinPrecisionRank) then
+        local r = math.floor(spec.paladinPrecisionRank)
+        if r < 0 then r = 0 elseif r > 3 then r = 3 end
+        effTal.precision = r
+      end
+      if num(spec.ironCreedRank) then
+        local r = math.floor(spec.ironCreedRank)
+        if r < 0 then r = 0 elseif r > 5 then r = 5 end
+        effTal.ironCreed = r
+      end
+      if num(spec.reckoningRank) then
+        local r = math.floor(spec.reckoningRank)
+        if r < 0 then r = 0 elseif r > 5 then r = 5 end
+        effTal.reckoning = r
+      end
+      if num(spec.shieldswornRank) then
+        local r = math.floor(spec.shieldswornRank)
+        if r < 0 then r = 0 elseif r > 1 then r = 1 end
+        effTal.shieldsworn = (r >= 1)
+      end
+      snap.tal = effTal
+    end
+    if num(spec.cotlRank) then
+      local r = math.floor(spec.cotlRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      snap.cotlRank = r
+    end
+  end
   return snap, nil, nil
 end
 
 -- ── Core relative-TPS calculator (design §4.3) ─────────────────────────────
 local function computeThreat(snap, sheet, ctx, d, p)
   p = p or {}
-  local tal = sheet.talentProfile
+  local tal = (snap and snap.tal) or sheet.talentProfile
   local top = sheet.top
   local weaponSpeed = (snap.weaponSpeed or sheet.reference.weaponSpeed) + (d.dWeaponSpeed or 0)
   if not num(weaponSpeed) or weaponSpeed <= 0 then return nil end
@@ -3011,9 +3085,11 @@ local function computeThreat(snap, sheet, ctx, d, p)
   if parryPct < 0 then parryPct = 0 end
   local meleeAvoid = dodgePct + parryPct
 
+  local cotlRank = (snap and num(snap.cotlRank)) and snap.cotlRank or 0
+  local dCotlSP = (cotlRank > 0) and ((d.dInt or 0) * (0.12 * cotlRank)) or 0
   local spEff = (snap.spellPower or 0) + (snap.holyPower or 0)
     + (snap.spellDamage or 0)
-    + (d.dSP_eff or 0)
+    + (d.dSP_eff or 0) + dCotlSP
   if spEff < 0 then spEff = 0 end
 
   local ap = (snap.attackPower or (2 * (snap.strength or 0))) + (d.dAP or 0)
@@ -3027,6 +3103,7 @@ local function computeThreat(snap, sheet, ctx, d, p)
   local hasShield = (d.ohIsShield ~= false)
   local incoming = (ctx.incomingSwingsPerSec or 1.0) * (p.incomingScale or 1.0)
   local hsCharges = p.hsCharges or T.HS_CHARGES
+  local hsStrikeRate = tal.shieldsworn and (1 / 6) or (1 / 12)
   local blockEvents, reckonEvents = 0, 0
   if hasShield then
     local baseBC
@@ -3043,6 +3120,9 @@ local function computeThreat(snap, sheet, ctx, d, p)
       blockEvents = (bcPct / 100) * incoming
       local cap = hsCharges / T.HS_DURATION
       if blockEvents > cap then blockEvents = cap end
+      if tal.shieldsworn then
+        blockEvents = blockEvents + (1 / 6)
+      end
     end
     reckonEvents = (bcPct / 100) * incoming * 0.08 * (tal.reckoning or 0)
   end
@@ -3050,7 +3130,9 @@ local function computeThreat(snap, sheet, ctx, d, p)
   local total, terms = 0, {}
   for _, a in ipairs(sheet.abilities) do
     local rate
-    if a.rateKind == "swing" then
+    if a.id == "holy_strike_weapon" or a.id == "holy_strike_holy" then
+      rate = hsStrikeRate
+    elseif a.rateKind == "swing" then
       rate = 1 / weaponSpeed
     elseif a.rateKind == "block" then
       rate = blockEvents
@@ -3109,8 +3191,10 @@ local function computeThreat(snap, sheet, ctx, d, p)
       weaponTerm = (a.weaponM or 0.43) * normWeaponDamage
     end
 
+    -- B3-08: Righteous Fury 1.80x applies to all threat (incl. white/reckoning).
+    -- improvedRighteousFuryThreatBonus stays 0 (flagged D-1).
     local rf = 1.0
-    if a.holy and tal.righteousFury then rf = sheet.righteousFuryMult or T.RF_MULT end
+    if tal.righteousFury then rf = sheet.righteousFuryMult or T.RF_MULT end
     local mult = a.threatMult or 1.0
     if a.ironCreed then mult = mult * (1 + 0.05 * (tal.ironCreed or 0)) end
 
@@ -3737,7 +3821,7 @@ function T.judge(candStats, eqStats, spec, totals, mode)
       byContext = bByContext,
       unit = T.UNIT,
       stamp = bsheet.stamp,
-      talentProfile = bsheet.talentProfile,
+      talentProfile = bsnap.tal or bsheet.talentProfile,
       threatCand = bverdict.threatCand,
       threatEq = bverdict.threatEq,
       terms = bverdict.cp,
@@ -3818,7 +3902,7 @@ function T.judge(candStats, eqStats, spec, totals, mode)
     byContext = byContext,
     unit = T.UNIT,
     stamp = sheet.stamp,
-    talentProfile = sheet.talentProfile,
+    talentProfile = snap.tal or sheet.talentProfile,
     threatCand = verdict.threatCand,
     threatEq = verdict.threatEq,
     terms = verdict.cp,

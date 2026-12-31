@@ -303,7 +303,7 @@ do
     "B(dungeon). d.tankAuthority ignored {Spirit} + ignoredNote; no tankFallback")
   local vC, rC, dC = V.evaluate(C_CAND, C_EQ, prot48(), nil, "Back", totals48())
   check(vC == "NOT_UPGRADE", "C(dungeon). real Darktide Cape is the authority's NOT_UPGRADE (got " .. fmt(vC, rC) .. ")")
-  check(rC == "net loss (survival -0.7% · threat -0.2%)",
+  check(rC == "net loss (survival -0.7% · threat -0.1%)",
     "C(dungeon). the net-loss clause carries no tail (Intellect is threat-priced) (got " .. tostring(rC) .. ")")
   check(type(dC) == "table" and type(dC.tankAuthority) == "table"
       and type(dC.tankAuthority.ignored) == "table" and #dC.tankAuthority.ignored == 0
@@ -314,7 +314,7 @@ do
   check(vBr == "NOT_UPGRADE" and rBr == "net loss (survival -6.0% · threat -0.1%)" .. TAIL_B,
     "B(raid). the authority answers NOT_UPGRADE with the tail (got " .. fmt(vBr, rBr) .. ")")
   local vCr, rCr = V.evaluate(C_CAND, C_EQ, prot48("raid"), nil, "Back", totals48())
-  check(vCr == "NOT_UPGRADE" and rCr == "net loss (survival -0.7% · threat -0.2%)",
+  check(vCr == "NOT_UPGRADE" and rCr == "net loss (survival -0.7% · threat -0.1%)",
     "C(raid). the authority answers NOT_UPGRADE with no tail (got " .. fmt(vCr, rCr) .. ")")
 end
 
@@ -322,9 +322,8 @@ end
 do
   local vD, rD, dD = V.evaluate(D_CAND, A_EQ, prot48(), nil, "Shoulder", totals48())
   check(vD == "NOT_UPGRADE", "D. Prot D — better on survival, costs threat — is NOT_UPGRADE (got " .. fmt(vD, rD) .. ")")
-  -- t_0acffaae re-pin: the paladin target-avoidance channel turned the D-pair
-  -- threat loss from -0.4% into -0.3% (the melee denominator is smaller).
-  check(rD == "better on survival (+2.4%), costs threat (-0.3%)",
+  -- B3-08 + C1-9 re-pin (RF 1.80x all threat + Shieldsworn 6s HS + free HS proc): threat -0.4%.
+  check(rD == "better on survival (+2.4%), costs threat (-0.4%)",
     "D. clause is the gate's sentence minus its lead-in (got " .. tostring(rD) .. ")")
   check(type(dD) == "table" and type(dD.tankAuthority) == "table"
       and dD.tankAuthority.upgrade == false and dD.tankAuthority.verdict == "Not an upgrade",

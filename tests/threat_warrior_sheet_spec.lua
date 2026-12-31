@@ -258,42 +258,35 @@ do
   local mp = T.judge(mantlePure, {}, l48Spec, l48Totals)
   local mr = T.judge(mantleReal, {}, l48Spec, l48Totals)
   local cr = T.judge(capeReal, {}, l48Spec, l48Totals)
-  -- t_0acffaae re-pin (paladin target-avoidance channel / Expertise priced):
-  -- the paladin melee terms now roll the shared declared target dodge/parry
-  -- table, so every melee-moving margin and band moves (Phase 1B anchors were
-  -- 0.002970907785/0.000576140857, -0.004609548091/0.000669874537,
-  -- -0.001798770474/0.000302104610).
-  check(type(mp) == "table" and near(mp.margin, 0.002704750162, 1e-9)
-    and near(mp.band, 0.000524949694, 1e-9) and mp.state == "neu"
+  -- B3-08 + C1-9 re-pin (RF 1.80x all threat + Shieldsworn 6s HS + free HS proc).
+  check(type(mp) == "table" and near(mp.margin, 0.002976281456, 1e-9)
+    and near(mp.band, 0.000578734637, 1e-9) and mp.state == "neu"
     and mp.driving == "white swings" and mp.kit == "prot_paladin",
-    "B. paladin mantlePure anchor matches t_0acffaae (margin/band/state/driving)")
-  check(type(mr) == "table" and near(mr.margin, -0.004994472072, 1e-9)
-    and near(mr.band, 0.000628944450, 1e-9) and mr.state == "neg"
+    "B. paladin mantlePure anchor matches B3-08+C1-9 (margin/band/state/driving)")
+  check(type(mr) == "table" and near(mr.margin, -0.003330515603, 1e-9)
+    and near(mr.band, 0.000660563926, 1e-9) and mr.state == "neg"
     and mr.driving == "Consecration",
-    "B. paladin mantleReal anchor matches t_0acffaae")
-  check(type(cr) == "table" and near(cr.margin, -0.001986646286, 1e-9)
-    and near(cr.band, 0.000287799972, 1e-9) and cr.state == "neg"
-    and cr.driving == "Consecration",
-    "B. paladin capeReal anchor matches t_0acffaae")
+    "B. paladin mantleReal anchor matches B3-08+C1-9")
+  check(type(cr) == "table" and near(cr.margin, -0.001240893648, 1e-9)
+    and near(cr.band, 0.000299289613, 1e-9) and cr.state == "neg"
+    and cr.driving == "white swings",
+    "B. paladin capeReal anchor matches B3-08+C1-9")
 end
 
--- 2-arg weightTable pins (re-pinned for Phase 1B: Hammer removal + Holy Strike normalization).
+-- 2-arg weightTable pins (re-pinned for B3-08 + C1-9).
 do
   local t = T.weightTable("45-49")
   check(type(t) == "table" and t.stamp == T.STAMP and t.unit == T.UNIT,
     "B. 2-arg weightTable still returns the paladin table")
   local r = t.contexts.dungeon
-  -- t_0acffaae re-pin: the target-avoidance channel lowers the melee
-  -- denominator (weights were 0.001003664805 / 0.000833375634 /
-  -- 0.000657336792 / 0.002266083999 and 60 SP 0.000766412269).
-  check(near(r.SpellPower, 0.001014746424, 5e-12)
-    and near(r.Hit, 0.000915302446, 5e-12)
-    and near(r.Strength, 0.000599186615, 5e-12)
-    and near(r.BlockChance, 0.002415237224, 5e-12),
-    "B. paladin 45-49 dungeon weight pins match t_0acffaae")
+  check(near(r.SpellPower, 0.000841499121, 5e-12)
+    and near(r.Hit, 0.000874085563, 5e-12)
+    and near(r.Strength, 0.000748533675, 5e-12)
+    and near(r.BlockChance, 0.001843928303, 5e-12),
+    "B. paladin 45-49 dungeon weight pins match B3-08+C1-9")
   local r60 = T.weightTable("60").contexts.dungeon
-  check(near(r60.SpellPower, 0.000773395873, 5e-12),
-    "B. paladin 60 dungeon SpellPower pin matches t_0acffaae")
+  check(near(r60.SpellPower, 0.000651008317, 5e-12),
+    "B. paladin 60 dungeon SpellPower pin matches B3-08+C1-9")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -456,7 +449,7 @@ do
   -- pendingMeasurement arrays on the ability rows.
   check(join(su.pendingMeasurement or {}) == "sunder_armor.kAP"
     and join(rv.pendingMeasurement or {}) == "revenge.flat,revenge.mult"
-    and join(tc.pendingMeasurement or {}) == "thunder_clap.mult"
+    and join(tc.pendingMeasurement or {}) == "thunder_clap.mult,thunder_clap.kAP"
     and join(ss.pendingMeasurement or {}) == "shield_slam.flat,shield_slam.bvCoef",
     "C. pending cells flagged on the ability rows")
 end
@@ -780,8 +773,8 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 do
   local names = T.perturbationNames("45-49", "dungeon", warriorSpec)
-  check(type(names) == "table" and #names == 54,
-    "G. 45-49 dungeon perturbation list has 54 names (got " .. tostring(names and #names) .. ")")
+  check(type(names) == "table" and #names == 56,
+    "G. 45-49 dungeon perturbation list has 56 names (got " .. tostring(names and #names) .. ")")
   local set = {}
   for _, n in ipairs(names or {}) do set[n] = true end
   local EXPECT = {
@@ -809,6 +802,8 @@ do
     "target avoidance +25%", "target avoidance -25%",
     "glancing penalty +25%", "glancing penalty -25%",
     "Sunder Armor AP term on (25% of flat at ref AP)",
+    "Thunder Clap AP term center (3.1% AP, Foreverhead fit)",
+    "Thunder Clap AP term high (9.0% AP, forum upper bound)",
     "Shield Slam flat threat x1.5 ('very high')",
     "Thunder Clap threat multiplier 1.0 (reduced)",
     "Revenge flat excluded (multiplier only)", "Revenge flat x2",
@@ -818,30 +813,30 @@ do
   for _, n in ipairs(EXPECT) do
     check(set[n] == true, "G. perturbation name present: " .. n)
   end
-  check(#EXPECT == 54, "G. the expected-name inventory is the 54 dungeon names")
+  check(#EXPECT == 56, "G. the expected-name inventory is the 56 dungeon names")
   for _, ck in ipairs({ "leveling", "dungeon" }) do
     local ns = T.perturbationNames("45-49", ck, warriorSpec)
     local hasCap = false
     for _, n in ipairs(ns or {}) do
       if n:find("hit cap", 1, true) then hasCap = true end
     end
-    check(#ns == 54 and not hasCap,
-      "G. " .. ck .. ": no raid-only hit-cap item (54 names)")
+    check(#ns == 56 and not hasCap,
+      "G. " .. ck .. ": no raid-only hit-cap item (56 names)")
   end
   local raidNames = T.perturbationNames("45-49", "raid", warriorSpec)
   local raidCap = false
   for _, n in ipairs(raidNames or {}) do
     if n == "melee hit cap 9% (1% suppression)" then raidCap = true end
   end
-  check(#raidNames == 55 and raidCap,
-    "G. raid list carries the 9% hit-cap alternative (55 names)")
+  check(#raidNames == 57 and raidCap,
+    "G. raid list carries the 9% hit-cap alternative (57 names)")
   local n60 = T.perturbationNames("60", "dungeon", warriorSpec)
   local n60Agi = false
   for _, n in ipairs(n60 or {}) do
     if n:find("Agi->crit", 1, true) then n60Agi = true end
   end
-  check(#n60 == 52 and not n60Agi,
-    "G. 60 dungeon: sub-60 Agi->crit item absent (52 names, got " .. tostring(#n60) .. ")")
+  check(#n60 == 54 and not n60Agi,
+    "G. 60 dungeon: sub-60 Agi->crit item absent (54 names, got " .. tostring(#n60) .. ")")
   check(T.perturbationNames("45-49", "dungeon") ~= nil
     and T.perturbationNames("45-49", "dungeon")[1] == "rotation uptime white +25%",
     "G. 2-arg perturbationNames stays the paladin list")
@@ -883,7 +878,8 @@ do
   check(join(S.pendingMeasurement or {}) == table.concat({
     "shield_slam.flat", "shield_slam.bvCoef", "revenge.flat", "revenge.mult",
     "thunder_clap.mult", "sunder_armor.kAP", "target avoidance", "expertise-rating conversion",
-  }, ","), "H. stamp pendingMeasurement is the 8 declared names")
+    "thunder_clap.kAP",
+  }, ","), "H. stamp pendingMeasurement is the 9 declared names")
   check(type(S.declaredCells) == "table" and #S.declaredCells > 0,
     "H. stamp declaredCells non-empty")
   check(type(S.source) == "string" and S.source:find("no warrior live read", 1, true) ~= nil,
@@ -1332,6 +1328,20 @@ do
     local mNeg = scW.scoreDelta({ Strength = -500, Block = -500 })
     check(mNeg == nil or (mNeg == mNeg and mNeg >= 0),
       "N/W-10. negative dStr/dBV clamps block value cleanly >= 0")
+    -- B3-04 pin: Bastion multiplies physical damage ONLY before + flat;
+    -- flat-only sunder_armor (dmg == 0) is invariant to bastion rank.
+    local tal60b = T.WARRIOR_SHEETS["60"].talentProfile
+    local savedBast = tal60b.bastion
+    tal60b.bastion = 0
+    local jB0 = T.judge({ Strength = 15 }, {}, wspec("prot", "dungeon", 60), { level = 60, threat = snap60 })
+    tal60b.bastion = 5
+    local jB5 = T.judge({ Strength = 15 }, {}, wspec("prot", "dungeon", 60), { level = 60, threat = snap60 })
+    tal60b.bastion = savedBast
+    check(type(jB0) == "table" and type(jB5) == "table"
+      and jB5.zeroTerms.white > jB0.zeroTerms.white
+      and near(jB5.zeroTerms.white / jB0.zeroTerms.white, 1.10, 1e-9)
+      and near(jB5.zeroTerms.sunder_armor, jB0.zeroTerms.sunder_armor, 1e-12),
+      "N/B3-04. effBastion scales white dmg by 1.10x at 5/5 and leaves sunder_armor flat threat unchanged")
   end
 end
 
