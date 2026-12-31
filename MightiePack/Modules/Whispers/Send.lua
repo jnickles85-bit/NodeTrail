@@ -219,17 +219,31 @@ local function ensureUsedWireIds(rt)
       end
     end)
   end
+  -- #486 note 3: ids reserved before their line exists (a queued Comm
+  -- announcement) are folded in — the store scan cannot see them.
+  if type(rt.reservedWireIds) == "table" then
+    for reservedId in pairs(rt.reservedWireIds) do
+      used[reservedId] = true
+    end
+  end
   rt.usedWireIds = used
   rt.usedWireIdsStore = rt.store
   return used
 end
 
--- Records a wireId in the warm set (no-op while the set is cold — the next
--- build scans the store and sees it there).
+-- Records a wireId in the warm set. While the set is cold the id is kept
+-- as a reservation (rt.reservedWireIds) and folded into the next build —
+-- a stamped line would be found by the build's store scan anyway, but an
+-- announced id whose whisper has not arrived yet is in no stored line, so
+-- without the reservation a mint in between could reissue it.
 function Send.RememberWireId(rt, wireId)
   if type(rt) ~= "table" or type(wireId) ~= "string" then
     return
   end
+  if type(rt.reservedWireIds) ~= "table" then
+    rt.reservedWireIds = {}
+  end
+  rt.reservedWireIds[wireId] = true
   if type(rt.usedWireIds) == "table" and rt.usedWireIdsStore == rt.store then
     rt.usedWireIds[wireId] = true
   end
