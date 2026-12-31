@@ -451,6 +451,18 @@ do
     "C1-3: TruthLayer.critChannelFor HUNTER survival -> melee")
   check(TL.critChannelFor("HUNTER", makeSpec("HUNTER", "survival", { survivalStance = "ranged" })) == "ranged",
     "C1-3: TruthLayer.critChannelFor HUNTER survival ranged -> ranged")
+  -- Regression: Survival spec with NO explicit weightsKey (resolved via Physical.profileFor -> Verdict.weightsKeyFor)
+  local savedWKF = V.weightsKeyFor
+  V.weightsKeyFor = function(sp) if sp.class == "HUNTER" then return "survival" end return savedWKF(sp) end
+  local svNoKeyMelee = { class = "HUNTER", context = "raid", level = 60, role = "melee", clientRole = "DAMAGER" }
+  local svNoKeyRanged = { class = "HUNTER", context = "raid", level = 60, role = "melee", clientRole = "DAMAGER", survivalStance = "ranged" }
+  local chNoKeyMelee = TL.critChannelFor("HUNTER", svNoKeyMelee)
+  local chNoKeyRanged = TL.critChannelFor("HUNTER", svNoKeyRanged)
+  V.weightsKeyFor = savedWKF
+  check(chNoKeyMelee == "melee",
+    "C1-3: TruthLayer.critChannelFor HUNTER survival (no weightsKey) -> melee")
+  check(chNoKeyRanged == "ranged",
+    "C1-3: TruthLayer.critChannelFor HUNTER survival ranged (no weightsKey) -> ranged")
   check(TL.critChannelFor("HUNTER", makeSpec("HUNTER", "beast_mastery")) == "ranged",
     "C1-3: TruthLayer.critChannelFor HUNTER BM -> ranged")
   check(TL.critChannelFor("HUNTER", makeSpec("HUNTER", "marksmanship")) == "ranged",

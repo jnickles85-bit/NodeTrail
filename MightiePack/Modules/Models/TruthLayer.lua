@@ -590,19 +590,23 @@ local function readSpellCrit(classToken)
   return nil, nil, false
 end
 
--- The crit channel a character reads on: Hunter samples the ranged crit
--- figure (GetRangedCritChance), every other class the melee one
--- (GetCritChance). Both APIs are already read out of combat by Physical.lua's
--- own totals reader; a missing or secret read leaves the field nil (the point
--- simply has no agi-crit pair, and the metric fails closed).
+-- The crit channel a character reads on: resolves through
+-- Physical.profileFor(spec).ranged when available (mirroring the C1-3 site in
+-- ChestAdvisor.lua), falling back to Hunter -> ranged and other classes ->
+-- melee. Both APIs are already read out of combat by Physical.lua's own totals
+-- reader; a missing or secret read leaves the field nil (the point simply has
+-- no agi-crit pair, and the metric fails closed).
 local function critChannelFor(classToken, spec)
-  if classToken == "HUNTER" then
-    if type(spec) == "table" and spec.weightsKey == "survival" and spec.survivalStance ~= "ranged" then
-      return "melee"
+  if type(spec) == "table" then
+    local physMod = type(pkg.Models) == "table" and pkg.Models.Physical or nil
+    if type(physMod) == "table" and type(physMod.profileFor) == "function" then
+      local okP, prof = pcall(physMod.profileFor, spec)
+      if okP and type(prof) == "table" and prof.ranged ~= nil then
+        return prof.ranged and "ranged" or "melee"
+      end
     end
-    return "ranged"
   end
-  return "melee"
+  return (classToken == "HUNTER") and "ranged" or "melee"
 end
 TL.critChannelFor = critChannelFor
 
