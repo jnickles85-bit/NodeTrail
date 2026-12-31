@@ -475,12 +475,6 @@ for _, id in ipairs({
   "grid|with|SHAMAN|resto|dungeon|M|full|l5|g4|sd0|o6",
   "grid|with|SHAMAN|resto|dungeon|M|full|l5|g4|sd1|o0",
   "grid|with|SHAMAN|resto|dungeon|M|full|l5|g4|sd1|o6",
-  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=hi4|ls=0.12|gs=0.03",
-  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=hi4|ls=0.16|gs=0.03",
-  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=hi4|ls=0.2|gs=0.03",
-  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=hi4|ls=0.2|gs=0.05",
-  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=hi4|ls=0.3|gs=0.03",
-  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=hi4|ls=0.3|gs=0.05",
   "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi2|ls=0.12|gs=0.03",
   "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi2|ls=0.16|gs=0.05",
   "sweep|DRUID|feral_bear|dungeon|loss=BonusArmor|set=hi2|ls=0.2|gs=0.05",
@@ -904,7 +898,6 @@ for _, id in ipairs({
   "sweep|SHAMAN|elemental|dungeon|loss=NaturePower|set=hi4|ls=0.2|gs=0.05",
   "sweep|SHAMAN|elemental|dungeon|loss=NaturePower|set=hi4|ls=0.3|gs=0.03",
   "sweep|SHAMAN|elemental|dungeon|loss=NaturePower|set=hi4|ls=0.3|gs=0.05",
-  "sweep|SHAMAN|elemental|dungeon|loss=NaturePower|set=hi4|ls=0.3|gs=0.08",
   "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.03",
   "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi2|ls=0.08|gs=0.05",
   "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi2|ls=0.12|gs=0.03",
@@ -926,7 +919,6 @@ for _, id in ipairs({
   "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi4|ls=0.16|gs=0.03",
   "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi4|ls=0.2|gs=0.03",
   "sweep|SHAMAN|enhancement|leveling|loss=SpellDamage|set=hi4|ls=0.2|gs=0.05",
-  "sweep|SHAMAN|resto|dungeon|loss=Healing|set=hi2|ls=0.08|gs=0.08",
   "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.03",
   "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi2|ls=0.08|gs=0.05",
   "sweep|SHAMAN|resto|dungeon|loss=MP5|set=hi2|ls=0.12|gs=0.03",
@@ -964,6 +956,28 @@ for _, id in ipairs({
   "sweep|WARRIOR|prot_defensive|dungeon|loss=Dodge|set=hi4|ls=0.12|gs=0.03",
   "sweep|WARRIOR|prot_defensive|dungeon|loss=Parry|set=hi3|ls=0.12|gs=0.03",
   "sweep|WARRIOR|prot_defensive|dungeon|loss=Parry|set=hi4|ls=0.12|gs=0.03",
+}) do FIXTURE[id] = true end
+
+-- Batch 2 (PR 2 re-cut onto main fbe21791): D-07 & SHM-12 weight updates shift
+-- 20 sweep pairs in shared totals (8 removed: 6 DRUID.balance dungeon
+-- SpellDamage hi4, 1 SHAMAN.elemental dungeon NaturePower hi4, 1 SHAMAN.resto
+-- dungeon Healing hi2; 12 added: 6 DRUID.balance dungeon ArcanePower lo4,
+-- 6 DRUID.balance dungeon SpellDamage lo4). Total: 644 -> 648.
+-- Per-direction sweep walk x mirror population: 577 -> 583 (safety invariants:
+-- 0 classA, 0 mirror x lift collisions, 0 off-shape pairs).
+for _, id in ipairs({
+  "sweep|DRUID|balance|dungeon|loss=ArcanePower|set=lo4|ls=0.12|gs=0.03",
+  "sweep|DRUID|balance|dungeon|loss=ArcanePower|set=lo4|ls=0.16|gs=0.03",
+  "sweep|DRUID|balance|dungeon|loss=ArcanePower|set=lo4|ls=0.2|gs=0.03",
+  "sweep|DRUID|balance|dungeon|loss=ArcanePower|set=lo4|ls=0.2|gs=0.05",
+  "sweep|DRUID|balance|dungeon|loss=ArcanePower|set=lo4|ls=0.3|gs=0.03",
+  "sweep|DRUID|balance|dungeon|loss=ArcanePower|set=lo4|ls=0.3|gs=0.05",
+  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=lo4|ls=0.12|gs=0.03",
+  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=lo4|ls=0.16|gs=0.03",
+  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=lo4|ls=0.2|gs=0.03",
+  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=lo4|ls=0.2|gs=0.05",
+  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=lo4|ls=0.3|gs=0.03",
+  "sweep|DRUID|balance|dungeon|loss=SpellDamage|set=lo4|ls=0.3|gs=0.05",
 }) do FIXTURE[id] = true end
 
 -- ── corpus accounting ──
@@ -1280,9 +1294,9 @@ for id in pairs(sharedBothUp) do
 end
 local fixtureTotal = 0
 for _ in pairs(FIXTURE) do fixtureTotal = fixtureTotal + 1 end
-check(fixtureTotal == 644, "the fixture holds 644 pairs (got " .. fixtureTotal .. ")")
-check(fixtureSeen == 644,
-  "shared totals: all 644 fixture pairs still stand (saw " .. fixtureSeen .. ")")
+check(fixtureTotal == 648, "the fixture holds 648 pairs (got " .. fixtureTotal .. ")")
+check(fixtureSeen == 648,
+  "shared totals: all 648 fixture pairs still stand (saw " .. fixtureSeen .. ")")
 
 check(pdCollisionCount == 0,
   "per-direction totals: no mirror x lift both-Upgrade pair (got "
@@ -1293,9 +1307,9 @@ check(pdShapeBad == 0,
 check(pdBothUpCount.grid == 167,
   "per-direction totals: the grid's walk x mirror population "
   .. "is 167 (got " .. pdBothUpCount.grid .. ")")
-check(pdBothUpCount.sweep == 577,
+check(pdBothUpCount.sweep == 583,
   "per-direction totals: the sweep's walk x mirror population "
-  .. "is 577 (got " .. pdBothUpCount.sweep .. ")")
+  .. "is 583 (got " .. pdBothUpCount.sweep .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════
 -- THE NAMED PAIR (Protection (Balanced), L41)
