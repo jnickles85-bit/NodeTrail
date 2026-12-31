@@ -213,6 +213,30 @@ check(Moderation.IsBlocked(rtB, "BN::eve#55") ~= nil, "B2. the forever block sti
 -- Unblock.
 check(Moderation.Unblock(rtB, "BN::eve#55") == true, "B2. unblock removes the entry")
 check(Moderation.IsBlocked(rtB, "BN::eve#55") == nil, "B2. the player is no longer blocked")
+
+-- ── B3: a lapsed Battle.net block stops answering at once ───────────────────
+-- Hark's HOLD of d6cc266: the speaker gate's characterName loop and Blocks()
+-- never checked expiresAt, and PruneBlocks only sweeps on a 30 s bucket, so
+-- an expired BN block kept dropping the account's lines for up to 30 s past
+-- its expiry. His sequence, in one prune bucket so the sweep cannot rescue
+-- the read: block for a day at t=3000007, read 2 s before expiry (blocked),
+-- then 5 s after (gone). FAILS at d6cc266.
+local rtL, clockL = makeRt({ clock = { now = 3000007 } })
+local lapseRec = Moderation.BlockContact(rtL,
+  { channel = "BN", battleTag = "Bob#1234", gameAccountName = "Bob" }, "day")
+check(lapseRec ~= nil and type(lapseRec.characterName) == "string"
+  and lapseRec.characterName ~= "",
+  "B3. precondition: the BN block carries the account's character name")
+eq(lapseRec and lapseRec.expiresAt, 3000007 + 86400,
+  "B3. the day block expires at start + 86400")
+clockL.now = lapseRec.expiresAt - 2
+check(Moderation.IsSpeakerBlocked(rtL, "Bob") ~= nil,
+  "B3. two seconds before expiry the speaker is still blocked")
+eq(#Moderation.Blocks(rtL), 1, "B3. two seconds before expiry Blocks() lists the block")
+clockL.now = lapseRec.expiresAt + 5
+check(Moderation.IsSpeakerBlocked(rtL, "Bob") == nil,
+  "B3. five seconds after expiry the speaker is no longer blocked")
+eq(#Moderation.Blocks(rtL), 0, "B3. five seconds after expiry Blocks() is empty")
 check(Moderation.Unblock(rtB, "BN::eve#55") == false, "B2. a second unblock is a no-op")
 eq(#Moderation.Blocks(rtB), 1, "B2. the Blocks list carries the one live block")
 check(Moderation.BlockLabel(weekRec, clockB.now):find("Carl", 1, true) ~= nil, "B2. the label names the player")

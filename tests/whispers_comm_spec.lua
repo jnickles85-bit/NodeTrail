@@ -848,6 +848,26 @@ do
     bnSent[#bnSent + 1] = { id = gameAccountID, prefix = prefix, text = text }
     return true
   end
+  -- KI-2b: on Interface 16001 the send APIs answer a NUMBER (0 = ok, 3 =
+  -- throttled, 9 = error), never false — a nonzero number is a refusal too,
+  -- and the false-only stub above hid it (Hark note on d6cc266).
+  clock.now = clock.now + 10
+  _G.C_BattleNet.SendGameData = function() return 3 end
+  local sent3, refused3 = rt.commStats.sent or 0, rt.commStats.sendRefused or 0
+  check(Comm.SendBattleNetPayload(rt, 4242, "1|H|31") == false,
+    "KI-2b. SendGameData returning 3 (throttled) makes SendBattleNetPayload return false")
+  check((rt.commStats.sent or 0) == sent3, "KI-2b. a throttled SendGameData does not bump sent")
+  check((rt.commStats.sendRefused or 0) == refused3 + 1, "KI-2b. a throttled SendGameData bumps sendRefused")
+  _G.C_BattleNet.SendGameData = function(gameAccountID, prefix, text)
+    bnSent[#bnSent + 1] = { id = gameAccountID, prefix = prefix, text = text }
+    return true
+  end
+  local rtW, _, apiW = seedRig()
+  apiW.SendAddonMessage = function() return 3 end
+  check(Comm.SendPayload(rtW, "Carol", "1|H|31") == false,
+    "KI-2b. SendAddonMessage returning 3 (throttled) makes SendPayload return false")
+  check((rtW.commStats.sent or 0) == 0 and (rtW.commStats.sendRefused or 0) == 1,
+    "KI-2b. a throttled SendAddonMessage bumps sendRefused, not sent")
 
   -- Receive: BN_CHAT_MSG_ADDON names the sender by gameAccountID. On the
   -- client's WHISPER channel it is accepted, proves presence and is answered

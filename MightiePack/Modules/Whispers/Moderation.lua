@@ -206,7 +206,15 @@ function Moderation.AddKeyword(text, rt)
   if value == nil then
     return Moderation.Keywords(rt)
   end
-  local list = Moderation.Keywords(rt)
+  -- Keywords() returns the live saved table (the cache IS
+  -- settings.keywordFilters once SetKeywords has run): appending in place
+  -- would write the raw, unsanitised value into saved state before
+  -- SetKeywords rebuilds the list. Copy first, append to the copy.
+  local current = Moderation.Keywords(rt)
+  local list = {}
+  for i, keyword in ipairs(current) do
+    list[i] = keyword
+  end
   list[#list + 1] = value
   return Moderation.SetKeywords(list, rt)
 end
@@ -298,7 +306,7 @@ function Moderation.FightSuspended(rt)
     if not ok then
       return true
     end
-    if inside == true and (instanceType == "pvp" or instanceType == "arena") then
+    if inside and (instanceType == "pvp" or instanceType == "arena") then
       return true
     end
   end
@@ -421,6 +429,14 @@ end
 
 function Moderation.ExpireBlocks(rt)
   return Moderation.PruneBlocks(rt)
+end
+
+-- A record whose time has run out. PruneBlocks sweeps on a 30 s bucket, so
+-- a reader that walks the bucket directly must skip lapsed records itself:
+-- inside the window between a record's expiry and the next sweep the record
+-- is still in the bucket, but it must never answer live.
+local function isLapsed(record, now)
+  return type(record.expiresAt) == "number" and now >= record.expiresAt
 end
 
 -- The live block record for a block key, or nil (prunes expired first).
@@ -617,8 +633,10 @@ function Moderation.IsSpeakerBlocked(rt, playerName)
   if blocks == nil then
     return nil
   end
+  local now = nowOf(rt)
   for _, record in pairs(blocks) do
-    if type(record) == "table" and record.characterName == canonical then
+    if type(record) == "table" and record.characterName == canonical
+      and not isLapsed(record, now) then
       return record
     end
   end
@@ -663,8 +681,9 @@ function Moderation.Blocks(rt)
   if blocks == nil then
     return out
   end
+  local now = nowOf(rt)
   for _, record in pairs(blocks) do
-    if type(record) == "table" then
+    if type(record) == "table" and not isLapsed(record, now) then
       out[#out + 1] = record
     end
   end
