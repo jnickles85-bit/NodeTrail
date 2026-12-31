@@ -1426,10 +1426,10 @@ ChestAdvisor.GEAR_SPECS = {
 		{ key = "balance",    name = "Balance",      role = "DAMAGER", weightsKey = "balance",    orderWord = "spell" },
 		{ key = "feral_cat",  name = "Feral (Cat)",  role = "DAMAGER", weightsKey = "feral_cat",  orderWord = "melee" },
 		{ key = "feral_bear", name = "Feral (Bear, Defensive)", role = "TANK", weightsKey = "feral_bear",
-		  talentName = "Feral (Bear)", orderWord = "melee" },
+		  talentName = "Feral (Bear)", orderWord = "tank" },
 		{ key = "feral_bear_offensive", name = "Feral (Bear, Offensive)", role = "TANK",
-		  weightsKey = "feral_bear_offensive", orderWord = "melee" },
-		{ key = "resto",      name = "Restoration",  role = "HEALER",  weightsKey = "resto",      orderWord = "spell" },
+		  weightsKey = "feral_bear_offensive", orderWord = "tank" },
+		{ key = "resto",      name = "Restoration",  role = "HEALER",  weightsKey = "resto",      orderWord = "healer" },
 	},
 	SHAMAN = {
 		{ key = "elemental",   name = "Elemental",   role = "DAMAGER", weightsKey = "elemental",   orderWord = "spell" },
@@ -2287,6 +2287,13 @@ function ChestAdvisor.talentsReport()
 end
 end
 
+local function orderWordAgreesWithRecorded(orderWord, recorded)
+	if orderWord == recorded then return true end
+	if recorded == "melee" and orderWord == "tank" then return true end
+	if recorded == "spell" and orderWord == "healer" then return true end
+	return false
+end
+
 local function buildSpec()
 	local token = classToken()
 	local si    = readSpecIdentity()
@@ -2347,7 +2354,7 @@ local function buildSpec()
 	-- no real spec to offer (the Forever client never does). A recorded role
 	-- that agrees with the tree takes the tree's spec too; see the block above.
 	local auto = ChestAdvisor.autoTalentPick(token)
-	local agrees = recorded ~= nil and auto ~= nil and auto.entry.orderWord == recorded
+	local agrees = recorded ~= nil and auto ~= nil and orderWordAgreesWithRecorded(auto.entry.orderWord, recorded)
 	if recorded == nil or agrees then
 		local talent = (not agrees) and ChestAdvisor.specFromTalents(token, si and si.name, si and si.role) or nil
 		local fromTree = nil

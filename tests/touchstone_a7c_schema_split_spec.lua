@@ -188,7 +188,23 @@ local DIRECTIONAL_BLC = { ["PALADIN.tank"] = true, ["WARRIOR.tank"] = true }
 --   SHAMAN.melee INT 0.12 -> 0.40 (Dec 22, 2026, the owner's word): the
 --   0.12 was derived from a borrowed 0.30 rate; the live Mental Dexterity
 --   tooltip publishes 100% of Intellect to Attack Power (1.00 x AP 0.4).
-local MOVED_SINCE_SNAPSHOT = { ["SHAMAN.melee"] = { INT = 0.40 } }
+--   Batch 2 approved directional updates (R-09, HUN-06, M-10, D-07, W-07,
+--   P-14, SHM-12 both halves, PRI-05 Shadow half; PRIEST.healer held).
+local MOVED_SINCE_SNAPSHOT = {
+  ["SHAMAN.melee"] = { INT = 0.40 },
+  ["ROGUE.melee"] = { STR = 0.4, HIT = 1.0 },
+  ["HUNTER.melee"] = { AP = 0.45, MP5 = 0.2 },
+  ["WARRIOR.tank"] = { HP5 = 0, CRIT = 0.3 },
+  ["PALADIN.melee"] = { INT = 0.18, SPHOLY = 0.3 },
+  ["PALADIN.spell"] = { CRIT = 1.0, INT = 0.9, MP5 = 0.7, SPI = 0.5 },
+  ["MAGE.spell"] = { SPARCANE = 1.0 },
+  ["PRIEST.spell"] = { SPSHADOW = 1.2, HIT = 1.0, CRIT = 0.9, SPI = 0.4, MP5 = 0.4 },
+  ["PRIEST.damager"] = { SPSHADOW = 1.2, HIT = 1.0, CRIT = 0.9, SPI = 0.4, MP5 = 0.4 },
+  ["DRUID.tank"] = { HIT = 0.5, AP = 0.2, FAP = 0.2, CRIT = 0.3 },
+  ["DRUID.damager"] = { SPARCANE = 0.8, SPNATURE = 0.5 },
+  ["SHAMAN.spell"] = { HIT = 1.0, CRIT = 0.9, SPFIRE = 0.4, SPI = 0.3, MP5 = 0.3 },
+  ["SHAMAN.healer"] = { CRIT = 0.9, SPI = 0.5, MP5 = 0.4 },
+}
 for cls, bySpec in pairs(SNAP) do
   for spec, old in pairs(bySpec) do
     snapKeys = snapKeys + 1
@@ -228,7 +244,7 @@ local liveKeyCount = 0
 for cls, bySpec in pairs(W) do
   for spec in pairs(bySpec) do liveKeyCount = liveKeyCount + 1 end
 end
-check(liveKeyCount == 20, "AC3: the live pack has 20 class+spec keys (got " .. liveKeyCount .. ")")
+check(liveKeyCount == 27, "AC3: the live pack has 27 class+spec keys (got " .. liveKeyCount .. ")")
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 4. AC4 — fail-closed validation: every shipped table accepted; BARM or BLC
@@ -312,7 +328,7 @@ check(join(palTerms) == "Intellect,Stamina,Strength,Agility,Hit,Defense,Dodge,Pa
 check(not has(palTerms, "BonusArmor") and not has(palTerms, "BlockChance"),
   "AC5: PALADIN.tank proofTerms names neither held word")
 local warTerms = V.proofTerms(V.classRoleOrder("WARRIOR", "melee"), V.weightsFor("WARRIOR", nil, "TANK"))
-check(join(warTerms) == "Strength,Stamina,Agility,Hit,AttackPower,HP5,Defense,Dodge,Parry",
+check(join(warTerms) == "Strength,Stamina,Agility,Hit,Crit,AttackPower,Defense,Dodge,Parry",
   "AC5: WARRIOR.tank proofTerms equals the base list (got " .. join(warTerms) .. ")")
 check(not has(warTerms, "BonusArmor") and not has(warTerms, "BlockChance"),
   "AC5: WARRIOR.tank proofTerms names neither held word")

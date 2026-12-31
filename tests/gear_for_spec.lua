@@ -201,7 +201,7 @@ for class, keys in pairs(REQUIRED) do
         class .. " " .. tostring(e and e.key) .. " has a client role")
       check(type(e.weightsKey) == "string" and e.weightsKey ~= "",
         class .. " " .. tostring(e and e.key) .. " has a weightsKey")
-      check(e.orderWord == "melee" or e.orderWord == "spell",
+      check(e.orderWord == "melee" or e.orderWord == "spell" or e.orderWord == "tank" or e.orderWord == "healer",
         class .. " " .. tostring(e and e.key) .. " has an order word")
       seen[e.key] = e
     end
@@ -647,9 +647,9 @@ check(rv == "UPGRADE", "Restoration with sourced weights scores Intellect (got "
 check(type(rr) == "string" and rr:find("Restoration", 1, true) and rr:find("(chosen)", 1, true),
   "Restoration reason names the chosen pack (got " .. tostring(rr) .. ")")
 
--- /up role spell must not leak through while resto is chosen.
-check(restoSpec.role == "spell" or restoSpec.orderWord == "spell"
-    or (entry("DRUID", "resto") and entry("DRUID", "resto").orderWord == "spell"),
+-- /up role spell must not leak through while resto is chosen (D-02: DRUID.resto uses healer).
+check(restoSpec.role == "healer" or restoSpec.orderWord == "healer"
+    or (entry("DRUID", "resto") and entry("DRUID", "resto").orderWord == "healer"),
   "Restoration keeps the healer order word")
 -- And it must not be the Balance profile.
 check(restoPack ~= (Verdict.WEIGHTS.DRUID and Verdict.WEIGHTS.DRUID.balance),
