@@ -145,7 +145,18 @@ function O.History()
   if type(h.dbVersion) ~= "number" then h.dbVersion = 1 end
   if type(h.sessions) ~= "table" then h.sessions = {} end
   if type(h.nextSessionID) ~= "number" then
-    h.nextSessionID = #h.sessions + 1
+    -- #486 note 6: rebuild past the SURVIVING records' ids, not from the
+    -- array length — the history is capped from the front, so #sessions
+    -- counts 200 while the survivors may carry ids in the thousands, and
+    -- a count-based rebuild reissues them.
+    local maxID = 0
+    for _, record in ipairs(h.sessions) do
+      local rid = type(record) == "table" and tonumber(record.id) or nil
+      if rid ~= nil and rid > maxID then
+        maxID = rid
+      end
+    end
+    h.nextSessionID = maxID + 1
   end
   return h
 end
@@ -666,10 +677,20 @@ function O.SaveSession()
     hist.nextSessionID = id + 1
     -- M-04d: keep the newest O.MAX_SESSIONS records only; dropping the
     -- oldest never touches nextSessionID, so ids stay monotonic.
+    -- #486 note 5: one-pass compaction — the table.remove(sessions, 1)
+    -- loop shifted the whole array once per dropped record (801 shifts
+    -- for a 1,001-row history), a visible hitch on a big save.
     local cap = tonumber(O.MAX_SESSIONS) or 200
     if cap >= 1 then
-      while #hist.sessions > cap do
-        table.remove(hist.sessions, 1)
+      local total = #hist.sessions
+      if total > cap then
+        local excess = total - cap
+        for i = 1, cap do
+          hist.sessions[i] = hist.sessions[excess + i]
+        end
+        for i = cap + 1, total do
+          hist.sessions[i] = nil
+        end
       end
     end
   end

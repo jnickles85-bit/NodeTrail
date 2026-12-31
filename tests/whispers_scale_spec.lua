@@ -478,6 +478,43 @@ saveOne(1700000000 + 201 * 100) -- same startTime as the newest record
 check(#hist.sessions == beforeDedupe, "OTG: re-saving the same startTime dedupes even at the cap (got " .. #hist.sessions .. ")")
 check(hist.nextSessionID == 202, "OTG: dedupe re-save leaves nextSessionID alone")
 
+-- ── OTG2: a far-over-cap history trims in one pass (#486 note 5) ───────────
+-- Seeded directly (SaveSession trims on every save, so 1,000 rows can only
+-- exist by seeding): one more save must land at the 200 cap with the newest
+-- kept in order — and must not do it with table.remove(hist.sessions, 1)
+-- in a loop (the module's only table.remove call was that loop).
+for i = 1, 1000 do
+  hist.sessions[i] = { id = i, startTime = 1700000000 + i * 100 }
+end
+hist.nextSessionID = 1001
+local removeCalls = 0
+local originalRemove = table.remove
+table.remove = function(...)
+  removeCalls = removeCalls + 1
+  return originalRemove(...)
+end
+saveOne(1700000000 + 1001 * 100)
+table.remove = originalRemove
+check(#hist.sessions == 200, "OTG2: a 1,001-row history trims to the 200 cap (got " .. #hist.sessions .. ")")
+check(removeCalls == 0, "OTG2: the trim makes zero table.remove calls (got " .. removeCalls .. ")")
+local orderOk = true
+for k = 1, 200 do
+  if hist.sessions[k] == nil or hist.sessions[k].id ~= 801 + k then orderOk = false end
+end
+check(orderOk and hist.sessions[1].id == 802 and hist.sessions[200].id == 1001,
+  "OTG2: the newest 200 records are kept, in order (first = "
+  .. tostring(hist.sessions[1] and hist.sessions[1].id) .. ", last = "
+  .. tostring(hist.sessions[200] and hist.sessions[200].id) .. ")")
+
+-- ── OTG3: a missing nextSessionID rebuilds past the surviving ids ──────────
+-- #486 note 6: #sessions + 1 counts the CAPPED array — after front trims
+-- the survivors carry far higher ids, and rebuilding from the count
+-- reissues them. The rebuild is max(record.id) + 1.
+hist.nextSessionID = nil
+local rebuilt = O.History()
+check(rebuilt.nextSessionID == 1002,
+  "OTG3: nextSessionID rebuilds as max(id) + 1 (got " .. tostring(rebuilt.nextSessionID) .. ", expected 1002)")
+
 if failed > 0 then
   io.stderr:write("whispers_scale_spec: " .. failed .. " of " .. checks .. " checks FAILED\n")
   os.exit(1)
