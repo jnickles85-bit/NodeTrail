@@ -1100,7 +1100,7 @@ function O.Enable()
   -- tests/slash_retirement_spec.lua scans for).
   if type(pkg.ClaimSlashToken) == "function" then
     pkg.ClaimSlashToken("ONTHEGRIND", "/otg", O.Slash,
-      "Re-enable On the Grind in Pack Settings to restore /otg.")
+      "Disable the other addon's /otg and /reload to restore it.")
   else
     SLASH_ONTHEGRIND1 = "/otg"
     local list = rawget(_G, "SlashCmdList")
