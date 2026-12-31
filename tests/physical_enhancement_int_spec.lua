@@ -87,9 +87,10 @@ check(profMM.spellK == nil, "A6. marksmanship carries no spellK (Careful Aim is 
 check(P.wordClass("Intellect", profEnh, UNMEAS) == "priced", "B1. Intellect is priced for enhancement")
 check(P.wordClass("SpellPower", profEnh, UNMEAS) == "priced", "B2. SpellPower is priced for enhancement")
 check(P.wordClass("SpellDamage", profEnh, UNMEAS) == "priced", "B3. SpellDamage is priced for enhancement")
-check(P.wordClass("NaturePower", profEnh, UNMEAS) == "unmeasured",
-  "B4. NaturePower stays unmeasured-named for enhancement (v1: no invented school shares)")
-check(P.wordClass("FirePower", profEnh, UNMEAS) == "unmeasured", "B5. FirePower stays unmeasured-named")
+check(P.wordClass("NaturePower", profEnh, UNMEAS) == "priced",
+  "B4. NaturePower is priced for enhancement (B3-25 declared 0.75 share)")
+check(P.wordClass("FirePower", profEnh, UNMEAS) == "priced",
+  "B5. FirePower is priced for enhancement (B3-25 declared 0.25 share)")
 check(P.wordClass("FrostPower", profEnh, UNMEAS) == "unmeasured", "B6. FrostPower stays unmeasured-named")
 check(P.wordClass("SpellPower", profArms, UNMEAS) == "unmeasured", "B7. SpellPower stays unmeasured for arms")
 check(P.wordClass("SpellPower", profMM, UNMEAS) == "unmeasured", "B8. SpellPower stays unmeasured for marksmanship")
@@ -110,36 +111,39 @@ check(esb(50) == 45, "C2. enhSpellBase(50) = 45")
 check(esb(3) == 0, "C3. enhSpellBase(3) = 0 (no shock yet)")
 
 -- ── D. Denominator: the spell component is FULL, not delta-only ─────────
--- Totals: melee base = 40 + 800/14 = 97.142857; spell eq = 50 + 100 x 0.10
--- = 60; full eq base = 157.142857. A +30 SP pair moves the spell component
--- by 30 x 0.10 = 3.0, so the margin must be 3 / 157.142857 = 0.0190909.
--- A delta-only term over a melee-only denominator would read 3 / 97.14 =
--- 0.0309 -- D1's exact value is what proves the denominator is whole.
+-- Split spell channel (Batch 3 PR 5a B3-24):
+--   meleeOut = (40 + 800/14) * pHit(1.0) * pExp(0.945) * mCrit(1.20) = 110.16
+--   spellOut = (50 + 100 * 0.10) * pSpellHit(1.0) * mSpellCrit(1.0) = 60.0
+--   totalOut = 170.16; +30 SP moves spellOut by +3.0 -> 3 / 170.16 = 0.017630465
+--   at 0 SP totals: totalOut = 160.16 -> 3 / 160.16 = 0.018731269
 do
   local th = enhTotals(100)
   local okS, resS = pcall(P.judge, { SpellPower = 30 }, {}, ENH, th, UNMEAS)
-  check(okS and resS ~= nil and math.abs(resS.margin - 3 / 157.142857142857) < 1e-9,
-    "D1. +30 SpellPower margin is 3/full-base (got " .. tostring(okS and resS and resS.margin) .. ")")
+  check(okS and resS ~= nil and math.abs(resS.margin - 3 / 170.16) < 1e-9,
+    "D1. +30 SpellPower margin is 3/full-output (got " .. tostring(okS and resS and resS.margin) .. ")")
   local ok0, res0 = pcall(P.judge, { SpellPower = 30 }, {}, ENH, enhTotals(0), UNMEAS)
-  check(ok0 and res0 ~= nil and math.abs(res0.margin - 3 / 147.142857142857) < 1e-9,
-    "D2. at 0 SP totals the denominator is melee + spell base only (got "
+  check(ok0 and res0 ~= nil and math.abs(res0.margin - 3 / 160.16) < 1e-9,
+    "D2. at 0 SP totals the denominator is meleeOut + spellBase (got "
     .. tostring(ok0 and res0 and res0.margin) .. ")")
   check(okS and resS ~= nil and resS.bandSource == "enhancement spell K -20%",
     "D3. the band's worst perturbation on a spell pair is the spell K +/-20% leg (got "
     .. tostring(okS and resS and resS.bandSource) .. ")")
 end
 
--- ── E. Mental Dexterity + Mental Quickness together on one Int move ─────
--- +30 Int = +30 AP (MD) and +9 effective SP (MQ): the margin must equal
--- the same pair spelled out as {AttackPower = 30, SpellPower = 9}.
+-- ── E. Mental Dexterity + Mental Quickness + Int->spell crit on one Int move
+-- +30 Int = +30 AP (MD), +9 effective SP (MQ), AND +30/59.2 spell crit on
+-- the split hybrid spell channel (intPerCrit60 = 59.2, critMult = 1.50).
 do
   local th = enhTotals(100)
   local okI, resI = pcall(P.judge, { Intellect = 30 }, {}, ENH, th, UNMEAS)
   local okC, resC = pcall(P.judge, { AttackPower = 30, SpellPower = 9 }, {}, ENH, th, UNMEAS)
   check(okI and resI ~= nil and resI.margin > 0, "E1. +30 Intellect alone is judged and positive")
+  local spellCritBonus = 60.9 * (30 / 59.2 / 100) * 0.50
+  local expectedDiff = spellCritBonus / 170.16
   check(okI and okC and resI ~= nil and resC ~= nil
-    and math.abs(resI.margin - resC.margin) < 1e-9,
-    "E2. +30 Intellect margins exactly +30 AP and +9 SP combined (1 Int = 1 AP + 0.3 SP)")
+    and math.abs((resI.margin - resC.margin) - expectedDiff) < 1e-9,
+    "E2. +30 Intellect equals +30 AP + 9 SP + Int->spell crit (diff="
+    .. tostring(okI and okC and resI and resC and (resI.margin - resC.margin)) .. ")")
   local okA, resA = pcall(P.judge, { AttackPower = 30 }, {}, ENH, th, UNMEAS)
   check(okI and okA and resI ~= nil and resA ~= nil and resI.margin > resA.margin,
     "E3. +30 Intellect beats +30 AttackPower alone (the MQ leg adds on top of MD)")
@@ -155,8 +159,8 @@ do
   if okN and resN and type(resN.ignored) == "table" then
     for _, w in ipairs(resN.ignored) do ign[w] = true end
   end
-  check(okN and resN ~= nil and ign.NaturePower == true,
-    "F1. a NaturePower move is still named on the tail for enhancement")
+  check(okN and resN ~= nil and ign.NaturePower == nil,
+    "F1. NaturePower is priced and leaves the tail for enhancement (B3-25)")
   local okI, resI = pcall(P.judge, { Intellect = 10, Armor = 37 }, {}, ENH, th, UNMEAS)
   local ignI = {}
   if okI and resI and type(resI.ignored) == "table" then

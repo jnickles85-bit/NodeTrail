@@ -83,6 +83,14 @@ P.EFFICIENT_STRIKES_FALLBACK_RANK = 2
 -- from effPhys.hit or playerHitPercent.
 P.FURIOUS_PRECISION_OH_HIT = { [0] = 0, [1] = 4, [2] = 7, [3] = 10 }
 
+-- Base spell miss chance by context (same-level / +1..+2 / boss +3).
+P.SPELL_BASE_MISS = { leveling = 4.0, dungeon = 6.0, raid = 17.0 }
+
+-- Enhancement Maelstrom Weapon (spell 408498): silent spell hit % offset
+-- (D-5 flagged assumption) and per-stack Lightning Bolt damage bonus by rank.
+P.MAELSTROM_SPELL_HIT = { [0] = 0, [1] = 1, [2] = 3, [3] = 5, [4] = 7, [5] = 9 }
+P.MAELSTROM_LB_DMG_PER_STACK = { [0] = 0, [1] = 0.03, [2] = 0.06, [3] = 0.09, [4] = 0.12, [5] = 0.15 }
+
 local function validEfficientStrikesRank(rank)
   return type(rank) == "number" and rank == math.floor(rank) and rank >= 0 and rank <= 2
 end
@@ -137,8 +145,8 @@ end
 -- whiteShare: nominal white-swing share of total damage (perturbed +/-20%).
 P.SPEC_PROFILES = {
   WARRIOR = {
-    arms = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.35, weapon1A = true, weaponProfile = "arms" },
-    fury = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, dualWield = true,  canDW = true,  ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "fury" },
+    arms = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, critMult = 2.20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.35, weapon1A = true, weaponProfile = "arms" },
+    fury = { apPerStr = 2, apPerAgi = 0, agiPerCrit60 = 20, ohPenalty = 0.625, critMult = 2.20, dualWield = true,  canDW = true,  ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "fury" },
   },
   PALADIN = {
     -- Retribution (Dec 24, 2026: the spell channel). Ret is a hybrid: Seal of
@@ -151,7 +159,7 @@ P.SPEC_PROFILES = {
     -- max rank baked because the comparator sees no talents (W3: the talent is
     -- reached around L39, so a sub-39 Ret reads high on Intellect here), the
     -- rank bases and the Holy Strike cadence are DECLARED, not measured.
-    ret  = { apPerStr = 2, apPerAgi = 0, spPerInt = 0.60, retSpell = true, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "ret" },
+    ret  = { apPerStr = 2, apPerAgi = 0, spPerInt = 0.60, retSpell = true, intPerCrit60 = 59.9, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "ret" },
   },
   SHAMAN = {
     -- Mental Dexterity + Mental Quickness (owner-ruled Dec 22, 2026; live
@@ -170,11 +178,11 @@ P.SPEC_PROFILES = {
     -- NOT grossed up -- house convention for %-stat talents: deltas price
     -- at face value, a known ~10% undercount on Int deltas for AK builds.
     -- The healing leg of Mental Quickness is deliberately NOT priced (an
-    -- Enhancement shaman's off-healing is judged nowhere in this pack), and
-    -- the school words (NaturePower / FirePower / FrostPower) stay
-    -- unmeasured-named for v1: pricing them would need school shares
-    -- invented on top of spellK.
-    enhancement = { apPerStr = 2, apPerAgi = 0, apPerInt = 1.0, spPerInt = 0.30, spellK = 0.10, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
+    -- Enhancement shaman's off-healing is judged nowhere in this pack).
+    -- NaturePower and FirePower are priced through the declared school shares
+    -- (spellSchools, perturbed +/-0.15 in the band); FrostPower stays
+    -- unmeasured-named.
+    enhancement = { apPerStr = 2, apPerAgi = 0, apPerInt = 1.0, spPerInt = 0.30, spellK = 0.10, intPerCrit60 = 59.2, spellSchools = { NaturePower = 0.75, FirePower = 0.25 }, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "enhancement" },
   },
   DRUID = {
     feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, feral = true, weapon1A = true, weaponProfile = "feral_cat" },
@@ -204,9 +212,9 @@ P.SPEC_PROFILES = {
 -- glancing: the flat percentage of white swings that glance and therefore
 -- cannot crit, which puts a second, lower crit ceiling under a dual-wielder.
 P.CONTEXTS = {
-  leveling = { key = "leveling", label = "Leveling", yellowMiss = 5.0, dwPenalty = 19.0, dodge = 5.0, glancing = 10.0 },
-  dungeon  = { key = "dungeon",  label = "Dungeon",  yellowMiss = 6.0, dwPenalty = 19.0, dodge = 5.5, glancing = 30.0 },
-  raid     = { key = "raid",     label = "Raid",     yellowMiss = 8.0, dwPenalty = 19.0, dodge = 6.5, glancing = 40.0 },
+  leveling = { key = "leveling", label = "Leveling", yellowMiss = 5.0, dwPenalty = 19.0, dodge = 5.0, glancing = 10.0, spellMiss = P.SPELL_BASE_MISS.leveling },
+  dungeon  = { key = "dungeon",  label = "Dungeon",  yellowMiss = 6.0, dwPenalty = 19.0, dodge = 5.5, glancing = 30.0, spellMiss = P.SPELL_BASE_MISS.dungeon },
+  raid     = { key = "raid",     label = "Raid",     yellowMiss = 8.0, dwPenalty = 19.0, dodge = 6.5, glancing = 40.0, spellMiss = P.SPELL_BASE_MISS.raid },
 }
 P.CONTEXT_ORDER = { "leveling", "dungeon", "raid" }
 
@@ -214,7 +222,7 @@ P.PERTURB = {
   apWeight       = 0.20,
   whiteShare     = 0.20,
   hasteWeight    = 0.20,
-  critMultAlt    = 2.20,
+  critMultDelta  = 0.15,
   levelScale     = 0.30,
   instantCadence = 0.25,
   measured       = 0.02, -- +/-2% residual floor on a TruthLayer-calibrated slope
@@ -359,8 +367,8 @@ P.STAMP = {
   measuredCells = {},
   declaredCells = {
     "spec profiles (11: arms, fury, ret, enhancement, feral_cat, assassination, combat, subtlety, beast_mastery, marksmanship, survival)",
-    "contexts (leveling/dungeon/raid: yellowMiss, dwPenalty, dodge, glancing)",
-    "perturbations (apWeight, whiteShare, hasteWeight, critMultAlt, levelScale, instantCadence)",
+    "contexts (leveling/dungeon/raid: yellowMiss, dwPenalty, dodge, glancing, spellMiss)",
+    "perturbations (apWeight, whiteShare, hasteWeight, critMultDelta, levelScale, instantCadence)",
     "instant-strike cast cadence (rate = Energy regen/s ÷ SS cost: SS cost 45 cited owner read, regen 10/s CANDIDATE not a read (G-10); Efficient Strikes spell 13732 rank -3/-5 -> cost 45/42/40; live C_Traits rank via spec.efficientStrikesRank, baked fallback rank 2 -> 0.25 casts/s, 4.0 s, provenance in instantStrike) — replaces the worn-weapon-speed divisor",
     "rating units (Hit 10, Crit 14, Haste 10 per 1%)",
     "dual-wield off-hand penalty (0.50, declared)",
@@ -461,6 +469,30 @@ end
 
 local function num(v)
   return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function effectiveOhPenalty(prof, physOrSpec)
+  local base = (type(prof) == "table" and num(prof.ohPenalty)) and prof.ohPenalty or P.DW_OH_PENALTY
+  local isWarrior = (type(prof) == "table" and (prof.weaponProfile == "fury" or prof.weaponProfile == "arms"))
+    or (type(physOrSpec) == "table" and physOrSpec.class == "WARRIOR")
+  if isWarrior and type(physOrSpec) == "table" and num(physOrSpec.dwSpecRank) then
+    local r = math.floor(physOrSpec.dwSpecRank)
+    if r < 0 then r = 0 elseif r > 5 then r = 5 end
+    return P.DW_OH_PENALTY * (1 + 0.05 * r)
+  end
+  return base
+end
+
+local function effectiveCritMult(prof, physOrSpec)
+  local base = (type(prof) == "table" and num(prof.critMult)) and prof.critMult or 2.0
+  local isWarrior = (type(prof) == "table" and (prof.weaponProfile == "fury" or prof.weaponProfile == "arms"))
+    or (type(physOrSpec) == "table" and physOrSpec.class == "WARRIOR")
+  if isWarrior and type(physOrSpec) == "table" and num(physOrSpec.impaleRank) then
+    local r = math.floor(physOrSpec.impaleRank)
+    if r < 0 then r = 0 elseif r > 2 then r = 2 end
+    return 2.0 + 0.10 * r
+  end
+  return base
 end
 
 local function safeIsSecret(v)
@@ -771,7 +803,8 @@ function P.ReadTotals(spec)
         end
         local loOff, hiOff = cleanNum(minOffD), cleanNum(maxOffD)
         if offSp ~= nil and offSp > 0 and loOff ~= nil and hiOff ~= nil and (loOff + hiOff) > 0 then
-          local ohRawTotal = (((loOff + hiOff) / 2) / offSp) / P.DW_OH_PENALTY
+          local ohPen = effectiveOhPenalty(prof, spec)
+          local ohRawTotal = (((loOff + hiOff) / 2) / offSp) / ohPen
           local ohBase = (ap ~= nil) and (ohRawTotal - (ap / 14)) or ohRawTotal
           ohWeaponDps = (ohBase > 1) and ohBase or ohRawTotal
           ohWeaponSpeed = offSp
@@ -806,7 +839,7 @@ function P.ReadTotals(spec)
     end
   end
 
-  local hit, expertise = 0, 0
+  local hit, spellHit, expertise = 0, 0, 0
   local V = rawget(_G, "Verdict")
   if type(V) == "table" then
     -- Through cleanNum, like every other read in this function
@@ -816,6 +849,8 @@ function P.ReadTotals(spec)
     if type(V.playerHitPercent) == "function" then
       local okH, h = pcall(V.playerHitPercent, isRanged and "ranged" or "melee")
       if okH then local hv = cleanNum(h); if hv ~= nil then hit = hv end end
+      local okSH, sh = pcall(V.playerHitPercent, "spell")
+      if okSH then local shv = cleanNum(sh); if shv ~= nil then spellHit = shv end end
     end
     if type(V.playerExpertisePercent) == "function" then
       local okE, e = pcall(V.playerExpertisePercent)
@@ -852,23 +887,32 @@ function P.ReadTotals(spec)
     end
   end
 
-  local spellPower = nil
+  local spellPower, spellCrit = nil, nil
   if type(prof) == "table" and prof.weaponProfile == "ret" then
     local spFn = rawget(_G, "GetSpellBonusDamage")
     if type(spFn) == "function" then
       local okSP, spVal = pcall(spFn, 2) -- 2 = Holy school
       if okSP then spellPower = cleanNum(spVal) end
     end
+    local scFn = rawget(_G, "GetSpellCritChance")
+    if type(scFn) == "function" then
+      local okSC, scVal = pcall(scFn, 2) -- 2 = Holy school
+      if okSC then spellCrit = cleanNum(scVal) end
+    end
   elseif type(prof) == "table" and prof.weaponProfile == "enhancement" then
     -- Enhancement spell component (Dec 22, 2026): the totals spell power is
     -- the denominator's baseline, so it must be captured or every spell
     -- margin inflates. Nature (4) is the primary school (shocks, Lightning);
-    -- generic spell power reads identically in every school, and v1 prices
-    -- only the generic words, so one school's read is the generic total.
+    -- generic spell power reads identically in every school.
     local spFn = rawget(_G, "GetSpellBonusDamage")
     if type(spFn) == "function" then
       local okSP, spVal = pcall(spFn, 4) -- 4 = Nature school
       if okSP then spellPower = cleanNum(spVal) end
+    end
+    local scFn = rawget(_G, "GetSpellCritChance")
+    if type(scFn) == "function" then
+      local okSC, scVal = pcall(scFn, 4) -- 4 = Nature school
+      if okSC then spellCrit = cleanNum(scVal) end
     end
   end
 
@@ -887,10 +931,12 @@ function P.ReadTotals(spec)
     ammoFromTier = ammoFromTier,
     crit = crit,
     hit = hit,
+    spellHit = spellHit,
     expertise = expertise,
     haste = haste,
     level = level,
     spellPower = spellPower,
+    spellCrit = spellCrit,
   }
   P._cachedPhysical = snap
   return snap
@@ -947,6 +993,7 @@ local function wordPricedFor(word, prof)
     return type(prof.spellK) == "number" or prof.retSpell == true
   end
   if word == "HolyPower" then return prof.retSpell == true end
+  if type(prof.spellSchools) == "table" and prof.spellSchools[word] then return true end
   if word == "RangedAttackPower" or word == "RangedDps" then return prof.ranged == true end
   if word == "Expertise" then return prof.ranged ~= true end
   return false
@@ -1128,7 +1175,8 @@ local EMPTY_STATS = {}
 local ZERO_DELTA = {
   dAP = 0, dAgi = 0, dHitPct = 0, dCritPct = 0, dExpPct = 0, dHastePct = 0,
   dWeaponDps = 0, dWeaponSpeed = 0, dOhWeaponDps = 0, dOhWeaponSpeed = 0,
-  dSpellEff = 0, dIntAP = 0,
+  dSpellEff = 0, dIntAP = 0, dIntRaw = 0, dIntSpell = 0,
+  dNaturePower = 0, dFirePower = 0,
 }
 
 local function isValidWeaponCfg(cfg)
@@ -1148,7 +1196,9 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   if isBase == nil then isBase = (d == ZERO_DELTA) end
   p = p or {}
   local apWeight = p.apWeight or 1.0
-  local critMult = p.critMult or 2.0
+  local baseCritMult = effectiveCritMult(prof, phys)
+  local critMult = p.critMult or baseCritMult
+  local ohPen = effectiveOhPenalty(prof, phys)
   local hasteWeight = p.hasteWeight or 0.75
   local whiteShare = prof.whiteShare * (p.whiteShareScale or 1.0)
   if whiteShare < 0 then whiteShare = 0 elseif whiteShare > 1 then whiteShare = 1 end
@@ -1192,7 +1242,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     if not isValidWeaponCfg(cfg) then return nil end
     activeDW = (cfg.activeDW == true)
     local dWhiteMh = cfg.mhDps + (ap / 14) * apWeight
-    local dWhiteOh = cfg.hasOH and (P.DW_OH_PENALTY * (cfg.ohDps + (ap / 14) * apWeight)) or 0
+    local dWhiteOh = cfg.hasOH and (ohPen * (cfg.ohDps + (ap / 14) * apWeight)) or 0
     if cfg.hasOH and (dWhiteMh + dWhiteOh) > 0 then
       ohWhiteFrac = dWhiteOh / (dWhiteMh + dWhiteOh)
     else
@@ -1228,7 +1278,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     if not num(ohDps) or ohDps <= 0 or not num(ohSpeed) or ohSpeed <= 0 then return nil end
     activeDW = true
     local dWhiteMh = mhDps + (ap / 14) * apWeight
-    local dWhiteOh = P.DW_OH_PENALTY * (ohDps + (ap / 14) * apWeight)
+    local dWhiteOh = ohPen * (ohDps + (ap / 14) * apWeight)
     if (dWhiteMh + dWhiteOh) > 0 then
       ohWhiteFrac = dWhiteOh / (dWhiteMh + dWhiteOh)
     end
@@ -1284,14 +1334,10 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   end
   local meleeDps = baseDps
   local sealDps, judgementDps, holystrikeDps, spellDps = 0, 0, 0, 0
-  -- Retribution spell component (see RET_HS_SP_COEF): Seal of Righteousness +
-  -- Judgement of Righteousness + Holy Strike (Holy part), FULL (rank base +
-  -- totals spell power x coefficient) on EVERY branch, armour pairs included.
-  -- The equipped side carries base + totals spellPower x slope, the candidate
-  -- side carries the same plus dSpellEff x slope -- so the margin denominator
-  -- M(eq) includes the baseline spell DPS and a spell move is priced against
-  -- the whole output, not a melee-only denominator. Rides the model's global
-  -- hit/crit/haste factors (declared simplification, same as enhancement).
+  -- Hybrid spell channel (Ret SoR + JoR + Holy Strike; Enhancement spell
+  -- sketch; extensible for future poison channel). Routed through pSpellHit
+  -- and mSpellCrit only -- exempt from melee Expertise/dodge, Agi-crit, and
+  -- melee Haste.
   if prof.retSpell == true then
     local spEff = (num(phys.spellPower) and phys.spellPower or 0) + (d.dSpellEff or 0)
     -- Champion of the Light's Intellect leg is perturbable (cotlScale 0 = 0/5).
@@ -1313,25 +1359,41 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
       holystrikeDps = P.RET_HS_RATE * (p.hsRateScale or 1.0)
         * (P.holyStrikeBase(level) * rankScale + spEff * P.RET_HS_SP_COEF * spScale)
     end
-    baseDps = baseDps + sealDps + judgementDps + holystrikeDps
   end
-  -- Enhancement spell component (Mental Quickness; see ENH_SPELL_BASE):
-  -- FULL component, added in every branch -- the equipped side carries
-  -- enhSpellBase + totals spellPower x spellK, the candidate side carries
-  -- the same plus dSpellEff x spellK -- so the margin denominator M(eq)
-  -- includes the baseline spell DPS and a spell move is priced against
-  -- the whole output, not against a melee-only denominator.
   if type(prof.spellK) == "number" then
+    local dSchoolSP = 0
+    if type(prof.spellSchools) == "table" then
+      local shift = p.schoolShift or 0
+      local wNat = (num(prof.spellSchools.NaturePower) and prof.spellSchools.NaturePower or 0) + shift
+      local wFire = (num(prof.spellSchools.FirePower) and prof.spellSchools.FirePower or 0) - shift
+      if wNat < 0.05 then wNat = 0.05 elseif wNat > 1.0 then wNat = 1.0 end
+      if wFire < 0.05 then wFire = 0.05 elseif wFire > 1.0 then wFire = 1.0 end
+      dSchoolSP = (d.dNaturePower or 0) * wNat + (d.dFirePower or 0) * wFire
+    end
     local spEff = (num(phys.spellPower) and phys.spellPower or 0)
       + (d.dSpellEff or 0) - (d.dIntSpell or 0) + (d.dIntSpell or 0) * (p.spIntScale or 1.0)
+      + dSchoolSP
     if spEff < 0 then spEff = 0 end
-    spellDps = P.enhSpellBase(level) * (p.enhBaseScale or 1.0)
+    local mwScale = 1.0
+    if phys.mwExplicit == true and num(phys.maelstromWeaponRank) and phys.maelstromWeaponRank < 5 then
+      local r = math.floor(phys.maelstromWeaponRank)
+      if r < 0 then r = 0 end
+      local perStack = P.MAELSTROM_LB_DMG_PER_STACK[r] or 0
+      mwScale = (1 + 5 * perStack) / (1 + 5 * 0.15)
+    end
+    spellDps = P.enhSpellBase(level) * mwScale * (p.enhBaseScale or 1.0)
       + spEff * prof.spellK * (p.spKScale or 1.0)
-    baseDps = baseDps + spellDps
   end
+  local spellRawDps = sealDps + judgementDps + holystrikeDps + spellDps
+  baseDps = meleeDps + spellRawDps
   if baseDps <= 0 then return nil end
 
-  local hitPct = (num(phys.hit) and phys.hit or 0) + d.dHitPct
+  -- Silent D-5 hit offsets (never deducted from effPhys.hit / spellHit / playerHitPercent).
+  local tfHitOffset = num(phys.tfHitOffset) and phys.tfHitOffset or 0
+  local mwSpellHitOffset = num(phys.mwSpellHitOffset) and phys.mwSpellHitOffset or 0
+
+  -- Melee channel multipliers.
+  local hitPct = (num(phys.hit) and phys.hit or 0) + d.dHitPct + tfHitOffset
   if hitPct < 0 then hitPct = 0 end
   local yellowMiss = ctx.yellowMiss - hitPct
   if yellowMiss < 0 then yellowMiss = 0 end
@@ -1347,7 +1409,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   if activeDW and ohHitBonus > 0 then
     local ohFrac = ohWhiteFrac
     if ohFrac == nil then
-      ohFrac = P.DW_OH_PENALTY / (1 + P.DW_OH_PENALTY)
+      ohFrac = ohPen / (1 + ohPen)
     end
     if ohFrac > 0 then
       local ohWhiteMiss = whiteMissBase - (hitPct + ohHitBonus)
@@ -1375,7 +1437,39 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   end
   if pExp <= 0 then return nil end
 
-  local critPct = phys.crit + d.dCritPct + d.dAgi * agiCritSlope
+  -- Hybrid spell channel multipliers (spell hit + spell crit 1.50x; no pExp,
+  -- no Agi-crit, no melee Haste).
+  local spellBaseMiss = num(ctx.spellMiss) and ctx.spellMiss
+    or (ctx.key and P.SPELL_BASE_MISS[ctx.key]) or P.SPELL_BASE_MISS.leveling
+  local effSpellHit = num(phys.spellHit) and phys.spellHit or 0
+  local spellHitPct = effSpellHit + d.dHitPct + mwSpellHitOffset + tfHitOffset
+  if spellHitPct < 0 then spellHitPct = 0 end
+  local spellMiss = spellBaseMiss - spellHitPct
+  if spellMiss < 0 then spellMiss = 0 end
+  local pSpellHit = 1 - (spellMiss / 100)
+  if pSpellHit < 0 then pSpellHit = 0 end
+
+  local baseSpellCrit = num(phys.spellCrit) and phys.spellCrit or 0
+  local spellCritFromInt = 0
+  if (d.dIntRaw or 0) ~= 0 and num(prof.intPerCrit60) and prof.intPerCrit60 > 0 then
+    local intPerCrit = prof.intPerCrit60 * (level / 60)
+    if intPerCrit < 1 then intPerCrit = 1 end
+    spellCritFromInt = d.dIntRaw / intPerCrit
+  end
+  local effSpellCritPct = baseSpellCrit + spellCritFromInt + d.dCritPct
+  if effSpellCritPct < 0 then effSpellCritPct = 0 end
+  if effSpellCritPct > 100 then effSpellCritPct = 100 end
+  local mSpellCrit = 1 + (effSpellCritPct / 100) * (1.50 - 1)
+
+  -- Elemental Devastation (Enhancement): +3/6/9% melee crit weighted by
+  -- spell-crit uptime when live-read > 0.
+  local edBonus = 0
+  local edRank = num(phys.elementalDevastationRank) and phys.elementalDevastationRank or 0
+  if edRank > 0 then
+    edBonus = (3 * edRank) * (effSpellCritPct / 100)
+  end
+
+  local critPct = phys.crit + d.dCritPct + d.dAgi * agiCritSlope + edBonus
   if critPct < 0 then critPct = 0 end
   if critPct > 100 then critPct = 100 end
   -- WHITE-SWING CRIT CAP: a dual-wielder's white swings glance, and glancing
@@ -1398,26 +1492,38 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   local mHaste = 1 + (hastePct / 100) * hasteWeight
   if mHaste <= 0 then return nil end
 
-  local M = baseDps * pHit * pExp * mCrit * mHaste
+  local meleeMult = pHit * pExp * mCrit * mHaste
+  local spellMult = pSpellHit * mSpellCrit
+  local meleeOut = meleeDps * meleeMult
+  local hybridSpellOut = spellRawDps * spellMult
+  local M = meleeOut + hybridSpellOut
   if not num(M) or M <= 0 then return nil end
   return M, {
-    baseDps = baseDps, pHit = pHit, pExp = pExp, mCrit = mCrit, mHaste = mHaste,
+    baseDps = baseDps, totalDps = M,
+    meleeDps = meleeOut, hybridSpellDps = hybridSpellOut,
+    pHit = pHit, pExp = pExp, mCrit = mCrit, mHaste = mHaste,
+    pSpellHit = pSpellHit, mSpellCrit = mSpellCrit,
     yellowMiss = yellowMiss, dodgePct = dodgePct, whiteCritCap = whiteCritCap,
-    -- DPS parts of baseDps (margin breakdown): melee (white + instants),
+    -- Effective DPS parts of M (margin breakdown): melee (white + instants),
     -- ret seal / judgement / holy strike, enhancement spell component.
     terms = {
-      melee = meleeDps, seal = sealDps, judgement = judgementDps,
-      holystrike = holystrikeDps, spell = spellDps,
+      melee = meleeOut,
+      seal = sealDps * spellMult,
+      judgement = judgementDps * spellMult,
+      holystrike = holystrikeDps * spellMult,
+      spell = spellDps * spellMult,
     },
   }
 end
 
 local function perturbations(phys, d, prof, weaponCtx)
   local pt = P.PERTURB
+  local baseCritMult = effectiveCritMult(prof, phys)
   local out = {
     { name = "AP share +20%",        p = { apWeight = 1 + pt.apWeight } },
     { name = "AP share -20%",        p = { apWeight = 1 - pt.apWeight } },
-    { name = "crit multiplier 2.2",  p = { critMult = pt.critMultAlt } },
+    { name = "crit multiplier high", p = { critMult = baseCritMult + pt.critMultDelta } },
+    { name = "crit multiplier low",  p = { critMult = math.max(1.50, baseCritMult - pt.critMultDelta) } },
     { name = "white share +20%",     p = { whiteShareScale = 1 + pt.whiteShare } },
     { name = "white share -20%",     p = { whiteShareScale = 1 - pt.whiteShare } },
   }
@@ -1427,13 +1533,19 @@ local function perturbations(phys, d, prof, weaponCtx)
   end
   -- Enhancement spellK is a declared sketch constant, not a measurement:
   -- perturb it +/-20% (owner-ruled Dec 22, 2026) whenever the spell
-  -- component can move this pair -- a spell delta, or a totals spellPower
-  -- the denominator carries. Not gated on weaponCtx: armor pairs are
-  -- this component's main surface.
+  -- component can move this pair -- a spell delta, school-word delta, or a
+  -- totals spellPower the denominator carries. Not gated on weaponCtx:
+  -- armor pairs are this component's main surface.
   if type(prof) == "table" and type(prof.spellK) == "number"
-    and ((d.dSpellEff or 0) ~= 0 or (num(phys.spellPower) and phys.spellPower > 0)) then
+    and ((d.dSpellEff or 0) ~= 0 or (d.dNaturePower or 0) ~= 0 or (d.dFirePower or 0) ~= 0
+      or (num(phys.spellPower) and phys.spellPower > 0)) then
     out[#out + 1] = { name = "enhancement spell K +20%", p = { spKScale = 1.20 } }
     out[#out + 1] = { name = "enhancement spell K -20%", p = { spKScale = 0.80 } }
+  end
+  if type(prof) == "table" and type(prof.spellSchools) == "table"
+    and ((d.dNaturePower or 0) ~= 0 or (d.dFirePower or 0) ~= 0) then
+    out[#out + 1] = { name = "Enhancement school share +15%", p = { schoolShift = 0.15 } }
+    out[#out + 1] = { name = "Enhancement school share -15%", p = { schoolShift = -0.15 } }
   end
   -- Retribution spell component (see RET_HS_SP_COEF): the measured SP
   -- coefficients ride one +/-25% leg (SoR 0.0765-0.12 is +/-22% around the
@@ -1574,12 +1686,13 @@ local function evaluateContext(phys, prof, ctx, candD, zeroD, weaponCtx)
   -- judgement + holystrike; enhancement: the ENH_SPELL_BASE/spellK component),
   -- with the ret parts also listed on their own.
   local breakdown = nil
-  if type(cp.terms) == "table" and type(ep.terms) == "table" and num(ep.baseDps) and ep.baseDps > 0 then
+  local denom = (num(ep.totalDps) and ep.totalDps > 0) and ep.totalDps or ep.baseDps
+  if type(cp.terms) == "table" and type(ep.terms) == "table" and num(denom) and denom > 0 then
     local terms = {}
     for _, key in ipairs({ "melee", "seal", "judgement", "holystrike", "spell" }) do
       local c = num(cp.terms[key]) and cp.terms[key] or 0
       local e = num(ep.terms[key]) and ep.terms[key] or 0
-      terms[key] = (c - e) / ep.baseDps
+      terms[key] = (c - e) / denom
     end
     terms.spell = (terms.spell or 0) + (terms.seal or 0) + (terms.judgement or 0) + (terms.holystrike or 0)
     breakdown = {
@@ -1655,6 +1768,7 @@ end
 local CONDITIONAL_PRICED_WORDS = {
   "FeralAttackPower", "RangedAttackPower", "RangedDps", "Expertise",
   "Intellect", "SpellPower", "SpellDamage", "HolyPower",
+  "NaturePower", "FirePower",
 }
 
 local function buildCandDelta(cand, eq, prof, mode)
@@ -1720,6 +1834,12 @@ local function buildCandDelta(cand, eq, prof, mode)
   if prof.retSpell == true then
     dSpellWords = dSpellWords + delta(cand, eq, "HolyPower")
   end
+  local dNaturePower = 0
+  local dFirePower = 0
+  if type(prof.spellSchools) == "table" then
+    if prof.spellSchools.NaturePower then dNaturePower = delta(cand, eq, "NaturePower") end
+    if prof.spellSchools.FirePower then dFirePower = delta(cand, eq, "FirePower") end
+  end
   local dIntSpell = 0
   local dSpellEff = 0
   if hasSpellComponent(prof) then
@@ -1742,6 +1862,8 @@ local function buildCandDelta(cand, eq, prof, mode)
     dIntRaw        = dIntRaw,
     dIntSpell      = dIntSpell,
     dSpellEff      = dSpellEff,
+    dNaturePower   = dNaturePower,
+    dFirePower     = dFirePower,
     weaponCfg      = weaponCfg,
   }
 end
@@ -1864,22 +1986,70 @@ local function resolvePhysicalSetup(spec, totals)
   local phys, tWhy, tCause = resolvePhysicalTotals(spec, totals)
   if phys == nil then return nil, nil, nil, nil, tWhy, tCause end
 
-  -- Resolve live hit/expertise overrides from spec (unit tests or live client)
+  -- Resolve live hit/spellHit/expertise overrides from spec (unit tests or live client)
   local effPhys = {}
   for k, v in pairs(phys) do effPhys[k] = v end
   if num(spec.playerHitPercent) then effPhys.hit = spec.playerHitPercent end
+  if num(spec.playerSpellHitPercent) then effPhys.spellHit = spec.playerSpellHitPercent end
   if num(spec.playerExpertisePercent) then effPhys.expertise = spec.playerExpertisePercent end
   if effPhys.level == nil then
     effPhys.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end
 
-  -- Furious Precision (Warrior DW OH-only hit bonus; D-5 flagged assumption:
-  -- sheet headline Hit already folds FP in, so never deduct ohHitBonus from
-  -- effPhys.hit or playerHitPercent).
-  if spec.class == "WARRIOR" and num(spec.furiousPrecisionRank) then
-    local fpRank = math.floor(spec.furiousPrecisionRank)
-    if fpRank < 0 then fpRank = 0 elseif fpRank > 3 then fpRank = 3 end
-    effPhys.ohHitBonus = P.FURIOUS_PRECISION_OH_HIT[fpRank] or 0
+  -- Warrior talent overrides: Furious Precision (OH-only hit bonus, D-5),
+  -- Dual Wield Specialization (OH damage multiplier), Impale (crit mult).
+  if spec.class == "WARRIOR" then
+    if num(spec.furiousPrecisionRank) then
+      local fpRank = math.floor(spec.furiousPrecisionRank)
+      if fpRank < 0 then fpRank = 0 elseif fpRank > 3 then fpRank = 3 end
+      effPhys.ohHitBonus = P.FURIOUS_PRECISION_OH_HIT[fpRank] or 0
+    end
+    if num(spec.dwSpecRank) then
+      local dwRank = math.floor(spec.dwSpecRank)
+      if dwRank < 0 then dwRank = 0 elseif dwRank > 5 then dwRank = 5 end
+      effPhys.dwSpecRank = dwRank
+    end
+    if num(spec.impaleRank) then
+      local impRank = math.floor(spec.impaleRank)
+      if impRank < 0 then impRank = 0 elseif impRank > 2 then impRank = 2 end
+      effPhys.impaleRank = impRank
+    end
+  end
+
+  -- Enhancement Shaman talent overrides: Maelstrom Weapon (spell hit offset
+  -- D-5 + base scale when explicit < 5), Tidal Focus (melee + spell hit
+  -- offset D-5), Elemental Devastation (melee crit weighted by spell-crit
+  -- uptime when live-read > 0).
+  if spec.class == "SHAMAN" and prof.weaponProfile == "enhancement" then
+    local mwExplicit = num(spec.maelstromWeaponRank)
+    local mwRank
+    if mwExplicit then
+      mwRank = math.floor(spec.maelstromWeaponRank)
+    else
+      local lvl = effPhys.level
+      if lvl >= 40 then mwRank = 5
+      elseif lvl >= 35 then mwRank = lvl - 34
+      else mwRank = 0 end
+    end
+    if mwRank < 0 then mwRank = 0 elseif mwRank > 5 then mwRank = 5 end
+    effPhys.maelstromWeaponRank = mwRank
+    effPhys.mwExplicit = mwExplicit
+    effPhys.mwSpellHitOffset = P.MAELSTROM_SPELL_HIT[mwRank] or 0
+
+    local tfRank = 0
+    if num(spec.tidalFocusRank) then
+      tfRank = math.floor(spec.tidalFocusRank)
+      if tfRank < 0 then tfRank = 0 elseif tfRank > 5 then tfRank = 5 end
+    end
+    effPhys.tidalFocusRank = tfRank
+    effPhys.tfHitOffset = tfRank
+
+    local edRank = 0
+    if num(spec.elementalDevastationRank) then
+      edRank = math.floor(spec.elementalDevastationRank)
+      if edRank < 0 then edRank = 0 elseif edRank > 3 then edRank = 3 end
+    end
+    effPhys.elementalDevastationRank = edRank
   end
 
   -- Truth Layer slopes (Phase 3): agiCrit is channel-gated (ranged Hunter
@@ -1890,11 +2060,18 @@ local function resolvePhysicalSetup(spec, totals)
   effPhys.agiCritSlope = truthSlope(totals, "agiCritSlope", "agiCritChannel", channel)
   local spPerInt = truthSlope(totals, "spPerInt", nil, nil)
   local apPerInt = truthSlope(totals, "apPerInt", "apPerIntChannel", channel)
+  local cotlExplicit = prof.retSpell == true and num(spec.cotlRank)
   local effProf = prof
-  if (spPerInt ~= nil and type(prof.spPerInt) == "number")
+  if cotlExplicit
+    or (spPerInt ~= nil and type(prof.spPerInt) == "number")
     or (apPerInt ~= nil and type(prof.apPerInt) == "number") then
     effProf = {}
     for k, v in pairs(prof) do effProf[k] = v end
+    if cotlExplicit then
+      local cr = math.floor(spec.cotlRank)
+      if cr < 0 then cr = 0 elseif cr > 5 then cr = 5 end
+      effProf.spPerInt = 0.12 * cr
+    end
     if spPerInt ~= nil and type(prof.spPerInt) == "number" then
       effProf.spPerInt = spPerInt
       effProf.spPerIntMeasured = true
