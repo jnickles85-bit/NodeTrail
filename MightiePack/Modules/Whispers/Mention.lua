@@ -67,18 +67,22 @@ end
 -- Next match of one candidate from `pos`. `text` is the original string
 -- and `loweredText` its lowercase: lowering keeps byte positions, so a
 -- match position indexes both. For a bare (first-name) candidate, a hit
--- followed by whitespace + a CAPITAL is a surname continuation ("Alice
--- Smythe"), not a bare mention — skip it. The capital test reads the
--- ORIGINAL text: on the lowered text every following word looks the
--- same, and "alice can you help" stopped matching entirely (Hark's
--- HOLD of 0321627).
+-- followed by whitespace + a capitalised word (capital then lowercase)
+-- is a surname continuation ("Alice Smythe"), not a bare mention — skip
+-- it. The test reads the ORIGINAL text: on the lowered text every
+-- following word looks the same, and "alice can you help" stopped
+-- matching entirely (Hark's HOLD of 0321627). A lone capital ("I",
+-- "I'm") or an all-caps word (OMW, WTB) is not a surname and still
+-- matches; a sentence-initial capital after the name ("Alice Can you
+-- help") is indistinguishable from a surname and stays a miss — the
+-- accepted tradeoff.
 local function findCandidate(text, loweredText, candidate, pos)
   while pos <= #loweredText do
     local ok, s, e = pcall(string.find, loweredText, candidate.pattern, pos)
     if not ok or s == nil then
       return nil, nil
     end
-    if candidate.bare and string.sub(text, e + 1):match("^%s%u") ~= nil then
+    if candidate.bare and string.sub(text, e + 1):match("^%s%u%l") ~= nil then
       pos = e + 1
     else
       return s, e
