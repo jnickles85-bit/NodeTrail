@@ -200,8 +200,8 @@ do
     "D1. SpellPower stays priced on modeled Ret weapons")
   check(P.wordClass("HolyPower", prof, WEAP) == "priced",
     "D2. HolyPower stays priced on modeled Ret weapons")
-  check(P.wordClass("HolyPower", prof, UNMEAS) == "unmeasured",
-    "D3. HolyPower stays unmeasured on Ret armour")
+  check(P.wordClass("HolyPower", prof, UNMEAS) == "priced",
+    "D3. HolyPower is priced on Ret armour (P-04)")
   local jw = P.judge({ WeaponDps = 50, WeaponSpeed = 3.3, SpellPower = 40 },
     { WeaponDps = 50, WeaponSpeed = 3.3, SpellPower = 0 }, s, T60, WEAP)
   check(type(jw) == "table" and jw.margin > 0.015 and jw.state == "UPGRADE",
@@ -336,6 +336,21 @@ do
   check(type(TP) == "table" and TP.DrivingPhrase("spell power") == "the spell power it adds",
     "F4. TooltipPhrasing.DrivingPhrase('spell power') == 'the spell power it adds' (got "
       .. tostring(type(TP) == "table" and TP.DrivingPhrase("spell power")) .. ")")
+
+  -- G. F-03: Ret dIntRaw ~= 0 with net dSpellEff == 0 and spellPower == 0 still emits CoTL perturbation
+  -- (use negative dIntRaw so dropping CoTL raises spEff from 0 to +6 rather than clamping at 0)
+  local tZeroSP = totals(60, 900, 60, 3.3, 20, 6, 0)
+  local jCotl = P.judge({ SpellPower = 6 }, { Intellect = 10 }, retSpec(60, "dungeon"), tZeroSP, UNMEAS)
+  check(type(jCotl) == "table" and jCotl.band > 0 and jCotl.bandSource == "Champion of the Light 5/5 -> 0/5",
+    "G/F-03. CoTL perturbation fires when dIntRaw ~= 0 even if dSpellEff == 0 and spellPower == 0 (got "
+      .. tostring(jCotl and jCotl.bandSource) .. ")")
+
+  -- H. P-04: HolyPower on Ret armor is priced and actually moves margin
+  local jHP = P.judge({ HolyPower = 40 }, {}, retSpec(60, "dungeon"), T60, UNMEAS)
+  check(type(jHP) == "table" and jHP.margin > 0.01 and jHP.state == "UPGRADE"
+      and #(jHP.ignored or {}) == 0,
+    "H/P-04. +40 HolyPower on Ret armour prices positively with empty ignored list (got "
+      .. tostring(jHP and jHP.margin) .. ")")
 end
 
 io.stdout:write(string.format("physical_ret_spell_spec: %d checks, %d failed\n", checks, failed))

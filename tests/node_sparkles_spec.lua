@@ -522,6 +522,58 @@ end
 check(iNS ~= nil, "TOC ships Modules/NodeSparkles/Core.lua")
 check(iData and iNS and iNS > iData, "NodeSparkles loads after Forager's data")
 
+-- ══ N31-N1: forbidden plates and metatable GetUnit/IsForbidden guards ══════
+do
+  freshStore()
+  combat = false
+  instance = false
+  plateForbidden = false
+  plateLookup = true
+  plateIsSoft = true
+  target = { guid = "GameObject-0-1-2-3-4-5", name = "Peacebloom" }
+  check(NS.Enable() == true, "N31-N1 setup: Enable")
+
+  local function makeMetaPlate(forbiddenVal, unitVal, throwForbidden)
+    return setmetatable({}, {
+      __index = {
+        IsForbidden = function()
+          if throwForbidden then error("forbidden probe threw") end
+          return forbiddenVal
+        end,
+        GetUnit = function() return unitVal end,
+      },
+    })
+  end
+
+  local metaAllowed = makeMetaPlate(false, "nameplate1", false)
+  local metaForbidden = makeMetaPlate(true, "nameplate1", false)
+  local metaThrow = makeMetaPlate(false, "nameplate1", true)
+
+  check(NS.PlateIsSoftTarget(metaAllowed) == true,
+    "N31-N1: metatable GetUnit works when IsForbidden is false")
+  check(NS.PlateIsSoftTarget(metaForbidden) == false,
+    "N31-N1: forbidden plate (metatable IsForbidden) fails closed in PlateIsSoftTarget")
+  check(NS.PlateIsSoftTarget(metaThrow) == false,
+    "N31-N1: throwing IsForbidden fails closed in PlateIsSoftTarget")
+
+  -- findPlate skips a forbidden result from GetNamePlateForUnit and falls
+  -- through to GetNamePlates.
+  local origGetForUnit = _G.C_NamePlate.GetNamePlateForUnit
+  local origGetPlates = _G.C_NamePlate.GetNamePlates
+  _G.C_NamePlate.GetNamePlateForUnit = function() return metaForbidden end
+  _G.C_NamePlate.GetNamePlates = function() return { metaForbidden, metaAllowed } end
+  check(NS.Refresh() == "herb", "N31-N1: Refresh skips forbidden lookup plate and anchors to allowed plate")
+  check(NS._plate == metaAllowed, "N31-N1: anchored plate is the non-forbidden one")
+
+  -- VerifyAnchor takes the frame down if the anchored plate turns forbidden.
+  NS._plate = metaForbidden
+  check(NS.VerifyAnchor() == false, "N31-N1: VerifyAnchor hides frame for forbidden plate")
+
+  _G.C_NamePlate.GetNamePlateForUnit = origGetForUnit
+  _G.C_NamePlate.GetNamePlates = origGetPlates
+  NS.Disable()
+end
+
 if fails > 0 then
   io.stderr:write(fails .. " failure(s)\n")
   os.exit(1)

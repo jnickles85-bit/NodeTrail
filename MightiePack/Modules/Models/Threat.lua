@@ -518,7 +518,7 @@ T.REFERENCE = {
 local TALENT_BY_BRACKET = {
   ["1-4"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false },
   ["5-9"]   = { precision = 0, ironCreed = 0, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false },
-  ["10-14"] = { precision = 3, ironCreed = 2, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = false, holyShield = false },
+  ["10-14"] = { precision = 3, ironCreed = 2, reckoning = 0, shieldSpecialization = 0, redoubt = 0, righteousFury = true,  holyShield = false },
   ["15-19"] = { precision = 3, ironCreed = 5, reckoning = 2, shieldSpecialization = 0, redoubt = 0, righteousFury = true,  holyShield = false },
   ["20-24"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 2, redoubt = 0, righteousFury = true,  holyShield = false },
   ["25-29"] = { precision = 3, ironCreed = 5, reckoning = 5, shieldSpecialization = 3, redoubt = 4, righteousFury = true,  holyShield = false },
@@ -805,7 +805,7 @@ T.WARRIOR_REFERENCE = {
   weaponSpeed = 2.0,
   blockValue60 = 25,     -- declared shield Block Value, scaled by top/60
   blockChanceSub60 = 5,  -- 5% base sub-60
-  blockChance60 = 10,    -- 5% base + Shield Specialization 5/5
+  blockChance60 = 5,     -- 5% base (Shield Specialization added in revRate)
   dodge = 4,             -- own avoidance, for the Revenge rate only
   parry = 5,
   agiPerCrit60 = 20,
@@ -827,7 +827,7 @@ local WARRIOR_TALENT_BY_BRACKET = {
   ["45-49"] = { points = 40, spec = "Protection", defiance = 3, shieldSpec = 5, improvedRevenge = 3, bastion = 3 },
   ["50-54"] = { points = 45, spec = "Protection", defiance = 3, shieldSpec = 5, improvedRevenge = 3, bastion = 5 },
   ["55-59"] = { points = 50, spec = "Protection", defiance = 3, shieldSpec = 5, improvedRevenge = 3, bastion = 5 },
-  ["60"]    = { points = 51, spec = "Prot 42 / Arms 5 / Fury 4", defiance = 3, shieldSpec = 5, improvedRevenge = 3, bastion = 5 },
+  ["60"]    = { points = 51, spec = "Prot 32 / Fury 15 / Arms 4", defiance = 3, shieldSpec = 5, improvedRevenge = 3, bastion = 5 },
 }
 for _, tal in pairs(WARRIOR_TALENT_BY_BRACKET) do
   tal.note = "declared threat-relevant talents only; non-threat points not listed"
@@ -1175,7 +1175,8 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   local exp = (snap.expertise or 0) + (d.dExp or 0)
   if exp < 0 then exp = 0 end
 
-  local bv = (snap.blockValue or sheet.reference.blockValue or 0) + (d.dBV or 0)
+  local bv = (snap.blockValue or sheet.reference.blockValue or 0) + (d.dBV or 0) + 0.05 * (d.dStr or 0)
+  if bv < 0 then bv = 0 end
 
   local avoidScale = p.avoidScale or 1
   local miss = ctx.miss + (p.missExtra or 0) - hit
@@ -1203,6 +1204,8 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   local hsRate = 1 / speed
   if hsRate > hsCap then hsRate = hsCap end
   local hasShield = (d.ohIsShield ~= false)
+  local effBastion = hasShield and bastion or 1
+  local effDefiance = hasShield and defiance or 1
 
   local total, terms = 0, {}
   for _, a in ipairs(sheet.abilities) do
@@ -1254,7 +1257,7 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
         local cpct = (a.rateKind == "white") and whiteCrit or crit
         dmgMult = 1.0 + (cpct / 100) * (critMult - 1.0)
       end
-      dmg = dmg * bastion
+      dmg = dmg * effBastion
 
       local mult = a.threatMult or 1.0
       if p.multScale ~= nil and p.multScale[id] ~= nil then
@@ -1267,7 +1270,7 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
       -- Classic threat structure: the ability's multiplier is on damage only
       -- and the flat is added after it; the stance/Defiance multiplier applies
       -- to ALL threat (damage and flat) [C1 "Increases all threat ... by 80%"].
-      local contrib = rate * factor * (mult * dmg * dmgMult + flat) * stance * defiance
+      local contrib = rate * factor * (mult * dmg * dmgMult + flat) * stance * effDefiance
       if not num(contrib) or contrib < 0 then contrib = 0 end
       total = total + contrib
       terms[id] = contrib

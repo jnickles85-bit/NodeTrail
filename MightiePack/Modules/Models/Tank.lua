@@ -1079,7 +1079,7 @@ local function resolveTankSetup(spec, totals, am1)
 
   local effTk = {}
   for k, v in pairs(tk) do effTk[k] = v end
-  if type(spec.playerDefense) == "number" then effTk.defense = spec.playerDefense end
+  if num(spec.playerDefense) then effTk.defense = spec.playerDefense end
   if effTk.level == nil then
     effTk.level = num(totals.level) and totals.level or (num(spec.level) and spec.level or 60)
   end

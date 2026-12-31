@@ -987,10 +987,10 @@ end
 
 -- A7: true when this conversation already holds a line with that id.
 function Store.HasMessageId(conversation, id)
-  if type(conversation) ~= "table" or id == nil then
+  if type(conversation) ~= "table" or type(conversation.messages) ~= "table" or id == nil then
     return false
   end
-  for _, existing in ipairs(conversation.messages or {}) do
+  for _, existing in ipairs(conversation.messages) do
     if type(existing) == "table" and existing.id == id then
       return true
     end
@@ -1456,17 +1456,19 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
   local sourceClassTag = source.classTag
   local keepSourceClass = type(sourceClassTag) == "string" and sourceClassTag ~= ""
     and sourceClassTag ~= target.classTag
-  for _, message in ipairs(source.messages or {}) do
-    if type(message) == "table" and not targetHasSameLine(target, message) then
-      if keepSourceClass and message.direction == "in" and message.kind == "user"
-        and message.classTag == nil then
-        message.classTag = sourceClassTag
+  if type(source.messages) == "table" then
+    for _, message in ipairs(source.messages) do
+      if type(message) == "table" and not targetHasSameLine(target, message) then
+        if keepSourceClass and message.direction == "in" and message.kind == "user"
+          and message.classTag == nil then
+          message.classTag = sourceClassTag
+        end
+        if Store.HasMessageId(target, message.id) then
+          message.id = freshMergedId(target, message.id)
+        end
+        local insertAt = ChronologicalInsert.FindIndex(target.messages, message.sentAt, message.lineID)
+        table.insert(target.messages, insertAt, message)
       end
-      if Store.HasMessageId(target, message.id) then
-        message.id = freshMergedId(target, message.id)
-      end
-      local insertAt = ChronologicalInsert.FindIndex(target.messages, message.sentAt, message.lineID)
-      table.insert(target.messages, insertAt, message)
     end
   end
   if (tonumber(source.lastActivityAt) or 0) > (tonumber(target.lastActivityAt) or 0) then

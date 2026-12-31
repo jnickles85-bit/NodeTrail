@@ -354,9 +354,10 @@ if type(Healer.prepareScorer) == "function" then
     end
   end
 
-  -- Healer Spirit unmeasured with mode = { unmeasured = true }
+  -- Healer Spirit unmeasured with mode = { unmeasured = true } (PRIEST.disc;
+  -- PRIEST.holy now prices spPerSpirit throughput per PRI-01)
   do
-    local spec = { class = "PRIEST", weightsKey = "holy", level = 60, context = "raid" }
+    local spec = { class = "PRIEST", weightsKey = "disc", level = 60, context = "raid" }
     local tot = healerTotals(60, { spiritSlope = nil })
     local scorer = Healer.prepareScorer(spec, tot, { unmeasured = true })
     check(type(scorer) == "table", "Healer unmeasured Spirit: prepareScorer succeeds")

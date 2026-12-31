@@ -406,6 +406,27 @@ local function strictStatRelation(cand, eq, ignoredWords)
   return candNoLoss, eqNoLoss
 end
 
+--- A dominance-CAUSING gain: a parsed word strictly greater on the winning
+--- side, skipping the mode's ignored words (ported from HealerAuthority.lua).
+local function hasDominanceGain(winner, loser, ignoredWords)
+  local seen = {}
+  for _, side in ipairs({ winner, loser }) do
+    if type(side) == "table" then
+      for word in pairs(side) do
+        if type(word) == "string" and not seen[word] then
+          seen[word] = true
+          if not (ignoredWords and ignoredWords[word]) then
+            local wv = num(winner[word]) and winner[word] or 0
+            local lv = num(loser[word]) and loser[word] or 0
+            if wv > lv then return true end
+          end
+        end
+      end
+    end
+  end
+  return false
+end
+
 function PA.gate(margin, band)
   if not num(margin) or not num(band) then return nil, nil end
   local sPos = margin > math.max(band, PA.FLOOR)
@@ -543,9 +564,9 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta, tieCtx)
       domIgnored = CAT_WEAPON_DOMINANCE_IGNORED
     end
     local candNoLoss, eqNoLoss = strictStatRelation(candT, eqT, domIgnored)
-    if j.margin > DOMINANCE_EPS and candNoLoss then
+    if j.margin > DOMINANCE_EPS and candNoLoss and hasDominanceGain(candT, eqT, domIgnored) then
       token, state, dominance = "UPGRADE", "pos", "upgrade"
-    elseif j.margin < -DOMINANCE_EPS and eqNoLoss then
+    elseif j.margin < -DOMINANCE_EPS and eqNoLoss and hasDominanceGain(eqT, candT, domIgnored) then
       token, state, dominance = "NOT_UPGRADE", "neg", "downgrade"
     end
   end

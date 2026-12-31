@@ -447,12 +447,23 @@ end
 
 -- ── whose plate is it? ───────────────────────────────────────────────────
 
+local function isForbiddenPlate(plate)
+  if type(plate) ~= "table" then return true end
+  local okF, forbidden
+  local okG, fn = pcall(function() return plate.IsForbidden end)
+  if okG and type(fn) == "function" then
+    okF, forbidden = pcall(fn, plate)
+    if not okF or forbidden then return true end
+  end
+  return false
+end
+
 -- The unit a plate frame is showing. Blizzard's own soft target driver asks
 -- the frame the same question (UnitIsUnit(frame:GetUnit(), "softinteract")).
 local function plateUnit(plate)
-  if type(plate) ~= "table" then return nil end
-  local getUnit = rawget(plate, "GetUnit")
-  if type(getUnit) == "function" then
+  if isForbiddenPlate(plate) then return nil end
+  local okG, getUnit = pcall(function() return plate.GetUnit end)
+  if okG and type(getUnit) == "function" then
     local ok, unit = pcall(getUnit, plate)
     if ok and type(unit) == "string" and unit ~= "" and not isSecret(unit) then return unit end
   end
@@ -488,14 +499,14 @@ local function findPlate()
   local plate
   if type(cnp.GetNamePlateForUnit) == "function" then
     local ok, p = pcall(cnp.GetNamePlateForUnit, NS.UNIT)
-    if ok and type(p) == "table" then plate = p end
+    if ok and type(p) == "table" and not isForbiddenPlate(p) then plate = p end
   end
   if plate then return plate end
   if type(cnp.GetNamePlates) == "function" then
     local ok, plates = pcall(cnp.GetNamePlates)
     if ok and type(plates) == "table" then
       for _, p in ipairs(plates) do
-        if type(p) == "table" and NS.PlateIsSoftTarget(p) then return p end
+        if type(p) == "table" and not isForbiddenPlate(p) and NS.PlateIsSoftTarget(p) then return p end
       end
     end
   end
@@ -509,7 +520,7 @@ function NS.VerifyAnchor()
   local f = NS._frame
   if not f then return false end
   local plate = NS._plate
-  if plate == nil or not NS.PlateIsSoftTarget(plate) then NS.Hide(); return false end
+  if plate == nil or isForbiddenPlate(plate) or not NS.PlateIsSoftTarget(plate) then NS.Hide(); return false end
   if NS.CurrentKind() == nil then NS.Hide(); return false end
   return true
 end

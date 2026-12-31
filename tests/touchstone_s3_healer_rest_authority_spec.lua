@@ -534,7 +534,7 @@ do
     local a = type(d) == "table" and d.healerAuthority or nil
     local wantIgnored = "Armor,Block,SpellDamage,Spirit"
     local wantNote = "Armor, Block, Spell Damage, Spirit not measured for healers"
-    if p.tag == "druid" then
+    if p.tag == "druid" or p.tag == "holy" then
       wantIgnored = "Armor,Block,SpellDamage"
       wantNote = "Armor, Block, Spell Damage not measured for healers"
     end
@@ -617,7 +617,7 @@ local PARITY = {
   ["holy/MP5-10/plain/leveling"] = "SIDEGRADE|0.0000|0.0000|nil|healing|leveling",
   ["holy/Int9/plain/leveling"] = "SIDEGRADE|0.0835|0.0250|Int->Crit level extrapolation +30%|spell crit|leveling",
   ["holy/SP40/plain/leveling"] = "UPGRADE|2.6669|0.9321|base heal low|healing|leveling",
-  ["holy/Spirit5/plain/leveling"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
+  ["holy/Spirit5/plain/leveling"] = "SIDEGRADE|0.0833|0.0291|base heal low|healing|leveling",
   ["holy/Heal10/plain/dungeon"] = "SIDEGRADE|0.6667|0.2330|base heal low|healing|dungeon",
   ["holy/Heal20/plain/dungeon"] = "UPGRADE|1.3335|0.4661|base heal low|healing|dungeon",
   ["holy/Crit14/plain/dungeon"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|dungeon",
@@ -625,7 +625,7 @@ local PARITY = {
   ["holy/MP5-10/plain/dungeon"] = "UPGRADE|2.1938|0.5484|fight length short|mana|dungeon",
   ["holy/Int9/plain/dungeon"] = "UPGRADE|5.0236|0.0263|Int->Crit level extrapolation +30%|mana|dungeon",
   ["holy/SP40/plain/dungeon"] = "UPGRADE|2.6669|0.9321|base heal low|healing|dungeon",
-  ["holy/Spirit5/plain/dungeon"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
+  ["holy/Spirit5/plain/dungeon"] = "SIDEGRADE|0.0833|0.0291|base heal low|healing|dungeon",
   ["holy/Heal10/plain/raid"] = "SIDEGRADE|0.6667|0.2330|base heal low|healing|raid",
   ["holy/Heal20/plain/raid"] = "UPGRADE|1.3335|0.4661|base heal low|healing|raid",
   ["holy/Crit14/plain/raid"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|raid",
@@ -633,7 +633,7 @@ local PARITY = {
   ["holy/MP5-10/plain/raid"] = "UPGRADE|21.9378|5.4845|fight length short|mana|raid",
   ["holy/Int9/plain/raid"] = "UPGRADE|5.0236|0.0263|Int->Crit level extrapolation +30%|mana|raid",
   ["holy/SP40/plain/raid"] = "UPGRADE|2.6669|0.9321|base heal low|healing|raid",
-  ["holy/Spirit5/plain/raid"] = "nil|spirit_slope_unmeasured|Spirit moves and the regen slope is unmeasured",
+  ["holy/Spirit5/plain/raid"] = "SIDEGRADE|0.0833|0.0291|base heal low|healing|raid",
   ["disc/Heal10/plain/leveling"] = "SIDEGRADE|0.7275|0.2494|base heal low|healing|leveling",
   ["disc/Heal20/plain/leveling"] = "UPGRADE|1.4550|0.4987|base heal low|healing|leveling",
   ["disc/Crit14/plain/leveling"] = "SIDEGRADE|0.4507|0.1183|crit multiplier high|spell crit|leveling",
@@ -972,16 +972,16 @@ do
       ign = RING_IGNORED, note = RING_NOTE, wk = "resto" },
   })
 
-  -- §12.3 PRIEST holy
+  -- §12.3 PRIEST holy (PRI-01: spPerSpirit throughput leg priced without slope, Spirit dropped from tail)
   runRows(PROFILES[3], {
     shield(PROFILES[3], "Wall vs Prophet", "leveling", "NOT_UPGRADE",
-      "about even (healing +0.3% · band ±0.1%)", 0.3162, 0.1397, "base heal low", "healing", "SIDEGRADE", "neu"),
+      "about even (healing +0.2% · band ±0.1%)", 0.2330, 0.1106, "base heal low", "healing", "SIDEGRADE", "neu", DRUID_TS),
     shield(PROFILES[3], "Wall vs Prophet", "dungeon", "NOT_UPGRADE",
-      "net loss (healing -4.0%)", -3.9752, 0.1651, "fight length short", "mana", "NOT_UPGRADE", "neg"),
+      "net loss (healing -4.1%)", -4.0549, 0.1651, "fight length short", "mana", "NOT_UPGRADE", "neg", DRUID_TS),
     shield(PROFILES[3], "Prophet vs Wall", "leveling", "NOT_UPGRADE",
-      "net loss (healing -0.3%)", -0.3169, 0.1399, "base heal low", "healing", "SIDEGRADE", "neg"),
+      "net loss (healing -0.2%)", -0.2335, 0.1108, "base heal low", "healing", "SIDEGRADE", "neg", DRUID_TS),
     shield(PROFILES[3], "Prophet vs Wall", "dungeon", "UPGRADE",
-      "healing +4.6%", 4.6035, 0.1468, "base heal low", "mana", "UPGRADE", "pos"),
+      "healing +4.7%", 4.6910, 0.1163, "base heal low", "mana", "UPGRADE", "pos", DRUID_TS),
     { label = "L48 Mantle Khan vs Pads, dungeon", ctx = "dungeon", lv = 48, slot = "Shoulder", parsed = true,
       cand = KHAN, eq = PADS, tok = "NOT_UPGRADE", clause = "net loss (healing -6.0%)" .. KHAN_TAIL,
       margin = -6.0277, band = 0.1576, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
@@ -991,10 +991,10 @@ do
       margin = -3.3222, band = 0.1854, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "holy" },
     { label = "Spirit 5 vs plain, no slope, leveling", ctx = "leveling", lv = 49, cand = { Spirit = 5 }, eq = {},
-      slot = "Shoulder", tok = "NOT_UPGRADE",
-      clause = "about even (healing +0.0% · band ±0.0%) (Spirit not measured for healers)",
-      margin = 0, band = 0, src = nil, driving = "healing", js = "SIDEGRADE", state = "neu",
-      ign = "Spirit", note = "Spirit not measured for healers", wk = "holy" },
+      slot = "Shoulder", tok = "UPGRADE",
+      clause = "healing +0.1%",
+      margin = 0.0833, band = 0.0291, src = "base heal low", driving = "healing", js = "SIDEGRADE", state = "pos",
+      ign = "", wk = "holy" },
     { label = "Spirit 10 vs plain, slope 0.10, dungeon", ctx = "dungeon", lv = 49, cand = { Spirit = 10 }, eq = {},
       slot = "Shoulder", tot = { spiritSlopeCasting = 0.10 }, tok = "UPGRADE", clause = "healing +1.3%",
       margin = 1.2654, band = 0.3296, src = "Spirit regen slope high", driving = "mana", js = "UPGRADE", state = "pos",
@@ -1042,8 +1042,8 @@ do
       lvClause = "about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL },
     { p = PROFILES[2], dgClause = "net loss (healing -4.6%)" .. DRUID_TAIL,
       lvClause = "about even (healing +0.2% · band ±0.1%)" .. DRUID_TAIL },
-    { p = PROFILES[3], dgClause = "net loss (healing -4.6%)" .. OWNER_TAIL,
-      lvClause = "about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL },
+    { p = PROFILES[3], dgClause = "net loss (healing -4.7%)" .. DRUID_TAIL,
+      lvClause = "about even (healing +0.2% · band ±0.1%)" .. DRUID_TAIL },
     { p = PROFILES[4], dgClause = "net loss (healing -4.6%)" .. OWNER_TAIL,
       lvClause = "about even (healing +0.4% · band ±0.1%)" .. OWNER_TAIL },
   }
@@ -1073,9 +1073,9 @@ do
     local rcvL, rcrL = control(PROPHET_L, WALL_L, sLev, "Off Hand")
     local rav, rar, rad = evaluate(PROPHET_L, WALL_L, sDun, "Off Hand")
     local ravL, rarL = evaluate(PROPHET_L, WALL_L, sLev, "Off Hand")
-    local tail = (i == 2) and DRUID_TAIL or OWNER_TAIL
-    local dgWant = (i == 1) and ("healing +4.7%" .. tail) or ("healing +4.6%" .. tail)
-    local lvWant = "net loss (healing -" .. (i == 4 and "0.4%" or (i == 2 and "0.2%") or "0.3%") .. ")" .. tail
+    local tail = (i == 2 or i == 3) and DRUID_TAIL or OWNER_TAIL
+    local dgWant = (i == 1 or i == 3) and ("healing +4.7%" .. tail) or ("healing +4.6%" .. tail)
+    local lvWant = "net loss (healing -" .. (i == 4 and "0.4%" or ((i == 2 or i == 3) and "0.2%") or "0.3%") .. ")" .. tail
     check(rav == "UPGRADE" and rar == dgWant,
       "E. evaluate " .. p.name .. " Prophet vs Wall dungeon: the authority's Upgrade (got " .. fmt(rav, rar) .. ")")
     check(ravL == "NOT_UPGRADE" and rarL == lvWant,
@@ -1294,6 +1294,12 @@ do
         check(type(a) == "table" and near(a.margin * 100, want[2], 5e-4) and near(a.band * 100, want[3], 5e-4)
           and join(a.ignored) == "",
           "G. DRUID resto " .. ctx .. ": dSpirit preserved -> margin " .. want[2] .. "%, band " .. want[3] .. "%, ignored {}")
+      elseif p.tag == "holy" then
+        check(t == "UPGRADE" and c == "healing +0.1%",
+          "G. PRIEST holy Spirit 5 no slope " .. ctx .. ": spPerSpirit-priced healing +0.1%, no tail (PRI-01, got " .. fmt(t, c) .. ")")
+        check(type(a) == "table" and near(a.margin * 100, 0.0833, 5e-4) and near(a.band * 100, 0.0291, 5e-4)
+          and join(a.ignored) == "",
+          "G. PRIEST holy " .. ctx .. ": dSpirit preserved -> margin 0.0833%, band 0.0291%, ignored {}")
       else
         check(t == "NOT_UPGRADE" and c == "about even (healing +0.0% · band ±0.0%) (Spirit not measured for healers)",
           "G. " .. p.name .. " Spirit 5 no slope " .. ctx .. ": about even + tail (got " .. fmt(t, c) .. ")")
@@ -1302,13 +1308,15 @@ do
           "G. " .. p.name .. " " .. ctx .. ": dSpirit zeroed -> margin 0, band 0, ignored {Spirit}")
       end
     end
-    -- The 4-arg judge still refuses Spirit without a slope (three of the
-    -- four, including the holy priest whose sheet carries spPerSpirit
-    -- 0.25). The druid is the exception: judged on the Bloom leg.
+    -- The 4-arg judge still refuses Spirit without a slope for shaman/disc;
+    -- druid (Bloom) and priest holy (spPerSpirit, PRI-01) price throughput.
     local r, w, cause = H.judge({ Spirit = 5 }, {}, specFor(p, "leveling"), ownerTotals())
     if p.tag == "druid" then
       check(type(r) == "table" and near(r.margin * 100, 0.0619, 5e-4),
         "G. DRUID resto 4-arg judge: judged on Bloom without a slope (got " .. tostring(cause) .. ")")
+    elseif p.tag == "holy" then
+      check(type(r) == "table" and near(r.margin * 100, 0.0833, 5e-4),
+        "G. PRIEST holy 4-arg judge: judged on spPerSpirit without a slope (PRI-01, got " .. tostring(cause) .. ")")
     else
       check(r == nil and cause == "spirit_slope_unmeasured"
         and w == "Spirit moves and the regen slope is unmeasured",
@@ -1858,14 +1866,14 @@ do
     { __parsed = true, lines = PADS }, specFor(PROFILES[2], "dungeon", 48), "NOT_UPGRADE",
     "Not an upgrade — net loss (healing -6.0%)" .. KHAN_TAIL)
 
-  -- §7.3 PRIEST holy
+  -- §7.3 PRIEST holy (PRI-01: Spirit throughput priced without slope)
   sLev, sDun = specFor(PROFILES[3], "leveling"), specFor(PROFILES[3], "dungeon")
   exact("H1 Wall vs Prophet leveling", WALL, PROPHET, sLev, "NOT_UPGRADE",
-    "Not an upgrade — about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL)
+    "Not an upgrade — about even (healing +0.2% · band ±0.1%)" .. DRUID_TAIL)
   exact("H2 Wall vs Prophet dungeon", WALL, PROPHET, sDun, "NOT_UPGRADE",
-    "Not an upgrade — net loss (healing -4.0%)" .. OWNER_TAIL)
+    "Not an upgrade — net loss (healing -4.1%)" .. DRUID_TAIL)
   exact("H3 Prophet vs Wall dungeon", PROPHET, WALL, sDun, "UPGRADE",
-    "Upgrade — healing +4.6%" .. OWNER_TAIL)
+    "Upgrade — healing +4.7%" .. DRUID_TAIL)
   exact("H4 Heal 10 leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "Upgrade — healing +0.7%")
   exact("H5 Crit 1% vs Heal 6 leveling", { Crit = 14 }, { Healing = 6 }, sLev, "NOT_UPGRADE",
     "Not an upgrade — about even (healing +0.0% · band ±0.1%)")
@@ -1876,8 +1884,8 @@ do
     ownerTotals({ spiritSlopeCasting = 0.10 }))
   exact("H9 Spirit 10 slope 0.00 dungeon", { Spirit = 10 }, {}, sDun, "UPGRADE",
     "Upgrade — healing +0.2%", ownerTotals({ spiritSlopeCasting = 0.0 }))
-  exact("H10 Spirit 5 no slope leveling", { Spirit = 5 }, {}, sLev, "NOT_UPGRADE",
-    "Not an upgrade — about even (healing +0.0% · band ±0.0%) (Spirit not measured for healers)")
+  exact("H10 Spirit 5 no slope leveling", { Spirit = 5 }, {}, sLev, "UPGRADE",
+    "Upgrade — healing +0.1%")
 
   -- §7.4 PRIEST disc
   sLev, sDun = specFor(PROFILES[4], "leveling"), specFor(PROFILES[4], "dungeon")
@@ -1910,7 +1918,7 @@ do
   c2 = type(c2) == "string" and c2 or ""
   check(c2:find("healing -0.4%", 1, true) ~= nil, "M. the minus inside the percentage is ASCII hyphen-minus")
   check(c2:find("\226\136\146", 1, true) == nil, "M. never the U+2212 trade-off minus")
-  check(c1:sub(-#OWNER_TAIL) == OWNER_TAIL, "M. the ignored tail is last")
+  check(c1:sub(-#DRUID_TAIL) == DRUID_TAIL, "M. the ignored tail is last (PRIEST holy drops Spirit per PRI-01)")
   check(c1:find("%) %(Armor") ~= nil, "M. the clause's band parenthetical closes before the tail")
   for _, w in ipairs({ "Trade-off", "trade-off", "Sidegrade", "Downgrade", "no change" }) do
     check(c1:lower():find(w:lower(), 1, true) == nil, "M. the clause never says " .. w)

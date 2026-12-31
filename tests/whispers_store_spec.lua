@@ -803,6 +803,35 @@ if type(W.RepairMisplacedThreads) == "function" then
   check(cleanMoved == 0 and #pkg.printed == printedClean, "S13: a clean store is untouched and silent")
 end
 
+-- ── N31-W1: Retention.IsExpired non-numeric/NaN & corrupt .messages ──────────
+do
+  local Retention = W.Retention
+  local nan = 0 / 0
+  check(Retention.IsExpired("100", 60, 1000) == false, "N31-W1: string timestamp is not expired")
+  check(Retention.IsExpired({}, 60, 1000) == false, "N31-W1: table timestamp is not expired")
+  check(Retention.IsExpired(nan, 60, 1000) == false, "N31-W1: NaN timestamp is not expired")
+  check(Retention.IsExpired(100, 60, "1000") == false, "N31-W1: string now is not expired")
+  check(Retention.IsExpired(100, 60, nan) == false, "N31-W1: NaN now is not expired")
+  check(Retention.IsExpired(100, 60, 1000) == true, "N31-W1: valid old timestamp still expires")
+
+  check(Store.HasMessageId({ messages = "corrupt" }, "m1") == false,
+    "N31-W1: HasMessageId tolerates non-table messages (string)")
+  check(Store.HasMessageId({ messages = 42 }, "m1") == false,
+    "N31-W1: HasMessageId tolerates non-table messages (number)")
+  check(Store.HasMessageId({}, "m1") == false,
+    "N31-W1: HasMessageId tolerates nil messages")
+
+  local migState = newStore()
+  migState.conversations["wow::WOW::alice"] = {
+    channel = "WOW",
+    displayName = "Alice",
+    messages = "corrupt",
+    lastActivityAt = NOW,
+  }
+  local okMig = pcall(Store.MigrateConversation, migState, "wow::WOW::alice", "bn::101")
+  check(okMig == true, "N31-W1: MigrateConversation tolerates non-table source.messages")
+end
+
 if failed == 0 then
   print(("whispers_store_spec: ok (%d checks)"):format(checks))
 else

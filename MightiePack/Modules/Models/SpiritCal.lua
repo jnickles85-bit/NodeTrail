@@ -150,19 +150,31 @@ function SC.ReadTalentFingerprint(fresh)
       local configID = C_ClassTalents.GetActiveConfigID()
       if configID ~= nil then
         local info = C_Traits.GetConfigInfo(configID)
-        if type(info) == "table" and type(info.treeIDs) == "table" and info.treeIDs[1] ~= nil then
-          local treeID = info.treeIDs[1]
+        if type(info) == "table" and type(info.treeIDs) == "table" then
           local groupIDs = {}
           if type(C_Traits.GetGroupDisplayInfoByTreeID) == "function" then
-            local groupInfos = C_Traits.GetGroupDisplayInfoByTreeID(treeID)
-            if type(groupInfos) == "table" then
-              local rows = {}
-              for _, g in ipairs(groupInfos) do rows[#rows + 1] = g end
-              table.sort(rows, function(a, b)
-                return (tonumber(a.orderIndex) or 0) < (tonumber(b.orderIndex) or 0)
-              end)
-              for _, g in ipairs(rows) do
-                groupIDs[#groupIDs + 1] = g.groupID or g.id
+            local seenGroup = {}
+            for _, treeID in ipairs(info.treeIDs) do
+              if treeID ~= nil and not safeIsSecret(treeID) then
+                local groupInfos = C_Traits.GetGroupDisplayInfoByTreeID(treeID)
+                if type(groupInfos) == "table" and not safeIsSecret(groupInfos) then
+                  local rows = {}
+                  for _, g in ipairs(groupInfos) do
+                    if type(g) == "table" and not safeIsSecret(g) then
+                      rows[#rows + 1] = g
+                    end
+                  end
+                  table.sort(rows, function(a, b)
+                    return (tonumber(a.orderIndex) or 0) < (tonumber(b.orderIndex) or 0)
+                  end)
+                  for _, g in ipairs(rows) do
+                    local gid = g.groupID or g.id
+                    if gid ~= nil and not safeIsSecret(gid) and not seenGroup[gid] then
+                      seenGroup[gid] = true
+                      groupIDs[#groupIDs + 1] = gid
+                    end
+                  end
+                end
               end
             end
           end

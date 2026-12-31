@@ -369,9 +369,9 @@ check(r4549.crit == 5 and r4549.hit == 0 and r4549.expertise == 0
   and r4549.weaponSpeed == 2.0,
   "C. 45-49 reference declared fields (crit 5, hit 0, exp 0, block 5, dodge 4, parry 5, speed 2.0)")
 local r60 = T.WARRIOR_SHEETS["60"].reference
-check(r60.blockChance == 10 and r60.weaponDps == 50 and r60.blockValue == 25
+check(r60.blockChance == 5 and r60.weaponDps == 50 and r60.blockValue == 25
   and r60.agiPerCrit == 20 and r60.crit == 5,
-  "C. 60 reference blockChance 10, weaponDps 50, BV 25, agiPerCrit 20")
+  "C. 60 reference blockChance 5 (W-11), weaponDps 50, BV 25, agiPerCrit 20")
 check(T.WARRIOR_SHEETS["10-14"].reference.blockChance == 5,
   "C. 10-14 reference blockChance 5 (sub-60)")
 -- Talent rows (§4.2).
@@ -461,12 +461,12 @@ do
     "C. pending cells flagged on the ability rows")
 end
 
--- Revenge rate frozen from the reference's own avoidance (design §4.3/§6).
+-- Revenge rate frozen from the reference's own avoidance (design §4.3/§6; W-11 base 5 + 5 Shield Spec = 19%).
 check(near(T.WARRIOR_SHEETS["1-4"].revengeRate, 0.14, 1e-12)
   and near(T.WARRIOR_SHEETS["10-14"].revengeRate, 0.19, 1e-12)
   and near(T.WARRIOR_SHEETS["45-49"].revengeRate, 0.19, 1e-12)
-  and near(T.WARRIOR_SHEETS["60"].revengeRate, 0.20, 1e-12),
-  "C. revengeRate per bracket: 0.14 at 1-4, 0.19 at 10-14/45-49, 0.20 at 60")
+  and near(T.WARRIOR_SHEETS["60"].revengeRate, 0.19, 1e-12),
+  "C. revengeRate per bracket: 0.14 at 1-4, 0.19 at 10-14/45-49/60 (W-11)")
 check(near(T.WARRIOR_SHEETS["60"].stanceMult, 1.80, 1e-12)
   and near(T.WARRIOR_SHEETS["60"].critMult, 2.0, 1e-12)
   and join(T.WARRIOR_SHEETS["60"].defiancePct) == "0,0.07,0.13,0.2",
@@ -550,15 +550,15 @@ local snap60 = {
   strength = 170 * 60 / 47, agility = 75 * 60 / 47, attackPower = 2 * 170 * 60 / 47,
   weaponDps = 50, weaponSpeed = 2, crit = 5, hit = 0, expertise = 0, blockValue = 25, level = 60,
 }
--- Batch A (T-03 + T-04) re-pin: no Agi crit double-count into all-in crit, and heroic_strike weaponM = 1.0.
+-- Batch A (T-03 + T-04) + W-10 (0.05*dStr on bv) + W-11 (blockChance60 = 5, revengeRate 0.19) re-pin.
 local ANCHORS = {
   { id = "A1", name = "+15 Strength vs +15 Stamina", cand = { Strength = 15 }, eq = { Stamina = 15 },
     state = "pos", driving = "Revenge",
     pins = {
-      { "L48", "leveling", 0.0138570019, 0.0023679153, 1.39, 0.24, false },
-      { "L48", "dungeon",  0.0137651151, 0.0023801154, 1.38, 0.24, false },
-      { "L48", "raid",     0.0135262525, 0.0024144392, 1.35, 0.24, false },
-      { "L60", "dungeon",  0.0115596728, 0.0018257125, 1.16, 0.18, false },
+      { "L48", "leveling", 0.0141135439, 0.0023597480, 1.41, 0.24, false },
+      { "L48", "dungeon",  0.0140226937, 0.0023718831, 1.40, 0.24, false },
+      { "L48", "raid",     0.0137868065, 0.0024060186, 1.38, 0.24, false },
+      { "L60", "dungeon",  0.0115823678, 0.0018591429, 1.16, 0.19, false },
     } },
   { id = "A2", name = "+10 Hit Rating vs +8 Agility", cand = { Hit = 10 }, eq = { Agility = 8 },
     state = "pos", driving = "Revenge",
@@ -566,7 +566,7 @@ local ANCHORS = {
       { "L48", "leveling", 0.0092516377, 0.0009620893, 0.93, 0.10, false },
       { "L48", "dungeon",  0.0105996347, 0.0011042652, 1.06, 0.11, false },
       { "L48", "raid",     0.0120335093, 0.0016350234, 1.20, 0.16, false },
-      { "L60", "dungeon",  0.0111512908, 0.0011051938, 1.12, 0.11, false },
+      { "L60", "dungeon",  0.0111595212, 0.0011052730, 1.12, 0.11, false },
     } },
   { id = "A3", name = "+50 Block, +5 Stamina vs +12 Stamina", cand = { Block = 50, Stamina = 5 }, eq = { Stamina = 12 },
     state = "pos", driving = "Shield Slam",
@@ -574,7 +574,7 @@ local ANCHORS = {
       { "L48", "leveling", 0.0171027948, 0.0042281371, 1.71, 0.42, false },
       { "L48", "dungeon",  0.0171719105, 0.0042450301, 1.72, 0.42, false },
       { "L48", "raid",     0.0173702630, 0.0042935020, 1.74, 0.43, false },
-      { "L60", "dungeon",  0.0139144666, 0.0034604339, 1.39, 0.35, false },
+      { "L60", "dungeon",  0.0141835361, 0.0035269906, 1.42, 0.35, false },
     } },
   { id = "A4", name = "+10 Crit Rating vs +8 Stamina", cand = { Crit = 10 }, eq = { Stamina = 8 },
     state = "neu", driving = "Revenge",
@@ -582,7 +582,7 @@ local ANCHORS = {
       { "L48", "leveling", 0.0046190429, 0.0008997572, 0.46, 0.09, false },
       { "L48", "dungeon",  0.0046075286, 0.0008975745, 0.46, 0.09, false },
       { "L48", "raid",     0.0045795535, 0.0008922701, 0.46, 0.09, false },
-      { "L60", "dungeon",  0.0046772819, 0.0009107927, 0.47, 0.09, false },
+      { "L60", "dungeon",  0.0046632478, 0.0009081341, 0.47, 0.09, false },
     } },
   { id = "A5", name = "+8 Defense vs +10 Stamina", cand = { Defense = 8 }, eq = { Stamina = 10 },
     state = "neu", driving = "none",
@@ -648,8 +648,8 @@ end
 -- The "also computed" pairs of §11 (L48 dungeon).
 do
   local extra = {
-    { "AP25 vs Sta12+Str4", { AttackPower = 25 }, { Stamina = 12, Strength = 4 }, 0.0078002319, 0.0013487321, "pos" },
-    { "BlockRating vs Str", { BlockChance = 25 }, { Strength = 6 }, -0.0055060460, 0.0009520462, "neg" },
+    { "AP25 vs Sta12+Str4", { AttackPower = 25 }, { Stamina = 12, Strength = 4 }, 0.0077315442, 0.0013509274, "pos" },
+    { "BlockRating vs Str", { BlockChance = 25 }, { Strength = 6 }, -0.0056090775, 0.0009487532, "neg" },
     { "Dodge20 vs Sta12", { Dodge = 20 }, { Stamina = 12 }, 0.0, 0.0, "neu" },
     { "Parry8 vs Sta10", { Parry = 8 }, { Stamina = 10 }, 0.0, 0.0, "neu" },
     { "Agi12 vs Sta8", { Agility = 12 }, { Stamina = 8 }, 0.0047391723, 0.0014217517, "neu" },
@@ -1150,7 +1150,7 @@ do
   local spec48 = wspec("prot", "dungeon", 48)
   local totals = { level = 48, threat = snap48 }
   local base = T.judge({ Strength = 15 }, { Stamina = 15 }, spec48, totals)
-  check(type(base) == "table" and near(base.margin, 0.0137651151, 1e-9),
+  check(type(base) == "table" and near(base.margin, 0.0140226937, 1e-9),
     "L. baseline A1 margin before mutations")
 
   -- L1: stanceMult 1.3 (the Classic value) moves the absolute TPS (threatEq)
@@ -1216,9 +1216,9 @@ end
 -- pins read the absolute reference TPS the verdict exposes (threatEq).
 do
   local RANK_MULT = { 1.00, 1.07, 1.13, 1.20 }
-  -- Batch A (T-03 + T-04) re-pin: heroic_strike weaponM=1.0 and no Agi crit double-count.
+  -- Batch A (T-03 + T-04) + W-11 (blockChance60 = 5, revengeRate = 0.19) re-pin.
   local RANK_TPS48 = { 704.8647861662, 754.2053211978, 796.4972083678, 845.8377433994 }
-  local RANK_TPS60 = { 902.7025867926, 965.8917678680, 1020.0539230756, 1083.2431041511 }
+  local RANK_TPS60 = { 885.5778220287, 947.5682695707, 1000.7029388925, 1062.6933864345 }
   local sheet = T.WARRIOR_SHEETS["45-49"]
   local tal = sheet.talentProfile
   local savedDefiance = tal.defiance
@@ -1241,7 +1241,7 @@ do
         and near(T.WARRIOR_DEFIANCE_PCT[rank + 1], RANK_MULT[rank + 1] - 1, 1e-12),
         "M. T.WARRIOR_DEFIANCE_PCT is 1-based and [rank + 1] is the declared percentage for rank "
           .. rank)
-      check(near(v.margin, 0.0137651151, 1e-9) and near(v.band, 0.0023801154, 1e-9)
+      check(near(v.margin, 0.0140226937, 1e-9) and near(v.band, 0.0023718831, 1e-9)
         and v.state == "pos",
         "M. Defiance rank " .. rank .. ": margin/band/state stay invariant (common factor)")
     end
@@ -1269,9 +1269,9 @@ do
   end
   tal60.defiance = saved60
 
-  -- Batch A (T-03 + T-04) re-pinned L60 reference TPS: 1200.3 / 1083.2 / 982.0.
-  local L60_REF = { leveling = 1200.2653949106, dungeon = 1083.2431041511, raid = 981.9864062668 }
-  local L60_DESIGN = { leveling = 1200.3, dungeon = 1083.2, raid = 982.0 }
+  -- Batch A (T-03 + T-04) + W-11 (blockChance60 = 5, revengeRate = 0.19) re-pinned L60 reference TPS.
+  local L60_REF = { leveling = 1177.5898443268, dungeon = 1062.6933864345, raid = 963.1373548440 }
+  local L60_DESIGN = { leveling = 1177.6, dungeon = 1062.7, raid = 963.1 }
   for _, ck in ipairs({ "leveling", "dungeon", "raid" }) do
     local v = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", ck, 60),
       { level = 60, threat = snap60 })
@@ -1317,6 +1317,22 @@ do
   check(T.WARRIOR_SHEETS["45-49"] == s49 and type(restored) == "table"
     and near(restored.threatEq, 845.8377433994, 0.01),
     "M. the 45-49 sheet is restored and its reference TPS is the fixed rank-3 value")
+
+  -- N. Batch 1 regressions (W-03, W-10 clamp, W-11 spec string)
+  check(T.WARRIOR_TALENT_BY_BRACKET["60"].spec == "Prot 32 / Fury 15 / Arms 4",
+    "N/W-11. L60 talent spec string updated to Prot 32 / Fury 15 / Arms 4")
+  local scW = T.prepareScorer(wspec("prot", "dungeon", 60), { level = 60, threat = snap60 })
+  check(type(scW) == "table", "N/W-03. warrior prepareScorer succeeds")
+  if type(scW) == "table" then
+    local mShield = scW.scoreDelta({})
+    local mNoShield = scW.scoreDelta({ _weaponCfg = { mhDps = 50, mhSpeed = 2, ohIsShield = false } })
+    check(mNoShield ~= nil and mNoShield < mShield * 0.85,
+      "N/W-03. dropping shield (ohIsShield = false) removes Bastion and Defiance multipliers")
+    -- W-10 clamp: huge negative Str/Block must not crash or yield negative bv
+    local mNeg = scW.scoreDelta({ Strength = -500, Block = -500 })
+    check(mNeg == nil or (mNeg == mNeg and mNeg >= 0),
+      "N/W-10. negative dStr/dBV clamps block value cleanly >= 0")
+  end
 end
 
 if failed == 0 then

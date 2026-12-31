@@ -198,11 +198,17 @@ do
   }
   for _, s in ipairs(others) do
     local spec = { class = s[1], weightsKey = s[2], context = "raid", level = 60 }
-    -- Unmeasured slope: still refused, exactly as before Bloom.
+    -- Unmeasured slope: paladin/shaman/disc still refuse, exactly as before
+    -- Bloom. PRIEST.holy now prices spPerSpirit throughput per PRI-01.
     local r, _, cause = H.judge({ Spirit = 40 }, {}, spec, makeTotals(nil))
-    check(r == nil and cause == "spirit_slope_unmeasured",
-      "D. " .. s[1] .. "." .. s[2] .. " Spirit with no measured slope still refuses (got "
-        .. tostring(cause) .. ")")
+    if s[1] == "PRIEST" and s[2] == "holy" then
+      check(type(r) == "table" and r.margin > 0,
+        "D. PRIEST.holy Spirit with no measured slope prices throughput via spPerSpirit (PRI-01)")
+    else
+      check(r == nil and cause == "spirit_slope_unmeasured",
+        "D. " .. s[1] .. "." .. s[2] .. " Spirit with no measured slope still refuses (got "
+          .. tostring(cause) .. ")")
+    end
     -- Slope 0: paladin/shaman/disc gain nothing from Spirit (margin exactly
     -- 0). Holy priest is excluded from this leg: its margin comes from
     -- Spiritual Guidance (spPerSpirit), a separate pre-existing conversion.

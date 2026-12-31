@@ -11,8 +11,8 @@
 -- Closed-form finite-difference spell throughput model:
 --   EffSP(T)     = spellPower + dSpellPower + dSpellDamage + sum(dSchool * schoolShare)
 --   HitDmg(T)    = baseDmg(level) + EffSP(T) * coeff
---   HitFactor(T) = clamp(100 - (baseMiss(ctx) - spellHit%), 1, 100) / 100
---                  (17% raid spell-hit cap vs L63 boss; 6% dungeon; 4% leveling)
+--   HitFactor(T) = (100 - clamp(baseMiss(ctx) - spellHit%, 0, 99)) / 100
+--                  (no irreducible resist floor; 17% raid spell-hit cap vs L63 boss; 6% dungeon; 4% leveling)
 --   CritFactor(T)= 1 + (critPct / 100) * (critMult - 1)
 --                  (Intellect adds dInt / intPerCrit to critPct; DoT ticks and
 --                  channels crit in Forever 1.60.1, so the WHOLE mix takes crit)
@@ -60,7 +60,7 @@ C.SPEC_PROFILES = {
       primarySchool = 4,
       schools = { NaturePower = 0.80, FirePower = 0.20 },
       baseDmg60 = 460, coeff = 0.857, castTime = 2.0,
-      critMult = 1.95, dotFrac = 0.05, intPerCrit60 = 59.5,
+      critMult = 2.00, dotFrac = 0.05, intPerCrit60 = 59.5,
     },
   },
   DRUID = {
@@ -109,7 +109,7 @@ C.SPEC_PROFILES = {
       primarySchool = 6,
       schools = { ShadowPower = 0.70, FirePower = 0.30 },
       baseDmg60 = 540, coeff = 0.857, castTime = 2.5,
-      critMult = 1.75, dotFrac = 0.20, intPerCrit60 = 60.6,
+      critMult = 1.90, dotFrac = 0.20, intPerCrit60 = 60.6,
     },
     destruction = {
       primarySchool = 3,

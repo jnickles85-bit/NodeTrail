@@ -742,8 +742,9 @@ do
   _G.GetShapeshiftFormInfo = nil
   eq(BS.VerifyBearForm(), false, "Guardrail 16a: fails closed when all shapeshift APIs absent")
 
-  -- 16b: Healer uncalibrated Spirit zeroed + disclosed in ignored
-  local hSpec = { class = "PRIEST", weightsKey = "holy", level = 60, context = "raid", clientRole = "HEALER", role = "spell" }
+  -- 16b: Healer uncalibrated Spirit zeroed + disclosed in ignored (PRIEST.disc;
+  -- PRIEST.holy now prices spPerSpirit throughput per PRI-01)
+  local hSpec = { class = "PRIEST", weightsKey = "disc", level = 60, context = "raid", clientRole = "HEALER", role = "spell" }
   local hTot = healerTotals({ spiritSlope = nil })
   local resSpirit = BS.FindBestSet({
     spec = hSpec, totals = hTot,
@@ -971,6 +972,25 @@ do
     tipReads = 0
     BS.SearchLive()
     check(tipReads > 0, "Guardrail 16g: an equipment change invalidates the cache too")
+  end
+  -- N31-T1: Unique-Equipped ID in a locked worn slot blocks a duplicate bag copy
+  do
+    local resU = BS.FindBestSet({
+      spec = { class = "WARRIOR", weightsKey = "fury", level = 60, context = "raid" },
+      totals = { level = 60, physical = { attackPower = 900, weaponDps = 55, weaponSpeed = 2.4, crit = 25, hit = 6, expertise = 0, haste = 0, level = 60 } },
+      wornBySlot = {
+        -- Slot 11 locked because it carries an unmeasured/unreadable stat? Actually force lock via unreadable line + id + Unique-Equipped
+        [11] = makeItem({ equipSlot = 11, equipLoc = "INVTYPE_FINGER", id = 9901, uniqueEquipped = true,
+          lines = { "Alice's Locked Ring", "Unique-Equipped", "Finger", "+500 MysteryStat" } }),
+        [12] = makeItem({ equipSlot = 12, equipLoc = "INVTYPE_FINGER", id = 9902, stats = { Strength = 5 } }),
+      },
+      bagItems = {
+        makeItem({ bag = 0, slot = 1, equipLoc = "INVTYPE_FINGER", id = 9901, uniqueEquipped = true,
+          stats = { Strength = 40 } }),
+      },
+    })
+    check(resU.lockedSlots[11] ~= nil, "N31-T1: locked worn ring slot 11 is locked")
+    eq(resU.status, "about_even", "N31-T1: duplicate Unique-Equipped bag ring blocked by locked slot 11")
   end
 end
 

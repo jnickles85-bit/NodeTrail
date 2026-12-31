@@ -2919,20 +2919,31 @@ function BS.FindBestSet(input)
     and math.floor(input.beamWidth) or BS.DEFAULT_BEAM_WIDTH
 
   local initUniqueIDs = {}
-  -- Seed Unique-Equipped IDs from locked worn slots (and pair slots whose partner isn't in stages)
-  for s, wItem in pairs(parsedWorn) do
-    if lockedSlots[s] ~= nil and wItem.uniqueEquipped and wItem.id ~= nil then
-      initUniqueIDs[wItem.id] = true
+  -- Seed Unique-Equipped IDs from locked worn slots (parsedWorn only holds unlocked slots)
+  for s, raw in pairs(rawWorn) do
+    if lockedSlots[s] ~= nil and type(raw) == "table" then
+      local isUnique = raw.uniqueEquipped == true or BS.IsUniqueEquipped(raw.lines)
+      local id = raw.id or itemIDFromLink(raw.link)
+      if isUnique and id ~= nil and not safeIsSecret(id) then
+        initUniqueIDs[id] = true
+      end
     end
   end
   -- If a pair slot has one unlocked member and one locked member, the locked member is already in lockedSlots.
   -- If a pair slot has NO stage (zero bag cands), its worn items are also fixed, though they won't affect other slots.
 
   local evaluatedStates = 1
-  local baseM, baseMeta = primaryScorer.scoreDelta({})
+  local baseM, baseMeta = primaryScorer.baseM, primaryScorer.baseMeta
+  if baseM == nil then
+    baseM, baseMeta = primaryScorer.scoreDelta(nil)
+  end
   local baseThreatM, baseThreatMeta = nil, nil
   if authority == "tank" then
-    baseThreatM, baseThreatMeta = threatScorer.scoreDelta({})
+    if threatScorer.baseM ~= nil then
+      baseThreatM, baseThreatMeta = threatScorer.baseM, threatScorer.baseMeta
+    else
+      baseThreatM, baseThreatMeta = threatScorer.scoreDelta(nil)
+    end
   end
 
   local initNet = {}
@@ -3179,6 +3190,7 @@ function BS.FindBestSet(input)
         copy.ohDps = baseWeaponCfg.ohDps
         copy.ohSpeed = baseWeaponCfg.ohSpeed
         copy.activeDW = baseWeaponCfg.activeDW
+        copy.ohIsShield = baseWeaponCfg.ohIsShield
       end
       net._weaponCfg = copy
     end
@@ -3190,7 +3202,7 @@ function BS.FindBestSet(input)
         crossIndices[#crossIndices + 1] = i
         crossSwaps[#crossSwaps + 1] = sw
       else
-        local physSlot = (usePhysicalBundle and (sw.equipSlot == 16 or sw.equipSlot == 17)) and sw.equipSlot or nil
+        local physSlot = ((usePhysicalBundle or useTank2HBundle) and (sw.equipSlot == 16 or sw.equipSlot == 17)) and sw.equipSlot or nil
         local entry = {
           indices = { i },
           delta = sw.delta,

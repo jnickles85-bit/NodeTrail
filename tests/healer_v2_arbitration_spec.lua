@@ -149,13 +149,12 @@ do
 
   -- 4. Spirit regen is priced ONLY from a MEASURED regen slope (Touchstone
   --    §8.8 discipline). No measurement on the totals => refused, never
-  --    guessed. DRUID resto is the one exception since the Bloom ruling
-  --    (Dec 22, 2026): its Spirit carries the deterministic Bloom heal, so
-  --    the pair is judged on that leg — pinned in healer_bloom_pricing_spec.
+  --    guessed. Exceptions: DRUID resto (Bloom, Dec 22, 2026) and PRIEST holy
+  --    (spPerSpirit throughput leg, PRI-01; regen leg still reads nil slope as 0).
   local hPriestSp = { class = "PRIEST", weightsKey = "holy", context = "raid", level = 60 }
   local spiritSpecs = {
     { "PALADIN", "holy"  }, { "SHAMAN", "resto" },
-    { "PRIEST",  "holy"  }, { "PRIEST", "disc"  },
+    { "PRIEST", "disc"  },
   }
   for _, s in ipairs(spiritSpecs) do
     local spec = { class = s[1], weightsKey = s[2], context = "raid", level = 60 }
@@ -164,6 +163,9 @@ do
       "B4a. " .. s[1] .. "." .. s[2] .. " Spirit with no measured slope refuses as spirit_slope_unmeasured (got "
         .. tostring(cause) .. ")")
   end
+  local rHolyNil = H.judge({ Spirit = 40 }, {}, hPriestSp, raidTot)
+  check(type(rHolyNil) == "table" and rHolyNil.margin > 0,
+    "B4a. PRIEST.holy Spirit with no measured slope prices throughput via spPerSpirit (PRI-01)")
 
   -- ... and WITH a measured slope it prices cleanly, scaling with the measurement.
   local function withSlope(slope)

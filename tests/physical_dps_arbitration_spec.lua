@@ -300,6 +300,86 @@ do
     "E. TEETH: P.ENABLED=false reverts Fury to TRADE_OFF (" .. tostring(vOff) .. "), true => " .. tostring(vOn))
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- F. BATCH 1 REGRESSIONS (F-01, F-02, F-13, W-08)
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  -- W-08: dungeon glancing is 30.0
+  check(P.CONTEXTS.dungeon.glancing == 30.0,
+    "F/W-08. dungeon glancing == 30.0 (got " .. tostring(P.CONTEXTS.dungeon.glancing) .. ")")
+
+  -- F-01: prepareScorer baseM matches scoreDelta(nil) and scoreDelta({}) with eqIsDagger vs candIsDagger
+  local spRog = { class = "ROGUE", weightsKey = "combat", context = "dungeon", level = 60 }
+  local totRog = makeTotals(900, 50, 20, 6, 5)
+  totRog.physical.weaponSpeed = 1.8
+  local modeDagToSwd = { modeledWeapon = true, eqIsDagger = true, candIsDagger = false, isDagger = false }
+  local sc = P.prepareScorer(spRog, totRog, modeDagToSwd)
+  check(type(sc) == "table", "F/F-01. prepareScorer succeeds for dagger->sword mode")
+  if type(sc) == "table" then
+    local mNil = sc.scoreDelta(nil)
+    local mEmpty = sc.scoreDelta({})
+    local mCand = sc.scoreDelta({ Strength = 1 })
+    check(math.abs(sc.baseM - mNil) < 1e-12 and math.abs(sc.baseM - mEmpty) < 1e-12,
+      "F/F-01. baseM == scoreDelta(nil) == scoreDelta({}) (eq norm 1.7)")
+    check(mCand > sc.baseM,
+      "F/F-01. non-empty delta uses candidate norm speed (2.4 > 1.7) so mCand > baseM")
+  end
+
+  -- F-02: ReadTotals captures mhIsDagger from slot 16 link + GetItemInfoInstant, fails closed on secret
+  local origLink = rawget(_G, "GetInventoryItemLink")
+  local origInfo = rawget(_G, "GetItemInfoInstant")
+  local origCItem = rawget(_G, "C_Item")
+  _G.InCombatLockdown = function() return false end
+  _G.issecretvalue = function(v) return v == "SECRET_LINK" end
+  _G.UnitAttackPower = function() return 900, 0, 0 end
+  _G.GetCritChance = function() return 20 end
+  _G.UnitAttackSpeed = function() return 1.8, 1.8 end
+  _G.UnitDamage = function() return 180, 180, 90, 90 end
+  _G.C_Item = nil
+  _G.GetInventoryItemLink = function(_, slot) return slot == 16 and "|Hitem:1234|h[Dagger]|h" or nil end
+  _G.GetItemInfoInstant = function() return 1234, "Dagger", nil, "INVTYPE_WEAPON", 0, 2, 15 end
+  P._cachedPhysical = nil
+  local snapDag = P.ReadTotals(spRog)
+  check(type(snapDag) == "table" and snapDag.mhIsDagger == true,
+    "F/F-02. ReadTotals sets mhIsDagger = true for classID=2, subClassID=15")
+
+  _G.GetItemInfoInstant = function() return 1235, "Sword", nil, "INVTYPE_WEAPON", 0, 2, 7 end
+  P._cachedPhysical = nil
+  local snapSwd = P.ReadTotals(spRog)
+  check(type(snapSwd) == "table" and snapSwd.mhIsDagger == false,
+    "F/F-02. ReadTotals sets mhIsDagger = false for classID=2, subClassID=7")
+
+  -- OH buildWeaponCtx uses mhIsDagger for mhNormSpeed (1.7 vs 2.4)
+  local scDagOH = P.prepareScorer(spRog, { level = 60, physical = snapDag },
+    { modeledWeapon = true, weaponSlot = "oh" })
+  local scSwdOH = P.prepareScorer(spRog, { level = 60, physical = snapSwd },
+    { modeledWeapon = true, weaponSlot = "oh" })
+  check(type(scDagOH) == "table" and type(scSwdOH) == "table" and scDagOH.baseM < scSwdOH.baseM,
+    "F/F-02. OH scorer baseM is smaller with dagger MH (1.7 norm) than sword MH (2.4 norm)")
+
+  _G.GetInventoryItemLink = function(_, slot) return slot == 16 and "SECRET_LINK" or nil end
+  P._cachedPhysical = nil
+  check(P.ReadTotals(spRog) == nil, "F/F-02. ReadTotals fails closed on secret slot 16 link")
+
+  _G.GetInventoryItemLink = origLink
+  _G.GetItemInfoInstant = origInfo
+  _G.C_Item = origCItem
+  _G.issecretvalue = function() return false end
+  _G.UnitAttackPower = nil
+  _G.GetCritChance = nil
+  _G.UnitDamage = nil
+  _G.UnitAttackSpeed = nil
+  P._cachedPhysical = nil
+
+  -- F-13: NaN playerHitPercent / playerExpertisePercent are ignored instead of poisoning totals
+  local nan = 0 / 0
+  local spNan = { class = "WARRIOR", weightsKey = "fury", context = "raid", level = 60,
+    playerHitPercent = nan, playerExpertisePercent = nan }
+  local jNan = P.judge({ Strength = 15 }, {}, spNan, makeTotals(900, 55, 25, 5, 2))
+  check(type(jNan) == "table" and jNan.margin == jNan.margin and jNan.margin > 0,
+    "F/F-13. NaN spec.playerHitPercent / playerExpertisePercent ignored cleanly")
+end
+
 if failed == 0 then
   print(string.format("physical_dps_arbitration_spec: %d check(s), 0 failed", checks))
   print("physical_dps_arbitration_spec: ok")

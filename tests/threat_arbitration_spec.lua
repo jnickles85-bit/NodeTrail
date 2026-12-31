@@ -908,6 +908,9 @@ do
   local hs = ability(s4549, "holy_shield")
   check(hs ~= nil and hs.threatMult == 1.20 and near(hs.k, 0.07, 1e-12),
     "H. §7.10 Holy Shield stays a flat-damage +20% threat term (k=0.07, no block value)")
+  -- P-02: Righteous Fury is active from 10-14
+  check(T.TALENT_BY_BRACKET["10-14"].righteousFury == true,
+    "P-02. TALENT_BY_BRACKET['10-14'].righteousFury == true")
 end
 
 if failed == 0 then

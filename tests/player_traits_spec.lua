@@ -37,9 +37,15 @@ local function check(cond, msg)
 end
 
 local pkg = { Models = {} }
+local watchedSpecs = {}
+pkg.WatchEvents = function(spec)
+  watchedSpecs[#watchedSpecs + 1] = spec
+end
 _G.MightiePack = pkg
 local P = assert(loadfile(physicalPath))("MightiePack", pkg)
+local watchedBeforePT = #watchedSpecs
 local PT = assert(loadfile(traitsPath))("MightiePack", pkg)
+local ptWatchSpec = watchedSpecs[watchedBeforePT + 1]
 check(type(P) == "table" and type(PT) == "table", "setup: Physical + PlayerTraits load")
 check(pkg.Models.PlayerTraits == PT, "setup: PlayerTraits registered on pkg.Models")
 
@@ -202,6 +208,32 @@ do
       and src:find("GetTalentInfo", 1, true) == nil
       and src:find("GetNumTalentTabs", 1, true) == nil,
     "7. Physical.lua stays pure: no C_Traits / classic talent calls inside the model")
+end
+
+do
+  -- F-06: WatchEvents registers TRAIT_CONFIG_UPDATED and PLAYER_TALENT_UPDATE
+  -- and invalidates cached rank even when configID stays the same.
+  local w = ptWatchSpec
+  local hasTraitCfg, hasTalentUpd = false, false
+  if type(w) == "table" and type(w.events) == "table" then
+    for _, ev in ipairs(w.events) do
+      if ev == "TRAIT_CONFIG_UPDATED" then hasTraitCfg = true end
+      if ev == "PLAYER_TALENT_UPDATE" then hasTalentUpd = true end
+    end
+  end
+  check(hasTraitCfg and hasTalentUpd and type(w) == "table" and type(w.onEvent) == "function",
+    "8. WatchEvents registers TRAIT_CONFIG_UPDATED and PLAYER_TALENT_UPDATE")
+  installFake(); state.configID = 42; state.targetVia = "activeEntry"; state.targetRank = 1
+  PT.InvalidateCache()
+  check(PT.ReadEfficientStrikes() == 1, "8. initial read caches rank 1 on config 42")
+  state.targetRank = 2
+  check(PT.ReadEfficientStrikes() == 1, "8. before event, same configID returns cached rank 1")
+  w.onEvent(nil, "TRAIT_CONFIG_UPDATED", 42)
+  check(PT.ReadEfficientStrikes() == 2, "8. TRAIT_CONFIG_UPDATED invalidates cache on same configID")
+  state.targetRank = 0
+  check(PT.ReadEfficientStrikes() == 2, "8. before second event, same configID returns cached rank 2")
+  w.onEvent(nil, "PLAYER_TALENT_UPDATE")
+  check(PT.ReadEfficientStrikes() == 0, "8. PLAYER_TALENT_UPDATE invalidates cache on same configID")
 end
 
 clearFake()

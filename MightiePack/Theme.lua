@@ -1829,6 +1829,54 @@ function T.CursorPosition()
 end
 
 local openDropdown = nil
+local pendingRearmMenus = setmetatable({}, { __mode = "k" })
+
+local function isKeyboardCombatBlocked()
+  if type(pkg.InCombat) == "function" and pkg.InCombat() then
+    return true
+  end
+  local icl = rawget(_G, "InCombatLockdown")
+  if type(icl) == "function" then
+    local ok, locked = pcall(icl)
+    if not ok or locked then return true end
+  end
+  return false
+end
+
+local function setMenuPropagate(m, flag)
+  if type(m) ~= "table" then return end
+  if type(m.SetPropagateKeyboardInput) ~= "function" then return end
+  if not flag then
+    pendingRearmMenus[m] = true
+  end
+  if isKeyboardCombatBlocked() then
+    if flag then pendingRearmMenus[m] = true end
+    return
+  end
+  pcall(m.SetPropagateKeyboardInput, m, flag)
+  if flag then
+    pendingRearmMenus[m] = nil
+  end
+end
+
+if type(pkg.WatchEvents) == "function" then
+  pkg.WatchEvents({
+    events = { "PLAYER_REGEN_ENABLED" },
+    onEvent = function(_, event)
+      if event ~= "PLAYER_REGEN_ENABLED" then return end
+      local toRearm = {}
+      for m in pairs(pendingRearmMenus) do
+        toRearm[#toRearm + 1] = m
+      end
+      for _, m in ipairs(toRearm) do
+        if pendingRearmMenus[m] then
+          setMenuPropagate(m, true)
+        end
+      end
+    end,
+  })
+end
+
 function T.Dropdown(parent, opts)
   opts = opts or {}
   local menu
@@ -1964,10 +2012,7 @@ function T.Dropdown(parent, opts)
   -- drift apart again. In combat nothing is set: the menu still opens, Escape
   -- still closes it, and the first open out of combat re-arms propagation.
   local function setPropagate(flag)
-    if type(menu) ~= "table" then return end
-    if type(menu.SetPropagateKeyboardInput) ~= "function" then return end
-    if type(pkg.InCombat) == "function" and pkg.InCombat() then return end
-    pcall(menu.SetPropagateKeyboardInput, menu, flag)
+    setMenuPropagate(menu, flag)
   end
   local function openMenu()
     if type(menu) ~= "table" then return end

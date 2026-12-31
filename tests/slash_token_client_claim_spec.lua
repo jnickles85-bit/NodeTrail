@@ -241,6 +241,23 @@ check(chatHas("so MightiePack will not take it over."),
   "(d5) the existing withdrawal wording is used")
 hash_ChatTypeInfoList = nil
 
+-- (d6) N31-A1: colliding with a foreign addon's SLASH_* global refuses the
+--      claim AND leaves the foreign global and SlashCmdList handler intact.
+resetClaims()
+SlashCmdList = {}
+local foreignHandler = function() end
+SLASH_FOREIGN1 = "/foo"
+SlashCmdList.FOREIGN = foreignHandler
+clearChat()
+local d6 = pkgC.ClaimSlashToken("FOREIGN", "/foo", dHandler)
+check(d6 == false, "(d6) a foreign SLASH_FOREIGN1 refuses the token")
+check(SLASH_FOREIGN1 == "/foo",
+  "(d6) foreign SLASH_FOREIGN1 is preserved (got " .. tostring(SLASH_FOREIGN1) .. ")")
+check(SlashCmdList.FOREIGN == foreignHandler,
+  "(d6) foreign SlashCmdList.FOREIGN handler is preserved")
+SLASH_FOREIGN1 = nil
+SlashCmdList.FOREIGN = nil
+
 -- ════════════════════════════════════════════════════════════════════
 -- (e) The whole pack at login (wowclient harness): the client's tables
 --     own /wm (World Marker) and /say (chat type) but NOT /mpw, so the

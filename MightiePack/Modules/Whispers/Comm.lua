@@ -1636,21 +1636,21 @@ local function resolveBattleNetKey(rt, gameAccountID)
   if type(wanted) ~= "number" then
     return nil
   end
-  local found
+  local exactFound, fallbackFound = nil, nil
   Store.ForEachConversation(rt.store, function(key, conversation)
-    if found ~= nil or type(conversation) ~= "table" or conversation.channel ~= "BN" then
+    if exactFound ~= nil or type(conversation) ~= "table" or conversation.channel ~= "BN" then
       return
     end
     local gameAccountIDResolved = Comm.ResolveGameAccountID(rt, conversation)
     if gameAccountIDResolved == wanted then
-      found = key
+      exactFound = key
       return
     end
-    if type(conversation.bnetAccountID) == "number" and conversation.bnetAccountID == wanted then
-      found = key
+    if fallbackFound == nil and type(conversation.bnetAccountID) == "number" and conversation.bnetAccountID == wanted then
+      fallbackFound = key
     end
   end)
-  return found
+  return exactFound or fallbackFound
 end
 
 function Comm.HandleMessage(rt, key, message, now)
@@ -1665,36 +1665,14 @@ function Comm.HandleMessage(rt, key, message, now)
     bump(rt, "helloReceived")
     replyHello(rt, key, now)
   elseif message.type == "identity" then
-    local list = pruneExpectations(rt, key, now)
-    local paired = false
-    if list == nil then
-      paired = attachIdentity(rt, key, message.wireId, message.fingerprint, now)
-    else
-      pushExpectation(rt, key, {
-        kind = "identity",
-        wireId = message.wireId,
-        fingerprint = message.fingerprint,
-        at = now,
-      })
-    end
+    pruneExpectations(rt, key, now)
+    local paired = attachIdentity(rt, key, message.wireId, message.fingerprint, now)
     if paired then
       bump(rt, "identitiesPairedLate")
     end
   elseif message.type == "manifest" then
-    local list = pruneExpectations(rt, key, now)
-    if list ~= nil then
-      pushExpectation(rt, key, {
-        kind = "manifest",
-        wireId = message.wireId,
-        partCount = message.partCount,
-        joins = message.joins,
-        fingerprints = message.fingerprints,
-        nextIndex = 1,
-        at = now,
-      })
-    else
-      attachManifest(rt, key, message, now)
-    end
+    pruneExpectations(rt, key, now)
+    attachManifest(rt, key, message, now)
   elseif message.type == "typing" then
     Comm.SetTyping(rt, key, message.active, now)
   elseif message.type == "seen" then
