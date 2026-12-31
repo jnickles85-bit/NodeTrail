@@ -137,6 +137,37 @@ check(mergedNew == 1, "MIG: after BN_FRIEND_INFO_CHANGED the new friend's thread
 check(friendCalls == callsBeforeEvent + 21,
   "MIG: invalidation re-walks the friend list exactly once (calls " .. callsBeforeEvent .. " -> " .. friendCalls .. ", expected +" .. 21 .. ")")
 
+-- ── MIG2: a live API answer never walks the friend list (#486 note 1) ──────
+-- ResolveLinkedBattleNetAccount built the full friend map (one
+-- GetFriendAccountInfo per friend) before trying the single-answer
+-- GetAccountInfoByGUID. The API goes first now; the map is built only
+-- when the API is missing or answers nil.
+do
+  local walkCalls = 0
+  local liveApi = {
+    GetAccountInfoByGUID = function(guid)
+      if guid == "Player-1-1007" then return friendInfo(7) end
+      return nil
+    end,
+    GetNumFriends = function() return #friends end,
+    GetFriendAccountInfo = function(index)
+      walkCalls = walkCalls + 1
+      return friends[index]
+    end,
+  }
+  local rtLive, _ = H.NewRuntime(W, {
+    bnetApi = liveApi,
+    now = function() return NOW end,
+    playerInfoByGUID = function() return "Mage", "MAGE", "Human", "Human" end,
+  })
+  local info = Ingest.ResolveLinkedBattleNetAccount(rtLive, "Player-1-1007")
+  check(type(info) == "table", "MIG2: the live API answer resolves the guid")
+  check(walkCalls == 0, "MIG2: a live-API answer makes zero GetFriendAccountInfo calls (got " .. walkCalls .. ")")
+  local info2 = Ingest.ResolveLinkedBattleNetAccount(rtLive, "Player-1-1008")
+  check(type(info2) == "table" and walkCalls > 0,
+    "MIG2: an API nil answer still falls back to the friend map")
+end
+
 -- ── RET: Apply in one collect+sort per bucket ──────────────────────────────
 local function scaleState()
   local state = Store.New({

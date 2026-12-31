@@ -452,13 +452,17 @@ end
 --
 -- M-04a: the guid -> accountInfo map is built ONCE per session (one full
 -- friend-list walk, keyed by gameAccountInfo.playerGuid) and cached on the
--- runtime (rt.bnetGuidMap, tied to the bnetApi table it was built from). A
--- map miss falls back to a single GetAccountInfoByGUID(guid) call whose
--- answer is cached too. BN_FRIEND_INFO_CHANGED / BN_FRIEND_ACCOUNT_ONLINE
--- invalidate the cache (HandlePayload), so a friend added later resolves on
--- the next lookup. Migration and the live whisper path both go through
+-- runtime (rt.bnetGuidMap, tied to the bnetApi table it was built from).
+-- BN_FRIEND_INFO_CHANGED / BN_FRIEND_ACCOUNT_ONLINE invalidate the cache
+-- (HandlePayload), so a friend added later resolves on the next lookup.
+-- Migration and the live whisper path both go through
 -- ResolveLinkedBattleNetAccount, so neither rescans the friend list per
 -- whisper.
+--
+-- #486 note 1: the single-answer API goes FIRST — a warm map hit, then
+-- GetAccountInfoByGUID, and the full friend-list walk only when the API
+-- is missing or answers nil. Building the map to answer one guid was the
+-- expensive path (one GetFriendAccountInfo call per friend).
 
 -- Friend-list length, mirroring Transport's numFriends resolution (the
 -- C_BattleNet method first, the BNGetNumFriends global second). Returns nil
@@ -540,14 +544,25 @@ function Ingest.ResolveLinkedBattleNetAccount(rt, guid)
   if cleanGuid == nil then
     return nil
   end
-  local map = bnetGuidMapFor(rt, bnetApi)
-  local accountInfo = map[cleanGuid]
+  -- Warm map first (no build), then the single-answer API, and only then
+  -- the friend-list walk (#486 note 1).
+  local map = nil
+  if type(rt.bnetGuidMap) == "table" and rt.bnetGuidMapApi == bnetApi then
+    map = rt.bnetGuidMap
+  end
+  local accountInfo = map ~= nil and map[cleanGuid] or nil
   if accountInfo == nil and type(bnetApi.GetAccountInfoByGUID) == "function" then
     local ok, info = pcall(bnetApi.GetAccountInfoByGUID, cleanGuid)
     if ok and type(info) == "table" and Transport.ResolvedBattleTag(info) ~= nil then
       accountInfo = info
-      map[cleanGuid] = info
+      if map ~= nil then
+        map[cleanGuid] = info
+      end
     end
+  end
+  if accountInfo == nil then
+    map = bnetGuidMapFor(rt, bnetApi)
+    accountInfo = map[cleanGuid]
   end
   if type(accountInfo) ~= "table" then
     return nil
