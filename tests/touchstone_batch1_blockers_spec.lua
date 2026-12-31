@@ -32,7 +32,9 @@ check(type(V) == "table", "Verdict.lua loads")
 -- 1. F-10: exact integer cross-multiplication when rest == 0 in the gain fence
 -- ═══════════════════════════════════════════════════════════════════════════════
 do
-  local spec = { class = "PALADIN", weightsKey = "holy", level = 39, context = "leveling" }
+  -- Use PRIEST.holy leveling (PR #401 preserves Spirit AND keeps the leveling
+  -- unpriced WeaponDps arm live for the fractional rest > 0 check).
+  local spec = { class = "PRIEST", weightsKey = "holy", level = 39, context = "leveling" }
   local prof = V.profileFor(spec)
 
   -- Dominant gain Healing +8 / 100 (<= 1/10, and > each individual loss share so
@@ -152,10 +154,12 @@ do
     return { "Alice's Leather Gloves", "Hands  Leather", "55 Armor", "+5 Agility", "+5 Intellect", enc }
   end
   local cand = { "Braidfur Gloves", "Hands  Leather", "66 Armor", "+5 Stamina", "+7 Intellect", "+4 Spirit" }
+  -- Use dungeon context (Maxroll MM leveling ties Agility & Spirit, whereas
+  -- MM dungeon ranks Agility above Spirit so base stats decide NOT_UPGRADE).
   local mm = {
     class = "HUNTER", role = "ranged", clientRole = "DAMAGER",
     weightsKey = "marksmanship", profileSource = "talents",
-    talentTree = "Marksmanship", level = 24, context = "leveling",
+    talentTree = "Marksmanship", level = 60, context = "dungeon",
     order = V.classRoleOrder("HUNTER", "ranged"),
   }
 

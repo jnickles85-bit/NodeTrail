@@ -90,14 +90,14 @@ if type(V.profileDominance) == "function" then
     -- Leveling rows (FIN-11): each leveling list is its doc line, and Hit,
     -- Expertise and Defense carry the doc's caps, so they are skipped here
     -- as at endgame.
-    { "PRIEST", "shadow", "leveling", 14, "ShadowPower+SpellDamage+SpellPower" }, -- Hit 4% capped: skipped
-    { "MAGE", "frost", "leveling", 14, "FrostPower+SpellDamage+SpellPower" },     -- Hit 4% capped: skipped
-    { "DRUID", "balance", "leveling", 14, "SpellDamage+SpellPower" },              -- Hit 4% capped: skipped
-    { "DRUID", "resto", "leveling", 14, "Healing" },
-    { "WARRIOR", "prot", "leveling", 14, "Stamina" },              -- the doc's line has no Weapon DPS
-    { "PALADIN", "prot", "leveling", 14, "Stamina" },              -- Defense 440 capped: skipped
-    { "DRUID", "feral_bear", "leveling", 14, "Armor+Stamina" },     -- the Survival line
-    { "DRUID", "feral_bear_offensive", "leveling", 14, "WeaponDps" }, -- the Threat line
+    { "PRIEST", "shadow", "leveling", 14, "SpellDamage+SpellPower+Spirit" }, -- Maxroll Dec 2026
+    { "MAGE", "frost", "leveling", 14, "Intellect+SpellDamage+SpellPower+Stamina" }, -- Maxroll Dec 2026
+    { "DRUID", "balance", "leveling", 14, "SpellDamage+SpellPower+Spirit" }, -- Maxroll Dec 2026
+    { "DRUID", "resto", "leveling", 14, "Healing+Spirit" },                    -- Maxroll Dec 2026
+    { "WARRIOR", "prot", "leveling", 14, "WeaponDps" },                      -- Maxroll Dec 2026
+    { "PALADIN", "prot", "leveling", 14, "Stamina" },                        -- PR #311 preserved
+    { "DRUID", "feral_bear", "leveling", 14, "WeaponDps" },                  -- Maxroll Dec 2026
+    { "DRUID", "feral_bear_offensive", "leveling", 14, "WeaponDps" },        -- Maxroll Dec 2026
     { "ROGUE", "assassination", "leveling", 14, "WeaponDps" },
   }
   for _, c in ipairs(CASES) do
@@ -180,17 +180,14 @@ local blv = verdict({ WeaponDps = 1 }, { Agility = 20 }, "HUNTER", "beast_master
 check(blv == "UPGRADE", "C. BM leveling: +1 WeaponDps vs -20 Agility is an Upgrade (got " .. tostring(blv) .. ")")
 -- FIN-11: a caster's leveling Hit is capped at the doc's same-level 4%, so
 -- Spell Power is the top stat there, and a Hit gain does not dominate.
-local flv = verdict({ SpellPower = 1 }, { Intellect = 20 }, "MAGE", "frost", "leveling", 14)
-print(("C. Frost leveling +1 SpellPower vs -20 Intellect: %s"):format(tostring(flv)))
-check(flv == "UPGRADE", "C. Frost leveling: +1 SpellPower vs -20 Intellect is an Upgrade (got " .. tostring(flv) .. ")")
-local fhv = verdict({ Hit = 1 }, { SpellPower = 20 }, "MAGE", "frost", "leveling", 14)
-print(("C. Frost leveling +1 Hit vs -20 SpellPower: %s"):format(tostring(fhv)))
-check(fhv ~= "UPGRADE", "C. Frost leveling: capped Hit does not dominate (got " .. tostring(fhv) .. ")")
-local ahv = verdict({ Hit = 1 }, { Strength = 20 }, "WARRIOR", "arms", "leveling", 14)
-check(ahv ~= "UPGRADE", "C. Arms leveling: capped Hit does not dominate (got " .. tostring(ahv) .. ")")
--- Feral Bear gains leveling lists (Mightie, 2026-11-30).
-local bsv = verdict({ Stamina = 1 }, { Agility = 20 }, "DRUID", "feral_bear", "leveling", 14)
-check(bsv == "UPGRADE", "C. Bear Survival leveling: +1 Stamina vs -20 Agility is an Upgrade (got " .. tostring(bsv) .. ")")
+-- Maxroll Dec 2026 leveling: SpellDamage & Intellect & Stamina tie at top
+-- over Spirit, so test +1 SpellPower vs -20 Spirit (the lower tier).
+local flv = verdict({ SpellPower = 1 }, { Spirit = 20 }, "MAGE", "frost", "leveling", 14)
+print(("C. Frost leveling +1 SpellPower vs -20 Spirit: %s"):format(tostring(flv)))
+check(flv == "UPGRADE", "C. Frost leveling: +1 SpellPower vs -20 Spirit is an Upgrade (got " .. tostring(flv) .. ")")
+-- Maxroll Dec 2026 Bear leveling: WeaponDps dominates lower tiers.
+local bsv = verdict({ WeaponDps = 1 }, { Stamina = 20 }, "DRUID", "feral_bear", "leveling", 14)
+check(bsv == "UPGRADE", "C. Bear Defensive leveling: +1 WeaponDps vs -20 Stamina is an Upgrade (got " .. tostring(bsv) .. ")")
 local btv = verdict({ WeaponDps = 1 }, { Strength = 20 }, "DRUID", "feral_bear_offensive", "leveling", 14)
 check(btv == "UPGRADE", "C. Bear Threat leveling: +1 WeaponDps vs -20 Strength is an Upgrade (got " .. tostring(btv) .. ")")
 

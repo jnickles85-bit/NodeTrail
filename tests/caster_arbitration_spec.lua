@@ -260,7 +260,9 @@ do
     { "Pen Mail", "Mail", "350 Armor", "Equip: Increases your spell penetration by 10." },
     { "SP Mail",  "Mail", "350 Armor", "Equip: Increases damage and healing done by magical spells and effects by up to 30." },
     eleSp, nil, "Chest", tot)
-  check(vPen == "TRADE_OFF", "D4. SpellPenetration vs Spell Power stays honest TRADE_OFF in Verdict.evaluate (got " .. tostring(vPen) .. ")")
+  -- Batch 2 Ruling 5 removed SpellPenetration from all ranked caster tiers, so
+  -- +10 SpellPen vs +30 SP is now judged as NOT_UPGRADE (SP dominates; Pen is unranked).
+  check(vPen == "NOT_UPGRADE", "D4. SpellPenetration unranked vs Spell Power reads NOT_UPGRADE in Verdict.evaluate (got " .. tostring(vPen) .. ")")
 
   -- Live ChestAdvisor snapshot (bonusDamage + crit, no explicit totals.caster subtable) works!
   local liveSnap = { level = 60, bonusDamage = 400, crit = 15.0, haste = 0, stats = { Intellect = 360 } }

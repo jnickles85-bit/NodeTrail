@@ -87,10 +87,7 @@ end
 --    and the priced gains.
 -- ═══════════════════════════════════════════════════════════════════
 local WANT = {
-  -- RE-PINNED (Jeremy, Dec 13, 2026): the owner leveling append ranks Stamina
-  -- last on Retribution's list, so the same pair now names Stamina on the gain
-  -- side (and reads its pool) instead of stopping at Attack Power.
-  leveling = "decided by Intellect (ranked for Champion of the Light)"
+  raid = "decided by Intellect (ranked for Champion of the Light)"
     .. " [Retribution (talents)] — +Attack Power, +Stamina vs "
     .. MINUS .. "Intellect — the 9 Intellect you'd give up is only 7% "
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
@@ -101,7 +98,7 @@ local WANT = {
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
 }
-for _, cx in ipairs({ "leveling", "dungeon" }) do
+for _, cx in ipairs({ "raid", "dungeon" }) do
   local spec = retSpec(cx)
   local v, r, d = V.orderVerdict(JAILER, LILAC, spec, nil,
     V.profileFor(spec), nil, POOL40)
@@ -145,7 +142,7 @@ do
     Intellect = 136, Spirit = 128, Armor = 765 }, bonusHealing = 62,
     bonusDamage = 55, level = 40 }
   local api = { candidate = { words = { AttackPower = 12 } } }
-  for _, cx in ipairs({ "leveling", "dungeon" }) do
+  for _, cx in ipairs({ "raid", "dungeon" }) do
     local spec = retSpec(cx)
     local v, r, d = V.evaluate({ canUse = true, line = cand },
       { line = worn }, spec, api, nil, totals)
@@ -188,7 +185,7 @@ end
 --    priced loss with its share — the guard, auditable.
 -- ═══════════════════════════════════════════════════════════════════
 do
-  local spec = retSpec("leveling")
+  local spec = retSpec("dungeon")
   local cand = { Armor = 136, AttackPower = 12 }
   local eq = { Armor = 43, Intellect = 9, Crit = 5 }
   local v, r, d = V.orderVerdict(cand, eq, spec, nil,
@@ -206,7 +203,7 @@ do
       and #d2.fenceExtended.losses == 2,
     "D. with the Crit pool read present, the same pair converts")
   check(type(r2) == "string" and r2:find("every priced loss is within "
-      .. "a tenth of its pool: Intellect 7%, Crit 4%", 1, true) ~= nil,
+      .. "a tenth of its pool: Crit 4%, Intellect 7%", 1, true) ~= nil,
     "D. the line lists every priced loss with its share (got: "
     .. tostring(r2) .. ")")
 end
@@ -258,7 +255,7 @@ end
 --    not. The fences' exact-compare discipline, no floats.
 -- ═══════════════════════════════════════════════════════════════════
 do
-  local spec = retSpec("leveling")
+  local spec = retSpec("dungeon")
   local function poolInt(n)
     local p = {}
     for k, x in pairs(POOL40) do p[k] = x end

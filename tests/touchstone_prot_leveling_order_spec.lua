@@ -111,16 +111,16 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   check(hit.name == "Hit" and hit.capPercent == 5 and hit.hitKind == "melee"
       and #hit.stats == 1,
     "PALADIN." .. key .. " leveling Hit stands alone at the 5% melee cap")
-  check(def.name == "Defense" and def.capValue == 440 and def.capUnit == "raw"
+  check(def.name == "Defense" and def.capValue == nil and def.capUnit == nil
       and #def.stats == 1,
-    "PALADIN." .. key .. " leveling Defense is third, capped at 440")
-  check(exp.name == "Expertise" and exp.capPercent == 6.5
+    "PALADIN." .. key .. " leveling Defense is third and uncapped (D-03)")
+  check(exp.name == "Expertise" and exp.capPercent == 5
       and exp.valueUnit == "percent" and #exp.stats == 1,
-    "PALADIN." .. key .. " leveling Expertise carries the 6.5% soft cap")
+    "PALADIN." .. key .. " leveling Expertise carries the 5% cap (D-03)")
   check(type(lv.source) == "string"
-      and lv.source:find("Dec 13, 2026 amendment", 1, true) ~= nil
-      and lv.source:find("DIRECTIONAL", 1, true) ~= nil,
-    "PALADIN." .. key .. " leveling source names the amendment and its DIRECTIONAL mark")
+      and lv.source:find("PR #311", 1, true) ~= nil
+      and lv.listSource == "Owner-preserved (PR #311)",
+    "PALADIN." .. key .. " leveling source preserves the PR #311 ruling")
 end
 
 -- ===========================================================================
@@ -130,22 +130,20 @@ local holyLv = V.profileFor({ class = "PALADIN", weightsKey = "holy",
   context = "leveling", level = 41 })
 -- RE-PINNED (Jeremy, Dec 13, 2026): the sheet's Holy line now mirrors the
 -- spec's endgame order — crit above Intellect, Haste added, Stamina last.
-check(names(holyLv) == "Healing Power,Crit,Intellect,MP5,Haste,Spirit,Stamina",
-  "Holy leveling is the sheet's Holy line with the owner order (got " .. names(holyLv) .. ")")
+check(names(holyLv) == "Healing Power,Intellect,Stamina",
+  "Holy leveling is the Maxroll Dec 2026 list (got " .. names(holyLv) .. ")")
 check(holyLv.source:find("Neo amendment", 1, true) == nil,
   "Holy leveling does not carry the Protection amendment")
 local retLv = V.profileFor({ class = "PALADIN", weightsKey = "ret",
   context = "leveling", level = 41 })
--- RE-PINNED (Jeremy, Dec 13, 2026): the owner append puts Stamina dead last on
--- the sheet's Retribution line; the rest of the line is unchanged.
-check(names(retLv) == "Weapon DPS,Hit,Expertise,Strength & Spell Damage & Holy Damage,Intellect,Crit,Agility & Attack Power,Stamina",
-  "Retribution leveling is the sheet's Retribution line with Stamina appended (got " .. names(retLv) .. ")")
+check(names(retLv) == "Weapon DPS,Hit,Strength,Intellect,Agility",
+  "Retribution leveling is the Maxroll Dec 2026 list (got " .. names(retLv) .. ")")
 check(retLv.source:find("Neo amendment", 1, true) == nil,
   "Retribution leveling does not carry the Protection amendment")
 local warLv = V.profileFor({ class = "WARRIOR", weightsKey = "prot",
   context = "leveling", level = 41 })
-check(names(warLv) == "Stamina,Defense,Hit,Expertise,Armor,Agility & Critical Strike Chance,Strength,Expertise,Parry & Dodge & Block Value",
-  "Warrior Protection leveling is unchanged (got " .. names(warLv) .. ")")
+check(names(warLv) == "Weapon DPS,Strength & Attack Power & Stamina,Armor",
+  "Warrior Protection leveling is the Maxroll Dec 2026 list (got " .. names(warLv) .. ")")
 
 -- ===========================================================================
 -- 3. The four tasked pairs, through the shipped path, at leveling

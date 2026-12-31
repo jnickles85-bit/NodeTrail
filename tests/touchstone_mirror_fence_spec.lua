@@ -182,7 +182,10 @@ local CUFFS = { Intellect = 9, Armor = 25, Agility = 2 }
 local BRACERS = { Stamina = 4, Spirit = 2, SpellPower = 2, Armor = 19 }
 local POOL = { Healing = 100, Intellect = 134, Stamina = 117, Spirit = 105 }
 
-local lv, lr, ld = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39, POOL)
+-- Use PRIEST.holy (PR #401 preserves Spirit & Stamina below Healing Power
+-- and Intellect; Maxroll PALADIN.holy leveling omits Spirit) so the 2-other-
+-- losses mirror-fence invariant stays live.
+local lv, lr, ld = verdictP(CUFFS, BRACERS, "PRIEST", "holy", "leveling", 39, POOL)
 print(("A. proof pair B, Leveling: %s — %s"):format(tostring(lv), tostring(lr)))
 check(lv == "UPGRADE", "A. Leveling: the upgrade tier — a −2 Healing loss "
   .. "does not settle the pair against +9 Intellect, and the gain clears "
@@ -241,11 +244,11 @@ check(type(dd) == "table" and type(dd.mirrorFenced) == "table"
 --    is the conversion this section pins; without that, the Dec 4
 --    Leveling 1-to-1 would carry it on to Upgrade.)
 -- ═══════════════════════════════════════════════════════════════════════════════
-local b20 = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39,
+local b20 = verdictP(CUFFS, BRACERS, "PRIEST", "holy", "leveling", 39,
   { Healing = 20, Intellect = 80, Stamina = 117, Spirit = 20 })
 check(b20 == "TRADE_OFF", "B. a loss of exactly a tenth (2 on 20) converts "
   .. "(got " .. tostring(b20) .. ")")
-local b19 = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 39,
+local b19 = verdictP(CUFFS, BRACERS, "PRIEST", "holy", "leveling", 39,
   { Healing = 19, Intellect = 60, Stamina = 117, Spirit = 105 })
 check(b19 == "NOT_UPGRADE", "B. a loss over a tenth (2 on 19) keeps the "
   .. "Downgrade (got " .. tostring(b19) .. ")")
@@ -520,7 +523,7 @@ check(type(h1r) == "string" and h1r:find("3% of the 62 Healing", 1, true) ~= nil
 -- H2. Windchaser Cuffs: +9 Intellect (9/123 ≈ 7.32%) against the
 --     same −2 Healing — a 2.27-to-1 ratio. The other losses are
 --     −4 Stamina and −2 Spirit, ≈5.32% combined, under the gain.
-local h2, h2r, h2d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 38, LPOOL)
+local h2, h2r, h2d = verdictP(CUFFS, BRACERS, "PRIEST", "holy", "leveling", 38, LPOOL)
 print(("H. Windchaser, Leveling: %s — %s"):format(tostring(h2), tostring(h2r)))
 check(h2 == "UPGRADE", "H. Windchaser, Leveling: a 2.27-to-1 gain "
   .. "clears the Leveling 1-to-1 and the combined test — Upgrade (got "
@@ -589,7 +592,7 @@ check(h5r == "TRADE_OFF", "H. the same pair in Raid stays Trade-off "
 --     Windchaser with a 20 Spirit pool — Stamina and Spirit together
 --     (≈13.42%) outweigh the 7.32% gain, so the pair stays Trade-off
 --     and the line says what failed it.
-local h6, h6r, h6d = verdictP(CUFFS, BRACERS, "PALADIN", "holy", "leveling", 38,
+local h6, h6r, h6d = verdictP(CUFFS, BRACERS, "PRIEST", "holy", "leveling", 38,
   { Healing = 62, Intellect = 123, Stamina = 117, Spirit = 20 })
 check(h6 == "TRADE_OFF" and type(h6d) == "table"
     and type(h6d.mirrorFenced) == "table" and not h6d.mirrorUpgraded,
@@ -668,9 +671,13 @@ check(i2b == "UPGRADE" and type(i2bd) == "table"
 --    the tier's own business and the veto never arms — the −2 loss
 --    (7% of 30) against +10 Crit (7% of 140) converts at the
 --    Leveling 1-to-1, unvetoed, exactly as before this fix.
-local i3, _, i3d = verdictP({ SpellDamage = 48, Crit = 50 },
-  { SpellDamage = 50, Crit = 40 }, "MAGE", "arcane", "leveling", 39,
-  { SpellDamage = 30, Crit = 140, Intellect = 114 })
+-- Use ROGUE.combat leveling (WeaponDps > Agility > ...): Maxroll Mage Arcane
+-- leveling puts Spirit in the bottom half, so mirror_tier_gate stops it.
+-- On Combat Rogue leveling, WeaponDps is a priced damage word and Agility sits
+-- in the top half, so the 1-to-1 tier Upgrade stands unvetoed.
+local i3, _, i3d = verdictP({ WeaponDps = 48, Agility = 50 },
+  { WeaponDps = 50, Agility = 40 }, "ROGUE", "combat", "leveling", 39,
+  { WeaponDps = 30, Agility = 100 })
 check(i3 == "UPGRADE" and type(i3d) == "table"
     and type(i3d.mirrorUpgraded) == "table" and not i3d.levelingVetoed,
   "I. Arcane: a pricing profile's tier Upgrade is not vetoed (got "
@@ -692,7 +699,7 @@ check(i4 == "TRADE_OFF" and type(i4d) == "table"
 --     with a 20 Spirit pool, where test (ii) fails as in H6 —
 --     keeps the mirror fence's line even with the damage arm
 --     attached. The veto names only the Upgrades it converts.
-local i5, i5r, i5d = verdictP(CUFFS_SD, BRACERS_SD, "PALADIN", "holy",
+local i5, i5r, i5d = verdictP(CUFFS_SD, BRACERS_SD, "PRIEST", "holy",
   "leveling", 38,
   { Healing = 62, Intellect = 123, Stamina = 117, Spirit = 20,
     SpellDamage = 54 })

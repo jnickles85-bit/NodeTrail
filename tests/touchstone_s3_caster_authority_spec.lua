@@ -316,13 +316,13 @@ do
   -- is the control run (ladder + the legacy caster seams, as at 4827cc4).
   local sAffNoTal = specFor("WARLOCK", "affliction", "leveling", 48, { profileSource = false })
   local cv, cr = control(PADS, KHAN, sAffNoTal, "Shoulder", base48())
-  check(cv == "UPGRADE" and cr == "decided by Spell Damage & Shadow Damage [Affliction]",
+  check(cv == "UPGRADE" and cr == "decided by Spell Damage & Intellect & Spirit [Affliction]",
     "A. control (authority nil): Pads vs Khan is today's ladder answer (got " .. fmt(cv, cr) .. ")")
   local av, ar = evaluate(PADS, KHAN, sAffNoTal, nil, "Shoulder", base48())
   check(av == "UPGRADE" and ar == "caster DPS +1.4% (Agility, Stamina, Armor not measured for casters)",
     "A. armed: the authority's clause replaces the ladder (got " .. fmt(av, ar) .. ")")
   local cv2, cr2 = control(PADS, KHAN, sAffL48, "Shoulder", base48())
-  check(cv2 == "UPGRADE" and cr2 == "decided by Spell Damage & Shadow Damage [Affliction (talents)]",
+  check(cv2 == "UPGRADE" and cr2 == "decided by Spell Damage & Intellect & Spirit [Affliction (talents)]",
     "A. control with a talents spec: today's ladder answer (got " .. fmt(cv2, cr2) .. ")")
 
   -- Out of scope is byte-identical armed vs control, with no caster record.
@@ -797,7 +797,7 @@ do
     "E. evaluate: d.casterAuthority rides the answer")
   local sAffNoTal = specFor("WARLOCK", "affliction", "leveling", 48, { profileSource = false })
   local cv, cr = control(PADS, KHAN, sAffNoTal, nil, "Shoulder", base48())
-  check(cv == "UPGRADE" and cr == "decided by Spell Damage & Shadow Damage [Affliction]",
+  check(cv == "UPGRADE" and cr == "decided by Spell Damage & Intellect & Spirit [Affliction]",
     "E. evaluate control (authority nil): today's ladder answer (got " .. fmt(cv, cr) .. ")")
 end
 

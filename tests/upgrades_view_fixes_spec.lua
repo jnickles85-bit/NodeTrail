@@ -35,7 +35,9 @@ tremove = table.remove
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 MightiePackDB = { modules = {} }
 StatForgeDB = { ui = { scale = 1 }, firstUse = false }
-ChestAdvisorDB = { gearFor = "resto", context = "leveling" }
+-- Use Priest Holy (PR #401 preserves Healing Power strictly above Spirit so the
+-- Trogg Scepter leveling veto stays live; Maxroll Resto Druid ties them).
+ChestAdvisorDB = { gearFor = "holy", context = "leveling" }
 
 local pkg = { PackVersion = function() return "0.5.0" end }
 _G.MightiePack = pkg
@@ -89,9 +91,9 @@ function GetInventoryItemID(unit, slot)
 	if unit == "player" then return WORN_IDS[slot] end
 	return nil
 end
-function UnitClass(unit) if unit == "player" then return "Druid", "DRUID", 11 end end
+function UnitClass(unit) if unit == "player" then return "Priest", "PRIEST", 5 end end
 function UnitLevel(unit) if unit == "player" then return 24 end end
-function UnitName(unit) if unit == "player" then return "Testdrood" end end
+function UnitName(unit) if unit == "player" then return "Testpriest" end end
 C_Item = {
 	GetItemInfoInstant = function(id)
 		return id, "Item " .. tostring(id), nil, TOKEN[id] or "INVTYPE_HOLDABLE", 0, 14, 4
@@ -148,7 +150,7 @@ assert(type(CA) == "table", "advisor loaded")
 local Verdict = _G.Verdict
 assert(type(Verdict) == "table", "verdict module loaded")
 assert(pcall(CA.Enable), "advisor enables")
-ChestAdvisorDB.gearFor = "resto"
+ChestAdvisorDB.gearFor = "holy"
 ChestAdvisorDB.context = "leveling"
 -- Totals with NO spell reading: the healer model declines, and the
 -- leveling role hint is the note the row carries (Jeremy's live state).

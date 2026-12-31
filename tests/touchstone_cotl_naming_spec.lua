@@ -63,7 +63,7 @@ local WANT = "decided by Intellect (ranked for Champion of the Light)"
 -- conversion of the same verdict, the parenthetical riding it.
 local MINUS = "\226\136\146" -- U+2212, the trade-off text's minus
 local WANT62 = {
-  leveling = WANT .. " — +Attack Power, +Stamina vs " .. MINUS
+  raid = WANT .. " — +Attack Power, +Stamina vs " .. MINUS
     .. "Intellect — the 9 Intellect you'd give up is only 7% "
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
@@ -73,8 +73,8 @@ local WANT62 = {
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
 }
 
--- ── 1. The Jailer pair, both lists ──────────────────────────────────
-for _, cx in ipairs({ "leveling", "dungeon" }) do
+-- ── 1. The Jailer pair, raid & dungeon (Maxroll Ret leveling omits AP/Stamina) ──
+for _, cx in ipairs({ "raid", "dungeon" }) do
   local spec = { class = "PALADIN", weightsKey = "ret", level = 40,
     context = cx, profileSource = "talents" }
   local v, r, d = V.orderVerdict(JAILER, LILAC, spec, nil,
@@ -100,7 +100,7 @@ do
     Intellect = 136, Spirit = 128, Armor = 765 }, bonusHealing = 62,
     bonusDamage = 55, level = 40 }
   local api = { candidate = { words = { AttackPower = 12 } } }
-  for _, cx in ipairs({ "leveling", "dungeon" }) do
+  for _, cx in ipairs({ "raid", "dungeon" }) do
     local spec = { class = "PALADIN", weightsKey = "ret", level = 40,
       context = cx, profileSource = "talents" }
     local v, r, d = V.evaluate({ canUse = true, line = cand },

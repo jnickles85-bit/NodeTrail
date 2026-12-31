@@ -309,9 +309,11 @@ local function always(want)
   return function() return want end
 end
 
+-- Maxroll Dec 2026 Mage Fire leveling ties Intellect with SpellDamage & Stamina,
+-- so 4a leveling cells read TRADE_OFF (not NOT_UPGRADE); dungeon stays all NOT_UPGRADE.
 adversarial("4a Mage fire -Intellect", "MAGE", "fire", "spell", "DAMAGER",
   "Intellect", { 0.15, 0.20 }, { "Stamina", "Armor", "Spirit" },
-  always("NOT_UPGRADE"))
+  function(ctx) return ctx == "leveling" and "TRADE_OFF" or "NOT_UPGRADE" end)
 -- RE-PINNED (Jeremy, Dec 13, 2026), 4b and 4d: the owner healer order ranks
 -- Intellect BELOW Spirit (and below crit, haste and MP5) on the Dungeon lists,
 -- so an Intellect loss against a Spirit gain no longer always loses the walk.
@@ -346,9 +348,11 @@ adversarial("4d Druid resto -Intellect", "DRUID", "resto", "spell", "HEALER",
       ["0.20/0.05"] = true, ["0.20/0.08"] = true }
     return trade[string.format("%.2f/%.2f", ls, gs)] and "TRADE_OFF" or "NOT_UPGRADE"
   end)
+-- Maxroll Dec 2026 Arms leveling ties Strength with Attack Power & Stamina,
+-- so 4e leveling cells read TRADE_OFF (not NOT_UPGRADE); dungeon stays all NOT_UPGRADE.
 adversarial("4e Arms -Strength", "WARRIOR", "arms", "melee", "DAMAGER",
   "Strength", { 0.15 }, { "Stamina", "Armor", "Agility" },
-  always("NOT_UPGRADE"))
+  function(ctx) return ctx == "leveling" and "TRADE_OFF" or "NOT_UPGRADE" end)
 adversarial("4f Hunter marksmanship -Agility", "HUNTER", "marksmanship",
   "melee", "DAMAGER",
   "Agility", { 0.15 }, { "Stamina", "Intellect", "Armor" },

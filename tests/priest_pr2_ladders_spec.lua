@@ -119,12 +119,12 @@ do
   local lv = prof("PRIEST", "shadow", "leveling", 40)
   check(type(lv) == "table" and not hasWord(lv, "SpellPenetration"),
     "B. Shadow leveling ranks no Spell Penetration")
-  check(type(lv) == "table" and #lv.tiers == 6,
-    "B. Shadow leveling carries 6 tiers (bundle unbundled, none deleted)")
-  local t4 = type(lv) == "table" and lv.tiers[4] or nil
-  check(type(t4) == "table" and t4.name == "Intellect" and #t4.stats == 1
-      and t4.stats[1] == "Intellect",
-    "B. Shadow leveling tier 4 is Intellect ALONE (Pen unbundled, Intellect intact)")
+  check(type(lv) == "table" and #lv.tiers == 2,
+    "B. Shadow leveling carries 2 Maxroll tiers (Spirit & Spell Damage > Intellect & Stamina)")
+  local t2 = type(lv) == "table" and lv.tiers[2] or nil
+  check(type(t2) == "table" and t2.name == "Intellect & Stamina" and #t2.stats == 2
+      and t2.stats[1] == "Intellect" and t2.stats[2] == "Stamina",
+    "B. Shadow leveling tier 2 carries Intellect & Stamina (Pen removed)")
   local raid = prof("PRIEST", "shadow", "raid")
   check(type(raid) == "table" and raid.caveat
       == "Spell Penetration is named, not measured: it is not ranked for Shadow and no price is invented for it.",
@@ -155,11 +155,11 @@ for _, ctx in ipairs({ "raid", "dungeon" }) do
 end
 do
   local lv = prof("PRIEST", "disc", "leveling", 40)
-  check(type(lv) == "table" and statSeq(lv) == DISC_STATS,
-    "D. Disc leveling tiers are unchanged (got " .. statSeq(lv) .. ")")
+  check(type(lv) == "table" and statSeq(lv) == "Spirit+SpellPower+SpellDamage+Healing,Intellect+Stamina",
+    "D. Disc leveling tiers are the Maxroll Dec 2026 order (got " .. statSeq(lv) .. ")")
   local frost = prof("MAGE", "frost", "raid")
-  check(type(frost) == "table" and hasWord(frost, "SpellPenetration"),
-    "D. Frost still ranks Spell Penetration (the retirement is Priest-only)")
+  check(type(frost) == "table" and not hasWord(frost, "SpellPenetration"),
+    "D. Frost ranks no Spell Penetration after Batch 2 Ruling 5")
   local enh = prof("SHAMAN", "enhancement", "raid")
   check(type(enh) == "table" and enh.caveat
       == "Hit past the listed 8% melee minimum is not scored.",

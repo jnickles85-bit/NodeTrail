@@ -71,9 +71,8 @@ check(type(prof) == "table" and prof.name == "Restoration" and prof.kind == "ord
     and prof.context == "leveling",
   "the leveling Resto druid profile is the order-only leveling list")
 if type(prof) == "table" and type(prof.tiers) == "table" then
-  -- RE-PINNED (Jeremy, Dec 13, 2026): the leveling line mirrors the endgame
-  -- order — Spirit and MP5 promoted, Intellect below them, Stamina last.
-  local want = "Healing Power,Spirit,MP5,Crit,Haste,Intellect,Stamina"
+  -- Maxroll Dec 2026 Resto Druid leveling ties Intellect & Stamina above none.
+  local want = "Spirit & Healing Power,Intellect & Stamina"
   check(tierNames(prof) == want,
     "leveling Resto tiers include Intellect and not Armor (got " .. tierNames(prof) .. ")")
 end
@@ -101,7 +100,7 @@ local FEATHER_LEATHER = {
   "Featherbead Bracers", "Soulbound", "Wrist  Leather", "14 Armor",
   "+3 Intellect", "Durability 20 / 20",
 }
-local WANT = "decided by Intellect [Restoration (talents)]"
+local WANT = "decided by Intellect & Stamina [Restoration (talents)]"
 
 -- The §5a measured healer the arbitration battery uses. With these totals the
 -- pre-fix path answered SIDEGRADE (margin ~0.04%, under the 1% floor) and the
@@ -121,8 +120,8 @@ local function isUpgrade(tag, cand, worn, totals)
   local v, r, d = judge(cand, worn, RESTO, totals)
   check(v == "UPGRADE", tag .. ": Upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
   check(r == WANT, tag .. ": reason (got " .. tostring(r) .. ")")
-  check(type(d) == "table" and d.decidedBy == "Intellect" and d.orderOutcome == "upgrade",
-    tag .. ": decided by Intellect (got " .. tostring(d and d.decidedBy) .. ")")
+  check(type(d) == "table" and d.decidedBy == "Intellect & Stamina" and d.orderOutcome == "upgrade",
+    tag .. ": decided by Intellect & Stamina (got " .. tostring(d and d.decidedBy) .. ")")
   local arb = type(d) == "table" and d.arbitration or nil
   check(arb == nil or arb.state ~= "SIDEGRADE",
     tag .. ": must not carry a SIDEGRADE (got " .. tostring(arb and arb.state) .. ")")
@@ -136,8 +135,8 @@ isUpgrade("1c: same stats, both Leather (material rule does not apply)", FEATHER
 
 -- The order walk itself, stats only: +3 Int vs -7 Armor is already Upgrade.
 local ov, or_, od = V.orderVerdict({ Intellect = 3, Armor = 14 }, { Armor = 21 }, RESTO, nil, prof)
-check(ov == "UPGRADE" and type(od) == "table" and od.decidedBy == "Intellect",
-  "1d: orderVerdict +3 Int -7 Armor is Upgrade by Intellect (got " .. tostring(ov) .. ": " .. tostring(or_) .. ")")
+check(ov == "UPGRADE" and type(od) == "table" and od.decidedBy == "Intellect & Stamina",
+  "1d: orderVerdict +3 Int -7 Armor is Upgrade by Intellect & Stamina (got " .. tostring(ov) .. ": " .. tostring(or_) .. ")")
 
 -- ---- 2. Guards -------------------------------------------------------------
 -- 2a. Armor alone, no ranked gain: still not an Upgrade, cloth or leather.

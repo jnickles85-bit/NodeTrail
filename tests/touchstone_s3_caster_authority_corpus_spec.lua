@@ -319,25 +319,20 @@ end
 -- mix, so the moved/transition numbers differ with the mix (the answered /
 -- fallback rate is identical: 24 / 2 per context per profile). The numbers
 -- quoted in the PR body are the ones this spec prints and pins.
+-- Re-pinned Batch 2 (Maxroll Dec 2026 leveling + Ruling 5 SpellPen removal).
 local PINNED = {
   ["fire"] = {
-    leveling = { moved = 9, un = 5, tn = 4, tu = 0, legacy = 5 },
-    dungeon = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
-    raid = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
+    leveling = { moved = 9, un = 4, tn = 1, tu = 0, legacy = 1 },
+    dungeon = { moved = 7, un = 3, tn = 4, tu = 0, legacy = 5 },
+    raid = { moved = 7, un = 3, tn = 4, tu = 0, legacy = 5 },
   },
   ["affliction"] = {
-    leveling = { moved = 6, un = 2, tn = 4, tu = 0, legacy = 5 },
-    dungeon = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
-    raid = { moved = 8, un = 4, tn = 4, tu = 0, legacy = 5 },
+    leveling = { moved = 8, un = 3, tn = 1, tu = 0, legacy = 1 },
+    dungeon = { moved = 7, un = 3, tn = 4, tu = 0, legacy = 5 },
+    raid = { moved = 7, un = 3, tn = 4, tu = 0, legacy = 5 },
   },
   ["shadow"] = {
-    -- Re-pinned Dec 22, 2026 (Priest PR 2): Spell Penetration's tier is
-    -- retired to named-unmeasured, so one fewer corpus pair moves in each
-    -- context (moved 8 -> 7: UPGRADE->NOT_UPGRADE 4 -> 3, plus a
-    -- NOT_UPGRADE->UPGRADE the pin fields do not enumerate). Fire and
-    -- Affliction rows above are byte-identical — the movement is the
-    -- Pen-decided / tier-renumbering mechanism, Shadow only.
-    leveling = { moved = 7, un = 3, tn = 3, tu = 0, legacy = 4 },
+    leveling = { moved = 10, un = 4, tn = 1, tu = 0, legacy = 1 },
     dungeon = { moved = 7, un = 3, tn = 3, tu = 0, legacy = 4 },
     raid = { moved = 7, un = 3, tn = 3, tu = 0, legacy = 4 },
   },

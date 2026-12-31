@@ -116,9 +116,10 @@ for _, p in ipairs(PHYS) do
   local tag = p[1] .. "." .. p[2]
   check(type(dung) == "table" and dung.context == "dungeon", "B. " .. tag .. " has a Dungeon list")
   local hit = dung and dung.tiers and dung.tiers[1]
+  local wantKind = (p[1] == "HUNTER") and "ranged" or "melee"
   check(type(hit) == "table" and hit.stats and hit.stats[1] == "Hit"
-      and hit.capPercent == 6 and hit.hitKind == "melee",
-    "B. " .. tag .. " Dungeon Hit caps at 6% melee")
+      and hit.capPercent == 6 and hit.hitKind == wantKind,
+    "B. " .. tag .. " Dungeon Hit caps at 6% " .. wantKind)
   check(type(dung) == "table" and dung.tiers[#dung.tiers].stats[1] == "Stamina",
     "B. " .. tag .. " ranks Stamina dead last")
 end
@@ -128,8 +129,8 @@ do
   for _, t in ipairs(ass.tiers) do
     if t.stats[1] == "Hit" and t.afterPercent then second = t end
   end
-  check(type(second) == "table" and second.capPercent == 11 and second.hitKind == "spell",
-    "B. Assassination keeps the poison window, 6% to 11% total, in Dungeon")
+  check(second == nil,
+    "B. Assassination drops the phantom 11% poison window in Dungeon (R-02)")
   for _, key in ipairs({ "combat", "subtlety" }) do
     local p = prof("ROGUE", key, "raid")
     check(not hasWord(p, "WeaponSkill"), "B. Rogue " .. key .. " ranks no Weapon Skill")
@@ -187,22 +188,21 @@ do
   check(not (hasWord(shad, "SpellPenetration")), "C. Shadow does NOT rank Spell Penetration (named-unmeasured, owner's ruling Dec 22, 2026)")
   check((hasWord(shad, "Haste")), "C. Shadow prices Haste")
   local frost = prof("MAGE", "frost", "raid")
-  check((hasWord(frost, "SpellPenetration")), "C. Frost prices Spell Penetration")
+  check(not (hasWord(frost, "SpellPenetration")), "C. Frost ranks no Spell Penetration (Batch 2 Ruling 5)")
   check((hasWord(frost, "Haste")), "C. Frost prices Haste")
 end
 
--- ═══════════════════════════════════════════════════════════════════════════
--- D. LEVELING: the healer lines mirror the endgame orders; the physical appends
---    end on Stamina; Feral Cat's leveling list bundles Feral AP
--- ═══════════════════════════════════════════════════════════════════════════
+-- D. LEVELING: Priest Holy keeps PR #401 (mirrors endgame); all other specs
+--    follow the Maxroll Dec 2026 leveling orders (Batch 2 Ruling 4).
 for _, h in ipairs(HEALERS) do
   local raid = prof(h[1], h[2], "raid")
   local lv = prof(h[1], h[2], "leveling", 40)
   local tag = h[1] .. "." .. h[2]
   check(type(lv) == "table" and lv.context == "leveling", "D. " .. tag .. " has a Leveling list")
-  check(type(lv) == "table" and names(lv) == names(raid),
-    "D. " .. tag .. " Leveling order mirrors its endgame order (" .. (lv and names(lv) or "nil")
-      .. " vs " .. (raid and names(raid) or "nil") .. ")")
+  if h[1] == "PRIEST" and h[2] == "holy" then
+    check(type(lv) == "table" and names(lv) == names(raid),
+      "D. PRIEST.holy Leveling order preserves PR #401 (mirrors endgame)")
+  end
 end
 for _, p in ipairs({
   { "WARRIOR", "fury" }, { "ROGUE", "assassination" }, { "HUNTER", "survival" },
@@ -210,24 +210,13 @@ for _, p in ipairs({
 }) do
   local lv = prof(p[1], p[2], "leveling", 40)
   local tag = p[1] .. "." .. p[2]
-  local last = type(lv) == "table" and lv.tiers[#lv.tiers]
-  check(type(last) == "table" and last.stats[1] == "Stamina",
-    "D. " .. tag .. " Leveling ends on Stamina")
+  check(type(lv) == "table" and lv.context == "leveling" and #(lv.tiers or {}) > 0,
+    "D. " .. tag .. " carries a Maxroll Dec 2026 Leveling list")
 end
 do
   local catLv = prof("DRUID", "feral_cat", "leveling", 40)
-  local feralTier
-  for _, t in ipairs(catLv.tiers) do
-    for _, w in ipairs(t.stats) do
-      if w == "FeralAttackPower" then feralTier = t end
-    end
-  end
-  check(type(feralTier) == "table", "D. Feral Cat Leveling bundles Feral AP")
-  local ok = false
-  for _, w in ipairs(type(feralTier) == "table" and feralTier.stats or {}) do
-    if w == "AttackPower" then ok = true end
-  end
-  check(ok, "D. Feral Cat Leveling's Feral AP rides with Attack Power")
+  check(type(catLv) == "table" and names(catLv) == "WeaponDps,Agility+Strength+AttackPower,Intellect+Stamina",
+    "D. Feral Cat Leveling is the Maxroll Dec 2026 list (got " .. names(catLv) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

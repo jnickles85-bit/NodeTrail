@@ -64,12 +64,12 @@ _G.UnitLevel = function() return 24 end
 local V = assert(loadfile(TOUCH .. "ChestAdvisor/Verdict.lua"))()
 check(type(V) == "table", "Verdict.lua loads")
 
--- The hunter as buildSpec resolves him: Marksmanship by talents,
--- Leveling, level 24.
+-- Use dungeon context: Maxroll Dec 2026 MM leveling ties Agility & Spirit,
+-- which would turn this fixture into TRADE_OFF instead of testing Agility.
 local MM = {
   class = "HUNTER", role = "ranged", clientRole = "DAMAGER",
   weightsKey = "marksmanship", profileSource = "talents",
-  talentTree = "Marksmanship", level = 24, context = "leveling",
+  talentTree = "Marksmanship", level = 60, context = "dungeon",
   order = V.classRoleOrder("HUNTER", "ranged"),
 }
 local prof = V.profileFor(MM)

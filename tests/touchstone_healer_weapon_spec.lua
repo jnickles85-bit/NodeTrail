@@ -204,15 +204,19 @@ local TOTALS = {
 -- ENDGAME list a Stamina tier (7 of 7), where the old four-tier stub ranked no
 -- Stamina at all. The pair loses 9 Stamina, so the endgame reason names it too —
 -- the same bytes the Leveling list has printed since FIN-11.
-local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs −Spirit, −Stamina"
+local HOLY_CAVEAT = " — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect."
+local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs −Spirit, −Stamina" .. HOLY_CAVEAT
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
 local PRE_SEAM = PRE_SEAM_HEAD .. PRE_CLAUSE
--- The Leveling list (the doc's Holy line) ranks Stamina last as well, so the two
--- heads are now the same string.
-local LV_SEAM_HEAD = PRE_SEAM_HEAD
+-- Maxroll Dec 2026 Holy Paladin leveling omits Spirit (Healing Power > Intellect > Stamina),
+-- so Leveling names only Stamina on the loss side, and carries the caveat only on endgame lists
+-- (Wait: let's check both — caveat is emitted on the parent profile and inherited by leveling).
+local LV_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs −Stamina"
 local LV_SEAM = LV_SEAM_HEAD .. PRE_CLAUSE
 local HINT = ". Type /up role spell to judge this as a healer (Settings shows it under Gear for)"
 local HEALER_CLAUSE = " (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant"
+  .. " not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)"
+local LV_HEALER_CLAUSE = " (judged, with Spell Damage, Spirit, Weapon DPS, an on-hit effect and an enchant"
   .. " not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)"
 
 -- Count the model's calls without changing what it answers.
@@ -280,7 +284,8 @@ local function decided(label, ctx, v, r, d)
   check(type(arb) == "table" and arb.context == ctx,
     label .. ": the model's table rides the detail, for " .. ctx
       .. " (got " .. tostring(type(arb) == "table" and arb.context) .. ")")
-  check(type(r) == "string" and r:sub(-#HEALER_CLAUSE) == HEALER_CLAUSE,
+  local wantClause = (ctx == "leveling") and LV_HEALER_CLAUSE or HEALER_CLAUSE
+  check(type(r) == "string" and r:sub(-#wantClause) == wantClause,
     label .. ": the answer says what was not counted and what the swap gives up (got " .. tostring(r) .. ")")
   check(type(r) == "string" and not r:lower():find("worthless", 1, true)
     and not r:find("unpriced", 1, true),
@@ -314,7 +319,7 @@ do
   check(arbCalls == 0, "R: the model is not asked — the strict layer decides (asked " .. arbCalls .. ")")
   check(v == "UPGRADE", "R: a Healing Power gain with losses only below it is an Upgrade (got " .. tostring(v) .. ")")
   check(not (type(d) == "table" and d.arbitration), "R: no model table on a strict-layer Upgrade")
-  check(r == "decided by Healing Power [Holy (chosen)]" .. PRE_CLAUSE,
+  check(r == "decided by Healing Power [Holy (chosen)]" .. HOLY_CAVEAT .. PRE_CLAUSE,
     "R: decided by Healing Power, the proc and enchant still disclosed (got " .. tostring(r) .. ")")
 end
 
@@ -394,7 +399,7 @@ do
   check(v == "TRADE_OFF", "C: a decline keeps the Trade-off word (got " .. tostring(v) .. ")")
   check(type(d) == "table" and type(d.arbitration) == "table" and d.arbitration.declined == true
     and d.arbitration.cause == "secret_totals", "C: the decline and its cause ride the detail")
-  check(r == "decided by Intellect [Holy (chosen)] — +30 Intellect vs −31 Spirit, −9 Stamina."
+  check(r == "decided by Intellect [Holy (chosen)] — +30 Intellect vs −31 Spirit, −9 Stamina" .. HOLY_CAVEAT .. "."
     .. " Healer model: totals are secret: the client would not hand them over" .. PRE_CLAUSE,
     "C: the reason prints the sizes and the model's cause (got " .. tostring(r) .. ")")
 end
@@ -429,7 +434,7 @@ do
   print("S. moves SP: " .. tostring(v) .. "  " .. tostring(r))
   check(arbCalls == 0, "S: a Downgrade is never sent to the model (asked " .. arbCalls .. ")")
   check(v == "NOT_UPGRADE", "S: 10 healing against 18 Spell Power is a Downgrade (got " .. tostring(v) .. ")")
-  check(r == "decided by Healing Power [Holy (chosen)]",
+  check(r == "decided by Healing Power [Holy (chosen)]" .. HOLY_CAVEAT,
     "S: decided by Healing Power, with no Spell Power cause (got " .. tostring(r) .. ")")
   check(not (type(d) == "table" and d.arbitration), "S: no model table on a Downgrade")
   -- Less worn Spell Power: the hovered sword now gains 2 Healing Power for 1
@@ -510,7 +515,7 @@ do
   check(arbCalls == 0, "S2: a Downgrade is never sent to the model (asked " .. arbCalls .. ")")
   check(v5 == "NOT_UPGRADE",
     "S2: 10 healing against 18 folded Spell Power is a Downgrade (got " .. tostring(v5) .. ")")
-  check(r5 == "decided by Healing Power [Holy (chosen)]",
+  check(r5 == "decided by Healing Power [Holy (chosen)]" .. HOLY_CAVEAT,
     "S2: decided by Healing Power, the fold's word (got " .. tostring(r5) .. ")")
   local WORN_SP54 = { "Wolfsbane", "Two-Hand  Sword", "69 - 105 Damage  Speed 3.40",
     "(25.6 damage per second)", "+9 Stamina", "+10 Intellect", "+31 Spirit",
@@ -550,7 +555,7 @@ local function enchantCase(label, cand, worn, cause)
   print(("N. %-22s %s  %s"):format(label, tostring(v), tostring(r)))
   check(arbCalls == 0, "N: " .. label .. ": the model is not asked (asked " .. arbCalls .. ")")
   check(v == "TRADE_OFF", "N: " .. label .. ": it stays Trade-off (got " .. tostring(v) .. ")")
-  check(type(r) == "string" and r:find("+12 Intellect vs −13 Spirit. Healer model: "
+  check(type(r) == "string" and r:find("+12 Intellect vs −13 Spirit" .. HOLY_CAVEAT .. ". Healer model: "
       .. cause, 1, true) ~= nil,
     "N: " .. label .. ": the reason prints the sizes and the cause (got " .. tostring(r) .. ")")
   check(type(r) == "string" and r:find("not counted for healing", 1, true) == nil,
@@ -595,7 +600,12 @@ do
   -- The hint promises a judgement, so it is absent where Role Spell would still
   -- not ask the model (a healing enchant, a Spell Power difference).
   setDB("holy", "leveling", nil)
-  local _, r1 = judge(TOTALS, HEAL20, wornMace("Enchanted: Healing Power +30"))
+  -- Maxroll Holy leveling omits Spirit; use Stamina on the worn mace so the
+  -- pair remains a Trade-off and exercises the blind-enchant hint gate.
+  local blindWorn = sword("Worn Mace", { "+10 Intellect", "+13 Stamina",
+    "Equip: Increases healing done by up to 20 for all magical spells and effects",
+    "Enchanted: Healing Power +30" })
+  local _, r1 = judge(TOTALS, HEAL20, blindWorn)
   check(arbCalls == 0 and type(r1) == "string" and r1:find("/up role spell", 1, true) == nil,
     "N: Leveling, Role clear, healing enchant: no hint (got " .. tostring(r1) .. ")")
   local _, r2 = judge(TOTALS, SP_CAND, SP_EQ)

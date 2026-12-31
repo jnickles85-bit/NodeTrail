@@ -88,15 +88,25 @@ do
     "C. decided by Defense (after 435) (got " .. tostring(d and d.decidedBy) .. ")")
 end
 
--- D. The damaging shape: a Defense gain against a Dodge loss. Pre-fix this
--- read NOT_UPGRADE "decided by Dodge" because the Defense gain was invisible.
+-- D. The damaging shape: a Defense gain against a Dodge loss.
+-- D-08 (Batch 2) dropped the duplicate post-cap Defense tier (tier 8), which
+-- promotes Dodge (tier 7) to the bottom tier (MINOR_LOSS_BOTTOM_TIERS = 1).
+-- +10 Defense (above 440) vs -10 Dodge now reads UPGRADE (minor-loss rule,
+-- decided by Defense (after 440)); a larger loss (-15 Dodge) or a non-bottom
+-- loss (-10 Agility) still reads TRADE_OFF.
 do
   local v, r, d = judge("DRUID", "feral_bear", "raid",
     { Defense = 10 }, { Dodge = 10 }, { playerDefense = 450 })
-  check(v == "TRADE_OFF", "D. +10 Defense (above cap) vs -10 Dodge is a "
-    .. "Trade-off, not a Downgrade (got " .. tostring(v) .. ")")
+  check(v == "UPGRADE", "D. +10 Defense (above cap) vs -10 Dodge is an "
+    .. "Upgrade after D-08 promotes Dodge to the bottom tier (got " .. tostring(v) .. ")")
   check(d and d.decidedBy == "Defense (after 440)",
     "D. the Defense gain decides first (got " .. tostring(d and d.decidedBy) .. ")")
+  local v2, r2, d2 = judge("DRUID", "feral_bear", "raid",
+    { Defense = 10 }, { Agility = 10 }, { playerDefense = 450 })
+  check(v2 == "TRADE_OFF", "D2. +10 Defense (above cap) vs -10 Agility is a "
+    .. "Trade-off (non-bottom loss, got " .. tostring(v2) .. ")")
+  check(d2 and d2.decidedBy == "Defense (after 440)",
+    "D2. the Defense gain decides first (got " .. tostring(d2 and d2.decidedBy) .. ")")
 end
 
 -- E. No zero-width clamp window anywhere on the bear raid list: no tier

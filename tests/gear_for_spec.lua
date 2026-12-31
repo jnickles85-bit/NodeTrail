@@ -280,12 +280,14 @@ for class, byRole in pairs(Verdict.WEIGHTS) do
         class .. "." .. tostring(word) .. " records the Wowhead URL")
       check(type(pack.updated) == "string" and pack.updated:find("^%d%d%d%d%-%d%d%-%d%d$"),
         class .. "." .. tostring(word) .. " records the page updated date")
-      check(pack.fetched == "2026-11-29",
-        class .. "." .. tostring(word) .. " records fetched 2026-11-29")
+      local wantFetched = (class == "DRUID" and (word == "feral_bear" or word == "feral_bear_offensive"))
+        and "2026-12-13" or "2026-11-29"
+      check(pack.fetched == wantFetched,
+        class .. "." .. tostring(word) .. " records fetched " .. wantFetched)
       check(type(pack.source) == "string" and pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
         class .. "." .. tostring(word) .. " source cites the Wowhead page")
       check(type(pack.source) == "string" and pack.source:find("updated " .. pack.updated, 1, true)
-          and pack.source:find("fetched 2026-11-29", 1, true),
+          and pack.source:find("fetched " .. wantFetched, 1, true),
         class .. "." .. tostring(word) .. " source records updated + fetched dates")
       check(type(pack.source) == "string" and pack.source:find("Order-only", 1, true),
         class .. "." .. tostring(word) .. " source says the profile is order-only")

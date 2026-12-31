@@ -85,10 +85,12 @@ check(type(br) == "string" and br:find(BLIND_TEXT, 1, true) ~= nil,
 -- seam appends the role hint to the trade-off, and the restore must keep
 -- it too. (Sized for the LEVELING list, whose tier weights differ from
 -- the raid list's: +3 Intellect against −45 Spirit is lopsided there.)
+-- Use Stamina (ranked on Maxroll Holy leveling: Healing Power > Intellect >
+-- Stamina; Spirit is omitted there) so the lopsided Downgrade still fires.
 local CAND_LOP_L = { "Candidate Blade of Insight", "Two-Hand  Sword",
   "37 - 57 Damage  Speed 3.60", "(13.1 damage per second)", "+3 Intellect", HEAL20 }
 local WORN_LOP_L = { "Worn Blade of the Parish", "Two-Hand  Sword",
-  "69 - 105 Damage  Speed 3.40", "(25.6 damage per second)", "+45 Spirit", HEAL20 }
+  "69 - 105 Damage  Speed 3.40", "(25.6 damage per second)", "+45 Stamina", HEAL20 }
 local hv, hr = V.compareWeapon(CAND_LOP_L, WORN_LOP_L, true,
   holy({ context = "leveling" }), true, nil, nil, TOTALS)
 check(hv == "NOT_UPGRADE",

@@ -47,6 +47,8 @@ for class, byKey in pairs(V.WEIGHTS) do
       -- generated region and anchors on the Retribution pages; its record date
       -- is the dossier read (2026-12-22), not the 2026-11-29 Wowhead fetch.
       check(pack.fetched == "2026-12-22", id .. " endgame list records the dossier read 2026-12-22 (got " .. tostring(pack.fetched) .. ")")
+    elseif class == "DRUID" and (key == "feral_bear" or key == "feral_bear_offensive") then
+      check(pack.fetched == "2026-12-13", id .. " endgame list fetched 2026-12-13 (D-08; got " .. tostring(pack.fetched) .. ")")
     else
       check(pack.fetched == "2026-11-29", id .. " endgame list fetched 2026-11-29 (got " .. tostring(pack.fetched) .. ")")
     end
@@ -96,10 +98,9 @@ local ret = V.WEIGHTS.PALADIN.ret
 local names = {}
 for _, t in ipairs(ret.tiers) do names[#names + 1] = t.name end
 check(table.concat(names, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Weapon Skill,Strength,Spell Damage,"
-    .. "Agility,Intellect,Attack Power,Spell Penetration,Stamina",
-  -- OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS lifted from tier 6 to tier 3,
-  -- after the caps and ahead of crit/stats.
-  "Retribution is the 2026-11-23 Wowhead list with the owner-adopted Weapon DPS placement (got "
+    .. "Agility,Intellect,Attack Power,Stamina",
+  -- Batch 2 P-06 drops Spell Penetration from Retribution.
+  "Retribution is the 2026-11-23 Wowhead list without Spell Penetration (got "
     .. table.concat(names, ",") .. ")")
 check(ret.updated == "2026-11-23", "Retribution page date is 2026-11-23")
 check(ret.tiers[1].capPercent == 8 and ret.tiers[1].hitKind == "melee",
@@ -130,39 +131,29 @@ for class, byKey in pairs(V.WEIGHTS) do
         id .. " is an order-only Leveling list")
       check(lv.name == pack.name, id .. " keeps the pack's display name")
       check(lv.w == nil, id .. " invents no numeric weights")
-      if class == "WARLOCK" then
-        check(lv.listSource == "Mobalytics" and lv.url:find("mobalytics.gg", 1, true),
-          id .. " keeps Mobalytics as its original source")
-      elseif class == "DRUID" and (key == "feral_bear" or key == "feral_bear_offensive") then
-        check(lv.url == "docs/forever-l60-stat-priorities-2026-11-29.txt",
-          id .. " has no original page; it names the doc")
+      if class == "PALADIN" and (key == "prot" or key == "prot_defensive" or key == "prot_offensive") then
+        check(lv.listSource == "Owner-preserved (PR #311)",
+          id .. " preserves PR #311 leveling ruling (got " .. tostring(lv.listSource) .. ")")
+      elseif class == "PRIEST" and key == "holy" then
+        check(lv.listSource == "Owner-preserved (PR #401)",
+          id .. " preserves PR #401 leveling ruling (got " .. tostring(lv.listSource) .. ")")
       elseif class == "PALADIN" and key == "shockadin" then
-        -- (card t_42499400; HOLD fix t_078078f5) The hand-written Shockadin
-        -- leveling list: its order is the doc's OWN Shockadin line
-        -- (docs/forever-l60-stat-priorities-2026-11-29.txt, Retribution notes
-        -- — 'Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit >
-        -- Expertise 6.5%.'), and its page record is W21 (Retribution leveling
-        -- tips), the page that prints the Shockadin gear direction.
         check(lv.listSource == "Mightie stat priority doc"
             and lv.url == "https://www.wowhead.com/forever/guide/classes/paladin/retribution/dps-leveling-tips",
           id .. " names the priorities doc as its list source and W21 as its page")
       else
-        check(lv.listSource == "Icy Veins" and lv.url:find("icy-veins.com/wow-forever/", 1, true),
-          id .. " keeps Icy Veins as its original source")
+        check(lv.listSource == "Maxroll" and lv.url:find("maxroll.gg/wow-forever/", 1, true),
+          id .. " is re-sourced to Maxroll Dec 2026 (got " .. tostring(lv.listSource) .. " / " .. tostring(lv.url) .. ")")
       end
       check(lv.source:find("Leveling context below 60 only", 1, true) ~= nil, id .. " source says when it applies")
       if class == "PALADIN" and key == "shockadin" then
         check(lv.source:find("Shockadin build: Weapon DPS > Hit 8% > Spell Power > Crit > Expertise 6.5%", 1, true) ~= nil,
           id .. " source quotes the doc's own Shockadin line")
-        check(lv.source:find("Mightie's WoW Forever level 60", 1, true) ~= nil,
-          id .. " source cites the doc line its order comes from")
       else
-        check(lv.source:find("Order from Mightie's WoW Forever level 60", 1, true) ~= nil,
-          id .. " source cites the doc line its order comes from")
+        check(lv.source:find("Order from ", 1, true) ~= nil, id .. " source cites its order origin")
       end
-      -- Caps (Mightie, 2026-11-30): Hit, Expertise and Defense only, at the
-      -- doc's numbers. A second Hit or Expertise tier is the line's second
-      -- window, starting at the first cap.
+      -- Batch 2 D-03 caps: Hit 5% melee/ranged or 4% spell, Expertise 5%,
+      -- Defense uncapped while leveling.
       local firstCap = {}
       local isSpell = SPELL_KEYS[key] == true and not (class == "PALADIN" and key ~= "holy")
       for i, tier in ipairs(lv.tiers) do
@@ -170,18 +161,17 @@ for class, byKey in pairs(V.WEIGHTS) do
         local capped = tier.capPercent ~= nil or tier.capValue ~= nil or tier.afterPercent ~= nil or tier.afterValue ~= nil
         local tag = id .. " tier " .. i .. " (" .. tostring(tier.name) .. ")"
         check(tier.levelingOnly == nil, tag .. " is not tagged leveling-only")
-        if w == "Hit" or w == "Expertise" or w == "Defense" then
+        if w == "Hit" or w == "Expertise" then
           check(capped and #tier.stats == 1, tag .. " is capped and alone on its tier")
           if firstCap[w] == nil then
             check(tier.afterPercent == nil and tier.afterValue == nil, tag .. " first window starts at zero")
             if w == "Hit" then
               local want = isSpell and 4 or 5
-              check(tier.capPercent == want and tier.hitKind == (isSpell and "spell" or "melee"),
-                tag .. " is the doc's same-level " .. want .. "% hit cap (got " .. tostring(tier.capPercent) .. ")")
-            elseif w == "Expertise" then
-              check(tier.capPercent == 6.5 and tier.valueUnit == "percent", tag .. " is the doc's 6.5% Expertise cap")
+              local wantKind = isSpell and "spell" or (class == "HUNTER" and "ranged" or "melee")
+              check(tier.capPercent == want and tier.hitKind == wantKind,
+                tag .. " is the same-level " .. want .. "% " .. wantKind .. " hit cap (got " .. tostring(tier.capPercent) .. "/" .. tostring(tier.hitKind) .. ")")
             else
-              check(tier.capValue == 440 and tier.capUnit == "raw", tag .. " is the doc's 440 Defense cap")
+              check(tier.capPercent == 5 and tier.valueUnit == "percent", tag .. " is the Batch 2 5% Expertise cap (D-03)")
             end
             firstCap[w] = tier.capPercent or tier.capValue
           else
@@ -189,7 +179,7 @@ for class, byKey in pairs(V.WEIGHTS) do
               tag .. " second window starts at the first cap")
           end
         else
-          check(not capped, tag .. " carries no cap")
+          check(not capped, tag .. " carries no cap (incl. Defense uncapped while leveling)")
         end
       end
     end
@@ -209,12 +199,10 @@ do
   end
   local def = V.WEIGHTS.DRUID.feral_bear.leveling
   local off = V.WEIGHTS.DRUID.feral_bear_offensive.leveling
-  check(def and names(def) == "Armor & Stamina,Defense,Agility,Dodge",
-    "Feral Bear Defensive leveling is the Survival line (got " .. tostring(def and names(def)) .. ")")
-  check(off and names(off) == "Weapon DPS,Hit,Expertise,Expertise,Strength,Agility & Critical Strike Chance",
-    "Feral Bear Offensive leveling is the Threat line (got " .. tostring(off and names(off)) .. ")")
-  check(off and off.tiers[3].capPercent == 6.5 and off.tiers[4].afterPercent == 6.5 and off.tiers[4].capPercent == 14,
-    "Threat's 'Expertise 6.5% (then to 14%)' is two windows")
+  check(def and names(def) == "Weapon DPS,Agility & Strength & Attack Power,Intellect & Stamina",
+    "Feral Bear Defensive leveling is the Maxroll Dec 2026 list (got " .. tostring(def and names(def)) .. ")")
+  check(off and names(off) == "Weapon DPS,Agility & Strength & Attack Power,Intellect & Stamina",
+    "Feral Bear Offensive leveling is the Maxroll Dec 2026 list (got " .. tostring(off and names(off)) .. ")")
 end
 -- Protection Paladin leveling is the doc's amendment line (Dec 6, 2026,
 -- superseded Dec 13, 2026; see touchstone_prot_leveling_order_spec.lua):
@@ -237,12 +225,12 @@ for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
       and #armorTier.stats == 1 and armorTier.stats[1] == "Armor",
     "PALADIN." .. key .. " leveling ranks Armor alone on its tier (the Dec 13 amendment names it)")
 end
--- The doc's Protection Warrior line ends Parry / Dodge / Block Value.
+-- The Maxroll Dec 2026 Protection Warrior leveling list ends with Armor.
 do
   local wt = V.WEIGHTS.WARRIOR.prot.leveling.tiers
   local last = wt[#wt].stats
-  check(#last == 3 and last[1] == "Parry" and last[2] == "Dodge" and last[3] == "Block",
-    "WARRIOR.prot leveling ends with Parry, Dodge and Block Value tied")
+  check(#last == 1 and last[1] == "Armor",
+    "WARRIOR.prot leveling ends with Armor (Maxroll Dec 2026)")
 end
 -- Review on d670f2f: the live Restoration Shaman page lists 7 items.
 do
@@ -260,8 +248,8 @@ end
 local lock = V.WEIGHTS.WARLOCK.affliction.leveling
 local lockNames = {}
 for _, t in ipairs(lock.tiers) do lockNames[#lockNames + 1] = t.name end
-check(table.concat(lockNames, ",") == "Hit,Spell Damage & Shadow Damage,Crit & Haste,Intellect,Spirit",
-  "the doc's Affliction line (got " .. table.concat(lockNames, ",") .. ")")
+check(table.concat(lockNames, ",") == "Spell Damage & Intellect & Spirit",
+  "the Maxroll Dec 2026 Affliction line (got " .. table.concat(lockNames, ",") .. ")")
 
 -- ---- 3. which list profileFor hands back -----------------------------------
 local function spec(o)
@@ -295,12 +283,9 @@ check(V.profileFor({ class = "DRUID", weightsKey = "feral_bear", context = "leve
 check(V.profileFor({ class = "PALADIN", role = "melee", clientRole = "DAMAGER", context = "leveling", level = 20 })
     == ret.leveling, "a role-word Retribution spec at Leveling gets the Leveling list")
 
--- A Leveling verdict names the same profile and decides on the Leveling order.
--- RE-PINNED (Jeremy, Dec 13, 2026): the leveling line now mirrors the endgame
--- order, which ranks Spirit above Intellect — so the same pair is decided by
--- Spirit, on the Leveling list, under the same name.
+-- On Maxroll Dec 2026, Spirit and Healing Power tie above Intellect & Stamina.
 local v, r, d = V.weightedVerdict({ Intellect = 3 }, { Spirit = 3 }, spec({ context = "leveling", level = 14 }))
-check(type(d) == "table" and d.decidedBy == "Spirit" and type(r) == "string" and r:find("[Restoration]", 1, true),
+check(type(d) == "table" and d.decidedBy == "Spirit & Healing Power" and type(r) == "string" and r:find("[Restoration]", 1, true),
   "a Leveling Resto verdict is decided on the Leveling order under the same name (got "
     .. tostring(v) .. ": " .. tostring(r) .. ")")
 

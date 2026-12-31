@@ -179,10 +179,12 @@ end
 --    plus a measured Spirit slope so the model COULD judge the pair)
 -- ═══════════════════════════════════════════════════════════════════════════════
 do
+  -- Use Stamina (ranked on Maxroll Holy leveling: Healing Power > Intellect >
+  -- Stamina) so the pair remains a genuine trade-off at Leveling.
   local CAND = { canUse = true, line = { "Parity Chest of the Trade", "Chest",
     "16 Armor", "+12 Intellect", "+8 Healing" } }
   local WORN = { line = { "Worn Chest of the Parish", "Chest",
-    "14 Armor", "+9 Intellect", "+8 Healing", "+5 Spirit" } }
+    "14 Armor", "+9 Intellect", "+8 Healing", "+5 Stamina" } }
   local TOTALS34 = {
     pool = 2060, regenCasting = 5.5885, crit = 6.38, bonusHealing = 36, level = 34,
     regenMeasured = true, spiritSlope = 0.05,

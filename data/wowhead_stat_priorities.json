@@ -811,7 +811,6 @@
         "9. Agility",
         "10. Intellect",
         "11. Attack Power",
-        "12. Spell Piercing",
         "13. Stamina"
       ],
       "tiers": [
@@ -849,9 +848,6 @@
           "Attack Power"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Stamina"
         ]
       ],
@@ -865,7 +861,8 @@
         "Page now also publishes an 'attack power equivalent' table (numeric). Not copied here per the no-weights rule.",
         "Ranks are 'per 1%' for Hit/Expertise/Crit/Haste and 'per +1' for Weapon Skill/Weapon DPS, per point for the rest.",
         "Weapon guidance in body: slow 2H for SoC/Unsealed Wrath; faster 2H for Shockadin (Seal of Righteousness).",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
+        "Batch 2 (Dec 31, 2026, P-06): Spell Penetration removed from ranked tiers; no Holy resistance exists in WoW Forever."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Rewritten. Old: Weapon Skill > Weapon DPS & Speed > Hit (9%) > Expertise (6.5%) > Spell Damage > Intellect > Strength & AP > Agility & Crit > Stamina. New list ranks per 1%/+1 from 'third-party simulators': Hit > Expertise > Crit > Haste > Weapon Skill > Weapon DPS > Strength > Spell Damage > Agility > Intellect > AP > Spell Piercing > Stamina. Hit cap now stated as 8% melee (was 9%), plus 17% spell and 14% expertise hard cap."
@@ -891,7 +888,6 @@
         "(owner-adopted) Arcane Damage — the Arcane mage's own school, ranked with Spell Damage above (Jeremy, Dec 13, 2026)",
         "(owner-adopted) Nature Damage — Balance's own school, ranked below the generic spell line (Jeremy, Dec 13, 2026)",
         "6. Intellect",
-        "3. Spell Penetration",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -918,9 +914,6 @@
           "Intellect"
         ],
         [
-          "Spell Penetration"
-        ],
-        [
           "Spirit"
         ],
         [
@@ -934,7 +927,8 @@
         "List says Spell Penetration; body heading is 'Spell Penetration / Spell Pierce'.",
         "Body says casters have a 16% miss vs bosses, then 'once you collect 17% hit, your spells will never miss on targets 3 levels or more higher than you.'",
         "Vengeance raises spell crits to 200%.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Damage > Spell Penetration > Crit > Haste > Intellect > Spirit > Stamina; Arcane and Nature damage sat nowhere on it."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Damage > Spell Penetration > Crit > Haste > Intellect > Spirit > Stamina; Arcane and Nature damage sat nowhere on it.",
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1022,7 +1016,7 @@
       "author": "L0uki",
       "reviewed_by": null,
       "updated": "2026-12-06",
-      "fetched": "2026-11-29",
+      "fetched": "2026-12-13",
       "status": "owner-adopted",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
@@ -1078,7 +1072,7 @@
       "author": "L0uki",
       "reviewed_by": null,
       "updated": "2026-12-06",
-      "fetched": "2026-11-29",
+      "fetched": "2026-12-13",
       "status": "captured",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Offensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
@@ -1202,7 +1196,6 @@
         "6. Nature Damage / Fire Damage",
         "3. Critical Strike Chance",
         "1. Haste / Cast Speed",
-        "4. Spell Piercing",
         "7. Intellect",
         "8. Spirit",
         "9. Stamina"
@@ -1226,9 +1219,6 @@
           "Cast Speed"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Intellect"
         ],
         [
@@ -1244,7 +1234,8 @@
       "notes": [
         "Item 9 is tagged '(Only while leveling)' on the endgame list.",
         "DEFECT (owner-adopted, ruling 2026-12-13): the list carried a vestigial 'Strength (Only while leveling)' tier, which is not an endgame stat for Elemental. It is removed and the remaining tiers renumbered. Nothing else in the captured order is altered.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
       "change_since_2026_11_11": "Spell Piercing moved from #1 to #4; Haste now #1, Hit #2, Critical Strike Chance up from #5 to #3; Spell Damage down from #4 to #5."
@@ -1497,7 +1488,7 @@
         "Author treats MP5 and Spirit as roughly equal depending on content: MP5 works during chain pulls; Spirit is more available below high-tier gear. Note: Renew cannot critically strike. Inspiration (armor buff on crit heals) is the main reason to take Spell Crit.",
         "Body formula for Spirit regen while casting uses a 0.15 multiplier 'assuming 3/3 Meditation'; 3/3 Meditation is normally 50%. Flag this as a possible typo on the page, not used in the priority list.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
-        "OWNER RULING (Jeremy, Dec 22, 2026): the endgame order now follows the Wowhead order in the Dec 22, 2026 Priest reference dossier (conflict C-21) \u2014 Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina, Stamina last as before. On the one swap: the page's own numbering stands MP5 (3) above Spirit (4); the dossier's Wowhead candidate and the owner's ruling stand Spirit above MP5, and the ruling governs \u2014 do not 'correct' Spirit/MP5 back against the page numbers without the owner's word. Intellect's move from sixth to second is live: the tier walk is lexicographic, so Holy pairs that tie on Healing Power are now decided at Intellect."
+        "OWNER RULING (Jeremy, Dec 22, 2026): the endgame order now follows the Wowhead order in the Dec 22, 2026 Priest reference dossier (conflict C-21) — Healing Power > Intellect > Spirit > MP5 > Crit > Haste > Stamina, Stamina last as before. On the one swap: the page's own numbering stands MP5 (3) above Spirit (4); the dossier's Wowhead candidate and the owner's ruling stand Spirit above MP5, and the ruling governs — do not 'correct' Spirit/MP5 back against the page numbers without the owner's word. Intellect's move from sixth to second is live: the tier walk is lexicographic, so Holy pairs that tie on Healing Power are now decided at Intellect."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1578,7 +1569,6 @@
         "2. Spell Damage / Arcane Damage",
         "3. Critical Strike Chance",
         "6. Intellect",
-        "4. Spell Piercing",
         "5. Haste",
         "7. Spirit",
         "8. Stamina"
@@ -1598,9 +1588,6 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Haste"
         ],
         [
@@ -1615,7 +1602,8 @@
       },
       "notes": [
         "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked Spell Damage with no Arcane damage at all, so an Arcane mage's own school went unranked. Tier 2 now bundles Arcane Damage with Spell Damage. Nothing else in the captured order is altered.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Order unchanged. Item 2 renamed from 'Spell Damage (+ Arcane Damage)' to 'Spell Damage'. Body now cites Precision 6% to all schools (Nov 11 capture cited Arcane Focus 5% + Precision 6% to Fire/Frost)."
@@ -1638,7 +1626,6 @@
         "2. Spell Damage (+ Fire Damage)",
         "3. Critical Strike Chance",
         "6. Intellect",
-        "4. Spell Piercing",
         "5. Haste",
         "7. Spirit",
         "8. Stamina"
@@ -1658,9 +1645,6 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Haste"
         ],
         [
@@ -1677,7 +1661,8 @@
         "This Wowhead page has no separate leveling list. Same skeleton as Arcane, with school damage swapped to Fire.",
         "Ignite turns 40% of a Fire crit into a DoT. Heating Up also needs crits. Author says you can risk being slightly under the Hit cap for more offensive stats.",
         "Likely to take Arcane Subtlety (15 Spell Piercing). Haste sources same as Arcane. Spell Piercing value at 60 still unconfirmed.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1700,7 +1685,6 @@
         "3. Spell Damage (+Frost and Arcane Damage)",
         "2. Critical Strike Chance",
         "4. Intellect",
-        "(owner-adopted) Spell Piercing — spell penetration, which the page does not rank (Jeremy, Dec 13, 2026)",
         "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
         "5. Spirit",
         "6. Stamina"
@@ -1721,9 +1705,6 @@
           "Intellect"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Haste"
         ],
         [
@@ -1741,7 +1722,8 @@
         "Crit is ranked above Spell Damage. Author notes crits are already very common due to Shatter with Fingers of Frost, 'so it remains to be seen how valuable it will be relative to Hit and Spell Power.'",
         "Body Intellect conversion text mistakenly says 'Druids receive 1% Spell Critical Strike Chance for every 60 points of Intellect' on a Mage page.",
         "Strength, Agility, and Attack Power are called useless.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit > Crit > Spell Damage (Frost and Arcane) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit > Crit > Spell Damage (Frost and Arcane) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration.",
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1765,7 +1747,6 @@
         "3. Hit Chance (up to 12% from gear with 5/5 Suppression)",
         "4. Haste",
         "6. Intellect",
-        "5. Spell Pierce",
         "(owner-adopted) Stamina — second to last, above Spirit, which stays dead last (Jeremy, Dec 13, 2026)",
         "7. Spirit"
       ],
@@ -1787,9 +1768,6 @@
           "Intellect"
         ],
         [
-          "Spell Pierce"
-        ],
-        [
           "Stamina"
         ],
         [
@@ -1803,7 +1781,8 @@
         "Most recently updated page of the set (2026-11-11). Unlike most Wowhead Forever lists, this one is explicitly from level-60 sim weights, not only a beta estimate. No Stamina on the list. This Wowhead page has no separate leveling list.",
         "Author-stated sim equivalences: Wrack build 1% Crit ≈ 9 SP, 1% Hit ≈ 7.5 SP, 1% Haste ≈ 2.5 SP, 1 Spell Pierce ≈ 1.25 SP. SM Ruin: 1% Crit ≈ 11 SP, 1% Hit ≈ 9 SP, 1% Haste ≈ 6.5 SP.",
         "DoT ticks can crit. Pandemic (DoTs/drains/Wrack) and Ruin (Shadow Bolt/Immolate) make almost every crit deal double damage. Haste does not speed DoT ticks, DoT durations, or channeled Wrack/Drain Life. Spell Pierce is 1/10th as effective on DoTs. Past the Hit cap, swap Hit for Spell Power or Crit.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Shadow > Crit > Hit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Stamina."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Shadow > Crit > Hit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Stamina.",
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1827,7 +1806,6 @@
         "3. Crit Chance",
         "4. Haste",
         "6. Intellect",
-        "5. Spell Pierce",
         "(owner-adopted) Stamina — second to last, above Spirit, which stays dead last (Jeremy, Dec 13, 2026)",
         "7. Spirit"
       ],
@@ -1850,9 +1828,6 @@
           "Intellect"
         ],
         [
-          "Spell Pierce"
-        ],
-        [
           "Stamina"
         ],
         [
@@ -1866,7 +1841,8 @@
         "This Wowhead page has no separate leveling list. No Stamina on the list. Hit is ranked above Crit, unlike Affliction and Destruction.",
         "School-specific damage is nearly as good for the matching build and only about a fifth of Spell Power for the other build.",
         "Author-stated sim equivalences: 1% Hit ≈ 10 SP in both builds. Shadow: Crit ≈ Hit, 1% Haste ≈ 7 SP. Fire: 1% Crit ≈ 7 SP, 1% Haste ≈ 6 SP. Both builds take 5/5 Ruin. Haste does not speed the demon's casts.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Fire or Shadow > Hit > Crit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Stamina."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Fire or Shadow > Hit > Crit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Stamina.",
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1891,7 +1867,6 @@
         "3. Hit Chance (up to 12% from gear with 5/5 Suppression)",
         "4. Haste",
         "6. Intellect",
-        "5. Spell Pierce",
         "(owner-adopted) Stamina — second to last, above Spirit, which stays dead last (Jeremy, Dec 13, 2026)",
         "7. Spirit"
       ],
@@ -1916,9 +1891,6 @@
           "Intellect"
         ],
         [
-          "Spell Pierce"
-        ],
-        [
           "Stamina"
         ],
         [
@@ -1932,7 +1904,8 @@
         "This Wowhead page has no separate leveling list. No Stamina on the list. Same skeleton as Affliction, with Fire school damage.",
         "Author: + Fire Damage is worth about two-thirds of Spell Power; + Shadow Damage about a third. 1% Crit and 1% Hit are nearly tied at roughly 9 SP, Crit slightly ahead. 1% Haste ≈ 7 SP. Past the Hit cap, swap Hit for Spell Power or Crit.",
         "Raid build takes 5/5 Ruin and 3/3 Pandemic. Haste does not speed DoT ticks or the demon.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Fire > Crit > Hit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Shadow damage and no Stamina."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Fire > Crit > Hit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Shadow damage and no Stamina.",
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."

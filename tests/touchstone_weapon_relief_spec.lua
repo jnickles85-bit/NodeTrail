@@ -155,21 +155,21 @@ eq(headline, "decided by Weapon DPS.",
   "fixture 1: the row headline names the decider — with the owner-adopted Weapon DPS "
   .. "placement the carve-out is not engaged, so nothing was forgiven to name")
 
--- Leveling: already an Upgrade on the .57 engine (the dominance
--- set-aside forgives both losses at these pools); the answer stands.
+-- Maxroll Ret leveling omits SpellDamage, so the −30 Spell Power loss (55% of
+-- the 55 pool, unpriced) triggers the leveling veto -> TRADE_OFF.
 eq(judge("PALADIN", "ret", 40, "leveling", HEADSTRIKER, HAMMER, JPOOL),
-  "UPGRADE", "fixture 1: Headstriker vs Stone Hammer, Leveling, is an Upgrade")
+  "TRADE_OFF", "fixture 1: Headstriker vs Stone Hammer, Leveling, is vetoed (unpriced Spell Damage loss)")
 
 -- ── Fixture 2: the same pair, Leveling, a melee-flavoured pool ───
--- Intellect pool 60: the −11 loss is 18% of it, past the fence, so
--- the dominance set-aside refuses it and the walk holds the pair —
--- on .57 this read Trade-off. The +64% DPS gain clears the 25%
--- override bar, so B forgives what A cannot.
+-- With SpellDamage unpriced on Maxroll Ret leveling, the −30 Spell Damage loss
+-- (55% of 55) trips the leveling veto; the B override applies to priced losses,
+-- so drive the B-override invariant with a priced Intellect loss (SpellDamage omitted).
 local p2 = {}
 for k, x in pairs(JPOOL) do p2[k] = x end
 p2.Intellect = 60
+local HAMMER_PRICED = { Intellect = 11, WeaponDps = 19.8 }
 local bv, br, bd = judge("PALADIN", "ret", 40, "leveling",
-  HEADSTRIKER, HAMMER, p2)
+  HEADSTRIKER, HAMMER_PRICED, p2)
 eq(bv, "UPGRADE", "fixture 2: the B override forgives the past-fence Intellect loss")
 check(type(bd) == "table" and type(bd.weaponRelief) == "table"
     and #bd.weaponRelief.forgiven == 1

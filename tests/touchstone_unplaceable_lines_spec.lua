@@ -209,39 +209,46 @@ do
       .. "gain is 4% of the 169 Stamina you have, so the loss does "
       .. "not settle it",
   }
-  for _, cx in ipairs({ "leveling", "dungeon" }) do
-    local v, r = pair(JAILER, LILAC, "ret", cx)
-    check(v == "TRADE_OFF",
-      "Ret x AP (" .. cx .. ") reads Trade-off (got " .. tostring(v)
-      .. ")")
-    check(r == wantRet[cx],
-      "Ret x AP (" .. cx .. ") reason matches the client-read verdict "
-      .. "byte-for-byte (got: " .. tostring(r) .. ")")
+  -- Maxroll Dec 2026 Ret leveling omits Attack Power & Stamina, so Ret x AP
+  -- (leveling) is NOT_UPGRADE (decided by Intellect); dungeon keeps TRADE_OFF.
+  do
+    local vL, rL = pair(JAILER, LILAC, "ret", "leveling")
+    check(vL == "NOT_UPGRADE",
+      "Ret x AP (leveling) reads NOT_UPGRADE (Maxroll Ret leveling omits AP/Stamina; got " .. tostring(vL) .. ")")
+    check(rL == COTL,
+      "Ret x AP (leveling) reason matches the bare CoTL line (got: " .. tostring(rL) .. ")")
+    local vD, rD = pair(JAILER, LILAC, "ret", "dungeon")
+    check(vD == "TRADE_OFF",
+      "Ret x AP (dungeon) reads Trade-off (got " .. tostring(vD) .. ")")
+    check(rD == wantRet.dungeon,
+      "Ret x AP (dungeon) reason matches the client-read verdict byte-for-byte (got: " .. tostring(rD) .. ")")
   end
 
   -- Holy x AP: AttackPower is absent from Holy's lists; the pair is
   -- judged on the remaining stats and never refuses.
+  -- Maxroll Holy leveling omits Spirit, so leveling lists only Intellect 7%;
+  -- dungeon keeps the full endgame Holy list (Intellect 7%, Spirit 2%).
   local vL, rL = pair(JAILER, LILAC, "holy", "leveling")
   check(vL == "TRADE_OFF",
     "Holy x AP (leveling) converts via the fence extension on the "
     .. "priced Stamina gain (got " .. tostring(vL) .. ")")
   check(rL == "decided by Intellect [Holy (talents)] — "
-    .. "+Stamina vs " .. MINUS .. "Intellect, " .. MINUS .. "Spirit — "
+    .. "+Stamina vs " .. MINUS .. "Intellect — "
     .. "the 9 Intellect you'd give up is only 7% of the 136 Intellect "
     .. "you have, and the 7 Stamina you'd gain is 4% of the 169 "
-    .. "Stamina you have, so the loss does not settle it — every "
-    .. "priced loss is within a tenth of its pool: Intellect 7%, "
-    .. "Spirit 2%",
+    .. "Stamina you have, so the loss does not settle it",
     "Holy x AP (leveling) reason (got: " .. tostring(rL) .. ")")
-  -- RE-PINNED (Jeremy, Dec 13, 2026): Holy Paladin's Dungeon list is the owner
-  -- healer order (Healing > Crit > Intellect > MP5 > Haste > Spirit > Stamina),
-  -- not its endgame list, so the pair no longer ends below Intellect and the
-  -- losses stay within a tenth of their pools — the same shape the leveling leg
-  -- reads, on the list the Dungeon context now names.
   local vD, rD = pair(JAILER, LILAC, "holy", "dungeon")
-  check(vD == "TRADE_OFF" and rD == rL,
-    "Holy x AP (dungeon) reads Trade-off on the Dungeon healer list, same bytes as "
-    .. "the leveling leg (got " .. tostring(vD) .. " | " .. tostring(rD) .. ")")
+  check(vD == "TRADE_OFF"
+      and rD == "decided by Intellect [Holy (talents)] — "
+        .. "+Stamina vs " .. MINUS .. "Intellect, " .. MINUS .. "Spirit — "
+        .. "the 9 Intellect you'd give up is only 7% of the 136 Intellect "
+        .. "you have, and the 7 Stamina you'd gain is 4% of the 169 "
+        .. "Stamina you have, so the loss does not settle it — every "
+        .. "priced loss is within a tenth of its pool: Intellect 7%, "
+        .. "Spirit 2%",
+    "Holy x AP (dungeon) reads Trade-off on the Dungeon healer list "
+    .. "(got " .. tostring(vD) .. " | " .. tostring(rD) .. ")")
 
   -- Holy x Healing: tier-1 gain, clean Upgrade in both contexts.
   for _, cx in ipairs({ "leveling", "dungeon" }) do

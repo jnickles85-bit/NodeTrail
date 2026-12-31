@@ -440,10 +440,10 @@ do
     local text = plain(type(l) == "table" and l.text or l)
     if text:find(" vs Bloodsport Band", 1, true) then eAlt = text end
   end
-  check(eAlt == "Not an upgrade vs Bloodsport Band — +Strength, +Intellect vs −Attack Power, −Stamina"
-      .. " — decided by Strength & Crit"
+  check(eAlt == "Not an upgrade vs Bloodsport Band — +Strength, +Intellect vs −Attack Power"
+      .. " — decided by Strength & Intellect & Attack Power & Spell Damage"
       .. " — -22 AttackPower, +8 Int, -6 Sta, +8 Str",
-    "C. ladder fold: the alt line renders exactly as before (got " .. tostring(eAlt) .. ")")
+    "C. ladder fold: the alt line renders as expected on Maxroll Enhancement leveling (got " .. tostring(eAlt) .. ")")
 
   -- Restore the paladin totals for any later caller.
   setTotals(T48)

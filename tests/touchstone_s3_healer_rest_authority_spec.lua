@@ -1069,7 +1069,10 @@ do
       and ad.healerAuthority.weightsKey == p.key and ad.healerFallback == nil,
       "E. " .. p.name .. " dungeon: detail weightsKey " .. p.key .. ", no fallback")
     local cvL, crL = control(WALL_L, PROPHET_L, sLev, "Off Hand")
-    check(cvL == "TRADE_OFF" and tostring(crL):find("decided by Healing Power [" .. tree .. " (talents)]", 1, true) ~= nil,
+    local lvDrvWord = (i == 3) and ("Healing Power [" .. tree .. " (talents)]")
+      or ((i == 4) and ("Spirit & Spell Damage & Healing Power [" .. tree .. " (talents)]")
+      or ("Spirit & Healing Power [" .. tree .. " (talents)]"))
+    check(cvL == "TRADE_OFF" and tostring(crL):find("decided by " .. lvDrvWord, 1, true) ~= nil,
       "E. control " .. p.name .. " Wall vs Prophet leveling: today's TRADE_OFF (got " .. fmt(cvL, crL) .. ")")
     local avL, arL = evaluate(WALL_L, PROPHET_L, sLev, "Off Hand")
     check(avL == "NOT_UPGRADE" and arL == row.lvClause,
@@ -1101,8 +1104,16 @@ do
       local drvWord = (i == 3 or i == 4) and ("Intellect [" .. tree .. " (talents)]") or ("Spirit [" .. tree .. " (talents)]")
       check(rcv == "UPGRADE" and tostring(rcr):find("decided by " .. drvWord, 1, true) ~= nil,
         "E. control " .. p.name .. " Prophet vs Wall dungeon: today's UPGRADE by " .. drvWord .. " (got " .. fmt(rcv, rcr) .. ")")
-      check(rcvL == "UPGRADE" and tostring(rcrL):find("decided by " .. drvWord, 1, true) ~= nil,
-        "E. control " .. p.name .. " Prophet vs Wall leveling: today's UPGRADE by " .. drvWord .. " (got " .. fmt(rcvL, rcrL) .. ")")
+      -- On Maxroll Dec 2026 leveling, Druid Resto and Priest Disc tie Spirit
+      -- with Healing Power, so Prophet vs Wall leveling reads TRADE_OFF there;
+      -- Priest Holy preserves PR #401 (UPGRADE by Intellect).
+      if i == 2 or i == 4 then
+        check(rcvL == "TRADE_OFF",
+          "E. control " .. p.name .. " Prophet vs Wall leveling: today's TRADE_OFF (Maxroll tier-1 tie) (got " .. fmt(rcvL, rcrL) .. ")")
+      else
+        check(rcvL == "UPGRADE" and tostring(rcrL):find("decided by " .. drvWord, 1, true) ~= nil,
+          "E. control " .. p.name .. " Prophet vs Wall leveling: today's UPGRADE by " .. drvWord .. " (got " .. fmt(rcvL, rcrL) .. ")")
+      end
     end
   end
 end

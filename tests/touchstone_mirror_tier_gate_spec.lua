@@ -292,8 +292,10 @@ end
 --        margin's named cost (see the header).
 -- ═══════════════════════════════════════════════════════════════
 do
+  -- Use PRIEST.holy (PR #401 preserves Spirit below Healing Power & Intellect;
+  -- Maxroll PALADIN.holy leveling omits Spirit) so the 1.22-to-1 margin stays live.
   local function verdictP(cand, eq, level, pool)
-    local s = { class = "PALADIN", weightsKey = "holy",
+    local s = { class = "PRIEST", weightsKey = "holy",
       level = level, context = "leveling" }
     return V.orderVerdict(cand, eq, s, nil, V.profileFor(s), nil, pool)
   end
