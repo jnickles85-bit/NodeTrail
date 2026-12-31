@@ -303,6 +303,47 @@ do
         "K5b throwing InCombatLockdown fails closed (no propagation call)")
     end
 
+    -- (c) Throwing pkg.InCombat fails closed.
+    _G.InCombatLockdown = function() return false end
+    isoPkg.InCombat = function() error("combat probe failed") end
+    local ddInCombatThrow = isoT.Dropdown(win, {
+      getLabel = function() return "C" end,
+      getOptions = function() return { { value = 1, label = "One" } } end,
+    })
+    if type(ddInCombatThrow) == "table" and type(ddInCombatThrow.menu) == "table" then
+      check((ddInCombatThrow.menu.propagateCalls or 0) == 0,
+        "K5c throwing pkg.InCombat fails closed (no propagation call)")
+    end
+
+    -- (d) Open pending menu is NOT re-armed on PLAYER_REGEN_ENABLED; once
+    -- hidden, PLAYER_REGEN_ENABLED re-arms it and clears pending state.
+    isoPkg.InCombat = function() return false end
+    _G.InCombatLockdown = function() return false end
+    local ddOpen = isoT.Dropdown(win, {
+      getLabel = function() return "D" end,
+      getOptions = function() return { { value = 1, label = "One" } } end,
+    })
+    check(type(ddOpen) == "table" and type(ddOpen.menu) == "table", "K5d premise: menu built")
+    if type(ddOpen) == "table" and type(ddOpen.menu) == "table" then
+      local m = ddOpen.menu
+      C.FireScript(m, "OnKeyDown", "ESCAPE")
+      check(m.propagate == false and (m.propagateCalls or 0) == 2,
+        "K5d premise: Escape turned propagation off and marked menu pending")
+      m:Show()
+      check(m:IsShown() == true, "K5d premise: menu is open when regen fires")
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check(m.propagate == false and (m.propagateCalls or 0) == 2,
+        "K5d open pending menu is NOT re-armed on PLAYER_REGEN_ENABLED")
+      m:Hide()
+      check(not m:IsShown(), "K5d premise: menu is hidden before second regen")
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check(m.propagate == true and (m.propagateCalls or 0) == 3,
+        "K5d hidden pending menu IS re-armed on PLAYER_REGEN_ENABLED")
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check((m.propagateCalls or 0) == 3,
+        "K5d pending entry is cleared after re-arm (no duplicate call)")
+    end
+
     _G.InCombatLockdown = origICL
   end
 end

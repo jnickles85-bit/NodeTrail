@@ -534,9 +534,12 @@ do
     local a = type(d) == "table" and d.healerAuthority or nil
     local wantIgnored = "Armor,Block,SpellDamage,Spirit"
     local wantNote = "Armor, Block, Spell Damage, Spirit not measured for healers"
-    if p.tag == "druid" or p.tag == "holy" then
+    if p.tag == "druid" then
       wantIgnored = "Armor,Block,SpellDamage"
       wantNote = "Armor, Block, Spell Damage not measured for healers"
+    elseif p.tag == "holy" then
+      wantIgnored = "Armor,Block,SpellDamage"
+      wantNote = "Armor, Block, Spell Damage, Spirit regen not measured for healers"
     end
     check(t == "NOT_UPGRADE" and type(a) == "table" and join(a.ignored) == wantIgnored,
       "B. " .. p.name .. ": ignored order is " .. wantIgnored .. " (got "
@@ -853,6 +856,8 @@ local OWNER_IGNORED = "Armor,Block,SpellDamage,Spirit"
 local DRUID_TAIL = " (Armor, Block, Spell Damage not measured for healers)"
 local DRUID_NOTE = "Armor, Block, Spell Damage not measured for healers"
 local DRUID_IGNORED = "Armor,Block,SpellDamage"
+local HOLY_TAIL = " (Armor, Block, Spell Damage, Spirit regen not measured for healers)"
+local HOLY_NOTE = "Armor, Block, Spell Damage, Spirit regen not measured for healers"
 local KHAN_TAIL = " (Armor, Stamina, Agility not measured for healers)"
 local KHAN_NOTE = "Armor, Stamina, Agility not measured for healers"
 local KHAN_IGNORED = "Armor,Stamina,Agility"
@@ -916,6 +921,7 @@ do
       driving = driving, js = js, state = state, ign = ts.ign, note = ts.note, wk = p.key }
   end
   local DRUID_TS = { tail = DRUID_TAIL, ign = DRUID_IGNORED, note = DRUID_NOTE }
+  local HOLY_TS = { tail = HOLY_TAIL, ign = DRUID_IGNORED, note = HOLY_NOTE }
 
   -- §12.1 SHAMAN resto
   runRows(PROFILES[1], {
@@ -972,16 +978,16 @@ do
       ign = RING_IGNORED, note = RING_NOTE, wk = "resto" },
   })
 
-  -- §12.3 PRIEST holy (PRI-01: spPerSpirit throughput leg priced without slope, Spirit dropped from tail)
+  -- §12.3 PRIEST holy (PRI-01: spPerSpirit throughput leg priced without slope, Spirit regen leg disclosed)
   runRows(PROFILES[3], {
     shield(PROFILES[3], "Wall vs Prophet", "leveling", "NOT_UPGRADE",
-      "about even (healing +0.2% · band ±0.1%)", 0.2330, 0.1106, "base heal low", "healing", "SIDEGRADE", "neu", DRUID_TS),
+      "about even (healing +0.2% · band ±0.1%)", 0.2330, 0.1106, "base heal low", "healing", "SIDEGRADE", "neu", HOLY_TS),
     shield(PROFILES[3], "Wall vs Prophet", "dungeon", "NOT_UPGRADE",
-      "net loss (healing -4.1%)", -4.0549, 0.1651, "fight length short", "mana", "NOT_UPGRADE", "neg", DRUID_TS),
+      "net loss (healing -4.1%)", -4.0549, 0.1651, "fight length short", "mana", "NOT_UPGRADE", "neg", HOLY_TS),
     shield(PROFILES[3], "Prophet vs Wall", "leveling", "NOT_UPGRADE",
-      "net loss (healing -0.2%)", -0.2335, 0.1108, "base heal low", "healing", "SIDEGRADE", "neg", DRUID_TS),
+      "net loss (healing -0.2%)", -0.2335, 0.1108, "base heal low", "healing", "SIDEGRADE", "neg", HOLY_TS),
     shield(PROFILES[3], "Prophet vs Wall", "dungeon", "UPGRADE",
-      "healing +4.7%", 4.6910, 0.1163, "base heal low", "mana", "UPGRADE", "pos", DRUID_TS),
+      "healing +4.7%", 4.6910, 0.1163, "base heal low", "mana", "UPGRADE", "pos", HOLY_TS),
     { label = "L48 Mantle Khan vs Pads, dungeon", ctx = "dungeon", lv = 48, slot = "Shoulder", parsed = true,
       cand = KHAN, eq = PADS, tok = "NOT_UPGRADE", clause = "net loss (healing -6.0%)" .. KHAN_TAIL,
       margin = -6.0277, band = 0.1576, src = "base heal low", driving = "mana", js = "NOT_UPGRADE", state = "neg",
@@ -992,9 +998,9 @@ do
       ign = KHAN_IGNORED, note = KHAN_NOTE, wk = "holy" },
     { label = "Spirit 5 vs plain, no slope, leveling", ctx = "leveling", lv = 49, cand = { Spirit = 5 }, eq = {},
       slot = "Shoulder", tok = "UPGRADE",
-      clause = "healing +0.1%",
+      clause = "healing +0.1% (Spirit regen not measured for healers)",
       margin = 0.0833, band = 0.0291, src = "base heal low", driving = "healing", js = "SIDEGRADE", state = "pos",
-      ign = "", wk = "holy" },
+      ign = "", note = "Spirit regen not measured for healers", wk = "holy" },
     { label = "Spirit 10 vs plain, slope 0.10, dungeon", ctx = "dungeon", lv = 49, cand = { Spirit = 10 }, eq = {},
       slot = "Shoulder", tot = { spiritSlopeCasting = 0.10 }, tok = "UPGRADE", clause = "healing +1.3%",
       margin = 1.2654, band = 0.3296, src = "Spirit regen slope high", driving = "mana", js = "UPGRADE", state = "pos",
@@ -1042,8 +1048,8 @@ do
       lvClause = "about even (healing +0.3% · band ±0.1%)" .. OWNER_TAIL },
     { p = PROFILES[2], dgClause = "net loss (healing -4.6%)" .. DRUID_TAIL,
       lvClause = "about even (healing +0.2% · band ±0.1%)" .. DRUID_TAIL },
-    { p = PROFILES[3], dgClause = "net loss (healing -4.7%)" .. DRUID_TAIL,
-      lvClause = "about even (healing +0.2% · band ±0.1%)" .. DRUID_TAIL },
+    { p = PROFILES[3], dgClause = "net loss (healing -4.7%)" .. HOLY_TAIL,
+      lvClause = "about even (healing +0.2% · band ±0.1%)" .. HOLY_TAIL },
     { p = PROFILES[4], dgClause = "net loss (healing -4.6%)" .. OWNER_TAIL,
       lvClause = "about even (healing +0.4% · band ±0.1%)" .. OWNER_TAIL },
   }
@@ -1073,7 +1079,7 @@ do
     local rcvL, rcrL = control(PROPHET_L, WALL_L, sLev, "Off Hand")
     local rav, rar, rad = evaluate(PROPHET_L, WALL_L, sDun, "Off Hand")
     local ravL, rarL = evaluate(PROPHET_L, WALL_L, sLev, "Off Hand")
-    local tail = (i == 2 or i == 3) and DRUID_TAIL or OWNER_TAIL
+    local tail = (i == 2) and DRUID_TAIL or ((i == 3) and HOLY_TAIL or OWNER_TAIL)
     local dgWant = (i == 1 or i == 3) and ("healing +4.7%" .. tail) or ("healing +4.6%" .. tail)
     local lvWant = "net loss (healing -" .. (i == 4 and "0.4%" or ((i == 2 or i == 3) and "0.2%") or "0.3%") .. ")" .. tail
     check(rav == "UPGRADE" and rar == dgWant,
@@ -1295,11 +1301,12 @@ do
           and join(a.ignored) == "",
           "G. DRUID resto " .. ctx .. ": dSpirit preserved -> margin " .. want[2] .. "%, band " .. want[3] .. "%, ignored {}")
       elseif p.tag == "holy" then
-        check(t == "UPGRADE" and c == "healing +0.1%",
-          "G. PRIEST holy Spirit 5 no slope " .. ctx .. ": spPerSpirit-priced healing +0.1%, no tail (PRI-01, got " .. fmt(t, c) .. ")")
+        check(t == "UPGRADE" and c == "healing +0.1% (Spirit regen not measured for healers)",
+          "G. PRIEST holy Spirit 5 no slope " .. ctx .. ": spPerSpirit-priced healing +0.1% + regen note (PRI-01, got " .. fmt(t, c) .. ")")
         check(type(a) == "table" and near(a.margin * 100, 0.0833, 5e-4) and near(a.band * 100, 0.0291, 5e-4)
-          and join(a.ignored) == "",
-          "G. PRIEST holy " .. ctx .. ": dSpirit preserved -> margin 0.0833%, band 0.0291%, ignored {}")
+          and join(a.ignored) == "" and a.ignoredNote == "Spirit regen not measured for healers"
+          and a.spiritRegenUnmeasured == true,
+          "G. PRIEST holy " .. ctx .. ": dSpirit preserved -> margin 0.0833%, band 0.0291%, ignored {}, regen disclosed")
       else
         check(t == "NOT_UPGRADE" and c == "about even (healing +0.0% · band ±0.0%) (Spirit not measured for healers)",
           "G. " .. p.name .. " Spirit 5 no slope " .. ctx .. ": about even + tail (got " .. fmt(t, c) .. ")")
@@ -1333,8 +1340,8 @@ do
       check(t0 == "UPGRADE" and c0 == "healing +0.2%",
         "G. PRIEST holy Spirit 10 slope 0.00 dungeon: dominance UPGRADE +0.2%, no tail (got " .. fmt(t0, c0) .. ")")
       check(type(a0) == "table" and near(a0.margin * 100, 0.1667, 5e-4) and near(a0.band * 100, 0.0583, 5e-4)
-        and #a0.ignored == 0,
-        "G. PRIEST holy slope 0.00: +0.1667% / band 0.0583%, nothing ignored")
+        and #a0.ignored == 0 and a0.spiritRegenUnmeasured == nil,
+        "G. PRIEST holy slope 0.00: +0.1667% / band 0.0583%, nothing ignored, no regen note")
     elseif p.tag == "druid" then
       check(t0 == "UPGRADE" and c0 == "healing +0.1%",
         "G. DRUID resto Spirit 10 slope 0.00 dungeon: dominance UPGRADE +0.1%, no tail (got " .. fmt(t0, c0) .. ")")
@@ -1866,14 +1873,14 @@ do
     { __parsed = true, lines = PADS }, specFor(PROFILES[2], "dungeon", 48), "NOT_UPGRADE",
     "Not an upgrade — net loss (healing -6.0%)" .. KHAN_TAIL)
 
-  -- §7.3 PRIEST holy (PRI-01: Spirit throughput priced without slope)
+  -- §7.3 PRIEST holy (PRI-01: Spirit throughput priced without slope, regen disclosed)
   sLev, sDun = specFor(PROFILES[3], "leveling"), specFor(PROFILES[3], "dungeon")
   exact("H1 Wall vs Prophet leveling", WALL, PROPHET, sLev, "NOT_UPGRADE",
-    "Not an upgrade — about even (healing +0.2% · band ±0.1%)" .. DRUID_TAIL)
+    "Not an upgrade — about even (healing +0.2% · band ±0.1%)" .. HOLY_TAIL)
   exact("H2 Wall vs Prophet dungeon", WALL, PROPHET, sDun, "NOT_UPGRADE",
-    "Not an upgrade — net loss (healing -4.1%)" .. DRUID_TAIL)
+    "Not an upgrade — net loss (healing -4.1%)" .. HOLY_TAIL)
   exact("H3 Prophet vs Wall dungeon", PROPHET, WALL, sDun, "UPGRADE",
-    "Upgrade — healing +4.7%" .. DRUID_TAIL)
+    "Upgrade — healing +4.7%" .. HOLY_TAIL)
   exact("H4 Heal 10 leveling", { Healing = 10 }, {}, sLev, "UPGRADE", "Upgrade — healing +0.7%")
   exact("H5 Crit 1% vs Heal 6 leveling", { Crit = 14 }, { Healing = 6 }, sLev, "NOT_UPGRADE",
     "Not an upgrade — about even (healing +0.0% · band ±0.1%)")
@@ -1885,7 +1892,7 @@ do
   exact("H9 Spirit 10 slope 0.00 dungeon", { Spirit = 10 }, {}, sDun, "UPGRADE",
     "Upgrade — healing +0.2%", ownerTotals({ spiritSlopeCasting = 0.0 }))
   exact("H10 Spirit 5 no slope leveling", { Spirit = 5 }, {}, sLev, "UPGRADE",
-    "Upgrade — healing +0.1%")
+    "Upgrade — healing +0.1% (Spirit regen not measured for healers)")
 
   -- §7.4 PRIEST disc
   sLev, sDun = specFor(PROFILES[4], "leveling"), specFor(PROFILES[4], "dungeon")
@@ -1918,7 +1925,7 @@ do
   c2 = type(c2) == "string" and c2 or ""
   check(c2:find("healing -0.4%", 1, true) ~= nil, "M. the minus inside the percentage is ASCII hyphen-minus")
   check(c2:find("\226\136\146", 1, true) == nil, "M. never the U+2212 trade-off minus")
-  check(c1:sub(-#DRUID_TAIL) == DRUID_TAIL, "M. the ignored tail is last (PRIEST holy drops Spirit per PRI-01)")
+  check(c1:sub(-#HOLY_TAIL) == HOLY_TAIL, "M. the ignored tail is last (PRIEST holy discloses Spirit regen per PRI-01)")
   check(c1:find("%) %(Armor") ~= nil, "M. the clause's band parenthetical closes before the tail")
   for _, w in ipairs({ "Trade-off", "trade-off", "Sidegrade", "Downgrade", "no change" }) do
     check(c1:lower():find(w:lower(), 1, true) == nil, "M. the clause never says " .. w)

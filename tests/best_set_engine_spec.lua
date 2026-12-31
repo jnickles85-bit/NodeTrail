@@ -979,7 +979,7 @@ do
       spec = { class = "WARRIOR", weightsKey = "fury", level = 60, context = "raid" },
       totals = { level = 60, physical = { attackPower = 900, weaponDps = 55, weaponSpeed = 2.4, crit = 25, hit = 6, expertise = 0, haste = 0, level = 60 } },
       wornBySlot = {
-        -- Slot 11 locked because it carries an unmeasured/unreadable stat? Actually force lock via unreadable line + id + Unique-Equipped
+        -- Slot 11 is locked as unreadable_worn (unknown stat line) while carrying a Unique-Equipped item ID.
         [11] = makeItem({ equipSlot = 11, equipLoc = "INVTYPE_FINGER", id = 9901, uniqueEquipped = true,
           lines = { "Alice's Locked Ring", "Unique-Equipped", "Finger", "+500 MysteryStat" } }),
         [12] = makeItem({ equipSlot = 12, equipLoc = "INVTYPE_FINGER", id = 9902, stats = { Strength = 5 } }),
