@@ -2153,6 +2153,18 @@ do
   Win.Toast(groupKey, { kind = "user", direction = "in", playerName = "Alice", text = "hello guild", mention = true }, false)
   check(W.toastPreview:GetText() == "hello guild",
     "C1. a thread title equal to the speaker does not repeat the name (got " .. tostring(W.toastPreview:GetText()) .. ")")
+  -- C1b (#488 nit 9): the comparison must be against the DISPLAYED name,
+  -- not the raw sender string — a BattleTag raw name shows its base on
+  -- the name line, and a title differing only by case is the same name.
+  Win.Toast(groupKey, { kind = "user", direction = "in", playerName = "Alice#1234", text = "hello guild", mention = true }, false)
+  check(W.toastName:GetText() == "Alice", "C1b. the toast name line shows the BattleTag base")
+  check(W.toastPreview:GetText() == "hello guild",
+    "C1b. a thread title equal to the sender's BattleTag base does not repeat the name (got " .. tostring(W.toastPreview:GetText()) .. ")")
+  world.Store.Find(rt.store, groupKey).title = "alice"
+  Win.Toast(groupKey, { kind = "user", direction = "in", playerName = "Alice", text = "hello guild", mention = true }, false)
+  check(W.toastPreview:GetText() == "hello guild",
+    "C1b. a thread title differing only by case does not repeat the name (got " .. tostring(W.toastPreview:GetText()) .. ")")
+  world.Store.Find(rt.store, groupKey).title = "Guild"
   local tPoint, tRel, tRelPoint, tx = toast:GetPoint(1)
   check(tPoint == "RIGHT" and tRel == W.icon and tRelPoint == "LEFT" and tx == -Win.METRICS.TOAST_GAP,
     "the toast sits to the left of a right-edge icon (the reference)")

@@ -64,6 +64,46 @@ local function candidatePatterns(playerName, fullName)
   return out
 end
 
+-- The escape segment starting at `pos` (text:sub(pos, pos) == "|"), or nil
+-- when the pipe does not open a recognised escape: the segment is then
+-- plain text and the caller advances one character.
+local function escapeSegment(text, pos)
+  local c2 = string.sub(text, pos + 1, pos + 1)
+  if c2 == "|" then
+    return string.sub(text, pos, pos + 1), pos + 2
+  end
+  if c2 == "r" then
+    return string.sub(text, pos, pos + 1), pos + 2
+  end
+  if c2 == "H" then
+    -- |H<id>|h<display>|h — the whole link, display text included.
+    local close1 = string.find(text, "|h", pos + 2, true)
+    if close1 == nil then
+      return nil
+    end
+    local close2 = string.find(text, "|h", close1 + 2, true)
+    if close2 == nil then
+      return string.sub(text, pos, close1 + 1), close1 + 2
+    end
+    return string.sub(text, pos, close2 + 1), close2 + 2
+  end
+  if c2 == "c" then
+    local close = string.find(text, "|r", pos + 2, true)
+    if close == nil then
+      return nil
+    end
+    return string.sub(text, pos, close + 1), close + 2
+  end
+  if c2 == "T" then
+    local close = string.find(text, "|t", pos + 2, true)
+    if close == nil then
+      return nil
+    end
+    return string.sub(text, pos, close + 1), close + 2
+  end
+  return nil
+end
+
 -- Next match of one candidate from `pos`. `text` is the original string
 -- and `loweredText` its lowercase: lowering keeps byte positions, so a
 -- match position indexes both. For a bare (first-name) candidate, a hit
@@ -100,14 +140,43 @@ function Mention.Matches(text, playerName, fullName)
   if isSecret(text) or isSecret(playerName) or isSecret(fullName) then
     return false
   end
-  local loweredText = lowerOrNil(text)
-  if loweredText == nil then
+  if lowerOrNil(text) == nil then
     return false
   end
-  for _, candidate in ipairs(candidatePatterns(playerName, fullName)) do
-    local s = findCandidate(text, loweredText, candidate, 1)
-    if s ~= nil then
-      return true
+  local candidates = candidatePatterns(playerName, fullName)
+  if #candidates == 0 then
+    return false
+  end
+  -- #488 nit 7: search PLAIN segments only, tokenised exactly as
+  -- HighlightText paints. The raw text can carry the name inside escape
+  -- sequences — a |Hplayer:<name> link payload, a link's display text,
+  -- a |c...|r span, a |T path — where the visible line never names the
+  -- player. Counting those fired the mention toast/badge for lines the
+  -- highlight could never paint, so the two paths disagreed.
+  local pos = 1
+  while pos <= #text do
+    if string.sub(text, pos, pos) == "|" then
+      local segment, nextPos = escapeSegment(text, pos)
+      if segment ~= nil then
+        pos = nextPos
+      else
+        -- Not an escape: the pipe is plain text (HighlightText keeps it
+        -- verbatim too); step past it and keep scanning.
+        pos = pos + 1
+      end
+    else
+      local nextPipe = string.find(text, "|", pos, true) or (#text + 1)
+      local segment = string.sub(text, pos, nextPipe - 1)
+      local loweredSegment = lowerOrNil(segment)
+      if loweredSegment ~= nil then
+        for _, candidate in ipairs(candidates) do
+          local s = findCandidate(segment, loweredSegment, candidate, 1)
+          if s ~= nil then
+            return true
+          end
+        end
+      end
+      pos = nextPipe
     end
   end
   return false
@@ -166,46 +235,6 @@ local function highlightPlainSegment(segment, loweredSegment, candidates, accent
   end
   out[#out + 1] = string.sub(segment, pos)
   return table.concat(out)
-end
-
--- The escape segment starting at `pos` (text:sub(pos, pos) == "|"), or nil
--- when the pipe does not open a recognised escape: the segment is then
--- plain text and the caller advances one character.
-local function escapeSegment(text, pos)
-  local c2 = string.sub(text, pos + 1, pos + 1)
-  if c2 == "|" then
-    return string.sub(text, pos, pos + 1), pos + 2
-  end
-  if c2 == "r" then
-    return string.sub(text, pos, pos + 1), pos + 2
-  end
-  if c2 == "H" then
-    -- |H<id>|h<display>|h — the whole link, display text included.
-    local close1 = string.find(text, "|h", pos + 2, true)
-    if close1 == nil then
-      return nil
-    end
-    local close2 = string.find(text, "|h", close1 + 2, true)
-    if close2 == nil then
-      return string.sub(text, pos, close1 + 1), close1 + 2
-    end
-    return string.sub(text, pos, close2 + 1), close2 + 2
-  end
-  if c2 == "c" then
-    local close = string.find(text, "|r", pos + 2, true)
-    if close == nil then
-      return nil
-    end
-    return string.sub(text, pos, close + 1), close + 2
-  end
-  if c2 == "T" then
-    local close = string.find(text, "|t", pos + 2, true)
-    if close == nil then
-      return nil
-    end
-    return string.sub(text, pos, close + 1), close + 2
-  end
-  return nil
 end
 
 function Mention.HighlightText(text, playerName, accentHex, fullName)

@@ -214,6 +214,12 @@ check(Moderation.IsBlocked(rtB, "BN::eve#55") ~= nil, "B2. the forever block sti
 check(Moderation.Unblock(rtB, "BN::eve#55") == true, "B2. unblock removes the entry")
 check(Moderation.IsBlocked(rtB, "BN::eve#55") == nil, "B2. the player is no longer blocked")
 
+check(Moderation.Unblock(rtB, "BN::eve#55") == false, "B2. a second unblock is a no-op")
+eq(#Moderation.Blocks(rtB), 1, "B2. the Blocks list carries the one live block")
+check(Moderation.BlockLabel(weekRec, clockB.now):find("Carl", 1, true) ~= nil, "B2. the label names the player")
+check(Moderation.BlockLabel(weekRec, clockB.now):find("days left", 1, true) ~= nil, "B2. the label says how long is left")
+check(Moderation.BlockLabel(foreverRec, clockB.now):find("forever", 1, true) ~= nil, "B2. the forever label says forever")
+
 -- ── B3: a lapsed Battle.net block stops answering at once ───────────────────
 -- Hark's HOLD of d6cc266: the speaker gate's characterName loop and Blocks()
 -- never checked expiresAt, and PruneBlocks only sweeps on a 30 s bucket, so
@@ -237,12 +243,6 @@ clockL.now = lapseRec.expiresAt + 5
 check(Moderation.IsSpeakerBlocked(rtL, "Bob") == nil,
   "B3. five seconds after expiry the speaker is no longer blocked")
 eq(#Moderation.Blocks(rtL), 0, "B3. five seconds after expiry Blocks() is empty")
-check(Moderation.Unblock(rtB, "BN::eve#55") == false, "B2. a second unblock is a no-op")
-eq(#Moderation.Blocks(rtB), 1, "B2. the Blocks list carries the one live block")
-check(Moderation.BlockLabel(weekRec, clockB.now):find("Carl", 1, true) ~= nil, "B2. the label names the player")
-check(Moderation.BlockLabel(weekRec, clockB.now):find("days left", 1, true) ~= nil, "B2. the label says how long is left")
-check(Moderation.BlockLabel(foreverRec, clockB.now):find("forever", 1, true) ~= nil, "B2. the forever label says forever")
-
 -- ── B3: blocked whisper dropped at ingest ───────────────────────────────────
 local rtDrop, clockDrop = makeRt()
 trackAlerts(rtDrop)

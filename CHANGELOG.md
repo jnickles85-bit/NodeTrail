@@ -108,6 +108,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 - **Proof Inspector — `Bindings.xml` is out of `MightiePack.toc` again (reverts #438; R-01 was a false positive).** #438 listed `MightiePack/Bindings.xml` in `MightiePack/MightiePack.toc` on the premise that the client only loads XML named in the TOC. That premise was wrong: a TOC-listed `.xml` is parsed as UI XML, and `<Binding>` is not a UI element, so the client errored on every load (`Bindings.xml:2 Unrecognized XML: Binding`, plus `Unrecognized XML attribute: name` / `header`). `Bindings.xml` is auto-loaded by name — same shape as TradeSkillMaster's root `Bindings.xml`, which is not in its TOC and whose Key Bindings section appears fine — so it must NOT be a TOC entry. The line is removed; `tests/umbrella_spec.lua` pins `ErrorHandler.lua` #1 / `Core.lua` #2 / `Modules.lua` #3 again, and `tests/proof_inspector_entries_spec.lua` now pins `Bindings.xml` as ABSENT from the TOC. The #438 harness change (TOC loaders skipping non-`.lua` entries) is kept.
 
+### Changed
+
+- **Whispers — the incoming-whisper sound setting was renamed in saved settings (`requestSound` → `incomingSound`; IMP-03 in PR #488; #488 nit 10).** On the first run of the newer build the saved value carries over automatically and the legacy key is removed, so no player action is needed. The migration is **one-way**: a build old enough to read only `requestSound` will not find the choice after the rename and falls back to the default sound until the newer build runs again.
+
 ## [0.4.46] - 2026-12-27
 
 ### Added
