@@ -67,6 +67,7 @@ function H.NewRuntime(W, opts)
     characterState = character,
     localProfileId = opts.localProfileId or "tester-realm",
     localPlayerName = opts.localPlayerName or "Tester",
+    localPlayerFullName = opts.localPlayerFullName,
     localPlayerClassTag = opts.localPlayerClassTag or "MAGE",
     now = opts.now or function()
       return clock.now

@@ -1479,16 +1479,37 @@ local function reactionsOf(message)
 end
 
 -- The reaction line's text: "♥ Alice  ★ You", aligned to the bubble's side.
+-- The local player's own reaction renders as "You" (matching the
+-- storage identity: full name when known, else the first name); a
+-- peer's reaction keeps the sender name — including a peer who
+-- shares the local player's first name.
+local function isOwnReactionSender(sender)
+  local rt = type(W) == "table" and W.rt or nil
+  if type(rt) ~= "table" or type(sender) ~= "string" then
+    return false
+  end
+  local own = type(rt.localPlayerFullName) == "string" and rt.localPlayerFullName ~= ""
+    and rt.localPlayerFullName or rt.localPlayerName
+  if type(own) ~= "string" then
+    return false
+  end
+  local okA, a = pcall(string.lower, (string.gsub(sender, "^%s+", ""):gsub("%s+$", "")))
+  local okB, b = pcall(string.lower, (string.gsub(own, "^%s+", ""):gsub("%s+$", "")))
+  return okA and okB and b ~= "" and a == b
+end
+
 local function reactionsText(reactions)
   if type(reactions) ~= "table" or #reactions == 0 then
     return nil
   end
   local parts = {}
   for _, reaction in ipairs(reactions) do
-    parts[#parts + 1] = reaction.text .. " " .. reaction.sender
+    local label = isOwnReactionSender(reaction.sender) and "You" or reaction.sender
+    parts[#parts + 1] = reaction.text .. " " .. label
   end
   return table.concat(parts, "  ")
 end
+Win.ReactionsText = reactionsText
 
 function Win.TranscriptRows(conversation, clashes)
   local rows = {}
@@ -3753,8 +3774,9 @@ function Win.ApplyReaction(key, messageId, emojiKey, wireId)
   end
   -- Local-only fallback: name by wireId when we have one (Comm matches
   -- wire-first), else by the local id — which Comm accepts only for a
-  -- stored message with no wireId at all.
-  local applied = commCall("ApplyReaction", rt, key, wireId or messageId, "set", emojiKey, rt.localPlayerName)
+  -- stored message with no wireId at all. Stored under the local
+  -- identity (full name when known), never a bare first-name guess.
+  local applied = commCall("ApplyLocalReaction", rt, key, wireId or messageId, "set", emojiKey)
   if applied == true then
     Win.RequestRefresh("window")
     return true
@@ -5439,7 +5461,7 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     local function byte(v)
       return string.format("%02x", math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5))
     end
-    text = W.Mention.HighlightText(text, W.rt.localPlayerName, byte(ar) .. byte(ag) .. byte(ab))
+    text = W.Mention.HighlightText(text, W.rt.localPlayerName, byte(ar) .. byte(ag) .. byte(ab), W.rt.localPlayerFullName)
   end
   local bubbleHeight = 0
   if type(bubble) == "table" and type(textFs) == "table" then

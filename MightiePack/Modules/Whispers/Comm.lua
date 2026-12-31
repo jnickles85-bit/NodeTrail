@@ -200,7 +200,31 @@ local function isEmojiKey(value)
 end
 
 local function isSenderToken(value)
-  return isToken(value, 48, "^[%w%#_%-]+$")
+  -- B-04: WoW Forever names are "First Surname", so the sender field
+  -- carries a space. Admit any trimmed 1..48-byte string that is not
+  -- the `|` frame delimiter and holds no control character (Neon's
+  -- shape, `^[^|%c]+$`, after trim); the broader pattern also admits
+  -- accented UTF-8 names that Lua 5.1 `%w` would reject. The other
+  -- isToken validators stay ASCII-strict — only senders widen.
+  if type(value) ~= "string" then
+    return false
+  end
+  local trimmed = (string.gsub(value, "^%s+", ""):gsub("%s+$", ""))
+  if trimmed == "" or #trimmed > 48 then
+    return false
+  end
+  return string.match(trimmed, "^[^|%c]+$") ~= nil
+end
+
+local function trimName(value)
+  if type(value) ~= "string" then
+    return nil
+  end
+  local trimmed = (string.gsub(value, "^%s+", ""):gsub("%s+$", ""))
+  if trimmed == "" then
+    return nil
+  end
+  return trimmed
 end
 
 -- ── Text fingerprints ───────────────────────────────────────────────────────
@@ -273,6 +297,9 @@ function Comm.EncodeReaction(operation, messageId, emojiKey, sender)
   if not isMessageId(messageId) or not isEmojiKey(emojiKey) or not isSenderToken(sender) then
     return nil
   end
+  -- The wire carries the trimmed sender: padded input still decodes
+  -- to the same name, and no receiver has to re-trim to key on it.
+  sender = trimName(sender)
   local payload = table.concat({ Comm.VERSION, "R", code, messageId, emojiKey, sender }, "|")
   if #payload > Comm.MAX_PAYLOAD_BYTES then
     return nil
@@ -1118,9 +1145,27 @@ local function findReactionTarget(conversation, messageId)
   return nil
 end
 
--- Stored on the message itself (message.reactions[sender] = emojiKey), so the
--- reaction travels with the conversation record.
-function Comm.ApplyReaction(rt, key, messageId, operation, emojiKey, sender)
+-- The local player's reaction identity: the full "First Surname"
+-- display name when the client provides one (rt.localPlayerFullName,
+-- from UnitFullName("player")), else the first name
+-- (rt.localPlayerName, from UnitName("player")). A full name keys
+-- the local reaction apart from a peer who shares the first name.
+local function localReactionSender(rt)
+  local full = type(rt) == "table" and trimName(rt.localPlayerFullName) or nil
+  if full ~= nil and isSenderToken(full) then
+    return full
+  end
+  return type(rt) == "table" and rt.localPlayerName or nil
+end
+Comm.LocalReactionSender = localReactionSender
+
+-- The stored write behind every reaction: message.reactions[storageKey]
+-- = emojiKey, so the reaction travels with the conversation record.
+-- `storageKey` is decided by the caller (wire sender for a direct
+-- ApplyReaction; the thread's display name for an incoming frame,
+-- whose reactor IS the peer on that thread; the local identity for
+-- ApplyLocalReaction) — this function only stores and toggles.
+local function applyReactionStored(rt, key, messageId, operation, emojiKey, storageKey)
   if type(rt) ~= "table" or key == nil or type(rt.store) ~= "table" then
     return false
   end
@@ -1130,7 +1175,7 @@ function Comm.ApplyReaction(rt, key, messageId, operation, emojiKey, sender)
   if not receiptsAllowed(rt) then
     return false
   end
-  if not isMessageId(messageId) or not isSenderToken(sender) then
+  if not isMessageId(messageId) or type(storageKey) ~= "string" or storageKey == "" then
     return false
   end
   local message = findReactionTarget(Store.Find(rt.store, key), messageId)
@@ -1138,12 +1183,12 @@ function Comm.ApplyReaction(rt, key, messageId, operation, emojiKey, sender)
     return false
   end
   local reactions = type(message.reactions) == "table" and message.reactions or nil
-  local existing = reactions ~= nil and reactions[sender] or nil
+  local existing = reactions ~= nil and reactions[storageKey] or nil
   if operation == "remove" then
     if existing == nil then
       return false
     end
-    reactions[sender] = nil
+    reactions[storageKey] = nil
     if next(reactions) == nil then
       message.reactions = nil
     end
@@ -1159,8 +1204,27 @@ function Comm.ApplyReaction(rt, key, messageId, operation, emojiKey, sender)
     reactions = {}
     message.reactions = reactions
   end
-  reactions[sender] = emojiKey
+  reactions[storageKey] = emojiKey
   return true
+end
+
+-- Wire-facing apply: the frame's sender field is the storage key
+-- (trimmed). Kept for callers holding a decoded frame directly.
+function Comm.ApplyReaction(rt, key, messageId, operation, emojiKey, sender)
+  if not isSenderToken(sender) then
+    return false
+  end
+  return applyReactionStored(rt, key, messageId, operation, emojiKey, trimName(sender))
+end
+
+-- Local-only apply (the Window fallback when no wire reaction went
+-- out): stored under the local identity, full name when available.
+function Comm.ApplyLocalReaction(rt, key, messageId, operation, emojiKey)
+  local sender = localReactionSender(rt)
+  if not isSenderToken(sender) then
+    return false
+  end
+  return applyReactionStored(rt, key, messageId, operation, emojiKey, trimName(sender))
 end
 
 function Comm.SendReaction(rt, key, messageId, emojiKey, operation)
@@ -1180,8 +1244,13 @@ function Comm.SendReaction(rt, key, messageId, emojiKey, operation)
   if type(message) ~= "table" or not isWireId(message.wireId) then
     return false
   end
-  local sender = rt.localPlayerName
-  local payload = Comm.EncodeReaction(operation, message.wireId, emojiKey, sender)
+  -- The wire sender is the FIRST name only: a peer still on main runs an
+  -- isSenderToken that rejects any sender containing a space, so a
+  -- full-name sender is dropped there as malformed. New receivers key an
+  -- incoming reaction by the thread's displayName, so the first name
+  -- loses nothing; the local copy is stored under the full-name identity
+  -- by ApplyLocalReaction below.
+  local payload = Comm.EncodeReaction(operation, message.wireId, emojiKey, rt.localPlayerName)
   if payload == nil then
     return false
   end
@@ -1196,7 +1265,7 @@ function Comm.SendReaction(rt, key, messageId, emojiKey, operation)
   if not Comm.Send(rt, key, payload) then
     return false
   end
-  Comm.ApplyReaction(rt, key, message.wireId, operation, emojiKey, sender)
+  Comm.ApplyLocalReaction(rt, key, message.wireId, operation, emojiKey)
   return true
 end
 
@@ -1537,7 +1606,11 @@ local function resolveConversationKey(rt, senderName)
       return resolved
     end
   end
-  return canonical
+  -- Fail closed: an unresolvable sender gets nil, so HandleAddonEvent
+  -- bumps unresolvedSender and no phantom presence / typing entry is
+  -- created under a guessed key. (Returning `canonical` here made a
+  -- first-name-only sender silently swallowed.)
+  return nil
 end
 
 -- A Battle.net addon message names a game account id: find the thread whose
@@ -1617,7 +1690,18 @@ function Comm.HandleMessage(rt, key, message, now)
   elseif message.type == "seen" then
     Comm.MarkSeen(rt, key, message.wireId, now)
   elseif message.type == "reaction" then
-    Comm.ApplyReaction(rt, key, message.messageId, message.operation, message.key, message.sender)
+    -- An incoming frame arrives on the reactor's thread (sender
+    -- argument -> key), so the reactor IS this thread's peer: key
+    -- the reaction by the thread's display name ("First Surname"),
+    -- not by the wire sender field. An old peer that sends only its
+    -- first name ("Alice") then cannot overwrite or clear the
+    -- reaction of "Alice Smith" vs "Alice Jones" — each thread owns
+    -- its own slot. The wire field is still validated at Decode.
+    local conversation = Store.Find(rt.store, key)
+    local storageKey = type(conversation) == "table"
+      and type(conversation.displayName) == "string" and conversation.displayName ~= ""
+      and conversation.displayName or message.sender
+    applyReactionStored(rt, key, message.messageId, message.operation, message.key, storageKey)
   end
   if type(rt.scheduleRefresh) == "function" then
     pcall(rt.scheduleRefresh, "comm")

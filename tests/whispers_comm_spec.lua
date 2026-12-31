@@ -500,10 +500,12 @@ do
   check(deliver(rt, "1|R|S|missing-id|joy|Alice", "Alice") == true, "C4: an unknown message id is accepted")
   check(message.reactions["Alice"] == nil, "C4: an unknown message id stores nothing")
 
-  -- Malformed payloads: no state change, never an error.
+  -- Malformed payloads: no state change, never an error. (A spaced
+  -- sender is NOT malformed any more — B-04: "Al ice" is a
+  -- "First Surname" token; see whispers_names_spec N1/N1b.)
   local sentBefore = #api.sent
   for _, garbage in ipairs({ "1|R|S|msg-wire-1||Alice", "1|R|S|msg-wire-1|joy", "1|R|Q|msg-wire-1|joy|Alice",
-    "1|R|S|msg-wire-1|joy|Al ice", "9|R|S|msg-wire-1|joy|Alice", "1|R|S|msg-wire-1|joy|Alice|x" }) do
+    "1|R|S|msg-wire-1|joy|Al|ice", "9|R|S|msg-wire-1|joy|Alice", "1|R|S|msg-wire-1|joy|Alice|x" }) do
     local ok, result = pcall(deliver, rt, garbage, "Alice")
     check(ok and result == false, "C4: malformed reaction ignored: " .. garbage)
   end
