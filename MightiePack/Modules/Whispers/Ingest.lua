@@ -1462,7 +1462,13 @@ function Ingest.Dispatch(rt, eventName, ...)
     return Ingest.HandleEvent(rt, eventName, unpack(args, 1, args.n))
   end, reportError))
   if ok then
-    rt.ingestErrorCount = 0
+    -- #486 note 8: the BN friend events are no-op successes (guid-map
+    -- invalidation only, HandlePayload) — they do not reset the count.
+    -- Counting one as a recovery let routine friend traffic (a friend
+    -- coming online between two errors) defeat the failsafe entirely.
+    if eventName ~= "BN_FRIEND_INFO_CHANGED" and eventName ~= "BN_FRIEND_ACCOUNT_ONLINE" then
+      rt.ingestErrorCount = 0
+    end
     return unpack(results, 1, results.n)
   end
   rt.ingestErrorCount = (tonumber(rt.ingestErrorCount) or 0) + 1

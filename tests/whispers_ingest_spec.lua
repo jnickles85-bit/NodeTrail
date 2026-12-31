@@ -378,8 +378,28 @@ check(afterTrip, "the failsafe message says whispers are shown again until /relo
 rtSafe.alertIncoming = nil
 local afterConv = Ingest.HandlePayload(rtSafe, "CHAT_MSG_WHISPER", { text = "still stores", playerName = "Bob", lineID = 93, guid = "Player-1-2" })
 check(afterConv ~= nil, "the store keeps recording after the failsafe trips")
+
 check(Store.Find(rtSafe.store, "wow::WOW::bob") ~= nil, "the post-failsafe line is in the store")
 check(Filters.AreRegistered() == false, "hiding stays off after the failsafe")
+
+-- ── G10b: friend events do not reset the error count (#486 note 8) ─────────
+-- BN_FRIEND_* events are no-op successes (guid-map invalidation only).
+-- Counting one as a recovery let routine friend traffic defeat the
+-- 3-consecutive-errors failsafe: error, error, friend online, error
+-- never tripped.
+local rtFriend = H.NewRuntime(W, { settings = { hideFromDefaultChat = true } })
+Filters.Sync(rtFriend)
+rtFriend.alertIncoming = function()
+  error("ingest blew up")
+end
+Ingest.Dispatch(rtFriend, "CHAT_MSG_WHISPER", whisperArgs("one", "Bob", 90, "Player-1-2"))
+Ingest.Dispatch(rtFriend, "CHAT_MSG_WHISPER", whisperArgs("two", "Bob", 91, "Player-1-2"))
+check(rtFriend.filtersDisabled ~= true, "G10b: two errors, failsafe not yet tripped")
+Ingest.Dispatch(rtFriend, "BN_FRIEND_ACCOUNT_ONLINE")
+check(rtFriend.filtersDisabled ~= true, "G10b: the friend event itself trips nothing")
+Ingest.Dispatch(rtFriend, "CHAT_MSG_WHISPER", whisperArgs("three", "Bob", 92, "Player-1-2"))
+check(rtFriend.filtersDisabled == true, "G10b: the third error trips the failsafe despite the friend event in between")
+rtFriend.alertIncoming = nil
 
 -- Consecutive: a success resets the count (2 errors + success + 2 errors = no trip).
 local rtReset = H.NewRuntime(W, { settings = { hideFromDefaultChat = true } })
