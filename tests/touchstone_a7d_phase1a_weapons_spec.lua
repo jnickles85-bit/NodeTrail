@@ -567,9 +567,11 @@ do
   local tot60 = physTotals(60, 1100, 40, 1.8)
   local rogFast = makeSwordLines("Fast Combat Sword", "Main Hand", 58, 86, 1.8)  -- 40.0 DPS
   local rogSlow = makeSwordLines("Slow Combat Sword", "Main Hand", 83, 125, 2.6) -- 40.0 DPS
+  -- Re-baselined (PR 5b): combat poisonShare = 0.18 + ohPenalty = 0.75 scales
+  -- weapon swap margin to +2.3% (was +2.804%).
   local vRog, rRog, dRog = V.compareWeapon(rogSlow, rogFast, true, spRog, true, nil, nil, tot60)
   check(vRog == "UPGRADE" and type(dRog) == "table" and type(dRog.physicalAuthority) == "table"
-      and dRog.physicalAuthority.margin > 0.025,
+      and dRog.physicalAuthority.margin > 0.020,
     "4c. L60 Combat Rogue slower 2.6s sword beats faster 1.8s of equal DPS (got " .. fmt(vRog, rRog) .. ")")
 
   local jRogSame = P.judge(
@@ -750,7 +752,7 @@ do
 
   -- 5d. Forever physics: Aimed Shot rank flats & Multi-Shot 0 flat & speed preference by level.
   eq(P.aimedShotFlat(19), 0,   "5d. aimedShotFlat(19)")
-  eq(P.aimedShotFlat(20), 40,  "5d. aimedShotFlat(20)")
+  eq(P.aimedShotFlat(20), 42,  "5d. aimedShotFlat(20)")
   eq(P.aimedShotFlat(28), 70,  "5d. aimedShotFlat(28)")
   eq(P.aimedShotFlat(36), 115, "5d. aimedShotFlat(36)")
   eq(P.aimedShotFlat(44), 185, "5d. aimedShotFlat(44)")
@@ -1016,7 +1018,8 @@ do
     check(tTok == nil and tDet == nil and type(tFb) == "table" and tFb.cause == "moves_unpriced",
       "7d. Prot Warrior TA.decide refuses " .. badWord .. " (got cause=" .. tostring(tFb and tFb.cause) .. ")")
   end
-  for _, badWord in ipairs({ "WeaponSkill", "WandDps", "RangedDps", "Frobnitz" }) do
+  -- C1-12: WeaponSkill moved from WEAPON_WORDS to UNMEASURED_ORDER (ignored & named, not refused).
+  for _, badWord in ipairs({ "WandDps", "RangedDps", "Frobnitz" }) do
     local pTok, _, pDet, pFb = PA.decide(
       { WeaponDps = 45, WeaponSpeed = 2.6, [badWord] = 5 },
       { WeaponDps = 40, WeaponSpeed = 2.6 },
@@ -1025,6 +1028,16 @@ do
     check(pTok == nil and pDet == nil and type(pFb) == "table" and pFb.cause == "moves_unpriced",
       "7d. Combat Rogue PA.decide refuses " .. badWord .. " (got cause=" .. tostring(pFb and pFb.cause) .. ")")
   end
+  do
+    local pTok, _, pDet = PA.decide(
+      { WeaponDps = 45, WeaponSpeed = 2.6, WeaponSkill = 5 },
+      { WeaponDps = 40, WeaponSpeed = 2.6 },
+      spRog, tot60, "main hand"
+    )
+    local ign = type(pDet) == "table" and type(pDet.physicalAuthority) == "table" and pDet.physicalAuthority.ignored or {}
+    check(pTok ~= nil and ign[1] == "WeaponSkill",
+      "7d. Combat Rogue PA.decide names WeaponSkill unmeasured (C1-12)")
+  end
 
   local procSword = makeSwordLines("Proc Sword", "Main Hand", 80, 120, 2.4, "Chance on hit: Deals 45 shadow damage.")
   local plainSword = makeSwordLines("Plain Sword", "Main Hand", 60, 90, 2.4)
@@ -1032,12 +1045,15 @@ do
   check(not (type(dProc) == "table" and type(dProc.physicalAuthority) == "table"),
     "7d. On-hit proc weapon stays off physicalAuthority in compareWeapon")
 
+  -- C1-12: WeaponSkill is now unmeasured-named on physicalAuthority.
   local _, _, dSkill = V.compareWeapon(
     makeSwordLines("Skill Sword", "Main Hand", 80, 120, 2.4, "+5 Sword Skill"),
     plainSword, true, spRog, true, nil, nil, tot60
   )
-  check(not (type(dSkill) == "table" and type(dSkill.physicalAuthority) == "table"),
-    "7d. WeaponSkill weapon stays off physicalAuthority in compareWeapon")
+  check(type(dSkill) == "table" and type(dSkill.physicalAuthority) == "table"
+      and type(dSkill.physicalAuthority.ignored) == "table"
+      and dSkill.physicalAuthority.ignored[1] == "WeaponSkill",
+    "7d. WeaponSkill weapon is answered with WeaponSkill named unmeasured (C1-12)")
 
   local _, _, dUnknown = V.compareWeapon(
     makeSwordLines("Mystery Sword", "Main Hand", 80, 120, 2.4, "+10 Frobnitz"),

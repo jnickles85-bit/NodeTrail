@@ -383,7 +383,7 @@ do
     { spec = physSpec("ROGUE",   "subtlety"),      bow = true,  gun = true,  crossbow = true,  thrown = true,  ranged = false, label = "ROGUE subtlety" },
     { spec = physSpec("HUNTER",  "beast_mastery"), bow = true,  gun = true,  crossbow = true,  thrown = false, ranged = true,  label = "HUNTER bm" },
     { spec = physSpec("HUNTER",  "marksmanship"),  bow = true,  gun = true,  crossbow = true,  thrown = false, ranged = true,  label = "HUNTER mm" },
-    { spec = physSpec("HUNTER",  "survival"),      bow = true,  gun = true,  crossbow = true,  thrown = false, ranged = true,  label = "HUNTER sv" },
+    { spec = physSpec("HUNTER",  "survival"),      bow = true,  gun = true,  crossbow = true,  thrown = true,  ranged = false, label = "HUNTER sv" },
     { spec = physSpec("PALADIN", "ret"),           bow = false, gun = false, crossbow = false, thrown = false, ranged = false, label = "PALADIN ret" },
     { spec = physSpec("SHAMAN",  "enhancement"),   bow = false, gun = false, crossbow = false, thrown = false, ranged = false, label = "SHAMAN enhancement" },
     { spec = physSpec("DRUID",   "feral_cat"),     bow = false, gun = false, crossbow = false, thrown = false, ranged = false, label = "DRUID feral_cat" },
@@ -424,7 +424,7 @@ do
       eq(P.wordClass("WeaponDps",   prof, mode), "zero",       "2b. " .. sp.weightsKey .. " WeaponDps == zero")
       eq(P.wordClass("RangedDps",   prof, mode), "zero",       "2b. " .. sp.weightsKey .. " RangedDps == zero")
       eq(P.wordClass("WeaponSpeed", prof, mode), "zero",       "2b. " .. sp.weightsKey .. " WeaponSpeed == zero")
-      eq(P.wordClass("WeaponSkill", prof, mode), "refused",    "2b. " .. sp.weightsKey .. " WeaponSkill == refused")
+      eq(P.wordClass("WeaponSkill", prof, mode), "unmeasured", "2b. " .. sp.weightsKey .. " WeaponSkill == unmeasured (C1-12)")
       eq(P.wordClass("WandDps",     prof, mode), "refused",    "2b. " .. sp.weightsKey .. " WandDps == refused")
       eq(P.wordClass("Frobnitz",    prof, mode), "refused",    "2b. " .. sp.weightsKey .. " Frobnitz == refused")
       eq(P.wordClass("Agility",     prof, mode), "priced",     "2b. " .. sp.weightsKey .. " Agility == priced")

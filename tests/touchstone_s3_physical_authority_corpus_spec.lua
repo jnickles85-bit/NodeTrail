@@ -317,7 +317,9 @@ end
 -- rogue 11, BM 8 leveling & 10 dungeon/raid, survival 17; marksmanship
 -- re-pinned Dec 20, 2026 for the Careful Aim repricing (Intellect priced for
 -- MM): 6 leveling & 8 dungeon/raid, total moved 389 -> 383).
--- Re-pinned Batch 2 (Maxroll Dec 2026 leveling).
+-- Re-pinned Batch 3 PR 5b (C1-12 WeaponSkill unmeasured: 32 answered / 1 fallback
+-- per profile/context; B3-12 BM apPerInt=1.0; C1-1 Rogue 3-spec split + poison;
+-- C1-3 Survival melee/DW + BM pet band).
 local PINNED = {
   arms = {
     leveling = { moved = 16, legacy = 1, tu = 2, un = 3, tn = 5, nu = 6 },
@@ -331,8 +333,8 @@ local PINNED = {
   },
   ret = {
     leveling = { moved = 12, legacy = 2, tu = 1, un = 3, tn = 3, nu = 5 },
-    dungeon  = { moved = 11, legacy = 6, tu = 1, un = 4, tn = 6, nu = 0 },
-    raid     = { moved = 11, legacy = 6, tu = 1, un = 4, tn = 6, nu = 0 },
+    dungeon  = { moved = 12, legacy = 6, tu = 1, un = 5, tn = 6, nu = 0 },
+    raid     = { moved = 12, legacy = 6, tu = 1, un = 5, tn = 6, nu = 0 },
   },
   enhancement = {
     leveling = { moved = 12, legacy = 2, tu = 0, un = 4, tn = 4, nu = 4 },
@@ -346,8 +348,8 @@ local PINNED = {
   },
   assassination = {
     leveling = { moved = 11, legacy = 0, tu = 0, un = 6, tn = 0, nu = 5 },
-    dungeon  = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
-    raid     = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
+    dungeon  = { moved = 12, legacy = 6, tu = 2, un = 5, tn = 5 },
+    raid     = { moved = 12, legacy = 6, tu = 2, un = 5, tn = 5 },
   },
   combat = {
     leveling = { moved = 11, legacy = 0, tu = 0, un = 6, tn = 0, nu = 5 },
@@ -357,12 +359,12 @@ local PINNED = {
   subtlety = {
     leveling = { moved = 11, legacy = 0, tu = 0, un = 6, tn = 0, nu = 5 },
     dungeon  = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
-    raid     = { moved = 11, legacy = 6, tu = 2, un = 4, tn = 5 },
+    raid     = { moved = 11, legacy = 6, tu = 3, un = 4, tn = 4 },
   },
   beast_mastery = {
-    leveling = { moved = 12, legacy = 0, tu = 1, un = 3, tn = 1, nu = 7 },
-    dungeon  = { moved = 10, legacy = 1, tu = 2, un = 6, tn = 2 },
-    raid     = { moved = 10, legacy = 1, tu = 2, un = 6, tn = 2 },
+    leveling = { moved = 12, legacy = 0, tu = 1, un = 2, tn = 1, nu = 8 },
+    dungeon  = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
+    raid     = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
   },
   marksmanship = {
     leveling = { moved = 12, legacy = 0, tu = 1, un = 2, tn = 1, nu = 8 },
@@ -370,9 +372,9 @@ local PINNED = {
     raid     = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
   },
   survival = {
-    leveling = { moved = 18, legacy = 1, tu = 2, un = 7, tn = 2, nu = 7 },
-    dungeon  = { moved = 17, legacy = 6, tu = 4, un = 9, tn = 4 },
-    raid     = { moved = 17, legacy = 6, tu = 4, un = 9, tn = 4 },
+    leveling = { moved = 14, legacy = 1, tu = 2, un = 3, tn = 3, nu = 6 },
+    dungeon  = { moved = 14, legacy = 6, tu = 3, un = 5, tn = 6 },
+    raid     = { moved = 14, legacy = 6, tu = 3, un = 5, tn = 6 },
   },
 }
 local ALL = { total = 0, answered = 0, fallback = 0, moved = 0, legacy = 0 }
@@ -389,10 +391,10 @@ for _, prof in ipairs(PROFILES) do
     ALL.moved = ALL.moved + t.moved
     ALL.legacy = ALL.legacy + t.legacy
     check(t.total == 33, "N. " .. key .. " " .. ctx .. ": 33 fixtures (got " .. t.total .. ")")
-    check(t.answered == 31 and t.fallback == 2,
-      "N. " .. key .. " " .. ctx .. ": 31 answered / 2 fallback (got " .. t.answered .. "/" .. t.fallback .. ")")
-    check(t.fbCause.moves_nothing == 1 and t.fbCause.moves_unpriced == 1,
-      "N. " .. key .. " " .. ctx .. ": the two fallbacks are plain-vs-plain (moves_nothing) and the sword-skill glove (moves_unpriced) (got "
+    check(t.answered == 32 and t.fallback == 1,
+      "N. " .. key .. " " .. ctx .. ": 32 answered / 1 fallback (got " .. t.answered .. "/" .. t.fallback .. ")")
+    check(t.fbCause.moves_nothing == 1 and (t.fbCause.moves_unpriced or 0) == 0,
+      "N. " .. key .. " " .. ctx .. ": the single fallback is plain-vs-plain (moves_nothing) (got "
         .. transText(t.fbCause) .. ")")
     check(p ~= nil and t.moved == p.moved, "N. " .. key .. " " .. ctx .. ": moved " .. tostring(p and p.moved)
       .. " (got " .. t.moved .. ")")
@@ -406,10 +408,10 @@ for _, prof in ipairs(PROFILES) do
   end
 end
 check(ALL.total == 1089, "the corpus ran 33 x 3 x 11 = 1089 runs (got " .. ALL.total .. ")")
-check(ALL.answered == 1023 and ALL.fallback == 66,
-  "1023 of 1089 runs answered (93.9%), 66 fallback (6.1%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
-check(ALL.moved == 396 and ALL.legacy == 117,
-  "396 token moves and 117 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
+check(ALL.answered == 1056 and ALL.fallback == 33,
+  "1056 of 1089 runs answered (97.0%), 33 fallback (3.0%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
+check(ALL.moved == 386 and ALL.legacy == 117,
+  "386 token moves and 117 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
 print(string.format("  ALL      total %d  answered %d  fallback %d  moved %d  legacy %d", ALL.total,
   ALL.answered, ALL.fallback, ALL.moved, ALL.legacy))
 
@@ -453,9 +455,9 @@ local REAL = {
   },
   beast_mastery = {
     khan = { ctrl = "TRADE_OFF", auth = "UPGRADE",
-      reason = "physical DPS +3.2% (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
+      reason = "physical DPS +1.8% (Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
     ring = { ctrl = "UPGRADE", auth = "UPGRADE",
-      reason = "physical DPS +1.8% (Stamina, Healing, Spell Damage not measured for physical DPS)" },
+      reason = "physical DPS +1.6% (Stamina, Healing, Spell Damage not measured for physical DPS)" },
   },
 }
 local REAL_LABELS = {
@@ -507,11 +509,9 @@ for _, prof in ipairs(PROFILES) do
       "F. " .. key .. " " .. ctx .. " plain vs plain: moves_nothing, no A3 sentence (got "
         .. tostring(plainRow.fallback and plainRow.fallback.cause) .. ")")
     local glove = rowOf(key, ctx, "SwordSkill glove vs plain")
-    check(glove.answered == false and type(glove.fallback) == "table"
-      and glove.fallback.cause == "moves_unpriced" and glove.fallback.word == "WeaponSkill"
-      and glove.fallback.suffix == true,
-      "F. " .. key .. " " .. ctx .. " sword glove: moves_unpriced naming WeaponSkill with the A3 sentence (got "
-        .. tostring(glove.fallback and glove.fallback.cause) .. "/" .. tostring(glove.fallback and glove.fallback.word) .. ")")
+    check(glove.answered == true and type(glove.detail) == "table"
+      and type(glove.detail.ignored) == "table" and glove.detail.ignored[1] == "WeaponSkill",
+      "F. " .. key .. " " .. ctx .. " sword glove: answered with WeaponSkill named unmeasured (C1-12)")
   end
 end
 
@@ -528,15 +528,14 @@ local WANT_W = {
     ctrlV = "UPGRADE", ctrlR = "Leveling physical DPS: an upgrade (+3.7%, driven by attack power).",
     ctrlArb = "physical/UPGRADE" },
   { label = "W3 dagger dps swap",
-    hasAuth = true, v = "UPGRADE", r = "physical DPS +3.1%",
+    hasAuth = true, v = "UPGRADE", r = "physical DPS +2.5%",
     ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Combat]", ctrlArb = nil },
   { label = "W4 bow equal dps Agi vs Crit",
-    hasAuth = true, v = "NOT_UPGRADE", r = "about even (physical DPS +0.4% · band ±0.2%)",
+    hasAuth = true, v = "NOT_UPGRADE", r = "about even (physical DPS +0.2% · band ±0.1%)",
     ctrlV = "TRADE_OFF", ctrlR = "Leveling physical DPS: under the band either way — pick the one you like.",
     ctrlArb = "physical/SIDEGRADE" },
   { label = "W5 2H skill vs Str",
-    hasAuth = false, fbCause = "moves_unpriced", fbWord = "WeaponSkill",
-    v = "NOT_UPGRADE", r = "decided by Strength [Arms]",
+    hasAuth = true, v = "NOT_UPGRADE", r = "net loss (physical DPS -4.5%) (Weapon Skill not measured for physical DPS)",
     ctrlV = "NOT_UPGRADE", ctrlR = "decided by Strength [Arms]", ctrlArb = nil },
 }
 local weaponRuns = 0
@@ -556,7 +555,6 @@ for wi, w in ipairs(WEAPONS) do
       wantCtrlV, wantCtrlR, wantCtrlArb = "UPGRADE", "decided by Agility & Spirit [Beast Mastery]", nil
     elseif ctx == "leveling" and wi == 5 then
       wantCtrlR = "decided by Strength & Attack Power & Stamina [Arms]"
-      wantR = "decided by Strength & Attack Power & Stamina [Arms]"
     end
     local bv, br, bd = V.compareWeapon(w.cand, w.eq, true, spec, true, nil, nil, baseTotals(w.lv))
     V.physicalAuthority = saved
@@ -581,6 +579,9 @@ for wi, w in ipairs(WEAPONS) do
         .. " (got " .. tostring(v) .. " | " .. tostring(r) .. ")")
       local ctxLabel = (ctx == "dungeon") and "Dungeon" or ((ctx == "raid") and "Raid" or "Leveling")
       local wantCR = wantCtrlR:gsub("^Leveling", ctxLabel)
+      if wi == 5 and ctx == "leveling" then
+        wantCR = "decided by Strength & Attack Power & Stamina [Arms]"
+      end
       check(bv == wantCtrlV and br == wantCR,
         "W. " .. w.label .. " " .. ctx .. ": control intact (" .. tostring(bv) .. " | " .. tostring(br) .. ")")
     else
@@ -625,7 +626,7 @@ do
     "W. Caster Wand vs Wand stays off physicalAuthority (Phase 2)")
 end
 check(weaponRuns == 15, "the weapon corpus ran 5 x 3 = 15 compareWeapon runs (got " .. weaponRuns .. ")")
-print("  WEAPONS  total 15  12 physicalAuthority-judged (W1-W4), 3 WeaponSkill-fallback (W5)")
+print("  WEAPONS  total 15  15 physicalAuthority-judged (W1-W5; W5 WeaponSkill unmeasured-named)")
 
 print(("touchstone_s3_physical_authority_corpus_spec: %d check(s), %d failed%s"):format(
   checks, failed, failed == 0 and " — ok" or ""))

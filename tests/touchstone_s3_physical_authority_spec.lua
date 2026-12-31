@@ -332,8 +332,8 @@ do
     "A. owns is true for PALADIN ret, Main Hand (Phase 1B)")
   check(PA.owns(specFor("PALADIN", "ret", "dungeon"), "main hand") == true,
     "A. owns is true for PALADIN ret, main hand (lowercase, Phase 1B)")
-  check(PA.owns(specFor("HUNTER", "survival", "dungeon"), "Ranged") == true,
-    "A. owns is true for HUNTER survival, Ranged (Phase 1A)")
+  check(PA.owns(specFor("HUNTER", "survival", "dungeon"), "Ranged") == false,
+    "A. owns is false for HUNTER survival, Ranged (C1-3 melee/DW default)")
   check(PA.owns(specFor("HUNTER", "survival", "dungeon"), "Off Hand Weapon") == true,
     "A. owns is true for HUNTER survival, Off Hand Weapon")
   check(PA.owns(specFor("ROGUE", "combat", "dungeon"), "Off Hand Weapon") == true,
@@ -419,7 +419,7 @@ do
   local ORDER = {
     "Intellect", "Spirit", "Stamina", "Armor",
     "Block", "BlockChance", "BonusArmor", "Defense", "Dodge", "Parry",
-    "HP5", "MP5", "Expertise", "ExpertiseRating", "SpellPenetration",
+    "HP5", "MP5", "Expertise", "ExpertiseRating", "WeaponSkill", "SpellPenetration",
     "Healing", "SpellDamage", "SpellPower",
     "HolyPower", "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
     "RangedAttackPower", "FeralAttackPower",
@@ -430,7 +430,7 @@ do
   local LABELS = {
     "Intellect", "Spirit", "Stamina", "Armor",
     "Block", "Block Chance", "Bonus Armor", "Defense", "Dodge", "Parry",
-    "HP5", "MP5", "Expertise", "Expertise Rating", "Spell Penetration",
+    "HP5", "MP5", "Expertise", "Expertise Rating", "Weapon Skill", "Spell Penetration",
     "Healing", "Spell Damage", "Spell Power",
     "Holy Power", "Fire Power", "Frost Power", "Shadow Power", "Nature Power", "Arcane Power",
     "RangedAttackPower", "Feral AP",
@@ -440,16 +440,16 @@ do
     "Alchemy", "Blacksmithing", "Leatherworking", "Tailoring", "Engineering",
   }
   local GENERIC = { "Strength", "Agility", "AttackPower", "Crit", "Hit", "Haste" }
-  local WEAPON = { "WeaponDps", "RangedDps", "WeaponSpeed", "WeaponSkill", "WandDps" }
+  local WEAPON = { "WeaponDps", "RangedDps", "WeaponSpeed", "WandDps" }
 
-  check(#ORDER == 44, "B. the design §5.1 list has 44 words (got " .. #ORDER .. ")")
+  check(#ORDER == 45, "B. the design §5.1+C1-12 list has 45 words (got " .. #ORDER .. ")")
   local actual = type(P.UNMEASURED_ORDER) == "table" and P.UNMEASURED_ORDER or {}
-  check(#actual == 44, "B. P.UNMEASURED_ORDER has 44 words (got " .. #actual .. ")")
-  check(join(actual) == join(ORDER), "B. P.UNMEASURED_ORDER order is §5.1's canonical order")
-  check(type(P.UNMEASURED) == "table" and countKeys(P.UNMEASURED) == 44,
-    "B. P.UNMEASURED is a 44-key set (got " .. countKeys(P.UNMEASURED) .. ")")
-  check(type(P.WEAPON_WORDS) == "table" and countKeys(P.WEAPON_WORDS) == 5,
-    "B. P.WEAPON_WORDS is a 5-key set (got " .. countKeys(P.WEAPON_WORDS) .. ")")
+  check(#actual == 45, "B. P.UNMEASURED_ORDER has 45 words (got " .. #actual .. ")")
+  check(join(actual) == join(ORDER), "B. P.UNMEASURED_ORDER order is §5.1+C1-12's canonical order")
+  check(type(P.UNMEASURED) == "table" and countKeys(P.UNMEASURED) == 45,
+    "B. P.UNMEASURED is a 45-key set (got " .. countKeys(P.UNMEASURED) .. ")")
+  check(type(P.WEAPON_WORDS) == "table" and countKeys(P.WEAPON_WORDS) == 4,
+    "B. P.WEAPON_WORDS is a 4-key set (got " .. countKeys(P.WEAPON_WORDS) .. ")")
   for _, w in ipairs(WEAPON) do
     check(P.WEAPON_WORDS[w] == true, "B. P.WEAPON_WORDS[" .. w .. "] is true")
     check(P.UNMEASURED[w] == nil, "B. the weapon word " .. w .. " is not on the unmeasured list")
@@ -483,10 +483,11 @@ do
   local function pricedSetOf(prof)
     local set = {}
     for _, w in ipairs(GENERIC) do set[w] = true end
-    -- the profile-conditional words: Expertise melee, RangedAttackPower ranged, FeralAttackPower cat
+    -- the profile-conditional words: Expertise melee, RangedAttackPower ranged, FeralAttackPower cat, Intellect Careful Aim
     if prof.ranged ~= true then set.Expertise = true end
     if prof.ranged == true then set.RangedAttackPower = true end
     if prof.feral == true then set.FeralAttackPower = true end
+    if type(prof.apPerInt) == "number" then set.Intellect = true end
     return set
   end
   local function checkMatrix(label, prof)
@@ -553,14 +554,16 @@ do
   local known = knownWords()
   check(#known == 54, "B. Verdict.KNOWN is the 54-word list (got " .. #known .. ")")
   local expect = {
-    arms = { 7, 43 }, fury = { 7, 43 },
+    arms = { 7, 44 }, fury = { 7, 44 },
     -- ret carries the spell component (Dec 24, 2026) + HolyPower on armour (P-04):
-    -- 7 generic + 4 spell (Intellect, SpellPower, SpellDamage, HolyPower) = 11 priced / 39 unmeasured / 4 refused.
-    -- enhancement prices NaturePower + FirePower (Batch 3 PR 5a B3-25): 10 -> 12 priced / 40 -> 38 unmeasured / 4 refused.
-    ret = { 11, 39 }, enhancement = { 12, 38 },
-    feral_cat = { 8, 42 },
-    assassination = { 7, 43 }, combat = { 7, 43 }, subtlety = { 7, 43 },
-    beast_mastery = { 7, 43 }, marksmanship = { 8, 42 }, survival = { 7, 43 },
+    -- 7 generic + 4 spell (Intellect, SpellPower, SpellDamage, HolyPower) = 11 priced / 40 unmeasured / 3 refused.
+    -- enhancement prices NaturePower + FirePower (Batch 3 PR 5a B3-25): 12 priced / 39 unmeasured / 3 refused.
+    -- C1-12 moves WeaponSkill from refused to unmeasured (4 -> 3 refused, +1 unmeasured).
+    -- B3-12 adds apPerInt on beast_mastery (7 -> 8 priced, 44 -> 43 unmeasured).
+    ret = { 11, 40 }, enhancement = { 12, 39 },
+    feral_cat = { 8, 43 },
+    assassination = { 7, 44 }, combat = { 7, 44 }, subtlety = { 7, 44 },
+    beast_mastery = { 8, 43 }, marksmanship = { 8, 43 }, survival = { 7, 44 },
   }
   for _, p in ipairs(PROFILES) do
     local prof = P.profileFor(specFor(p[1], p[2], "dungeon"))
@@ -570,9 +573,9 @@ do
       tally[c] = (tally[c] or 0) + 1
     end
     local wantP, wantU = expect[p[2]][1], expect[p[2]][2]
-    check(tally.priced == wantP and tally.unmeasured == wantU and tally.refused == 4,
+    check(tally.priced == wantP and tally.unmeasured == wantU and tally.refused == 3,
       "B. " .. p[2] .. " over KNOWN under the flag: " .. wantP .. " priced / " .. wantU
-        .. " unmeasured / 4 refused (got " .. tally.priced .. "/" .. tally.unmeasured .. "/" .. tally.refused .. ")")
+        .. " unmeasured / 3 refused (got " .. tally.priced .. "/" .. tally.unmeasured .. "/" .. tally.refused .. ")")
     check(tally.priced + tally.unmeasured + tally.refused == #known,
       "B. " .. p[2] .. ": priced + unmeasured + refused = 54")
   end
@@ -624,8 +627,8 @@ local GRID_WORDS = {
 -- Re-pinned Batch 3 PR 5a (multi-channel hybrid spell split, B3-25
 -- NaturePower/FirePower, C1-2 Ret spell channel, C1-7 Warrior critMult=2.20 /
 -- fury ohPenalty=0.625, profile-relative critMultDelta=0.15).
-local J4_LEN, J4_HASH = 63102, 488608018
-local E_LEN, E_HASH = 135909, 887811219
+local J4_LEN, J4_HASH = 63026, 196016064
+local E_LEN, E_HASH = 135966, 1135441599
 local W_LEN, W_HASH = 1525, 10083964
 local WEAPON_FIXTURES = {
   { label = "W1 2H dps swap (Slow vs Old)",
@@ -941,8 +944,9 @@ do
       0.458917, 0.137675, "crit",
       "Stamina,Armor,Healing", "SIDEGRADE", "neu" },
     { "Khan vs Pads", KHAN_S, PADS_S, "HUNTER", "beast_mastery", "UPGRADE",
-      "physical DPS +3.2% " .. TAIL5, 3.1633, 0.3462, "attack power",
-      "Intellect,Stamina,Armor,Healing,SpellDamage", "UPGRADE", "pos" },
+      "physical DPS +1.8% (Stamina, Armor, Healing, Spell Damage not measured for physical DPS)",
+      1.806895, 0.190156, "attack power",
+      "Stamina,Armor,Healing,SpellDamage", "UPGRADE", "pos" },
     { "Pads vs Khan", PADS_S, KHAN_S, "WARRIOR", "arms", "NOT_UPGRADE",
       "net loss (physical DPS -0.8%) " .. TAIL5, -0.803571, 0.241071, "crit",
       "Intellect,Stamina,Armor,Healing,SpellDamage", "SIDEGRADE", "neg" },
@@ -954,16 +958,16 @@ do
       -0.568280, 0.119371, "attack power", "Spirit,Stamina,Armor", "SIDEGRADE", "neg" },
     { "Ring vs Vana", RING_S, VANA_S, "ROGUE", "combat", "UPGRADE",
       "physical DPS +0.8% (Stamina, Healing, Spell Damage not measured for physical DPS)",
-      0.8430, 0.0864, "attack power", "Stamina,Healing,SpellDamage", "SIDEGRADE", "pos" },
+      0.834175, 0.0864, "attack power", "Stamina,Healing,SpellDamage", "SIDEGRADE", "pos" },
     { "Ring vs Vana", RING_S, VANA_S, "WARRIOR", "arms", "NOT_UPGRADE",
       "about even (physical DPS -0.0% · band ±0.1%) (Stamina, Healing, Spell Damage not measured for physical DPS)",
       -0.041138, 0.060122, "attack power", "Stamina,Healing,SpellDamage", "SIDEGRADE", "neu" },
     { "Ring vs Vana", RING_S, VANA_S, "HUNTER", "beast_mastery", "UPGRADE",
-      "physical DPS +1.8% (Stamina, Healing, Spell Damage not measured for physical DPS)",
-      1.7562, 0.2016, "attack power", "Stamina,Healing,SpellDamage", "UPGRADE", "pos" },
+      "physical DPS +1.6% (Stamina, Healing, Spell Damage not measured for physical DPS)",
+      1.626852, 0.166296, "attack power", "Stamina,Healing,SpellDamage", "UPGRADE", "pos" },
     { "Vana vs Ring", VANA_S, RING_S, "ROGUE", "combat", "NOT_UPGRADE",
       "net loss (physical DPS -0.8%) (Stamina, Healing, Spell Damage not measured for physical DPS)",
-      -0.8413, 0.0862, "attack power", "Stamina,Healing,SpellDamage", "SIDEGRADE", "neg" },
+      -0.832599, 0.0862, "attack power", "Stamina,Healing,SpellDamage", "SIDEGRADE", "neg" },
     { "Safety vs FeralShoes", SAFETY_S, FERALSHOES_S, "WARRIOR", "arms", "NOT_UPGRADE",
       "about even (physical DPS +0.0% · band ±0.0%) (Stamina, Armor not measured for physical DPS)",
       0.0000, 0.0000, "attack power", "Stamina,Armor", "SIDEGRADE", "neu" },
@@ -1012,7 +1016,7 @@ do
       authV = "NOT_UPGRADE", authR = "about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads BM", cand = KHAN, eq = PADS, spec = specFor("HUNTER", "beast_mastery", "leveling", 48),
       ctrlV = "UPGRADE", ctrlR = "decided by Agility & Spirit [Beast Mastery]",
-      authV = "UPGRADE", authR = "physical DPS +3.2% " .. TAIL5 },
+      authV = "UPGRADE", authR = "physical DPS +1.8% (Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
     { label = "Pads vs Khan arms", cand = PADS, eq = KHAN, spec = specFor("WARRIOR", "arms", "leveling", 48),
       ctrlV = "TRADE_OFF", ctrlR = "decided by Strength & Attack Power & Stamina [Arms] — +Stamina vs −Armor",
       authV = "NOT_UPGRADE", authR = "net loss (physical DPS -0.8%) " .. TAIL5 },
@@ -1155,8 +1159,8 @@ do
     { "ROGUE", "combat", "net loss (physical DPS -1.6%) (RangedAttackPower not measured for physical DPS)" },
     { "ROGUE", "subtlety", "net loss (physical DPS -1.6%) (RangedAttackPower not measured for physical DPS)" },
     { "HUNTER", "beast_mastery", "net loss (physical DPS -0.2%)" },
-    { "HUNTER", "marksmanship", "net loss (physical DPS -0.2%)" },
-    { "HUNTER", "survival", "net loss (physical DPS -0.2%)" },
+    { "HUNTER", "marksmanship", "net loss (physical DPS -0.3%)" },
+    { "HUNTER", "survival", "net loss (physical DPS -1.5%) (RangedAttackPower not measured for physical DPS)" },
   }
   for _, r in ipairs(RAP_SWEEP) do
     local spec = specFor(r[1], r[2], "dungeon", 49)
@@ -1174,15 +1178,14 @@ do
     { "PALADIN", "ret", "UPGRADE", "physical DPS +0.7%" },
     { "SHAMAN", "enhancement", "UPGRADE", "physical DPS +0.6%" },
     { "DRUID", "feral_cat", "UPGRADE", "physical DPS +1.1%" },
-    { "ROGUE", "assassination", "UPGRADE", "physical DPS +1.1%" },
-    { "ROGUE", "combat", "UPGRADE", "physical DPS +1.1%" },
-    { "ROGUE", "subtlety", "UPGRADE", "physical DPS +1.1%" },
+    { "ROGUE", "assassination", "UPGRADE", "physical DPS +0.8%" },
+    { "ROGUE", "combat", "UPGRADE", "physical DPS +0.9%" },
+    { "ROGUE", "subtlety", "UPGRADE", "physical DPS +0.9%" },
     { "HUNTER", "beast_mastery", "NOT_UPGRADE",
       "about even (physical DPS +0.0% · band ±0.0%) (Expertise not measured for physical DPS)" },
     { "HUNTER", "marksmanship", "NOT_UPGRADE",
       "about even (physical DPS +0.0% · band ±0.0%) (Expertise not measured for physical DPS)" },
-    { "HUNTER", "survival", "NOT_UPGRADE",
-      "about even (physical DPS +0.0% · band ±0.0%) (Expertise not measured for physical DPS)" },
+    { "HUNTER", "survival", "UPGRADE", "physical DPS +1.1%" },
   }
   local expNamed = 0
   for _, r in ipairs(EXP_SWEEP) do
@@ -1192,7 +1195,7 @@ do
       "G. " .. r[2] .. " Expertise 1% vs plain: " .. r[3] .. " — " .. r[4] .. " (got " .. fmt(t, c) .. ")")
     if c:find("(Expertise not measured for physical DPS)", 1, true) then expNamed = expNamed + 1 end
   end
-  check(expNamed == 3, "G. Expertise is unmeasured-named for exactly the 3 hunters (got " .. expNamed .. ")")
+  check(expNamed == 2, "G. Expertise is unmeasured-named for the 2 ranged hunters (got " .. expNamed .. ")")
 
   -- FeralAttackPower 20 vs Strength 10 (leveling, L49): priced ONLY on the cat.
   local FERAL_SWEEP = {
@@ -1206,7 +1209,7 @@ do
     { "ROGUE", "subtlety", "NOT_UPGRADE", "net loss (physical DPS -1.2%) (Feral AP not measured for physical DPS)" },
     { "HUNTER", "beast_mastery", "NOT_UPGRADE", "about even (physical DPS +0.0% · band ±0.0%) (Feral AP not measured for physical DPS)" },
     { "HUNTER", "marksmanship", "NOT_UPGRADE", "about even (physical DPS +0.0% · band ±0.0%) (Feral AP not measured for physical DPS)" },
-    { "HUNTER", "survival", "NOT_UPGRADE", "about even (physical DPS +0.0% · band ±0.0%) (Feral AP not measured for physical DPS)" },
+    { "HUNTER", "survival", "NOT_UPGRADE", "net loss (physical DPS -1.2%) (Feral AP not measured for physical DPS)" },
   }
   for _, r in ipairs(FERAL_SWEEP) do
     local spec = specFor(r[1], r[2], "leveling", 49)
@@ -1230,7 +1233,7 @@ do
       if PA.owns(spec, slot) == false then ownCount = ownCount + 1 end
     end
   end
-  check(ownCount == 16, "H. owns is false only on non-Hunter Ranged (8 non-Hunters=16) = 16/44 (got " .. ownCount .. "/44)")
+  check(ownCount == 18, "H. owns is false on non-Hunter Ranged + melee/DW Survival (8+1 = 9 -> 18/44) (got " .. ownCount .. "/44)")
   local mhTrue, ohwFalse, ohwTrue, rngTrue = 0, 0, 0, 0
   for _, p in ipairs(PROFILES) do
     local spec = specFor(p[1], p[2], "dungeon")
@@ -1242,7 +1245,7 @@ do
   check(mhTrue == 11, "H. owns(spec, Main Hand) == true for all 11 physical profiles (got " .. mhTrue .. "/11)")
   check(ohwFalse == 4, "H. owns(spec, Off Hand Weapon) == false for the 4 non-DW non-Hunter profiles (got " .. ohwFalse .. "/8)")
   check(ohwTrue == 7, "H. owns(spec, Off Hand Weapon) == true for 4 DW melee + 3 Hunter profiles (got " .. ohwTrue .. "/11)")
-  check(rngTrue == 3, "H. owns(spec, Ranged) == true for the 3 Hunter profiles (got " .. rngTrue .. "/3)")
+  check(rngTrue == 2, "H. owns(spec, Ranged) == true for the 2 ranged Hunter profiles (got " .. rngTrue .. "/2)")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Main Hand") == true, "H. owns(WARRIOR arms, Main Hand) == true")
   check(PA.owns(specFor("PALADIN", "ret", "dungeon"), "Main Hand") == true, "H. owns(PALADIN ret, Main Hand) == true (Phase 1B)")
   check(PA.owns(specFor("WARRIOR", "arms", "dungeon"), "Ranged") == false, "H. owns(WARRIOR arms, Ranged) == false")
@@ -1253,47 +1256,39 @@ do
   local sArms = specFor("WARRIOR", "arms", "dungeon")
   local armsProf = P.profileFor(sArms)
   local huntProf = P.profileFor(specFor("HUNTER", "beast_mastery", "dungeon"))
-  for _, w in ipairs({ "WeaponDps", "RangedDps", "WeaponSpeed", "WeaponSkill", "WandDps" }) do
+  for _, w in ipairs({ "WeaponDps", "RangedDps", "WeaponSpeed", "WandDps" }) do
     check(P.wordClass(w, armsProf, MODE) == "refused", "H. " .. w .. " is refused under the mode (melee profile)")
     check(P.wordClass(w, huntProf, MODE) == "refused", "H. " .. w .. " is refused under the mode (hunter profile)")
   end
-  -- { WeaponSkill, Intellect }: the walk names the refused word, not Intellect.
-  local t, c, d, fb = decide({ WeaponSkill = 5, Intellect = 5 }, {}, sArms, base49(), "Shoulder")
-  check(t == nil and c == nil and d == nil and type(fb) == "table" and fb.word == "WeaponSkill"
+  check(P.wordClass("WeaponSkill", armsProf, MODE) == "unmeasured", "H. WeaponSkill is unmeasured under the mode (C1-12)")
+  check(P.wordClass("WeaponSkill", huntProf, MODE) == "unmeasured", "H. WeaponSkill is unmeasured under the mode (C1-12)")
+  -- { WandDps, Intellect }: the walk names the refused word, not Intellect.
+  local t, c, d, fb = decide({ WandDps = 5, Intellect = 5 }, {}, sArms, base49(), "Shoulder")
+  check(t == nil and c == nil and d == nil and type(fb) == "table" and fb.word == "WandDps"
     and fb.cause == "moves_unpriced" and fb.suffix == true and fb.axis == "physicalDps"
     and type(fb.ignored) == "table" and join(fb.ignored) == "Intellect",
-    "H. { WeaponSkill, Intellect } names WeaponSkill and records Intellect ignored (got "
+    "H. { WandDps, Intellect } names WandDps and records Intellect ignored (got "
       .. tostring(fb and fb.word) .. " / " .. tostring(fb and join(fb.ignored)) .. ")")
   local _, _, _, fb2 = decide({ Armor = 126, WeaponDps = 5 }, {}, sArms, base49(), "Shoulder")
   check(type(fb2) == "table" and fb2.word == "WeaponDps" and join(fb2.ignored) == "Armor",
     "H. a mixed pair records ignored beside the refused word (got " .. tostring(fb2 and fb2.word)
       .. " / " .. tostring(fb2 and join(fb2.ignored)) .. ")")
-  for w in pairs({ WeaponDps = 1, RangedDps = 1, WeaponSpeed = 1, WeaponSkill = 1, WandDps = 1 }) do
+  for w in pairs({ WeaponDps = 1, RangedDps = 1, WeaponSpeed = 1, WandDps = 1 }) do
     local _, _, _, f = decide({ [w] = 5 }, {}, sArms, base49(), "Shoulder")
     check(type(f) == "table" and f.word == w and f.cause == "moves_unpriced" and f.suffix == true,
       "H. " .. w .. " refuses naming " .. w .. " (got " .. tostring(f and f.word) .. ")")
   end
 
-  -- The +5 Sword Skill glove at evaluate level (§7 row 25).
+  -- The +5 Sword Skill glove at evaluate level (C1-12: now answered, Weapon Skill unmeasured).
   local GLOVE_SWORD = { "Glove of the Sword", "Soulbound", "Hands", "Plate", "300 Armor", "+5 Sword Skill" }
   local GLOVE_PLAIN = { "Plain Glove", "Soulbound", "Hands", "Plate", "300 Armor" }
   local av, ar, ad = evaluate(GLOVE_SWORD, GLOVE_PLAIN, sArms, nil, "Hands")
   check(av == "NOT_UPGRADE"
-    and ar == "nothing ranked moves either way [Arms] — judged by priority — weapon skill not measured for physical DPS",
+    and ar == "about even (physical DPS +0.0% · band ±0.0%) (Weapon Skill not measured for physical DPS)",
     "H. the Sword Skill glove line exact (got " .. fmt(av, ar) .. ")")
-  local fbg = type(ad) == "table" and ad.physicalFallback or nil
-  check(type(fbg) == "table", "H. the glove carries d.physicalFallback")
-  if type(fbg) == "table" then
-    check(fbg.axis == "physicalDps", "H. fallback.axis = physicalDps (got " .. tostring(fbg.axis) .. ")")
-    check(fbg.word == "WeaponSkill", "H. fallback.word = WeaponSkill (got " .. tostring(fbg.word) .. ")")
-    check(fbg.cause == "moves_unpriced", "H. fallback.cause = moves_unpriced (got " .. tostring(fbg.cause) .. ")")
-    check(fbg.suffix == true, "H. fallback.suffix = true")
-    check(fbg.context == "dungeon", "H. fallback.context = dungeon (got " .. tostring(fbg.context) .. ")")
-    check(type(fbg.ignored) == "table" and #fbg.ignored == 0, "H. fallback.ignored = {} for a weapon word")
-    check(type(fbg.why) == "string" and fbg.why ~= "", "H. fallback.why is the model's own sentence")
-    check(fbg.posture == nil, "H. no posture on a physical fallback")
-  end
-  check(type(ad) == "table" and ad.physicalAuthority == nil, "H. d.physicalAuthority is absent on a fallback")
+  check(type(ad) == "table" and type(ad.physicalAuthority) == "table"
+    and ad.physicalAuthority.ignored[1] == "WeaponSkill",
+    "H. the glove is answered by physicalAuthority with WeaponSkill ignored (C1-12)")
 
   -- W1-W5 through compareWeapon: Phase 1A modeled weapons (W1-W4) are judged
   -- by physicalAuthority; W5 (WeaponSkill) refuses and falls back to the ladder.
@@ -1309,15 +1304,14 @@ do
       ctrlV = "UPGRADE", ctrlR = "Leveling physical DPS: an upgrade (+3.7%, driven by attack power).",
       ctrlArb = "physical/UPGRADE" },
     { label = "W3 dagger dps swap",
-      hasAuth = true, v = "UPGRADE", r = "physical DPS +3.1%",
+      hasAuth = true, v = "UPGRADE", r = "physical DPS +2.5%",
       ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Combat]", ctrlArb = nil },
     { label = "W4 bow equal dps Agi vs Crit",
-      hasAuth = true, v = "NOT_UPGRADE", r = "about even (physical DPS +0.4% · band ±0.2%)",
+      hasAuth = true, v = "NOT_UPGRADE", r = "about even (physical DPS +0.2% · band ±0.1%)",
       ctrlV = "TRADE_OFF", ctrlR = "Leveling physical DPS: under the band either way — pick the one you like.",
       ctrlArb = "physical/SIDEGRADE" },
     { label = "W5 2H skill vs Str",
-      hasAuth = false, fbCause = "moves_unpriced", fbWord = "WeaponSkill",
-      v = "NOT_UPGRADE", r = "decided by Strength [Arms]",
+      hasAuth = true, v = "NOT_UPGRADE", r = "net loss (physical DPS -4.5%) (Weapon Skill not measured for physical DPS)",
       ctrlV = "NOT_UPGRADE", ctrlR = "decided by Strength [Arms]", ctrlArb = nil },
   }
   for wi, w in ipairs(WEAPON_FIXTURES) do
@@ -1342,7 +1336,6 @@ do
         wantCtrlV, wantCtrlR, wantCtrlArb = "UPGRADE", "decided by Agility & Spirit [Beast Mastery]", nil
       elseif ctx == "leveling" and wi == 5 then
         wantCtrlR = "decided by Strength & Attack Power & Stamina [Arms]"
-        wantR = "decided by Strength & Attack Power & Stamina [Arms]"
       end
       check(ctrlArb == wantCtrlArb, "H. " .. w.label .. " " .. ctx .. " control arbitration " .. tostring(wantCtrlArb)
         .. " (got " .. tostring(ctrlArb) .. ")")
@@ -1356,6 +1349,9 @@ do
           .. " (got " .. fmt(v, r) .. ")")
         local ctxLabel = (ctx == "dungeon") and "Dungeon" or ((ctx == "raid") and "Raid" or "Leveling")
         local wantCR = wantCtrlR:gsub("^Leveling", ctxLabel)
+        if wi == 5 and ctx == "leveling" then
+          wantCR = "decided by Strength & Attack Power & Stamina [Arms]"
+        end
         check(bv == wantCtrlV and br == wantCR,
           "H. " .. w.label .. " " .. ctx .. " control intact: " .. wantCtrlV .. " — " .. wantCR
             .. " (got " .. fmt(bv, br) .. ")")
@@ -1411,7 +1407,7 @@ do
     return V.compareWeapon(OFF_A, OFF_B, true, specArg, true, nil, { offHand = true }, base49())
   end
   local ov, orr, od = offCall(sRogue)
-  check(ov == "NOT_UPGRADE" and type(orr) == "string" and orr:find("about even", 1, true) ~= nil,
+  check(ov == "UPGRADE" and type(orr) == "string" and orr == "physical DPS +0.6%",
     "H. Rogue DW off-hand weapon pair: judged by physicalAuthority (" .. fmt(ov, orr) .. ")")
   check(type(od) == "table" and type(od.physicalAuthority) == "table",
     "H. Rogue DW off-hand weapon pair: carries physicalAuthority record")
@@ -1446,9 +1442,9 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 do
   local sDun = specFor("WARRIOR", "arms", "dungeon")
-  local t, c, d, fb = decide({ WeaponSkill = 5 }, {}, sDun)
+  local t, c, d, fb = decide({ WandDps = 5 }, {}, sDun)
   check(t == nil and c == nil and d == nil and type(fb) == "table" and fb.cause == "moves_unpriced"
-    and fb.word == "WeaponSkill" and fb.suffix == true and fb.axis == "physicalDps"
+    and fb.word == "WandDps" and fb.suffix == true and fb.axis == "physicalDps"
     and fb.context == "dungeon" and type(fb.ignored) == "table",
     "I. moves_unpriced record shape")
   local _, _, _, fbu = decide({ Xyz = 5 }, {}, sDun)
@@ -1511,17 +1507,13 @@ do
   local CRIT_L = { "B", "Plate", "400 Armor",
     "Equip: Improves your chance to get a critical strike by 1%." }
   local av, ar, ad = evaluate(WSF, CRIT_L, sDun)
-  check(av == "TRADE_OFF", "I. the Strength+SwordSkill vs Crit pair keeps the ladder's TRADE_OFF (got "
+  check(av == "UPGRADE", "I. the Strength+SwordSkill vs Crit pair is now answered (C1-12) (got "
     .. fmt(av, ar) .. ")")
-  check(ar == "decided by Crit [Arms] — +Strength vs −Crit — the 14 Crit you'd give up is only 10% of the 140 Crit you have, and the 20 Strength you'd gain is 15% of the 130 Strength you have, so the loss does not settle it — judged by priority — weapon skill not measured for physical DPS",
-    "I. the A3 sentence bytes exact (got " .. tostring(ar) .. ")")
-  check(type(ad) == "table" and type(ad.physicalFallback) == "table"
-    and ad.physicalFallback.cause == "moves_unpriced" and ad.physicalFallback.word == "WeaponSkill"
-    and ad.physicalFallback.suffix == true and ad.physicalAuthority == nil,
-    "I. evaluate records d.physicalFallback and no d.physicalAuthority")
-  check(tostring(ar):find(" not measured for physical DPS)", 1, true) == nil
-    and tostring(ar):find("judged by priority", 1, true) ~= nil,
-    "I. no ignored tail rides a fallback line (the A3 sentence is not a tail)")
+  check(ar == "physical DPS +3.7% (Weapon Skill not measured for physical DPS)",
+    "I. C1-12 Weapon Skill named unmeasured on Strength+SwordSkill vs Crit (got " .. tostring(ar) .. ")")
+  check(type(ad) == "table" and type(ad.physicalAuthority) == "table"
+    and ad.physicalAuthority.ignored[1] == "WeaponSkill" and ad.physicalFallback == nil,
+    "I. evaluate records d.physicalAuthority with WeaponSkill ignored (C1-12)")
 
   local pv, pr, pd = evaluate({ "A", "Plate", "400 Armor" }, { "B", "Plate", "400 Armor" }, sDun)
   check(pv == "NOT_UPGRADE", "I. a structural fallback still takes the ladder's answer (got " .. fmt(pv, pr) .. ")")
@@ -1732,14 +1724,14 @@ do
     return counts.arbitrate, counts.arbitrateModel, counts.modelVeto, v, r, d
   end
 
-  -- Owned spec: the authority falls back (a refused word) and all three legacy
-  -- seams are silent — the ladder answers with the A3 sentence.
+  -- Owned spec: WeaponSkill is now unmeasured (C1-12), so physicalAuthority answers directly.
   local aA, aM, aV, av, ar, ad = countSeamCalls(WSF_INT, SPI5, sDun, "Shoulder", base49())
   check(aA == 0 and aM == 0 and aV == 0,
-    "K. owned spec: no legacy seam runs on a fallback (got " .. aA .. "/" .. aM .. "/" .. aV .. ")")
-  check(av == "TRADE_OFF"
-    and tostring(ar):find("judged by priority — weapon skill not measured for physical DPS", 1, true) ~= nil,
-    "K. owned spec: the ladder answered and the A3 sentence was appended (got " .. fmt(av, ar) .. ")")
+    "K. owned spec: no legacy seam runs (got " .. aA .. "/" .. aM .. "/" .. aV .. ")")
+  check(av == "UPGRADE"
+    and ar == "physical DPS +3.7% (Weapon Skill not measured for physical DPS)"
+    and type(ad) == "table" and type(ad.physicalAuthority) == "table",
+    "K. owned spec: answered with Weapon Skill named unmeasured (C1-12) (got " .. fmt(av, ar) .. ")")
   -- An owned UPGRADE answer also keeps all three seams silent (the veto seam
   -- would otherwise run for every UPGRADE).
   local uA, uM, uV, uv, ur = countSeamCalls({ "S", "Plate", "400 Armor", "+10 Strength" },
@@ -1861,10 +1853,11 @@ do
   local weaponSlice = vsrc:sub(iWeaponSeam - 200, iWeaponSeam + 40)
   check(not weaponSlice:find("physicalAuthorityOwns", 1, true),
     "K. the weapon-path seam carries NO physical authority guard (weapons stay on the weapon path)")
-  -- GLOVE_SWORD leg used for the record shape above (sanity).
+  -- GLOVE_SWORD leg (C1-12: now answered with WeaponSkill unmeasured-named).
   local _, _, gd = evaluate(GLOVE_SWORD, GLOVE_PLAIN, sDun, nil, "Hands", base49())
-  check(type(gd) == "table" and gd.physicalFallback ~= nil,
-    "K. the Sword Skill glove still records a physical fallback at evaluate level")
+  check(type(gd) == "table" and type(gd.physicalAuthority) == "table"
+      and gd.physicalAuthority.ignored[1] == "WeaponSkill" and gd.physicalFallback == nil,
+    "K. the Sword Skill glove is answered with WeaponSkill named unmeasured (C1-12)")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -2019,7 +2012,7 @@ do
   exact("6 Khan vs Pads, PALADIN ret", KHAN_S, PADS_S, sRetL48, "NOT_UPGRADE",
     "Not an upgrade — about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)", base48(), "Shoulder")
   exact("7 Khan vs Pads, HUNTER BM", KHAN_S, PADS_S, sBML48, "UPGRADE",
-    "Upgrade — physical DPS +3.2% " .. TAIL5, base48(), "Shoulder")
+    "Upgrade — physical DPS +1.8% (Stamina, Armor, Healing, Spell Damage not measured for physical DPS)", base48(), "Shoulder")
   exact("8 Strength 20 vs plain", { Strength = 20 }, {}, sArms, "UPGRADE",
     "Upgrade — physical DPS +4.8%")
   exact("9 Strength 20 vs Crit 1%", { Strength = 20 }, { Crit = 14 }, sArms, "UPGRADE",
@@ -2059,7 +2052,7 @@ do
   local GLOVE_SWORD = { "Glove of the Sword", "Soulbound", "Hands", "Plate", "300 Armor", "+5 Sword Skill" }
   local GLOVE_PLAIN = { "Plain Glove", "Soulbound", "Hands", "Plate", "300 Armor" }
   exactEval("25 Sword Skill glove vs plain, arms", GLOVE_SWORD, GLOVE_PLAIN, sArmsDun, "NOT_UPGRADE",
-    "Not an upgrade — nothing ranked moves either way [Arms] — judged by priority — weapon skill not measured for physical DPS",
+    "Not an upgrade — about even (physical DPS +0.0% · band ±0.0%) (Weapon Skill not measured for physical DPS)",
     "Hands")
   exactEval("26 plain vs plain, arms", { "Plain Shoulder A", "Plate", "400 Armor" },
     { "Plain Shoulder B", "Plate", "400 Armor" }, sArmsDun, "NOT_UPGRADE",

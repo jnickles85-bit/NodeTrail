@@ -265,10 +265,14 @@ do
     "Trap 1: ReadTotals Fury dwSpecRank=0 uses 0.50")
   testOhRead({ class = "WARRIOR", weightsKey = "fury", dwSpecRank = 3 }, 90 * 0.575 * 2.0, 40.0,
     "Trap 1: ReadTotals Fury dwSpecRank=3 uses 0.575")
-  testOhRead({ class = "ROGUE", weightsKey = "combat" }, 90 * 0.50 * 2.0, 40.0,
-    "Trap 1: ReadTotals Rogue stays 0.50")
-  testOhRead({ class = "ROGUE", weightsKey = "combat", dwSpecRank = 5 }, 90 * 0.50 * 2.0, 40.0,
-    "Trap 1: ReadTotals Rogue ignores dwSpecRank and stays 0.50")
+  testOhRead({ class = "ROGUE", weightsKey = "combat" }, 90 * 0.75 * 2.0, 40.0,
+    "Trap 1: ReadTotals Combat Rogue uses 0.75 (B3-06)")
+  testOhRead({ class = "ROGUE", weightsKey = "combat", dwSpecRank = 5 }, 90 * 0.75 * 2.0, 40.0,
+    "Trap 1: ReadTotals Combat Rogue ignores dwSpecRank and stays 0.75")
+  testOhRead({ class = "ROGUE", weightsKey = "assassination" }, 90 * 0.50 * 2.0, 40.0,
+    "Trap 1: ReadTotals Assassination Rogue stays 0.50 (B3-06)")
+  testOhRead({ class = "ROGUE", weightsKey = "subtlety" }, 90 * 0.50 * 2.0, 40.0,
+    "Trap 1: ReadTotals Subtlety Rogue stays 0.50 (B3-06)")
 
   -- Trap 1 in computeOutput: Fury OH weapon swap uses 0.625 vs dwSpecRank=0 using 0.50.
   local totDW = makeTotals({ attackPower = 700, weaponDps = 50, weaponSpeed = 2.4, ohWeaponDps = 40, ohWeaponSpeed = 2.0, crit = 20, hit = 6 })

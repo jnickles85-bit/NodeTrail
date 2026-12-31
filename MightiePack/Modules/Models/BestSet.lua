@@ -35,7 +35,11 @@ local BEST_SET_TANK_RANGED_STAT_STICK_MODE = { am1 = true, unmeasured = BEST_SET
 local BEST_SET_THREAT_RANGED_STAT_STICK_MODE = { rangedStatStick = true }
 
 local RELIC_SUBTYPE_BY_CLASS = { PALADIN = "libram", DRUID = "idol", SHAMAN = "totem" }
-local RANGED_STAT_STICK_PROFILES = { arms = true, fury = true, rogue = true }
+local RANGED_STAT_STICK_PROFILES = {
+  arms = true, fury = true,
+  rogue_assassination = true, rogue_combat = true, rogue_subtlety = true,
+  hunter_survival = true,
+}
 
 BS.SLOT_WORDS = {
   [1]  = "head",
@@ -2055,8 +2059,8 @@ function BS.FindBestSet(input)
     isPhysical1A = (type(prof) == "table" and not isRanged and prof.weapon1A == true)
     canDW = (type(prof) == "table" and prof.canDW == true)
     local wp = type(prof) == "table" and prof.weaponProfile or nil
-    isCrossConfigMelee = (not isRanged) and (wp == "arms" or wp == "fury" or wp == "ret" or wp == "enhancement")
-    isRogueDW = (not isRanged) and (wp == "rogue")
+    isCrossConfigMelee = (not isRanged) and (wp == "arms" or wp == "fury" or wp == "ret" or wp == "enhancement" or wp == "hunter_survival")
+    isRogueDW = (not isRanged) and (wp == "rogue_assassination" or wp == "rogue_combat" or wp == "rogue_subtlety")
     isRangedStatStickProfile = (not isRanged) and (RANGED_STAT_STICK_PROFILES[wp] == true)
   elseif authority == "tank" and spec.class == "WARRIOR" then
     isRangedStatStickProfile = true

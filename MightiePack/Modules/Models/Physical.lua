@@ -86,6 +86,9 @@ P.FURIOUS_PRECISION_OH_HIT = { [0] = 0, [1] = 4, [2] = 7, [3] = 10 }
 -- Base spell miss chance by context (same-level / +1..+2 / boss +3).
 P.SPELL_BASE_MISS = { leveling = 4.0, dungeon = 6.0, raid = 17.0 }
 
+-- Hunter Lone Wolf (Dec 4 hotfix: 15%, NOT 20%).
+P.LONE_WOLF_BONUS = 0.15
+
 -- Enhancement Maelstrom Weapon (spell 408498): silent spell hit % offset
 -- (D-5 flagged assumption) and per-stack Lightning Bolt damage bonus by rank.
 P.MAELSTROM_SPELL_HIT = { [0] = 0, [1] = 1, [2] = 3, [3] = 5, [4] = 7, [5] = 9 }
@@ -188,24 +191,27 @@ P.SPEC_PROFILES = {
     feral_cat = { apPerStr = 2, apPerAgi = 1, agiPerCrit60 = 20, dualWield = false, canDW = false, ranged = false, whiteShare = 0.40, feral = true, weapon1A = true, weaponProfile = "feral_cat" },
   },
   ROGUE = {
-    assassination = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, canDW = true, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "rogue" },
-    combat        = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, canDW = true, ranged = false, whiteShare = 0.50, weapon1A = true, weaponProfile = "rogue" },
-    subtlety      = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, dualWield = true, canDW = true, ranged = false, whiteShare = 0.40, weapon1A = true, weaponProfile = "rogue" },
+    assassination = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, ohPenalty = 0.50, critMult = 2.30, dualWield = true, canDW = true, ranged = false, whiteShare = 0.42, poisonShare = 0.28, prefersDaggers = true, hasteScope = "white_and_poison", weapon1A = true, weaponProfile = "rogue_assassination" },
+    combat        = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, ohPenalty = 0.75, critMult = 2.15, dualWield = true, canDW = true, ranged = false, whiteShare = 0.50, poisonShare = 0.18, hasteScope = "white_and_poison", weapon1A = true, weaponProfile = "rogue_combat" },
+    subtlety      = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 29, ohPenalty = 0.50, critMult = 2.30, dualWield = true, canDW = true, ranged = false, whiteShare = 0.38, poisonShare = 0.14, hasteScope = "white_and_poison", weapon1A = true, weaponProfile = "rogue_subtlety" },
   },
   HUNTER = {
-    beast_mastery = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.55, weapon1A = true, weaponProfile = "hunter" },
+    beast_mastery = { apPerStr = 0, apPerAgi = 2, apPerInt = 1.0, agiPerCrit60 = 53, critMult = 2.30, petShare = 0.30, petShareDelta = 0.10, petApScale = 0.22, dualWield = false, canDW = false, ranged = true, whiteShare = 0.55, weapon1A = true, weaponProfile = "hunter" },
     -- Careful Aim (owner-raised Dec 20, 2026): "Increases melee and ranged
     -- Attack Power by 20/40/60/80/100% of the Hunter's Intellect." At 5/5 one
-    -- Intellect is one Ranged AP, so marksmanship carries apPerInt = 1.0 and
-    -- Intellect is PRICED for this profile instead of named unmeasured. THE
-    -- ASSUMPTION, same as Weights.lua's INT 0.65: 5/5 Careful Aim, baked
-    -- because the comparator sees no talents; a Marksman without the talent
-    -- reads high here. beast_mastery and survival carry NO apPerInt:
-    -- Survival x Careful Aim is ruled NO CHANGE (talent-conversions record),
-    -- and no conversion is assumed for Beast Mastery.
-    marksmanship  = { apPerStr = 0, apPerAgi = 2, apPerInt = 1.0, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.50, weapon1A = true, weaponProfile = "hunter" },
-    survival      = { apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, dualWield = false, canDW = false, ranged = true, whiteShare = 0.45, weapon1A = true, weaponProfile = "hunter" },
+    -- Intellect is one Ranged AP, so marksmanship and beast_mastery carry
+    -- apPerInt = 1.0 (overridden when spec.carefulAimRank 0..5 is supplied).
+    -- Survival keeps no default apPerInt unless explicit spec.carefulAimRank > 0.
+    marksmanship  = { apPerStr = 0, apPerAgi = 2, apPerInt = 1.0, agiPerCrit60 = 53, critMult = 2.30, dualWield = false, canDW = false, ranged = true, whiteShare = 0.50, weapon1A = true, weaponProfile = "hunter" },
+    survival      = { apPerStr = 1, apPerAgi = 1, agiPerCrit60 = 53, ohPenalty = 0.75, critMult = 2.30, dualWield = true, canDW = true, ranged = false, whiteShare = 0.45, weapon1A = true, weaponProfile = "hunter_survival" },
   },
+}
+
+-- Optional ranged Survival stance override (spec.survivalStance == "ranged").
+local HUNTER_SURVIVAL_RANGED = {
+  apPerStr = 0, apPerAgi = 2, agiPerCrit60 = 53, critMult = 2.30,
+  dualWield = false, canDW = false, ranged = true, whiteShare = 0.45,
+  weapon1A = true, weaponProfile = "hunter",
 }
 
 -- Context target-defense parameters (same-level / +1..+2 / boss +3).
@@ -246,7 +252,7 @@ P.AMMO_DPS_BY_LEVEL = {
 }
 
 P.AIMED_SHOT_RANKS = {
-  { learn = 20, flat = 40 },
+  { learn = 20, flat = 42 },  -- D-8: rank 1 updated 40 -> 42; ranks 2-6 provisional
   { learn = 28, flat = 70 },
   { learn = 36, flat = 115 },
   { learn = 44, flat = 185 },
@@ -395,27 +401,32 @@ local SURVIVAL_WORDS = {
 }
 
 -- ── S3 physical authority (design 2026-12-17 §5.1, §9) ─────────────────────
--- WEAPON_WORDS — the five weapon words A7(d) keeps out of scope. Under the
+-- WEAPON_WORDS — the four weapon words A7(d) keeps out of scope. Under the
 -- authority's mode they are REFUSED (the pair falls back to the ladder with the
 -- A3 sentence, and the authority never prices a weapon swap); the 4-arg path
 -- keeps its own rules (WeaponDps priced; RangedDps is the hunter's WeaponDps
--- alias and is not a KNOWN tooltip word).
+-- alias and is not a KNOWN tooltip word). WeaponSkill moved to UNMEASURED_ORDER
+-- (C1-12: 4 weapon words, 45 unmeasured words).
 P.WEAPON_WORDS = {
-  WeaponDps = true, RangedDps = true, WeaponSpeed = true, WeaponSkill = true, WandDps = true,
+  WeaponDps = true, RangedDps = true, WeaponSpeed = true, WandDps = true,
 }
 
 -- A7(d) Phase 0: melee stat-stick words zeroed ONLY for Hunter (prof.ranged)
--- on melee weapon slots (16/17). RangedDps, WeaponSkill, WandDps stay REFUSED.
+-- on melee weapon slots (16/17). RangedDps and WandDps stay REFUSED.
 local STAT_STICK_WEAPON_WORDS = {
   WeaponDps = true,
   WeaponSpeed = true,
 }
 
 -- A7(d) Phase 3 + Phase 4: slot-18 ranged stat-stick words (thrown, bow, gun,
--- crossbow) zeroed ONLY for Warrior (arms/fury) and Rogue profiles. WeaponSkill
--- and WandDps stay REFUSED.
+-- crossbow) zeroed for Warrior (arms/fury), Rogue (all 3 specs), and melee
+-- Survival Hunter profiles. WandDps stays REFUSED.
 local RANGED_STAT_STICK_WORDS = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
-local RANGED_STAT_STICK_PROFILES = { arms = true, fury = true, rogue = true }
+local RANGED_STAT_STICK_PROFILES = {
+  arms = true, fury = true,
+  rogue_assassination = true, rogue_combat = true, rogue_subtlety = true,
+  hunter_survival = true,
+}
 
 -- A7(d) Phase 1B: Holy/Spell Power words used by prepareScorer weapon and
 -- cross-config modes for Retribution Paladin (feeds SoR + JoR SP terms).
@@ -452,7 +463,7 @@ local RET_SP_WORDS = {
 P.UNMEASURED_ORDER = {
   "Intellect", "Spirit", "Stamina", "Armor",
   "Block", "BlockChance", "BonusArmor", "Defense", "Dodge", "Parry",
-  "HP5", "MP5", "Expertise", "ExpertiseRating", "SpellPenetration",
+  "HP5", "MP5", "Expertise", "ExpertiseRating", "WeaponSkill", "SpellPenetration",
   "Healing", "SpellDamage", "SpellPower",
   "HolyPower", "FirePower", "FrostPower", "ShadowPower", "NaturePower", "ArcanePower",
   "RangedAttackPower", "FeralAttackPower",
@@ -480,6 +491,12 @@ local function effectiveOhPenalty(prof, physOrSpec)
     if r < 0 then r = 0 elseif r > 5 then r = 5 end
     return P.DW_OH_PENALTY * (1 + 0.05 * r)
   end
+  if type(prof) == "table" and prof.weaponProfile == "hunter_survival"
+    and type(physOrSpec) == "table" and num(physOrSpec.predatorsEdgeRank) then
+    local r = math.floor(physOrSpec.predatorsEdgeRank)
+    if r < 0 then r = 0 elseif r > 5 then r = 5 end
+    return P.DW_OH_PENALTY * (1 + 0.10 * r)
+  end
   return base
 end
 
@@ -491,6 +508,18 @@ local function effectiveCritMult(prof, physOrSpec)
     local r = math.floor(physOrSpec.impaleRank)
     if r < 0 then r = 0 elseif r > 2 then r = 2 end
     return 2.0 + 0.10 * r
+  end
+  if type(prof) == "table" and type(physOrSpec) == "table" then
+    if prof.weaponProfile == "hunter" and prof.ranged == true and num(physOrSpec.mortalShotsRank) then
+      local r = math.floor(physOrSpec.mortalShotsRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      return 2.0 + 0.06 * r
+    end
+    if prof.weaponProfile == "hunter_survival" and num(physOrSpec.predatorsEdgeRank) then
+      local r = math.floor(physOrSpec.predatorsEdgeRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      return 2.0 + 0.06 * r
+    end
   end
   return base
 end
@@ -529,6 +558,9 @@ local function resolveProfile(spec)
     end
   end
   if type(key) ~= "string" then return nil, nil end
+  if spec.class == "HUNTER" and key == "survival" and spec.survivalStance == "ranged" then
+    return HUNTER_SURVIVAL_RANGED, key
+  end
   return byClass[key], key
 end
 
@@ -914,6 +946,13 @@ function P.ReadTotals(spec)
       local okSC, scVal = pcall(scFn, 4) -- 4 = Nature school
       if okSC then spellCrit = cleanNum(scVal) end
     end
+  elseif type(prof) == "table" and num(prof.poisonShare) and prof.poisonShare > 0 then
+    -- Rogue poison channel crits on item/spell crit (Nature school), no Agi-crit.
+    local scFn = rawget(_G, "GetSpellCritChance")
+    if type(scFn) == "function" then
+      local okSC, scVal = pcall(scFn, 4) -- 4 = Nature school
+      if okSC then spellCrit = cleanNum(scVal) end
+    end
   end
 
   if secret then return nil end
@@ -1158,7 +1197,13 @@ local function meleeInstantShare(prof, level)
   elseif wp == "fury" then
     if lvl >= 36 then return 0.25 end
     return 0.0
-  elseif wp == "rogue" then
+  elseif wp == "rogue_assassination" then
+    return 0.40
+  elseif wp == "rogue_combat" then
+    return 0.35
+  elseif wp == "rogue_subtlety" then
+    return 0.45
+  elseif wp == "hunter_survival" then
     return 0.35
   elseif wp == "enhancement" then
     if lvl >= 40 then return 0.25 end
@@ -1230,9 +1275,13 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   local wdps = phys.weaponDps + d.dWeaponDps
   if not isCrossConfig and not isOhSlot and wdps <= 0 then return nil end
 
+  local isRogueHaste = (prof.hasteScope == "white_and_poison")
   local activeDW = (prof.dualWield == true)
   local ohWhiteFrac = nil
   local baseDps
+  local meleeWhiteRaw, meleeInstRaw = nil, nil
+  local poisonRefBase = nil
+  local petRefBase = nil
   -- The swing speed the Ret spell component's Seal of Righteousness term
   -- divides by: the candidate weapon's speed on the weapon branches, the worn
   -- weapon's speed on an armour pair (see RET_ARMOR_SWING_SPEED when absent).
@@ -1253,6 +1302,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     local meleeBaseDps
     if fInst <= 0 then
       meleeBaseDps = dWhiteMh + dWhiteOh
+      meleeWhiteRaw = meleeBaseDps
+      meleeInstRaw = 0
     else
       local sNorm = cfg.is2H and 3.3 or (cfg.isDagger and 1.7 or 2.4)
       if not cfg.is2H then
@@ -1264,7 +1315,22 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
       end
       local instRate = baseInstRate * (p.instantCadenceScale or 1.0)
       local dInstMh = (cfg.mhDps * cfg.mhSpeed + (ap / 14) * sNorm * apWeight) * instRate
-      meleeBaseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
+      meleeWhiteRaw = (1 - fInst) * (dWhiteMh + dWhiteOh)
+      meleeInstRaw = fInst * dInstMh
+      meleeBaseDps = meleeWhiteRaw + meleeInstRaw
+    end
+    local bcfg = weaponCtx.baseCfg
+    if isValidWeaponCfg(bcfg) then
+      local bWhite = (bcfg.mhDps + (ap / 14) * apWeight)
+        + (bcfg.hasOH and (ohPen * (bcfg.ohDps + (ap / 14) * apWeight)) or 0)
+      if fInst <= 0 then
+        poisonRefBase = bWhite
+      else
+        local bNorm = bcfg.is2H and 3.3 or (bcfg.isDagger and 1.7 or 2.4)
+        local instRate = baseInstRate * (p.instantCadenceScale or 1.0)
+        local bInst = (bcfg.mhDps * bcfg.mhSpeed + (ap / 14) * bNorm * apWeight) * instRate
+        poisonRefBase = (1 - fInst) * bWhite + fInst * bInst
+      end
     end
     retSpeed = cfg.mhSpeed
     baseDps = meleeBaseDps
@@ -1287,11 +1353,24 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     local sNorm = weaponCtx.mhNormSpeed or 2.4
     local instRate = baseInstRate * (p.instantCadenceScale or 1.0)
     local dInstMh = (mhDps * mhSpeed + (ap / 14) * sNorm * apWeight) * instRate
+    meleeWhiteRaw = (1 - fInst) * (dWhiteMh + dWhiteOh)
+    meleeInstRaw = fInst * dInstMh
+    local bWhiteOh = ohPen * (weaponCtx.ohDps + (ap / 14) * apWeight)
+    poisonRefBase = (1 - fInst) * (dWhiteMh + bWhiteOh) + fInst * dInstMh
     retSpeed = mhSpeed
-    baseDps = (1 - fInst) * (dWhiteMh + dWhiteOh) + fInst * dInstMh
+    baseDps = meleeWhiteRaw + meleeInstRaw
   elseif weaponCtx == nil or prof.feral == true then
     retSpeed = (num(phys.weaponSpeed) and phys.weaponSpeed > 0) and phys.weaponSpeed or P.RET_ARMOR_SWING_SPEED
     baseDps = wdps + (ap / 14) * apWeight
+    if isRogueHaste then
+      meleeWhiteRaw = whiteShare * baseDps
+      meleeInstRaw = (1 - whiteShare) * baseDps
+    else
+      meleeWhiteRaw = baseDps
+      meleeInstRaw = 0
+    end
+    poisonRefBase = phys.weaponDps + (ap / 14) * apWeight
+    petRefBase = phys.weaponDps + (phys.attackPower / 14) * apWeight
   elseif prof.ranged == true then
     local sBase = weaponCtx.baseSpeed
     if not num(sBase) or sBase <= 0 then return nil end
@@ -1305,6 +1384,10 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     local hitAimed = (level >= 20) and ((wdps + ammoDps) * sActual + (ap / 14) * 2.8 * apWeight + P.aimedShotFlat(level)) or 0
     local hitMulti = (level >= 18) and ((wdps + ammoDps) * sActual + (ap / 14) * 2.8 * apWeight) or 0
     baseDps = dAuto + rAimed * hitAimed + rMulti * hitMulti
+    local eqAuto = phys.weaponDps + ammoDps + (phys.attackPower / 14) * apWeight
+    local eqAimed = (level >= 20) and ((phys.weaponDps + ammoDps) * sBase + (phys.attackPower / 14) * 2.8 * apWeight + P.aimedShotFlat(level)) or 0
+    local eqMulti = (level >= 18) and ((phys.weaponDps + ammoDps) * sBase + (phys.attackPower / 14) * 2.8 * apWeight) or 0
+    petRefBase = eqAuto + rAimed * eqAimed + rMulti * eqMulti
   else
     local sBase = weaponCtx.baseSpeed
     if not num(sBase) or sBase <= 0 then return nil end
@@ -1316,6 +1399,8 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     local meleeBaseDps
     if fInst <= 0 then
       meleeBaseDps = dWhite
+      meleeWhiteRaw = dWhite
+      meleeInstRaw = 0
     else
       local eqNorm = weaponCtx.eqNormSpeed or (weaponCtx.is2H and 3.3 or (weaponCtx.isDagger and 1.7 or 2.4))
       local candNorm = weaponCtx.candNormSpeed or eqNorm
@@ -1327,12 +1412,61 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
       end
       local instRate = baseInstRate * (p.instantCadenceScale or 1.0)
       local dInst = (wdps * sActual + (ap / 14) * sNorm * apWeight) * instRate
-      meleeBaseDps = (1 - fInst) * dWhite + fInst * dInst
+      meleeWhiteRaw = (1 - fInst) * dWhite
+      meleeInstRaw = fInst * dInst
+      meleeBaseDps = meleeWhiteRaw + meleeInstRaw
+    end
+    local bWhite = phys.weaponDps + (ap / 14) * apWeight
+    if fInst <= 0 then
+      poisonRefBase = bWhite
+    else
+      local eqNorm = weaponCtx.eqNormSpeed or (weaponCtx.is2H and 3.3 or (weaponCtx.isDagger and 1.7 or 2.4))
+      local instRate = baseInstRate * (p.instantCadenceScale or 1.0)
+      local bInst = (phys.weaponDps * sBase + (ap / 14) * eqNorm * apWeight) * instRate
+      poisonRefBase = (1 - fInst) * bWhite + fInst * bInst
     end
     retSpeed = sActual
     baseDps = meleeBaseDps
   end
   local meleeDps = baseDps
+  if meleeWhiteRaw == nil then meleeWhiteRaw = meleeDps; meleeInstRaw = 0 end
+
+  -- Rogue poison channel (C1-1): splits (1 - pShare) melee + pShare poison.
+  -- Poison scales with AP and auto-attack haste (mHasteWhite), uses spell hit
+  -- (no melee dodge pExp), and crits at 1.50x on item/spell crit ONLY (no Agi crit).
+  local pShare = 0
+  if num(prof.poisonShare) and prof.poisonShare > 0 then
+    pShare = (p.poisonShare ~= nil) and p.poisonShare or prof.poisonShare
+    if pShare < 0 then pShare = 0 elseif pShare > 0.9 then pShare = 0.9 end
+  end
+  local poisonRawDps = 0
+  if pShare > 0 then
+    poisonRawDps = (poisonRefBase or meleeDps) * pShare
+    meleeDps = meleeDps * (1 - pShare)
+    meleeWhiteRaw = meleeWhiteRaw * (1 - pShare)
+    meleeInstRaw = meleeInstRaw * (1 - pShare)
+  end
+
+  -- BM Hunter pet-damage share band (C1-3 / B3-15): suppressed when Lone Wolf
+  -- or noPet is active. Weapon DPS/speed scale ONLY (1 - petShare).
+  local effPetShare = 0
+  if not phys.noPet and num(prof.petShare) and prof.petShare > 0 then
+    effPetShare = (p.petShare ~= nil) and p.petShare or prof.petShare
+    if effPetShare < 0 then effPetShare = 0 elseif effPetShare > 0.9 then effPetShare = 0.9 end
+  end
+  local petRawDps = 0
+  if effPetShare > 0 then
+    local dApTotal = ap - phys.attackPower
+    petRawDps = effPetShare * (petRefBase or meleeDps) + (dApTotal * (prof.petApScale or 0.22)) / 14
+    if petRawDps < 0 then petRawDps = 0 end
+    meleeDps = meleeDps * (1 - effPetShare)
+    meleeWhiteRaw = meleeWhiteRaw * (1 - effPetShare)
+    meleeInstRaw = meleeInstRaw * (1 - effPetShare)
+  elseif phys.loneWolfActive == true then
+    meleeDps = meleeDps * (1 + P.LONE_WOLF_BONUS)
+    meleeWhiteRaw = meleeWhiteRaw * (1 + P.LONE_WOLF_BONUS)
+    meleeInstRaw = meleeInstRaw * (1 + P.LONE_WOLF_BONUS)
+  end
   local sealDps, judgementDps, holystrikeDps, spellDps = 0, 0, 0, 0
   -- Hybrid spell channel (Ret SoR + JoR + Holy Strike; Enhancement spell
   -- sketch; extensible for future poison channel). Routed through pSpellHit
@@ -1385,7 +1519,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
       + spEff * prof.spellK * (p.spKScale or 1.0)
   end
   local spellRawDps = sealDps + judgementDps + holystrikeDps + spellDps
-  baseDps = meleeDps + spellRawDps
+  baseDps = meleeDps + spellRawDps + poisonRawDps + petRawDps
   if baseDps <= 0 then return nil end
 
   -- Silent D-5 hit offsets (never deducted from effPhys.hit / spellHit / playerHitPercent).
@@ -1489,29 +1623,59 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
 
   local hastePct = (num(phys.haste) and phys.haste or 0) + d.dHastePct
   if hastePct < 0 then hastePct = 0 end
-  local mHaste = 1 + (hastePct / 100) * hasteWeight
-  if mHaste <= 0 then return nil end
+  local mHaste, mHasteWhite
+  if isRogueHaste then
+    local rogueHasteEff = p.hasteWeight or 1.0
+    mHasteWhite = 1 + (hastePct / 100) * rogueHasteEff
+    if mHasteWhite <= 0 then return nil end
+    mHaste = (meleeDps > 0) and ((meleeWhiteRaw * mHasteWhite + meleeInstRaw) / meleeDps) or mHasteWhite
+  else
+    mHaste = 1 + (hastePct / 100) * hasteWeight
+    if mHaste <= 0 then return nil end
+    mHasteWhite = mHaste
+  end
 
-  local meleeMult = pHit * pExp * mCrit * mHaste
+  local meleeOut
+  if isRogueHaste then
+    meleeOut = (meleeWhiteRaw * mHasteWhite + meleeInstRaw) * pHit * pExp * mCrit
+  else
+    local meleeMult = pHit * pExp * mCrit * mHaste
+    meleeOut = meleeDps * meleeMult
+  end
   local spellMult = pSpellHit * mSpellCrit
-  local meleeOut = meleeDps * meleeMult
   local hybridSpellOut = spellRawDps * spellMult
-  local M = meleeOut + hybridSpellOut
+
+  local poisonOut = 0
+  local mPoisonCrit = 1.0
+  if poisonRawDps > 0 then
+    local poisonCritPct = baseSpellCrit + d.dCritPct
+    if poisonCritPct < 0 then poisonCritPct = 0 elseif poisonCritPct > 100 then poisonCritPct = 100 end
+    mPoisonCrit = 1 + (poisonCritPct / 100) * (1.50 - 1)
+    poisonOut = poisonRawDps * pSpellHit * mPoisonCrit * mHasteWhite
+  end
+
+  local petOut = petRawDps * pYellowHit
+
+  local M = meleeOut + hybridSpellOut + poisonOut + petOut
   if not num(M) or M <= 0 then return nil end
   return M, {
     baseDps = baseDps, totalDps = M,
     meleeDps = meleeOut, hybridSpellDps = hybridSpellOut,
+    poisonDps = poisonOut, petDps = petOut,
     pHit = pHit, pExp = pExp, mCrit = mCrit, mHaste = mHaste,
-    pSpellHit = pSpellHit, mSpellCrit = mSpellCrit,
+    mHasteWhite = mHasteWhite,
+    pSpellHit = pSpellHit, mSpellCrit = mSpellCrit, mPoisonCrit = mPoisonCrit,
     yellowMiss = yellowMiss, dodgePct = dodgePct, whiteCritCap = whiteCritCap,
     -- Effective DPS parts of M (margin breakdown): melee (white + instants),
-    -- ret seal / judgement / holy strike, enhancement spell component.
+    -- ret seal / judgement / holy strike, enhancement spell, rogue poison, BM pet.
     terms = {
       melee = meleeOut,
       seal = sealDps * spellMult,
       judgement = judgementDps * spellMult,
       holystrike = holystrikeDps * spellMult,
       spell = spellDps * spellMult,
+      poison = poisonOut,
+      pet = petOut,
     },
   }
 end
@@ -1528,8 +1692,22 @@ local function perturbations(phys, d, prof, weaponCtx)
     { name = "white share -20%",     p = { whiteShareScale = 1 - pt.whiteShare } },
   }
   if d.dHastePct ~= 0 then
-    out[#out + 1] = { name = "haste scaling +20%", p = { hasteWeight = 0.75 * (1 + pt.hasteWeight) } }
-    out[#out + 1] = { name = "haste scaling -20%", p = { hasteWeight = 0.75 * (1 - pt.hasteWeight) } }
+    if type(prof) == "table" and prof.hasteScope == "white_and_poison" then
+      out[#out + 1] = { name = "haste scaling +20%", p = { hasteWeight = 1.00 } }
+      out[#out + 1] = { name = "haste scaling -20%", p = { hasteWeight = 0.80 } }
+    else
+      out[#out + 1] = { name = "haste scaling +20%", p = { hasteWeight = 0.75 * (1 + pt.hasteWeight) } }
+      out[#out + 1] = { name = "haste scaling -20%", p = { hasteWeight = 0.75 * (1 - pt.hasteWeight) } }
+    end
+  end
+  if type(prof) == "table" and num(prof.poisonShare) and prof.poisonShare > 0 then
+    out[#out + 1] = { name = "poison share +20%", p = { poisonShare = prof.poisonShare * 1.20 } }
+    out[#out + 1] = { name = "poison share -20%", p = { poisonShare = prof.poisonShare * 0.80 } }
+  end
+  if type(prof) == "table" and num(prof.petShare) and prof.petShare > 0 and not phys.noPet then
+    local psDelta = num(prof.petShareDelta) and prof.petShareDelta or 0.10
+    out[#out + 1] = { name = "BM pet share high", p = { petShare = prof.petShare + psDelta } }
+    out[#out + 1] = { name = "BM pet share low",  p = { petShare = math.max(0, prof.petShare - psDelta) } }
   end
   -- Enhancement spellK is a declared sketch constant, not a measurement:
   -- perturb it +/-20% (owner-ruled Dec 22, 2026) whenever the spell
@@ -1689,7 +1867,7 @@ local function evaluateContext(phys, prof, ctx, candD, zeroD, weaponCtx)
   local denom = (num(ep.totalDps) and ep.totalDps > 0) and ep.totalDps or ep.baseDps
   if type(cp.terms) == "table" and type(ep.terms) == "table" and num(denom) and denom > 0 then
     local terms = {}
-    for _, key in ipairs({ "melee", "seal", "judgement", "holystrike", "spell" }) do
+    for _, key in ipairs({ "melee", "seal", "judgement", "holystrike", "spell", "poison", "pet" }) do
       local c = num(cp.terms[key]) and cp.terms[key] or 0
       local e = num(ep.terms[key]) and ep.terms[key] or 0
       terms[key] = (c - e) / denom
@@ -1980,7 +2158,7 @@ local function truthSlope(totals, id, channelKey, channel)
 end
 
 local function resolvePhysicalSetup(spec, totals)
-  local prof = resolveProfile(spec)
+  local prof, key = resolveProfile(spec)
   if prof == nil then return nil, nil, nil, nil, "spec is not a physical DPS profile", "not_physical_spec" end
 
   local phys, tWhy, tCause = resolvePhysicalTotals(spec, totals)
@@ -2052,6 +2230,35 @@ local function resolvePhysicalSetup(spec, totals)
     effPhys.elementalDevastationRank = edRank
   end
 
+  -- Hunter talent overrides (B3-12/13/14/15, C1-3/4): Careful Aim, Mortal
+  -- Shots, Predator's Edge, Lone Wolf / noPet. Surefooted is NOT read (D-5).
+  local caExplicit = false
+  local caRank = nil
+  if spec.class == "HUNTER" then
+    if num(spec.mortalShotsRank) then
+      local msr = math.floor(spec.mortalShotsRank)
+      if msr < 0 then msr = 0 elseif msr > 5 then msr = 5 end
+      effPhys.mortalShotsRank = msr
+    end
+    if num(spec.predatorsEdgeRank) then
+      local per = math.floor(spec.predatorsEdgeRank)
+      if per < 0 then per = 0 elseif per > 5 then per = 5 end
+      effPhys.predatorsEdgeRank = per
+    end
+    if num(spec.carefulAimRank) then
+      caExplicit = true
+      caRank = math.floor(spec.carefulAimRank)
+      if caRank < 0 then caRank = 0 elseif caRank > 5 then caRank = 5 end
+    end
+    local lwActive = (num(spec.loneWolfRank) and spec.loneWolfRank >= 1) == true
+    if lwActive then
+      effPhys.loneWolfActive = true
+      effPhys.noPet = true
+    elseif spec.noPet == true then
+      effPhys.noPet = true
+    end
+  end
+
   -- Truth Layer slopes (Phase 3): agiCrit is channel-gated (ranged Hunter
   -- profiles read the ranged crit slope, melee profiles the melee one); the
   -- Intellect conversions (spPerInt, apPerInt) override the declared talent
@@ -2061,8 +2268,10 @@ local function resolvePhysicalSetup(spec, totals)
   local spPerInt = truthSlope(totals, "spPerInt", nil, nil)
   local apPerInt = truthSlope(totals, "apPerInt", "apPerIntChannel", channel)
   local cotlExplicit = prof.retSpell == true and num(spec.cotlRank)
+  local isSvCarefulAim = (spec.class == "HUNTER" and key == "survival" and caExplicit and caRank > 0)
   local effProf = prof
   if cotlExplicit
+    or caExplicit
     or (spPerInt ~= nil and type(prof.spPerInt) == "number")
     or (apPerInt ~= nil and type(prof.apPerInt) == "number") then
     effProf = {}
@@ -2072,11 +2281,18 @@ local function resolvePhysicalSetup(spec, totals)
       if cr < 0 then cr = 0 elseif cr > 5 then cr = 5 end
       effProf.spPerInt = 0.12 * cr
     end
+    if caExplicit then
+      if key == "survival" then
+        effProf.apPerInt = (caRank > 0) and (0.20 * caRank) or nil
+      else
+        effProf.apPerInt = 0.20 * caRank
+      end
+    end
     if spPerInt ~= nil and type(prof.spPerInt) == "number" then
       effProf.spPerInt = spPerInt
       effProf.spPerIntMeasured = true
     end
-    if apPerInt ~= nil and type(prof.apPerInt) == "number" then
+    if apPerInt ~= nil and (type(effProf.apPerInt) == "number" or isSvCarefulAim) then
       effProf.apPerInt = apPerInt
       effProf.apPerIntMeasured = true
     end

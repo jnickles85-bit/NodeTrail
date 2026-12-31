@@ -1269,7 +1269,8 @@ do
     check(tTok == nil and tDet == nil and type(tFb) == "table" and tFb.cause == "moves_unpriced",
       "6e. Prot Paladin TA.decide refuses " .. badWord .. " (got cause=" .. tostring(tFb and tFb.cause) .. ")")
   end
-  for _, badWord in ipairs({ "WeaponSkill", "WandDps", "RangedDps", "Frobnitz" }) do
+  -- C1-12: WeaponSkill moved to UNMEASURED_ORDER (ignored & named, not refused).
+  for _, badWord in ipairs({ "WandDps", "RangedDps", "Frobnitz" }) do
     local pTok, _, pDet, pFb = PA.decide(
       { WeaponDps = 55, WeaponSpeed = 3.3, [badWord] = 5 },
       { WeaponDps = 50, WeaponSpeed = 3.3 },
@@ -1277,6 +1278,16 @@ do
     )
     check(pTok == nil and pDet == nil and type(pFb) == "table" and pFb.cause == "moves_unpriced",
       "6e. Ret Paladin PA.decide refuses " .. badWord .. " (got cause=" .. tostring(pFb and pFb.cause) .. ")")
+  end
+  do
+    local pTok, _, pDet = PA.decide(
+      { WeaponDps = 55, WeaponSpeed = 3.3, WeaponSkill = 5 },
+      { WeaponDps = 50, WeaponSpeed = 3.3 },
+      spRet, totRet, "two-hand"
+    )
+    local ign = type(pDet) == "table" and type(pDet.physicalAuthority) == "table" and pDet.physicalAuthority.ignored or {}
+    check(pTok ~= nil and ign[1] == "WeaponSkill",
+      "6e. Ret Paladin PA.decide names WeaponSkill unmeasured (C1-12)")
   end
   -- WandDps on Prot Paladin is declared zero (paladins cannot use wands), while Wand tooltips stay off-authority
   local tWandTok, _, tWandDet = TA.decide(
