@@ -294,7 +294,7 @@ end
 --       [Alice Smith]: Level 55 Undead Paladin <Guild> - Tirisfal Glades
 --       1 player total
 --     (guildless: [Alice Smith]: Level 55 Undead Paladin - Zone; names
---     are First Surname — UnitName("player") is "Merciful", the who line
+--     are First Surname — UnitName("player") is "Alice", the who line
 --     carries the full "Alice Smith").
 --   * So while OUR query is pending, a CHAT_MSG_SYSTEM message filter parses
 --     that answer line into the same answer path WHO_LIST_UPDATE uses

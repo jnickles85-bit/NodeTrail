@@ -28,7 +28,8 @@
 --  4. THE NAME DENYLIST (case-insensitive):
 --       Erin Hunter, Carol Crusher, Alice, Dave,
 --       Synthetic Five, Fixturechar, Test User,
---       Fixturechar, Otherchar-TestRealm
+--       Fixturechar, Otherchar-TestRealm, Alice Smith,
+--       The Silver Hand
 --                                      plain substring, any case;
 --       (Whitemane is deliberately NOT listed — it is a realm name.)
 --       Fixturechar                          WORD-BOUNDARY, so `IsTankRole`,
@@ -96,6 +97,8 @@ local DENY_PLAIN = {
   "Test User",
   "Fixturechar",
   "Otherchar-TestRealm",
+  "Alice Smith",
+  "The Silver Hand",
 }
 -- Whitemane is deliberately NOT on the denylist: it is a realm name.
 local DENY_WORD = { "Fixturechar" }   -- word-boundary: never IsTankRole / specTank
