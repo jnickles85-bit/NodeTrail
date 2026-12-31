@@ -1302,6 +1302,35 @@ do
   _G.SetItemRef = nil
 end
 
+-- ── W9e: focus calls under combat lockdown ────────────────────────────────
+-- The same lockdown rule as W9d, applied to the composer's SetFocus and the
+-- new-target entry's: focus is never urgent (A10 already clears it at
+-- combat start), so in combat the boxes open unfocused instead of making a
+-- call the client may refuse.
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  Win.Show()
+
+  Win.FocusComposer()
+  check(W.composer.focused == true, "W9e. control: the composer focuses out of combat")
+  Win.ClearComposerFocus()
+  check(W.composer.focused ~= true, "W9e. control: clear focus works")
+  Win.ToggleNewTarget(true)
+  check(W.newTargetEntry.focused == true, "W9e. control: the new-target entry focuses out of combat")
+  Win.ToggleNewTarget(false)
+
+  _G.InCombatLockdown = function() return true end
+  Win.FocusComposer()
+  check(W.composer.focused ~= true, "W9e. the composer is not focused under combat lockdown")
+  Win.ToggleNewTarget(true)
+  check(W.newTargetEntry.focused ~= true, "W9e. the new-target entry is not focused under combat lockdown")
+  Win.ToggleNewTarget(false)
+  _G.InCombatLockdown = nil
+end
+
 -- ── W9d: composer focus discipline (A10) ────────────────────────────────────
 do
   local world = freshWorld()

@@ -234,6 +234,11 @@ local activeState
 -- with the frame build below; AutoOpen shows through it).
 local showFrameOnly
 
+-- Forward declaration: the file's one combat-lockdown test (defined with
+-- the Layout B keyboard code below; the focus and hyperlink code above
+-- that definition reads it too).
+local combatBlocksPropagation
+
 -- Clear the composer focus when combat starts (A10's optional clear-focus).
 Win.CLEAR_FOCUS_ON_COMBAT_START = true
 
@@ -2018,6 +2023,14 @@ function Win.SettingOn(key, default)
 end
 
 function Win.FocusComposer()
+  -- Focus is never urgent, and the pack keeps caret state out of combat
+  -- (A10 clears it at combat start): under lockdown the call is skipped
+  -- outright rather than risk a protected-call refusal on the open path.
+  -- The player can always click into the box; a click is the client's own
+  -- focus handling, not ours.
+  if combatBlocksPropagation() then
+    return
+  end
   local edit = W.composer
   if type(edit) == "table" then
     call(edit, "SetFocus")
@@ -3211,7 +3224,7 @@ end
 -- focus would still be true when the player re-focused the composer in
 -- combat (the guard forbids turning it back off there) — the same live bug,
 -- one click later. A flag that never becomes true cannot be left stale.
-local function combatBlocksPropagation()
+combatBlocksPropagation = function()
   if type(pkg.InCombat) == "function" then
     if pkg.InCombat() then
       return true
@@ -7189,7 +7202,11 @@ function Win.ToggleNewTarget(show)
   W._newTargetOpen = want and true or false
   if want then
     call(bg, "Show")
-    call(W.newTargetEntry, "SetFocus")
+    -- Same lockdown rule as FocusComposer: the entry opens unfocused in
+    -- combat rather than making a focus call the client may refuse.
+    if not combatBlocksPropagation() then
+      call(W.newTargetEntry, "SetFocus")
+    end
   else
     call(W.newTargetEntry, "ClearFocus")
     call(bg, "Hide")
