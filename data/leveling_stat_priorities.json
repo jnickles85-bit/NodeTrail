@@ -44,7 +44,7 @@
       ],
       "orderSource": "Maxroll Dec 2026 leveling guide",
       "orderVerbatim": "Warrior: Weapon Damage > Strength / Attack Power / Stamina > Armor",
-      "orderNote": "Maxroll Dec 2026 Warrior leveling guide publishes one shared priority across specs: co-equal prose stats are tied on one tier (Batch 2, Ruling 4)."
+      "orderNote": "Maxroll Dec 8, 2026 Warrior leveling guide: Weapon Damage first comes from the FAQ ('Keep an eye out for weapon upgrades as they substantially increase your kill speed'); Strength / Attack Power / Stamina > Armor comes from the shared Stat priority section."
     },
     {
       "class": "Warrior",
@@ -87,7 +87,7 @@
       ],
       "orderSource": "Maxroll Dec 2026 leveling guide",
       "orderVerbatim": "Warrior: Weapon Damage > Strength / Attack Power / Stamina > Armor",
-      "orderNote": "Maxroll Dec 2026 Warrior leveling guide publishes one shared priority across specs: co-equal prose stats are tied on one tier (Batch 2, Ruling 4)."
+      "orderNote": "Maxroll Dec 8, 2026 Warrior leveling guide: Weapon Damage first comes from the FAQ ('Keep an eye out for weapon upgrades as they substantially increase your kill speed'); Strength / Attack Power / Stamina > Armor comes from the shared Stat priority section."
     },
     {
       "class": "Warrior",
@@ -130,7 +130,7 @@
       ],
       "orderSource": "Maxroll Dec 2026 leveling guide",
       "orderVerbatim": "Warrior: Weapon Damage > Strength / Attack Power / Stamina > Armor",
-      "orderNote": "Maxroll Dec 2026 Warrior leveling guide publishes one shared priority across specs: co-equal prose stats are tied on one tier (Batch 2, Ruling 4)."
+      "orderNote": "Maxroll Dec 8, 2026 Warrior leveling guide: Weapon Damage first comes from the FAQ ('Keep an eye out for weapon upgrades as they substantially increase your kill speed'); Strength / Attack Power / Stamina > Armor comes from the shared Stat priority section."
     },
     {
       "class": "Paladin",
@@ -143,7 +143,8 @@
       "verbatim": [
         "1. Healing Power",
         "2. Intellect",
-        "3. Stamina"
+        "3. Critical Strike",
+        "4. Spirit"
       ],
       "pageTiers": [
         [
@@ -153,7 +154,10 @@
           "Intellect"
         ],
         [
-          "Stamina"
+          "Critical Strike"
+        ],
+        [
+          "Spirit"
         ]
       ],
       "tiers": [
@@ -164,12 +168,15 @@
           "Intellect"
         ],
         [
-          "Stamina"
+          "Critical Strike"
+        ],
+        [
+          "Spirit"
         ]
       ],
       "orderSource": "Maxroll Dec 2026 leveling guide",
-      "orderVerbatim": "Holy: Healing Power > Intellect > Stamina",
-      "orderNote": "Maxroll Dec 2026 Paladin leveling guide (Holy dungeon/leveling heals); healing power and Intellect lead with Stamina for survivability (Batch 2, Ruling 4)."
+      "orderVerbatim": "Holy: Healing Power > Intellect > Critical Strike > Spirit",
+      "orderNote": "Maxroll Dec 8, 2026 Paladin leveling guide (Holy Stat priority): 'Healing Power > Intellect > Critical Strike > Spirit'."
     },
     {
       "class": "Paladin",
@@ -772,32 +779,44 @@
       "updated": "2026-12-30",
       "fetched": "2026-12-31",
       "verbatim": [
-        "1. Spirit / Spell Power",
-        "2. Intellect / Stamina"
+        "1. Spell Power",
+        "2. Hit",
+        "3. Crit",
+        "4. Spirit / Intellect"
       ],
       "pageTiers": [
         [
-          "Spirit",
           "Spell Power"
         ],
         [
-          "Intellect",
-          "Stamina"
+          "Hit"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Spirit",
+          "Intellect"
         ]
       ],
       "tiers": [
         [
-          "Spirit",
           "Spell Power"
         ],
         [
-          "Intellect",
-          "Stamina"
+          "Hit"
+        ],
+        [
+          "Crit"
+        ],
+        [
+          "Spirit",
+          "Intellect"
         ]
       ],
       "orderSource": "Maxroll Dec 2026 leveling guide",
-      "orderVerbatim": "Elemental: Spirit / Spell Power > Intellect / Stamina",
-      "orderNote": "Maxroll Dec 2026 Shaman leveling guide advises against Elemental leveling and gives no Ele ladder; inherits Balance Druid leveling pattern per Batch 2 Ruling 4 (no raid Hit cap or SpellPen)."
+      "orderVerbatim": "Elemental: Spell Power > Hit 4% > Crit > Spirit / Intellect",
+      "orderNote": "Maxroll Dec 30, 2026 Shaman leveling guide (Elemental): 'For early leveling, prioritize getting Weapon upgrades with more Spell Power and gear with any Spell Power, Hit, and Crit. Spirit and Intellect are also valuable as they increase your mana pool and mana regeneration.' Hit takes the 4% same-level spell cap as a solo capped tier."
     },
     {
       "class": "Shaman",
@@ -860,32 +879,32 @@
       "updated": "2026-12-30",
       "fetched": "2026-12-31",
       "verbatim": [
-        "1. Spirit / Healing Power",
-        "2. Intellect / Stamina"
+        "1. Healing Power",
+        "2. Intellect / Spirit / Spell Power"
       ],
       "pageTiers": [
         [
-          "Spirit",
           "Healing Power"
         ],
         [
           "Intellect",
-          "Stamina"
+          "Spirit",
+          "Spell Power"
         ]
       ],
       "tiers": [
         [
-          "Spirit",
           "Healing Power"
         ],
         [
           "Intellect",
-          "Stamina"
+          "Spirit",
+          "Spell Power"
         ]
       ],
       "orderSource": "Maxroll Dec 2026 leveling guide",
-      "orderVerbatim": "Restoration: Spirit / Healing Power > Intellect / Stamina",
-      "orderNote": "Maxroll Dec 2026 Shaman leveling guide gives no pre-40 Resto ladder; inherits Restoration Druid leveling pattern per Batch 2 Ruling 4."
+      "orderVerbatim": "Restoration: Healing Power > Intellect / Spirit / Spell Power",
+      "orderNote": "Maxroll Dec 30, 2026 Shaman leveling guide (Restoration): 'For early leveling, prioritize getting Weapon upgrades with bonus Healing Done and gear with Intellect, Spirit, and Spell Power / Healing Power.'"
     },
     {
       "class": "Mage",

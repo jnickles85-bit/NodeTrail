@@ -456,12 +456,12 @@ check(g3 == "UPGRADE" and type(g3d) == "table"
 --     list that ranks Stamina; test (ii)'s strictness is the same
 --     under either multiple.
 local NOSPIRIT = { Stamina = 6, SpellPower = 2, Armor = 19 }
-local g4, _, g4d = verdictP(CUFFS, NOSPIRIT, "PALADIN", "holy", "leveling", 39,
+local g4, _, g4d = verdictP(CUFFS, NOSPIRIT, "PRIEST", "holy", "leveling", 39,
   { Healing = 100, Intellect = 150, Stamina = 100, Spirit = 105 })
 check(g4 == "TRADE_OFF" and type(g4d) == "table" and not g4d.mirrorUpgraded,
   "G. other losses exactly equal to the gain do not beat: Trade-off "
   .. "(got " .. tostring(g4) .. ")")
-local g5, _, g5d = verdictP(CUFFS, NOSPIRIT, "PALADIN", "holy", "leveling", 39,
+local g5, _, g5d = verdictP(CUFFS, NOSPIRIT, "PRIEST", "holy", "leveling", 39,
   { Healing = 100, Intellect = 150, Stamina = 150, Spirit = 105 })
 check(g5 == "UPGRADE" and type(g5d) == "table"
     and type(g5d.mirrorUpgraded) == "table",
@@ -499,7 +499,7 @@ local LPOOL = { Healing = 62, Intellect = 123, Stamina = 117, Spirit = 105,
 --     margin's named cost (see the header). It converted from the
 --     Dec 4 ruling until the margin; H2 below (1.37-to-1 against
 --     its combined losses) still stands.
-local h1, h1r, h1d = verdictP(SILK, BRACERS, "PALADIN", "holy", "leveling", 38, LPOOL)
+local h1, h1r, h1d = verdictP(SILK, BRACERS, "PRIEST", "holy", "leveling", 38, LPOOL)
 print(("H. Silkstream, Leveling: %s — %s"):format(tostring(h1), tostring(h1r)))
 check(h1 == "TRADE_OFF", "H. Silkstream, Leveling: the gain clears "
   .. "the Leveling 1-to-1 but beats the combined other loss only "
@@ -576,7 +576,7 @@ check(h4 == "TRADE_OFF" and type(h4d) == "table" and not h4d.mirrorUpgraded,
 --     pair in Dungeon too. Raid keeps the 3-to-1 and the pair
 --     stays Trade-off there.
 local H5POOL = { Healing = 62, Intellect = 140, Stamina = 117, Spirit = 105 }
-local h5 = verdictP(SILK, BRACERS, "PALADIN", "holy", "leveling", 38, H5POOL)
+local h5 = verdictP(SILK, BRACERS, "PRIEST", "holy", "leveling", 38, H5POOL)
 check(h5 == "TRADE_OFF", "H. a gain barely over 1-to-1 that edges "
   .. "the combined other losses stops at Trade-off in Leveling "
   .. "under the 5/4 margin (got " .. tostring(h5) .. ")")

@@ -1069,7 +1069,7 @@ do
       and ad.healerAuthority.weightsKey == p.key and ad.healerFallback == nil,
       "E. " .. p.name .. " dungeon: detail weightsKey " .. p.key .. ", no fallback")
     local cvL, crL = control(WALL_L, PROPHET_L, sLev, "Off Hand")
-    local lvDrvWord = (i == 3) and ("Healing Power [" .. tree .. " (talents)]")
+    local lvDrvWord = (i == 1 or i == 3) and ("Healing Power [" .. tree .. " (talents)]")
       or ((i == 4) and ("Spirit & Spell Damage & Healing Power [" .. tree .. " (talents)]")
       or ("Spirit & Healing Power [" .. tree .. " (talents)]"))
     check(cvL == "TRADE_OFF" and tostring(crL):find("decided by " .. lvDrvWord, 1, true) ~= nil,

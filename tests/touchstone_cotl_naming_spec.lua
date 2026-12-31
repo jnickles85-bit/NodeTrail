@@ -62,9 +62,10 @@ local WANT = "decided by Intellect (ranked for Champion of the Light)"
 -- The Jailer pair's line since v0.3.62-beta: the fence extension's
 -- conversion of the same verdict, the parenthetical riding it.
 local MINUS = "\226\136\146" -- U+2212, the trade-off text's minus
+local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
 local WANT62 = {
   raid = WANT .. " — +Attack Power, +Stamina vs " .. MINUS
-    .. "Intellect — the 9 Intellect you'd give up is only 7% "
+    .. "Intellect" .. RET_CAVEAT .. " — the 9 Intellect you'd give up is only 7% "
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
   dungeon = WANT .. " — +Attack Power, +Stamina vs " .. MINUS

@@ -83,20 +83,23 @@ do
   end
 end
 
--- 3. D-08: Bear raid Defense deduped + fetched 2026-12-13
+-- 3. D-08 + audit B3: Bear fetched 2026-12-13; inert bottom Defense tier preserved
 do
   for _, key in ipairs({ "feral_bear", "feral_bear_offensive" }) do
     local p = V.WEIGHTS.DRUID[key]
     check(p.fetched == "2026-12-13",
       "D-08: DRUID." .. key .. " fetched == 2026-12-13 (got " .. tostring(p.fetched) .. ")")
-    local sigs, dups = {}, 0
-    for _, t in ipairs(p.tiers or {}) do
-      local sig = table.concat(t.stats or {}, "+") .. "|" .. tostring(t.capValue) .. "|" .. tostring(t.afterValue)
-      if sigs[sig] then dups = dups + 1 end
-      sigs[sig] = true
-    end
-    check(dups == 0, "D-08: DRUID." .. key .. " has no duplicate identical tiers (got " .. dups .. ")")
   end
+  local bear = V.WEIGHTS.DRUID.feral_bear
+  local tiers = bear.tiers or {}
+  check(#tiers == 8, "B3: DRUID.feral_bear raid keeps all 8 tiers (got " .. #tiers .. ")")
+  local last = tiers[#tiers]
+  check(last and last.stats and last.stats[1] == "Defense" and last.afterValue == 440,
+    "B3: DRUID.feral_bear tier 8 is Defense (afterValue 440), keeping Dodge out of the forgiven bottom slot")
+  local v = V.orderVerdict({ Defense = 10 }, { Dodge = 10 },
+    { class = "DRUID", weightsKey = "feral_bear", context = "raid", level = 60, playerDefense = 450 },
+    nil, bear)
+  check(v == "TRADE_OFF", "B3: +10 Defense (above 440) vs -10 Dodge is TRADE_OFF (got " .. tostring(v) .. ")")
 end
 
 -- 4. D-03: Leveling Expertise 5.0, Defense uncapped; Dungeon Expertise 5.5 (17 records) & Prot Warrior parry 11% (3)
@@ -182,8 +185,8 @@ do
   check(type(cav) == "string", "wowhead_profile_caveats.json readable")
   local count = 0
   for _ in cav:gmatch('"text"%s*:') do count = count + 1 end
-  check(count == 14, "Ruling 5: wowhead_profile_caveats.json carries 14 caveats (got " .. count .. ")")
-  for _, k in ipairs({ "DRUID.balance", "SHAMAN.elemental", "MAGE.arcane", "MAGE.fire", "MAGE.frost",
+  check(count == 15, "Ruling 5: wowhead_profile_caveats.json carries 15 caveats (got " .. count .. ")")
+  for _, k in ipairs({ "PALADIN.ret", "DRUID.balance", "SHAMAN.elemental", "MAGE.arcane", "MAGE.fire", "MAGE.frost",
       "WARLOCK.affliction", "WARLOCK.demonology", "WARLOCK.destruction", "PRIEST.shadow" }) do
     check(cav:find('"' .. k .. '"', 1, true) ~= nil, "Ruling 5: caveat present for " .. k)
     check(V.WEIGHTS[k:match("^([^.]+)")][k:match("%.(.+)$")].caveat:find("not ranked", 1, true) ~= nil,
@@ -223,6 +226,30 @@ do
     "Ruling 4: PR #311 Prot Paladin leveling preserved")
   check(V.WEIGHTS.PRIEST.holy.leveling.listSource == "Owner-preserved (PR #401)",
     "Ruling 4: PR #401 Holy Priest leveling preserved")
+  -- B1: Shaman Elemental & Restoration leveling re-sourced from Maxroll Dec 30, 2026
+  local ele = V.WEIGHTS.SHAMAN.elemental.leveling.tiers or {}
+  check(#ele == 4
+      and ele[1].stats[1] == "SpellPower"
+      and ele[2].stats[1] == "Hit" and ele[2].capPercent == 4 and ele[2].hitKind == "spell"
+      and ele[3].stats[1] == "Crit"
+      and table.concat(ele[4].stats, ",") == "Spirit,Intellect",
+    "B1: SHAMAN.elemental leveling matches Maxroll Dec 30, 2026 (Spell Power > Hit 4% spell > Crit > Spirit / Intellect)")
+  local resto = V.WEIGHTS.SHAMAN.resto.leveling.tiers or {}
+  check(#resto == 2
+      and resto[1].stats[1] == "Healing"
+      and table.concat(resto[2].stats, ",") == "Intellect,Spirit,SpellPower,SpellDamage",
+    "B1: SHAMAN.resto leveling matches Maxroll Dec 30, 2026 (Healing Power > Intellect / Spirit / Spell Power)")
+  -- B2: Holy Paladin leveling matches Maxroll Dec 8, 2026
+  local hpal = V.WEIGHTS.PALADIN.holy.leveling.tiers or {}
+  check(#hpal == 4
+      and hpal[1].stats[1] == "Healing"
+      and hpal[2].stats[1] == "Intellect"
+      and hpal[3].stats[1] == "Crit"
+      and hpal[4].stats[1] == "Spirit",
+    "B2: PALADIN.holy leveling matches Maxroll Dec 8, 2026 (Healing Power > Intellect > Crit > Spirit)")
+  -- Warrior orderNote attributes Weapon Damage first to Maxroll's FAQ
+  check(lvJson:find("Weapon Damage first comes from the FAQ", 1, true) ~= nil,
+    "Warrior orderNote attributes Weapon Damage first to Maxroll's FAQ")
 end
 
 print(("touchstone_batch2_gen_data_spec: %d check(s), %d failed"):format(checks, failed))

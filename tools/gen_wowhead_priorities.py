@@ -1355,28 +1355,11 @@ def generate_lua(data: dict) -> str:
             if t["stats"] and re.search(r">\s*\d", line):
                 post_cap_words.add(t["stats"][0])
         apply_second_caps(tiers)
-        deduped = []
-        seen_sigs = set()
-        for t in tiers:
-            sig = (
-                tuple(t["stats"]),
-                t.get("capPercent"),
-                t.get("afterPercent"),
-                t.get("capValue"),
-                t.get("afterValue"),
-                t.get("hitKind"),
-                t.get("special"),
-                t.get("levelingOnly"),
-            )
-            if sig in seen_sigs:
-                extra.append(
-                    f"Duplicate identical post-cap tier dropped ({t['name']}); "
-                    "the earlier tier already carries the same stat and window."
-                )
-                continue
-            seen_sigs.add(sig)
-            deduped.append(t)
-        tiers = deduped
+        # Preserve trailing duplicate post-cap tiers (notably Wowhead's
+        # "Defense (Otherwise)" tier 8 on Feral Bear raid). It is intentionally
+        # kept as an inert bottom tier so Dodge (tier 7, a survival stat) is
+        # never promoted into the MINOR_LOSS_BOTTOM_TIERS forgiven slot
+        # (Batch 2 audit B3).
         caveat = caveats.get(f"{token}.{key}")
         caveat_source = caveat_sources.get(f"{token}.{key}")
         lv_key = (class_name, spec_name, profile) if (class_name, spec_name, profile) in leveling else (class_name, spec_name, None)

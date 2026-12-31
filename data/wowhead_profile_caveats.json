@@ -31,6 +31,9 @@
     "WARLOCK.destruction": {
       "text": "Spell Penetration is named, not measured: it is not ranked for Destruction and no price is invented for it."
     },
+    "PALADIN.ret": {
+      "text": "Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+    },
     "PALADIN.holy": {
       "text": "Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect.",
       "source": "https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide"

@@ -157,7 +157,8 @@ check(type(wb) == "table" and wb.decidedBy == "Stamina",
   "the boots pair is decided by Stamina (got " .. tostring(wb and wb.decidedBy) .. ")")
 check(type(wb) == "table" and wb.tiebreak == nil,
   "there is no tiebreak flag on an order-only verdict")
-check(type(rb) == "string" and rb == "decided by Stamina [Retribution]",
+local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+check(type(rb) == "string" and rb == "decided by Stamina [Retribution]" .. RET_CAVEAT,
   "the reason names the deciding tier (got " .. tostring(rb) .. ")")
 
 -- ---- 1c. The same pair reversed is a Stamina downgrade --------------------
@@ -165,7 +166,7 @@ local vr, rr, wr = judge(FERAL_LINES, SAFETY_LINES, RET_SPEC)
 check(vr == "NOT_UPGRADE", "the reversed boots pair is not an upgrade, got " .. tostring(vr))
 check(type(wr) == "table" and wr.decidedBy == "Stamina",
   "the reverse is also decided by Stamina (got " .. tostring(wr and wr.decidedBy) .. ")")
-check(type(rr) == "string" and rr == "decided by Stamina [Retribution]",
+check(type(rr) == "string" and rr == "decided by Stamina [Retribution]" .. RET_CAVEAT,
   "the reason names the deciding tier (got " .. tostring(rr) .. ")")
 
 -- ---- 1d. Strength (tier 7) beats any Stamina / unlisted Armor swing --------
@@ -221,7 +222,7 @@ check(vc == "NOT_UPGRADE", "the cloak case is still a downgrade, got " .. tostri
 check(type(wc) == "table" and wc.decidedBy == "Strength",
   "the cloak case is decided by Strength (got " .. tostring(wc and wc.decidedBy) .. ")")
 check(type(wc) == "table" and wc.tiebreak == nil, "and no tiebreaker is involved")
-check(rc == "decided by Strength [Retribution]",
+check(rc == "decided by Strength [Retribution]" .. RET_CAVEAT,
   "the cloak reason names the deciding tier (got " .. tostring(rc) .. ")")
 
 -- ---- 1h. Gloves: +1 Strength vs an Agility loss ----------------------------
@@ -283,7 +284,7 @@ local STORM_LINK = link(14783, STORM_NAME)
 local AGI_LINK = link(14784, AGI_NAME)
 local vte, rte, wte = judge(TROPHY_LINES, STORM_LINES, RET_SPEC)
 check(vte == "NOT_UPGRADE" and type(wte) == "table" and wte.decidedBy == "Strength"
-    and rte == "decided by Strength [Retribution]",
+    and rte == "decided by Strength [Retribution]" .. RET_CAVEAT,
   "endgame: Trophy Belt vs Stormbringer Belt is a Downgrade by Strength (got "
     .. tostring(vte) .. ": " .. tostring(rte) .. ")")
 local vtl, rtl, wtl = judge(TROPHY_LINES, STORM_LINES, RET_LEVELING)

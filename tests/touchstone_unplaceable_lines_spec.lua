@@ -226,17 +226,13 @@ do
 
   -- Holy x AP: AttackPower is absent from Holy's lists; the pair is
   -- judged on the remaining stats and never refuses.
-  -- Maxroll Holy leveling omits Spirit, so leveling lists only Intellect 7%;
-  -- dungeon keeps the full endgame Holy list (Intellect 7%, Spirit 2%).
+  -- Maxroll Dec 8, 2026 Holy Paladin leveling is Healing Power > Intellect >
+  -- Crit > Spirit (omits Stamina), so leveling is NOT_UPGRADE (decided by
+  -- Intellect); dungeon keeps the full endgame Holy list (TRADE_OFF).
   local vL, rL = pair(JAILER, LILAC, "holy", "leveling")
-  check(vL == "TRADE_OFF",
-    "Holy x AP (leveling) converts via the fence extension on the "
-    .. "priced Stamina gain (got " .. tostring(vL) .. ")")
-  check(rL == "decided by Intellect [Holy (talents)] — "
-    .. "+Stamina vs " .. MINUS .. "Intellect — "
-    .. "the 9 Intellect you'd give up is only 7% of the 136 Intellect "
-    .. "you have, and the 7 Stamina you'd gain is 4% of the 169 "
-    .. "Stamina you have, so the loss does not settle it",
+  check(vL == "NOT_UPGRADE",
+    "Holy x AP (leveling) reads NOT_UPGRADE (Maxroll Holy leveling omits Stamina; got " .. tostring(vL) .. ")")
+  check(rL == "decided by Intellect [Holy (talents)]",
     "Holy x AP (leveling) reason (got: " .. tostring(rL) .. ")")
   local vD, rD = pair(JAILER, LILAC, "holy", "dungeon")
   check(vD == "TRADE_OFF"

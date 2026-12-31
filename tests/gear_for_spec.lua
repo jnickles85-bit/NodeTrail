@@ -1061,7 +1061,8 @@ check(type(rEnh) == "string" and rEnh:find("decided by Intellect", 1, true)
   "Enhancement verdicts include the caveat (got " .. tostring(rEnh) .. ")")
 check(dEnh and dEnh.caveat == enhPack.caveat, "the verdict detail carries profile.caveat")
 local retPack = Verdict.WEIGHTS.PALADIN.ret
-check(retPack and retPack.caveat == nil, "Retribution has no caveat field")
+check(retPack and type(retPack.caveat) == "string" and retPack.caveat:find("not ranked for Retribution", 1, true) ~= nil,
+  "Retribution carries the Spell Penetration not-ranked caveat")
 local vRetC, rRetC = Verdict.weightedVerdict({ Strength = 10 }, { Strength = 0 },
   { class = "PALADIN", weightsKey = "ret", clientRole = "DAMAGER" })
 check(vRetC == "UPGRADE" and type(rRetC) == "string"

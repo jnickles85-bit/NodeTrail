@@ -621,8 +621,8 @@ local GRID_WORDS = {
 -- "attack power" (12 bytes) to "spell power" (11 bytes) = -9 bytes (63063 ->
 -- 63054). Text only — zero margins, bands, states, E cells, or W cells moved.
 local J4_LEN, J4_HASH = 63054, 402983805
--- Re-pinned Batch 2 (Maxroll Dec 2026 leveling).
-local E_LEN, E_HASH = 132998, 1827874210
+-- Re-pinned Batch 2 audit (PALADIN.ret SpellPen caveat + B1/B2/B3).
+local E_LEN, E_HASH = 135910, 711650306
 local W_LEN, W_HASH = 1525, 1808541313
 local WEAPON_FIXTURES = {
   { label = "W1 2H dps swap (Slow vs Old)",

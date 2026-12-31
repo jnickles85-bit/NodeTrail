@@ -1050,15 +1050,16 @@ do
 
   -- A leveling Holy spec with no role and no talent tree is NOT owned: the
   -- legacy seams stay live and the answer is byte-identical to the control.
+  -- Use +20 Spirit (non-minor loss): on Maxroll Dec 8, 2026 Holy Paladin
+  -- leveling (Healing Power > Intellect > Crit > Spirit), Spirit is the bottom
+  -- tier, so +5 would be forgiven by MINOR_LOSS_BOTTOM_TIERS = 1.
   local sLevNoRole = specFor("leveling", 49, { talentTree = false })
   check(HA.owns(sLevNoRole, "Shoulder") == false, "K. a leveling no-role Holy spec is not owned")
-  -- Use a non-minor Stamina loss (Stamina is the bottom tier on Maxroll Holy
-  -- leveling, so +5 would be forgiven by MINOR_LOSS_BOTTOM_TIERS = 1).
-  local STA5 = { "B", "Plate", "400 Armor", "+20 Stamina" }
-  local av2, ar2 = evaluate(WSF, STA5, sLevNoRole)
-  local bv2, br2 = control(WSF, STA5, sLevNoRole)
+  local SPI20 = { "B", "Plate", "400 Armor", "+20 Spirit" }
+  local av2, ar2 = evaluate(WSF, SPI20, sLevNoRole)
+  local bv2, br2 = control(WSF, SPI20, sLevNoRole)
   check(av2 == bv2 and ar2 == br2, "K. leveling no-role Holy spec: byte-identical armed vs control (" .. fmt(av2, ar2) .. ")")
-  local lA, lM = countSeamCalls(WSF, STA5, sLevNoRole)
+  local lA, lM = countSeamCalls(WSF, SPI20, sLevNoRole)
   check(lA + lM >= 1, "K. leveling no-role Holy spec: a legacy seam is still live (got " .. lA .. "/" .. lM .. ")")
 
   -- allow() still runs on the authority's answer: wrapping lowerArmorReason

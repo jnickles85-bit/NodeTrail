@@ -69,12 +69,10 @@ end
 -- The armour pair: Healing EQUAL (a Healing gain is decided by the
 -- top-stat rule at the strict layer since the rollout), Intellect up,
 -- Spirit down — a strict Trade-off the model prices when it is asked.
--- Use Stamina (ranked on Maxroll Holy leveling: Healing Power > Intellect >
--- Stamina) so the pair remains a strict Trade-off in Leveling.
 local CAND = { canUse = true, line = { "Parity Chest of the Trade", "Chest",
   "16 Armor", "+12 Intellect", "+8 Healing" } }
 local WORN = { line = { "Worn Chest of the Parish", "Chest",
-  "14 Armor", "+9 Intellect", "+8 Healing", "+5 Stamina" } }
+  "14 Armor", "+9 Intellect", "+8 Healing", "+5 Spirit" } }
 
 -- The weapon pair: the healer-weapon spec's seam pair (Healing equal,
 -- +30 Intellect vs −31 Spirit, proc and enchant on the worn side).

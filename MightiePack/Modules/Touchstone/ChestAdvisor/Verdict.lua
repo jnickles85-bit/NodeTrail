@@ -6104,7 +6104,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/warrior-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 2026 Warrior leveling guide publishes one shared priority across specs: co-equal prose stats are tied on one tier (Batch 2, Ruling 4).
+				-- order note: Maxroll Dec 8, 2026 Warrior leveling guide: Weapon Damage first comes from the FAQ ('Keep an eye out for weapon upgrades as they substantially increase your kill speed'); Strength / Attack Power / Stamina > Armor comes from the shared Stat priority section.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
 					{ name = "Strength & Attack Power & Stamina", stats = { "Strength", "AttackPower", "Stamina" } },
@@ -6159,7 +6159,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/warrior-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 2026 Warrior leveling guide publishes one shared priority across specs: co-equal prose stats are tied on one tier (Batch 2, Ruling 4).
+				-- order note: Maxroll Dec 8, 2026 Warrior leveling guide: Weapon Damage first comes from the FAQ ('Keep an eye out for weapon upgrades as they substantially increase your kill speed'); Strength / Attack Power / Stamina > Armor comes from the shared Stat priority section.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
 					{ name = "Strength & Attack Power & Stamina", stats = { "Strength", "AttackPower", "Stamina" } },
@@ -6220,7 +6220,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/warrior-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 2026 Warrior leveling guide publishes one shared priority across specs: co-equal prose stats are tied on one tier (Batch 2, Ruling 4).
+				-- order note: Maxroll Dec 8, 2026 Warrior leveling guide: Weapon Damage first comes from the FAQ ('Keep an eye out for weapon upgrades as they substantially increase your kill speed'); Strength / Attack Power / Stamina > Armor comes from the shared Stat priority section.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
 					{ name = "Strength & Attack Power & Stamina", stats = { "Strength", "AttackPower", "Stamina" } },
@@ -6286,7 +6286,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/warrior-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 2026 Warrior leveling guide publishes one shared priority across specs: co-equal prose stats are tied on one tier (Batch 2, Ruling 4).
+				-- order note: Maxroll Dec 8, 2026 Warrior leveling guide: Weapon Damage first comes from the FAQ ('Keep an eye out for weapon upgrades as they substantially increase your kill speed'); Strength / Attack Power / Stamina > Armor comes from the shared Stat priority section.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
 					{ name = "Strength & Attack Power & Stamina", stats = { "Strength", "AttackPower", "Stamina" } },
@@ -6352,7 +6352,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/warrior-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 2026 Warrior leveling guide publishes one shared priority across specs: co-equal prose stats are tied on one tier (Batch 2, Ruling 4).
+				-- order note: Maxroll Dec 8, 2026 Warrior leveling guide: Weapon Damage first comes from the FAQ ('Keep an eye out for weapon upgrades as they substantially increase your kill speed'); Strength / Attack Power / Stamina > Armor comes from the shared Stat priority section.
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
 					{ name = "Strength & Attack Power & Stamina", stats = { "Strength", "AttackPower", "Stamina" } },
@@ -6413,13 +6413,14 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/paladin-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 2026 Paladin leveling guide (Holy dungeon/leveling heals); healing power and Intellect lead with Stamina for survivability (Batch 2, Ruling 4).
+				-- order note: Maxroll Dec 8, 2026 Paladin leveling guide (Holy Stat priority): 'Healing Power > Intellect > Critical Strike > Spirit'.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
 					{ name = "Intellect", stats = { "Intellect" } },
-					{ name = "Stamina", stats = { "Stamina" } },
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Spirit", stats = { "Spirit" } },
 				},
-				source = "https://maxroll.gg/wow-forever/class-guides/paladin-leveling-guide (updated 2026-12-08, fetched 2026-12-31). Maxroll Holy Paladin leveling stat priority, by Maxroll. Order from Maxroll Dec 2026 leveling guide: Holy: Healing Power > Intellect > Stamina. Leveling context below 60 only. Same-level caps: Hit 5% weapon/ranged or 4% spell, Expertise 5%, Defense uncapped. Order-only; no invented numeric weights.",
+				source = "https://maxroll.gg/wow-forever/class-guides/paladin-leveling-guide (updated 2026-12-08, fetched 2026-12-31). Maxroll Holy Paladin leveling stat priority, by Maxroll. Order from Maxroll Dec 2026 leveling guide: Holy: Healing Power > Intellect > Critical Strike > Spirit. Leveling context below 60 only. Same-level caps: Hit 5% weapon/ranged or 4% spell, Expertise 5%, Defense uncapped. Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Holy",
@@ -6681,6 +6682,7 @@ Verdict.WEIGHTS = {
 			url = "https://www.wowhead.com/forever/guide/classes/paladin/retribution/stat-priority-pve-dps",
 			updated = "2026-11-23",
 			fetched = "2026-11-29",
+			caveat = "Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it.",
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 }, -- numbered list omits the cap wording; the same page states this cap (8%)
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
@@ -6878,7 +6880,6 @@ Verdict.WEIGHTS = {
 			fetched = "2026-12-13",
 			variant = "Defensive",
 			-- The page body cites an Armor cap of 17265, but the numbered list is just 'Armor' with no 'until' wording, so no armor cap is applied.
-			-- Duplicate identical post-cap tier dropped (Defense); the earlier tier already carries the same stat and window.
 			tiers = {
 				{ name = "Stamina", stats = { "Stamina" } },
 				{ name = "Defense", stats = { "Defense" }, capValue = 440, capUnit = "raw" },
@@ -6887,6 +6888,7 @@ Verdict.WEIGHTS = {
 				{ name = "Defense", stats = { "Defense" }, afterValue = 440, capUnit = "raw" },
 				{ name = "Agility", stats = { "Agility" } },
 				{ name = "Dodge", stats = { "Dodge" } },
+				{ name = "Defense", stats = { "Defense" }, afterValue = 440, capUnit = "raw" },
 			},
 			source = "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank (updated 2026-12-06, fetched 2026-12-13). Wowhead Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority, by L0uki. Order-only; no invented numeric weights.",
 			leveling = {
@@ -7057,12 +7059,14 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide",
 				updated = "2026-12-30",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 2026 Shaman leveling guide advises against Elemental leveling and gives no Ele ladder; inherits Balance Druid leveling pattern per Batch 2 Ruling 4 (no raid Hit cap or SpellPen).
+				-- order note: Maxroll Dec 30, 2026 Shaman leveling guide (Elemental): 'For early leveling, prioritize getting Weapon upgrades with more Spell Power and gear with any Spell Power, Hit, and Crit. Spirit and Intellect are also valuable as they increase your mana pool and mana regeneration.' Hit takes the 4% same-level spell cap as a solo capped tier.
 				tiers = {
-					{ name = "Spirit & Spell Damage", stats = { "Spirit", "SpellPower", "SpellDamage" } },
-					{ name = "Intellect & Stamina", stats = { "Intellect", "Stamina" } },
+					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
+					{ name = "Hit", stats = { "Hit" }, capPercent = 4, hitKind = "spell", ratingPerPercent = 10 }, -- leveling: same-level spell hit cap
+					{ name = "Crit", stats = { "Crit" } },
+					{ name = "Spirit & Intellect", stats = { "Spirit", "Intellect" } },
 				},
-				source = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide (updated 2026-12-30, fetched 2026-12-31). Maxroll Elemental Shaman leveling stat priority, by Maxroll. Order from Maxroll Dec 2026 leveling guide: Elemental: Spirit / Spell Power > Intellect / Stamina. Leveling context below 60 only. Same-level caps: Hit 5% weapon/ranged or 4% spell, Expertise 5%, Defense uncapped. Order-only; no invented numeric weights.",
+				source = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide (updated 2026-12-30, fetched 2026-12-31). Maxroll Elemental Shaman leveling stat priority, by Maxroll. Order from Maxroll Dec 2026 leveling guide: Elemental: Spell Power > Hit 4% > Crit > Spirit / Intellect. Leveling context below 60 only. Same-level caps: Hit 5% weapon/ranged or 4% spell, Expertise 5%, Defense uncapped. Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Elemental",
@@ -7169,12 +7173,12 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide",
 				updated = "2026-12-30",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 2026 Shaman leveling guide gives no pre-40 Resto ladder; inherits Restoration Druid leveling pattern per Batch 2 Ruling 4.
+				-- order note: Maxroll Dec 30, 2026 Shaman leveling guide (Restoration): 'For early leveling, prioritize getting Weapon upgrades with bonus Healing Done and gear with Intellect, Spirit, and Spell Power / Healing Power.'
 				tiers = {
-					{ name = "Spirit & Healing Power", stats = { "Spirit", "Healing" } },
-					{ name = "Intellect & Stamina", stats = { "Intellect", "Stamina" } },
+					{ name = "Healing Power", stats = { "Healing" } },
+					{ name = "Intellect & Spirit & Spell Damage", stats = { "Intellect", "Spirit", "SpellPower", "SpellDamage" } },
 				},
-				source = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide (updated 2026-12-30, fetched 2026-12-31). Maxroll Restoration Shaman leveling stat priority, by Maxroll. Order from Maxroll Dec 2026 leveling guide: Restoration: Spirit / Healing Power > Intellect / Stamina. Leveling context below 60 only. Same-level caps: Hit 5% weapon/ranged or 4% spell, Expertise 5%, Defense uncapped. Order-only; no invented numeric weights.",
+				source = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide (updated 2026-12-30, fetched 2026-12-31). Maxroll Restoration Shaman leveling stat priority, by Maxroll. Order from Maxroll Dec 2026 leveling guide: Restoration: Healing Power > Intellect / Spirit / Spell Power. Leveling context below 60 only. Same-level caps: Hit 5% weapon/ranged or 4% spell, Expertise 5%, Defense uncapped. Order-only; no invented numeric weights.",
 			},
 			dungeon = {
 				name = "Restoration",

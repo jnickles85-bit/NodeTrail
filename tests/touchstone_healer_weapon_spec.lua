@@ -208,16 +208,14 @@ local HOLY_CAVEAT = " — Maxroll (Dec 23, 2026) ranks Crit above Intellect and 
 local PRE_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs −Spirit, −Stamina" .. HOLY_CAVEAT
 local PRE_CLAUSE = " (judged, with an unpriced on-hit effect and an unpriced enchant on the equipped weapon)"
 local PRE_SEAM = PRE_SEAM_HEAD .. PRE_CLAUSE
--- Maxroll Dec 2026 Holy Paladin leveling omits Spirit (Healing Power > Intellect > Stamina),
--- so Leveling names only Stamina on the loss side, and carries the caveat only on endgame lists
--- (Wait: let's check both — caveat is emitted on the parent profile and inherited by leveling).
-local LV_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs −Stamina"
+-- Maxroll Dec 8, 2026 Holy Paladin leveling is Healing Power > Intellect >
+-- Crit > Spirit (omits Stamina), so Leveling names only Spirit on the loss side.
+local LV_SEAM_HEAD = "decided by Intellect [Holy (chosen)] — +Intellect vs −Spirit"
 local LV_SEAM = LV_SEAM_HEAD .. PRE_CLAUSE
 local HINT = ". Type /up role spell to judge this as a healer (Settings shows it under Gear for)"
 local HEALER_CLAUSE = " (judged, with Spell Damage, Weapon DPS, an on-hit effect and an enchant"
   .. " not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)"
-local LV_HEALER_CLAUSE = " (judged, with Spell Damage, Spirit, Weapon DPS, an on-hit effect and an enchant"
-  .. " not counted for healing; you'd lose Wolfsbane's on-hit effect and its Weapon Damage +5 enchant)"
+local LV_HEALER_CLAUSE = HEALER_CLAUSE
 
 -- Count the model's calls without changing what it answers.
 local arbCalls = 0
@@ -600,12 +598,7 @@ do
   -- The hint promises a judgement, so it is absent where Role Spell would still
   -- not ask the model (a healing enchant, a Spell Power difference).
   setDB("holy", "leveling", nil)
-  -- Maxroll Holy leveling omits Spirit; use Stamina on the worn mace so the
-  -- pair remains a Trade-off and exercises the blind-enchant hint gate.
-  local blindWorn = sword("Worn Mace", { "+10 Intellect", "+13 Stamina",
-    "Equip: Increases healing done by up to 20 for all magical spells and effects",
-    "Enchanted: Healing Power +30" })
-  local _, r1 = judge(TOTALS, HEAL20, blindWorn)
+  local _, r1 = judge(TOTALS, HEAL20, wornMace("Enchanted: Healing Power +30"))
   check(arbCalls == 0 and type(r1) == "string" and r1:find("/up role spell", 1, true) == nil,
     "N: Leveling, Role clear, healing enchant: no hint (got " .. tostring(r1) .. ")")
   local _, r2 = judge(TOTALS, SP_CAND, SP_EQ)

@@ -86,10 +86,11 @@ end
 --    paper — the deciding loss, every priced loss with its pool,
 --    and the priced gains.
 -- ═══════════════════════════════════════════════════════════════════
+local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
 local WANT = {
   raid = "decided by Intellect (ranked for Champion of the Light)"
     .. " [Retribution (talents)] — +Attack Power, +Stamina vs "
-    .. MINUS .. "Intellect — the 9 Intellect you'd give up is only 7% "
+    .. MINUS .. "Intellect" .. RET_CAVEAT .. " — the 9 Intellect you'd give up is only 7% "
     .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
     .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
   dungeon = "decided by Intellect (ranked for Champion of the Light)"

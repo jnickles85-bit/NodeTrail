@@ -171,8 +171,10 @@ for _, cx in ipairs({ "raid", "dungeon" }) do
     .. tostring(d and d.decidedByLabel) .. ")")
   local row = rowOf(v, r, d, "Lilac Sash")
   local w = UI.weighted(row)
-  check(type(w) == "table"
-    and w.head == "+Attack Power, +Stamina vs \226\136\146Intellect — " .. HEAD_WANT,
+  local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+  local wantHead = "+Attack Power, +Stamina vs \226\136\146Intellect — " .. HEAD_WANT
+    .. (cx == "raid" and RET_CAVEAT or "")
+  check(type(w) == "table" and w.head == wantHead,
     "Jailer (" .. cx .. ") COMPOSED headline is annotated (got: "
     .. tostring(w and w.head) .. ")")
   local composed = w and (w.word .. " — " .. w.head) or ""
