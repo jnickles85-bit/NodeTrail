@@ -82,7 +82,8 @@ local function pythonExe()
 end
 local genCmd = (IS_WIN and "cd /d \"" .. root .. "\"" or "cd \"" .. root .. "\"")
   .. " && " .. pythonExe() .. " tools/gen_wowhead_priorities.py --check"
-local genLog = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp") .. "/mp-gen-check.log"
+local genLog = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp")
+  .. "/mp-gen-check-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000)) .. ".log"
 local genRc = normRc(os.execute(genCmd .. " >" .. '"' .. genLog .. '" 2>&1'))
 local genF = io.open(genLog, "rb")
 local genOut = genF and genF:read("*a") or ""

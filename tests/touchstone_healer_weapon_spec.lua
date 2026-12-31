@@ -879,15 +879,24 @@ local function runLeg(vpath, apath)
   return n, k, out
 end
 if not LEG_MODE then
-  check(LUA_EXE:sub(1, 1) == '"', "F2. the leg interpreter command is quoted (got " .. LUA_EXE .. ")")
+  -- (The old F2 check here — LUA_EXE starts with a quote — was a
+  -- tautology: qPath put the quote there by construction, so it could
+  -- never fail. The baseline leg run below is the real proof the
+  -- interpreter command works. #488 nit 11.)
   local shipped = readFile(TOUCH .. "ChestAdvisor/Verdict.lua") or ""
   local shippedCA = readFile(TOUCH .. "ChestAdvisor/ChestAdvisor.lua") or ""
   local legCounter = 0
+  -- Leg copies live in the OS temp dir under a per-run unique name
+  -- (#488 note 3): the old cwd copies (mp-leg-N.lua in the repo root)
+  -- polluted the working tree, collided across specs (every spec
+  -- counted from 1), and a leftover could be committed — the privacy
+  -- guard scans every repo file. os.tmpname() returns an unopenable
+  -- "\sij8." on this Windows Lua 5.1, so the name is built by hand.
+  local legBase = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp")
+    .. "/mp-leg-hw-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000))
   local function legFile(text)
-    -- os.tmpname() returns an unopenable "\sij8." on this Windows Lua 5.1,
-    -- so write leg copies in the repo-root cwd (the legs run there).
     legCounter = legCounter + 1
-    local path = "mp-leg-" .. legCounter .. ".lua"
+    local path = legBase .. "-" .. legCounter .. ".lua"
     local f = io.open(path, "w"); f:write(text); f:close()
     return path
   end

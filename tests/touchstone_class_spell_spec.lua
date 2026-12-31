@@ -360,7 +360,10 @@ else
   -- The parent: the legs that need no particular class, then one child per class.
   classUnknownLeg()
   recordClaimsLeg()
-  check(LUA_EXE:sub(1, 1) == '"', "F2. the leg interpreter command is quoted (got " .. LUA_EXE .. ")")
+  -- (The old F2 check here — LUA_EXE starts with a quote — was a
+  -- tautology: qPath put the quote there by construction, so it could
+  -- never fail. The baseline leg run below is the real proof the
+  -- interpreter command works. #488 nit 11.)
   local function runLeg(leg)
     local cmd = cdCmd(root) .. " && " .. LUA_EXE
       .. " tests/touchstone_class_spell_spec.lua --leg=" .. leg .. " 2>&1"

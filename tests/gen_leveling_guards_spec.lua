@@ -48,7 +48,8 @@ end
 local function runCmd(cmd)
   -- Absolute log: the command's own `cd` would otherwise move the
   -- redirection target into the leg directory.
-  local log = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp") .. "/mp-gen-guard.log"
+  local log = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp")
+    .. "/mp-gen-guard-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000)) .. ".log"
   local rc = normRc(os.execute(cmd .. " >" .. qPath(log) .. " 2>&1"))
   local f = io.open(log, "rb")
   local out = f and f:read("*a") or ""
@@ -84,7 +85,7 @@ local function mkdirs(path)
 end
 
 local tmp = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp")
-  .. "/mp-gen-guards-" .. tostring(os.time())
+  .. "/mp-gen-guards-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000))
 check(mkdirs(tmp), "a scratch directory")
 
 local VERDICT = "MightiePack/Modules/Touchstone/ChestAdvisor/Verdict.lua"
