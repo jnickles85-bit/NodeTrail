@@ -2475,12 +2475,30 @@ local function setPropagate(frame, flag)
   if type(frame) ~= "table" then
     return
   end
+  if frame == W.frame and flag == false then
+    W._propagateNeedsRearm = true
+  end
   -- SetPropagateKeyboardInput is combat-protected: in combat it raises
   -- ADDON_ACTION_BLOCKED even inside pcall (Theme.Dropdown's lesson).
-  if type(pkg.InCombat) == "function" and pkg.InCombat() then
-    return
+  -- Check both pkg.InCombat() and InCombatLockdown() (fail closed if either
+  -- throws) so lockdown still blocks even when pkg.InCombat is absent.
+  if type(pkg.InCombat) == "function" then
+    local ok, inCombat = pcall(pkg.InCombat)
+    if not ok or inCombat then
+      return
+    end
   end
-  call(frame, "SetPropagateKeyboardInput", flag)
+  local lockdown = rawget(_G, "InCombatLockdown")
+  if type(lockdown) == "function" then
+    local ok, locked = pcall(lockdown)
+    if not ok or locked == true then
+      return
+    end
+  end
+  local ok = call(frame, "SetPropagateKeyboardInput", flag)
+  if frame == W.frame and flag == true and ok then
+    W._propagateNeedsRearm = nil
+  end
 end
 
 -- ── Header button (Card B) ──────────────────────────────────────────────────
@@ -3419,15 +3437,15 @@ end
 --     closes the contact menu + Target row in the PLAYER_REGEN_DISABLED
 --     handler (which fires just before lockdown) so nothing protected is
 --     ever left to hide once the lockdown is live.
+-- Check ONLY InCombatLockdown (not pkg.InCombat, which also reads
+-- UnitAffectingCombat and turns true during PLAYER_REGEN_DISABLED before
+-- lockdown engages). Fail closed if InCombatLockdown throws; return false
+-- when InCombatLockdown is absent.
 local function inCombatLockdown()
   local lockdown = rawget(_G, "InCombatLockdown")
   if type(lockdown) == "function" then
     local ok, locked = pcall(lockdown)
-    if ok and locked == true then return true end
-  end
-  if type(pkg.InCombat) == "function" then
-    local ok, locked = pcall(pkg.InCombat)
-    if ok and locked == true then return true end
+    if not ok or locked == true then return true end
   end
   return false
 end
@@ -4589,7 +4607,7 @@ local function ensureFrame()
       call(W.newTargetHint, "SetPoint", "LEFT", targetBg, "LEFT", M.ROW_PAD_X, 0)
       call(W.newTargetHint, "SetJustifyH", "LEFT")
     end
-    local entry = T.EditBox(f, {
+    local entry = T.EditBox(targetBg, {
       name = "MightiePackWhispersNewTarget",
       onEscape = function() Win.ToggleNewTarget(false) end,
     })
@@ -4662,8 +4680,8 @@ end
 -- strip — the live "recipient box renders behind the transcript" defect on
 -- 7e1b7b6. The scroll cue rides list.frame + 5 and a pooled bubble row rides
 -- list.frame + 2 (its bubble + 3), so lifting the strip to list.frame + 8
--- clears the whole subtree; the entry is a sibling on the window frame, so it
--- is lifted alongside (one level above the strip). Run on every layout, so a
+-- clears the whole subtree; the entry is a child of the strip, lifted one
+-- level above it. Run on every layout, so a
 -- relayout or a resize keeps the order.
 local NEW_TARGET_LEVEL_CLEARANCE = 8
 
@@ -5359,6 +5377,11 @@ local function buildTranscriptRow(parent)
         Win.OpenMessageMenu(row._conversationKey, row._messageId, nil, nil, row._wireId)
       end
     end)
+    -- Live item/spell links in the bubble text (A10): click opens via
+    -- SetItemRef, shift-click inserts into our own composer. Placed on the
+    -- bubble Frame (not the FontString) so the client dispatches link clicks.
+    call(bubble, "SetHyperlinksEnabled", true)
+    call(bubble, "SetScript", "OnHyperlinkClick", Win.OnHyperlinkClick)
     local fs = T.Text(bubble, "body", "textPrimary", "")
     row._text = fs
     if type(fs) == "table" then
@@ -5366,10 +5389,6 @@ local function buildTranscriptRow(parent)
       call(fs, "SetWordWrap", true)
       call(fs, "SetJustifyH", "LEFT")
       call(fs, "SetJustifyV", "TOP")
-      -- Live item/spell links in the bubble text (A10): click opens via
-      -- SetItemRef, shift-click inserts into our own composer.
-      call(fs, "SetHyperlinksEnabled", true)
-      call(fs, "SetScript", "OnHyperlinkClick", Win.OnHyperlinkClick)
     end
   end
   local function onActionClick(button)
@@ -8403,6 +8422,11 @@ function Win.AttachCombatWatcher()
         -- B-03: a secure Target row's Hide requested in combat is flushed here.
         if W._secureTargetHidePending == true then
           Win.CloseSecureTarget()
+        end
+        -- N31-C3: re-arm keyboard propagation if Escape cleared it and combat
+        -- blocked re-arming during OnShow.
+        if W._propagateNeedsRearm == true and type(W.frame) == "table" then
+          setPropagate(W.frame, true)
         end
         -- A hyperlink clicked during lockdown opens now (see
         -- Win.HandleHyperlinkClick): SetItemRef is permitted again.

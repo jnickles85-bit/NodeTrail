@@ -194,6 +194,12 @@ CreateFrame = function(kind, name, parent, template)
   if kind == "EditBox" then
     addEditBoxSurface(f)
   end
+  if f.SetHyperlinksEnabled == nil then
+    f.hyperlinksEnabled = false
+    f.SetHyperlinksEnabled = function(s, flag)
+      s.hyperlinksEnabled = flag and true or false
+    end
+  end
   if type(f.CreateFontString) == "function" and f._hyperlinkSurface ~= true then
     -- The client's FontString carries SetHyperlinksEnabled / OnHyperlinkClick
     -- (A10's transcript links); the model does not, so the spec records them.
@@ -1634,20 +1640,23 @@ do
       .. tostring(row2._seen:GetText()) .. ")")
   check(row1._seen:IsShown() == false, "no read line before the contact answered")
 
-  -- Live links (A10): enabled on the bubble text, click opens, shift-click inserts.
-  check(row1._text.hyperlinksEnabled == true, "bubble text enables hyperlinks")
-  local hyperlink = row1._text:GetScript("OnHyperlinkClick")
-  check(type(hyperlink) == "function", "bubble text carries an OnHyperlinkClick script")
+  -- Live links (A10): enabled on the bubble Frame (not the FontString), click
+  -- opens, shift-click inserts.
+  check(row1._bubble.hyperlinksEnabled == true, "bubble frame enables hyperlinks")
+  local hyperlink = row1._bubble:GetScript("OnHyperlinkClick")
+  check(hyperlink == Win.OnHyperlinkClick, "bubble frame carries Win.OnHyperlinkClick")
+  check(row1._text.hyperlinksEnabled ~= true and row1._text:GetScript("OnHyperlinkClick") == nil,
+    "bubble FontString does not own hyperlinks or OnHyperlinkClick")
   local refs = {}
   _G.SetItemRef = function(link)
     refs[#refs + 1] = link
   end
   local link = "|cff1eff00|Hitem:1001:0:0:0:0:0:0:0|h[Linen Cloth]|h|r"
   _G.IsShiftKeyDown = function() return false end
-  hyperlink(row1._text, link, "[Linen Cloth]", "LeftButton")
+  hyperlink(row1._bubble, link, "[Linen Cloth]", "LeftButton")
   check(#refs == 1 and refs[1] == link, "a bubble link click opens through SetItemRef")
   _G.IsShiftKeyDown = function() return true end
-  hyperlink(row1._text, link, "[Linen Cloth]", "LeftButton")
+  hyperlink(row1._bubble, link, "[Linen Cloth]", "LeftButton")
   check(#refs == 1 and W.composer:GetText() == link,
     "shift-click on a bubble link inserts it into the composer")
   _G.IsShiftKeyDown = nil
@@ -6553,6 +6562,191 @@ do
       .. tostring(cp) .. " " .. tostring(cx) .. "," .. tostring(cy))
   Win.PaintHeaderThread()
   check(W.railCaption:GetText() == "Channels", "B2: caption is Channels on Channels")
+end
+
+-- ── N31-C2: inCombatLockdown reads ONLY InCombatLockdown (fail closed) ───────
+do
+  local world = freshWorld({ clock = { now = 8000 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local dan = addConversation(world, "wow::WOW::dan", {
+    channel = "WOW", displayName = "Dan", contactDisplayName = "Dan", factionName = "Alliance",
+  })
+  dan.messages = { { id = "d1", direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = "Dan" } }
+  _G.C_FriendList = Strict.friendList({ friends = { Dan = { connected = true } }, ignored = {} })
+  _G.UnitName = function(unit) if unit == "player" then return "Alice" end return nil end
+  _G.UnitFactionGroup = function(unit) if unit == "player" then return "Alliance" end return nil end
+  _G.UnitIsConnected = function(name) if name == "Dan" then return true end return nil end
+  _G.IsInGroup = function() return false end
+  _G.IsInRaid = function() return false end
+  _G.GetNumGroupMembers = function() return 0 end
+  _G.UnitInParty = function() return false end
+  _G.UnitInRaid = function() return false end
+  _G.GetNumGuildMembers = function() return 1 end
+  _G.GetGuildRosterInfo = function(index) if index == 1 then return "Alice" end return nil end
+
+  local affectingCombat = false
+  local lockdown = false
+  local lockdownThrows = false
+  _G.UnitAffectingCombat = function(unit) return unit == "player" and affectingCombat end
+  _G.InCombatLockdown = function()
+    if lockdownThrows then error("lockdown probe failed") end
+    return lockdown
+  end
+
+  Win.Show()
+  check(Win.OpenContextMenu("wow::WOW::dan", "rail", 600, 500) == true,
+    "N31-C2: precondition contact menu opens for Dan")
+  local btn = W.secureTarget
+  check(type(btn) == "table" and btn:IsShown() == true,
+    "N31-C2: precondition secure Target row is shown")
+
+  -- PLAYER_REGEN_DISABLED: UnitAffectingCombat is true, InCombatLockdown is false.
+  C.protectedCalls = {}
+  affectingCombat = true
+  lockdown = false
+  W._combatFrame:GetScript("OnEvent")(W._combatFrame, "PLAYER_REGEN_DISABLED")
+  check(btn:IsShown() == false and W._secureTargetHidePending == nil,
+    "N31-C2: PLAYER_REGEN_DISABLED with UnitAffectingCombat=true and InCombatLockdown=false hides immediately")
+
+  -- Lockdown active: CloseSecureTarget defers.
+  affectingCombat = false
+  lockdown = false
+  Win.OpenContextMenu("wow::WOW::dan", "rail", 600, 500)
+  check(btn:IsShown() == true, "N31-C2: precondition re-opened secure Target row")
+  lockdown = true
+  check(Win.CloseSecureTarget() == false and btn:IsShown() == true and W._secureTargetHidePending == true,
+    "N31-C2: InCombatLockdown=true defers Hide and sets _secureTargetHidePending")
+
+  -- Throwing InCombatLockdown fails closed (treated as lockdown).
+  W._secureTargetHidePending = nil
+  lockdownThrows = true
+  check(Win.CloseSecureTarget() == false and btn:IsShown() == true and W._secureTargetHidePending == true,
+    "N31-C2: throwing InCombatLockdown fails closed and defers Hide")
+
+  -- Cleanup out of combat.
+  lockdownThrows = false
+  lockdown = false
+  Win.CloseSecureTarget()
+  check(btn:IsShown() == false and W._secureTargetHidePending == nil,
+    "N31-C2: cleanup hides secure Target row out of lockdown")
+  _G.UnitAffectingCombat = nil
+  _G.InCombatLockdown = nil
+  Win.Hide()
+end
+
+-- ── N31-C3: Escape propagation re-arm deferred across combat ─────────────────
+do
+  local world = freshWorld({ clock = { now = 8100 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  Win.Show()
+  local f = W.frame
+  local combat = false
+  local combatThrows = false
+  local savedInCombat = world.pkg and world.pkg.InCombat
+  _G.InCombatLockdown = function()
+    if combatThrows then error("lockdown failed") end
+    return combat
+  end
+  if type(world.pkg) == "table" then
+    world.pkg.InCombat = nil
+  end
+
+  local calls = {}
+  local baseSetProp = f.SetPropagateKeyboardInput
+  function f:SetPropagateKeyboardInput(flag)
+    calls[#calls + 1] = flag
+    baseSetProp(self, flag)
+  end
+
+  -- Escape clears propagation and must NOT re-arm synchronously in OnHide.
+  f:GetScript("OnKeyDown")(f, "ESCAPE")
+  check(f:IsShown() == false, "N31-C3: Escape hides the window")
+  check(f:GetPropagateKeyboardInput() == false,
+    "N31-C3: Escape leaves keyboard propagation OFF (OnHide does not re-arm)")
+  check(W._propagateNeedsRearm == true,
+    "N31-C3: Escape sets W._propagateNeedsRearm = true")
+  check(#calls == 1 and calls[1] == false,
+    "N31-C3: Escape calls SetPropagateKeyboardInput(false) once without re-arming (got "
+      .. tostring(#calls) .. ")")
+
+  -- Reopening during combat must NOT call SetPropagateKeyboardInput(true).
+  combat = true
+  Win.Show()
+  check(f:IsShown() == true, "N31-C3: window reopens during combat")
+  check(#calls == 1 and f:GetPropagateKeyboardInput() == false and W._propagateNeedsRearm == true,
+    "N31-C3: OnShow in combat skips SetPropagateKeyboardInput(true) and keeps _propagateNeedsRearm")
+
+  -- Throwing InCombatLockdown also blocks re-arm (fail closed).
+  combatThrows = true
+  W._combatFrame:GetScript("OnEvent")(W._combatFrame, "PLAYER_REGEN_ENABLED")
+  check(#calls == 1 and f:GetPropagateKeyboardInput() == false and W._propagateNeedsRearm == true,
+    "N31-C3: PLAYER_REGEN_ENABLED with throwing InCombatLockdown fails closed and keeps _propagateNeedsRearm")
+
+  -- PLAYER_REGEN_ENABLED out of combat re-arms propagation and clears the flag.
+  combatThrows = false
+  combat = false
+  W._combatFrame:GetScript("OnEvent")(W._combatFrame, "PLAYER_REGEN_ENABLED")
+  check(#calls == 2 and calls[2] == true and f:GetPropagateKeyboardInput() == true
+    and W._propagateNeedsRearm == nil,
+    "N31-C3: PLAYER_REGEN_ENABLED out of combat re-arms propagation and clears _propagateNeedsRearm")
+
+  if type(world.pkg) == "table" then
+    world.pkg.InCombat = savedInCombat
+  end
+  _G.InCombatLockdown = nil
+  Win.Hide()
+end
+
+-- ── N31-C4: newTargetEntry is parented to newTargetBg ────────────────────────
+do
+  local world = freshWorld({ clock = { now = 8200 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  Win.Show()
+  check(type(W.newTargetBg) == "table" and type(W.newTargetEntry) == "table",
+    "N31-C4: precondition newTargetBg and newTargetEntry exist")
+  check(W.newTargetEntry:GetParent() == W.newTargetBg,
+    "N31-C4: W.newTargetEntry is a child of W.newTargetBg")
+  check(W.newTargetEntry:GetFrameLevel() == W.newTargetBg:GetFrameLevel() + 1,
+    "N31-C4: W.newTargetEntry rides one frame level above W.newTargetBg")
+  Win.Hide()
+end
+
+-- ── N31-C5: bubble Frame owns hyperlinks alongside RightButton menu ──────────
+do
+  local world = freshWorld({ clock = { now = 8300 } })
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  local carol = addConversation(world, "wow::WOW::carol", {
+    channel = "WOW", displayName = "Carol", contactDisplayName = "Carol",
+  })
+  carol.messages = {
+    { id = "c1", direction = "in", kind = "user",
+      text = "Check |cff1eff00|Hitem:2002:0:0:0:0:0:0:0|h[Wool Cloth]|h|r",
+      sentAt = 100, playerName = "Carol" },
+  }
+  Win.Show()
+  Win.Select("wow::WOW::carol")
+  local row = W.transcriptRows[1]
+  check(type(row) == "table" and type(row._bubble) == "table" and type(row._text) == "table",
+    "N31-C5: precondition bubble row rendered")
+  check(row._bubble.hyperlinksEnabled == true,
+    "N31-C5: row._bubble has hyperlinksEnabled == true")
+  check(row._bubble:GetScript("OnHyperlinkClick") == Win.OnHyperlinkClick,
+    "N31-C5: row._bubble owns Win.OnHyperlinkClick")
+  check(row._bubble:GetScript("OnMouseDown") ~= nil,
+    "N31-C5: row._bubble keeps its RightButton OnMouseDown handler")
+  check(row._text:GetScript("OnHyperlinkClick") == nil and row._text.hyperlinksEnabled ~= true,
+    "N31-C5: row._text does not own OnHyperlinkClick or hyperlinksEnabled")
+  local openedMenu = false
+  local origOpenMenu = Win.OpenMessageMenu
+  Win.OpenMessageMenu = function() openedMenu = true end
+  row._bubble:GetScript("OnMouseDown")(row._bubble, "RightButton")
+  check(openedMenu == true, "N31-C5: right-clicking row._bubble still invokes OpenMessageMenu")
+  Win.OpenMessageMenu = origOpenMenu
+  Win.Hide()
 end
 
 if failed == 0 then
