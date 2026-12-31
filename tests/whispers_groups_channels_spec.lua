@@ -102,6 +102,44 @@ check(painted ~= nil and painted:find("|cffabcdefTESTER|r", 1, true) ~= nil
   "C2. HighlightText paints every mention in its original case")
 eq(Mention.HighlightText("no mention here", "Tester", "abcdef"), "no mention here", "C2. no mention paints unchanged")
 eq(Mention.HighlightText("Testers", "Tester", "abcdef"), "Testers", "C2. boundary miss paints unchanged")
+-- m-02: a mention inside a hyperlink / colour span is never spliced; a
+-- plain occurrence in the same line still highlights.
+local linked = "|cff0070dd|Hitem:1|h[Alice Smith's Helm]|h|r"
+eq(Mention.HighlightText(linked, "Alice Smith", "dab05d"), linked,
+  "m-02. HighlightText leaves a hyperlink containing the name byte-identical")
+local mixed = Mention.HighlightText(linked .. " hi Alice Smith!", "Alice Smith", "dab05d")
+check(mixed ~= nil and mixed:find(linked, 1, true) ~= nil
+  and mixed:find("|cffdab05dAlice Smith|r", 1, true) ~= nil,
+  "m-02. the link survives intact while the plain occurrence highlights (got " .. tostring(mixed) .. ")")
+local coloured = Mention.HighlightText("|cff00ff00Alice Smith|r and Alice Smith", "Alice Smith", "dab05d")
+check(coloured ~= nil and coloured:find("|cff00ff00Alice Smith|r", 1, true) ~= nil
+  and coloured:find("|cffdab05dAlice Smith|r", 1, true) ~= nil,
+  "m-02. a colour span is not spliced; the plain occurrence highlights (got " .. tostring(coloured) .. ")")
+-- F1 (Ruth PR 488): a pipe that opens no recognised escape is plain text. A
+-- line that also carries a highlighted mention keeps it verbatim, exactly as
+-- the base formatter did — the tokeniser used to step over the "|" without
+-- emitting it. Recognised escapes (|H..|h..|h, |c..|r, |T..|t, ||, |r) still
+-- pass through whole.
+eq(Mention.HighlightText("Alice | lol", "Alice", "abcdef"), "|cffabcdefAlice|r | lol",
+  "F1. a stray pipe after a highlighted mention is kept verbatim")
+eq(Mention.HighlightText("Alice and | then Bob", "Alice", "abcdef"), "|cffabcdefAlice|r and | then Bob",
+  "F1. a stray pipe mid-line is kept verbatim")
+eq(Mention.HighlightText("hi | Alice", "Alice", "abcdef"), "hi | |cffabcdefAlice|r",
+  "F1. a stray pipe before a highlighted mention is kept verbatim")
+eq(Mention.HighlightText("| | Alice", "Alice", "abcdef"), "| | |cffabcdefAlice|r",
+  "F1. every stray pipe on the line is kept verbatim")
+eq(Mention.HighlightText("|cff0000 Alice", "Alice", "abcdef"), "|cff0000 |cffabcdefAlice|r",
+  "F1. an unclosed colour pipe is kept verbatim")
+eq(Mention.HighlightText("|Ticon:1 Alice", "Alice", "abcdef"), "|Ticon:1 |cffabcdefAlice|r",
+  "F1. an unclosed texture pipe is kept verbatim")
+eq(Mention.HighlightText("|Hbad Alice", "Alice", "abcdef"), "|Hbad |cffabcdefAlice|r",
+  "F1. an unclosed link pipe is kept verbatim")
+eq(Mention.HighlightText("Alice |h Bob", "Alice", "abcdef"), "|cffabcdefAlice|r |h Bob",
+  "F1. a stray |h is kept verbatim")
+eq(Mention.HighlightText("Alice || Bob", "Alice", "abcdef"), "|cffabcdefAlice|r || Bob",
+  "F1. a recognised || escape still passes through whole")
+eq(Mention.HighlightText("Alice |r Bob", "Alice", "abcdef"), "|cffabcdefAlice|r |r Bob",
+  "F1. a recognised |r escape still passes through whole")
 
 -- ── C3: Store threads bucket ────────────────────────────────────────────────
 local function freshStore(maxThreads)

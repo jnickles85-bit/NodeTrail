@@ -839,6 +839,38 @@ do
   check(Comm.Send(rt, bnKey, string.rep("x", 300)) == false,
     "C10: an oversize BN payload is refused before the wire")
   check(#bnSent == 1, "C10: the refused oversize BN payload sent nothing")
+  -- KI-2: SendGameData answering false is a refusal, not a send.
+  clock.now = clock.now + 10
+  _G.C_BattleNet.SendGameData = function() return false end
+  local sentBefore, refusedBefore = rt.commStats.sent or 0, rt.commStats.sendRefused or 0
+  check(Comm.SendBattleNetPayload(rt, 4242, "1|H|31") == false,
+    "KI-2. SendGameData returning false makes SendBattleNetPayload return false")
+  check((rt.commStats.sent or 0) == sentBefore, "KI-2. a refused SendGameData does not bump sent")
+  check((rt.commStats.sendRefused or 0) == refusedBefore + 1, "KI-2. a refused SendGameData bumps sendRefused")
+  _G.C_BattleNet.SendGameData = function(gameAccountID, prefix, text)
+    bnSent[#bnSent + 1] = { id = gameAccountID, prefix = prefix, text = text }
+    return true
+  end
+  -- KI-2b: on Interface 16001 the send APIs answer a NUMBER (0 = ok, 3 =
+  -- throttled, 9 = error), never false — a nonzero number is a refusal too,
+  -- and the false-only stub above hid it (Hark note on d6cc266).
+  clock.now = clock.now + 10
+  _G.C_BattleNet.SendGameData = function() return 3 end
+  local sent3, refused3 = rt.commStats.sent or 0, rt.commStats.sendRefused or 0
+  check(Comm.SendBattleNetPayload(rt, 4242, "1|H|31") == false,
+    "KI-2b. SendGameData returning 3 (throttled) makes SendBattleNetPayload return false")
+  check((rt.commStats.sent or 0) == sent3, "KI-2b. a throttled SendGameData does not bump sent")
+  check((rt.commStats.sendRefused or 0) == refused3 + 1, "KI-2b. a throttled SendGameData bumps sendRefused")
+  _G.C_BattleNet.SendGameData = function(gameAccountID, prefix, text)
+    bnSent[#bnSent + 1] = { id = gameAccountID, prefix = prefix, text = text }
+    return true
+  end
+  local rtW, _, apiW = seedRig()
+  apiW.SendAddonMessage = function() return 3 end
+  check(Comm.SendPayload(rtW, "Carol", "1|H|31") == false,
+    "KI-2b. SendAddonMessage returning 3 (throttled) makes SendPayload return false")
+  check((rtW.commStats.sent or 0) == 0 and (rtW.commStats.sendRefused or 0) == 1,
+    "KI-2b. a throttled SendAddonMessage bumps sendRefused, not sent")
 
   -- Receive: BN_CHAT_MSG_ADDON names the sender by gameAccountID. On the
   -- client's WHISPER channel it is accepted, proves presence and is answered
@@ -966,17 +998,30 @@ do
     .. tostring(W2.headerBadge:GetText()) .. ")")
 
   -- Presence TTL: silent past PRESENCE_TTL, the badge drops back to (Invite)
-  -- on the window's OWN OnUpdate tick — no unrelated event, no manual Refresh.
+  -- on the window's OWN OnUpdate tick — no unrelated event, no manual
+  -- Refresh. m-07.4 / KI-4a: drive the frame's registered OnUpdate
+  -- handler (the one the client runs), not UpdatePresenceExpiry/Flush
+  -- internals, so a tick that stops calling the prune fails here.
   clock = clock + W2.Comm.PRESENCE_TTL + 1
-  local presencePruned = type(Win.UpdatePresenceExpiry) == "function" and Win.UpdatePresenceExpiry() == true
-  check(presencePruned, "C9: the lapsed presence TTL is pruned by the window's OnUpdate tick")
-  check(rt.commPresence[key] == nil, "C9: the expired presence entry is dropped")
-  Win.Flush()
+  local onUpdate = type(W2.frame) == "table" and W2.frame:GetScript("OnUpdate") or nil
+  check(type(onUpdate) == "function", "C9: the window frame carries a registered OnUpdate handler")
+  if type(onUpdate) == "function" then
+    onUpdate(W2.frame, W2.Comm.PRESENCE_TTL + 1)
+  end
+  check(rt.commPresence[key] == nil, "C9: the expired presence entry is dropped by the OnUpdate tick")
+  -- The handler flushes first and prunes second, so the repaint the
+  -- prune requests lands on the following tick — drive that too.
+  if type(onUpdate) == "function" then
+    onUpdate(W2.frame, 0.016)
+  end
   check(W2.headerBadge:GetText() == "(Invite)",
     "C9: after the presence TTL the badge drops back to (Invite) without another event (got "
       .. tostring(W2.headerBadge:GetText()) .. ")")
-  check(type(Win.UpdatePresenceExpiry) == "function" and Win.UpdatePresenceExpiry() == false,
-    "C9: the presence prune repaints once, not every tick")
+  if type(onUpdate) == "function" then
+    onUpdate(W2.frame, 0.016)
+  end
+  check(rt.commPresence[key] == nil and W2.headerBadge:GetText() == "(Invite)",
+    "C9: a second OnUpdate tick leaves the dropped presence alone")
   -- Answer again for the typing block.
   C.FireScript(commFrame, "OnEvent", "CHAT_MSG_ADDON", "MPWH", "1|H|31", "WHISPER", "Alice")
   Win.Refresh()

@@ -97,6 +97,7 @@ Engine.KINDS = { oneoff = true, restock = true, note = true }
 -- `now` — the fault that killed the Whispers session stamp, found pack-wide
 -- by tests/whispers_session_stamp_spec.lua.
 local function clockNow()
+  if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   if type(_G.time) == "function" then
     return _G.time()
   end

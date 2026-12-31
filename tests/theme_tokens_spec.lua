@@ -894,6 +894,18 @@ do
   end
 end
 
+-- N-02: the keyword EditBox's focused-border alpha lives on the
+-- whisperRoseEdge token (0.65), not as a bare literal at the Options call.
+if type(T.pack) == "table" and type(T.pack.whisperRoseEdge) == "table" then
+  check(T.pack.whisperRoseEdge.craft == "whisperRose" and T.pack.whisperRoseEdge.alpha == 0.65,
+    "N-02. whisperRoseEdge is whisperRose at alpha 0.65 (got craft="
+      .. tostring(T.pack.whisperRoseEdge.craft) .. ", alpha=" .. tostring(T.pack.whisperRoseEdge.alpha) .. ")")
+  local _, _, _, wa = T.R("whisperRoseEdge")
+  check(wa == 0.65, "N-02. T.R('whisperRoseEdge') resolves alpha 0.65 (got " .. tostring(wa) .. ")")
+else
+  check(false, "N-02. T.pack carries the whisperRoseEdge token")
+end
+
 if failed == 0 then
   print("theme_tokens_spec: ok")
 else

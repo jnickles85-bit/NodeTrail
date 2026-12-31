@@ -434,6 +434,30 @@ check(NS._frame ~= nil and NS._frame.anchor == plate, "anchored to the scanned p
 check(isShown(), "shown on the scanned plate")
 plateLookup = true
 
+-- N-02: animate() shows sprites only when the count changes. A second
+-- OnUpdate tick at the same count must not call Show() again; changing
+-- _count re-shows, and dropping the count hides only the dropped tail.
+do
+  local fr = NS._frame
+  local shows = 0
+  for _, tex in ipairs(fr._sprites) do
+    local origShow = tex.Show
+    tex.Show = function(self) shows = shows + 1 return origShow(self) end
+  end
+  fr._shownCount = nil
+  shows = 0
+  fr.scripts.OnUpdate(fr, 0.016)
+  local firstShows = shows
+  check(firstShows > 0, "N-02. first animate shows the sprites (got " .. firstShows .. ")")
+  shows = 0
+  fr.scripts.OnUpdate(fr, 0.016)
+  check(shows == 0, "N-02. second animate at the same count does not call Show again (got " .. shows .. ")")
+  fr._count = (fr._count or 10) + 1
+  shows = 0
+  fr.scripts.OnUpdate(fr, 0.016)
+  check(shows > 0, "N-02. a count change calls Show again (got " .. shows .. ")")
+end
+
 -- (i) texture: the file ID is refused on build 71619; the stock star draws.
 textureRefusesId = true
 NS._frame = nil; NS._texture = nil

@@ -1516,7 +1516,7 @@ function Win.TranscriptRows(conversation, clashes)
   --     peer's ack is ignored (Comm.MarkSeen refuses it too) and the contact
   --     keeps today's local-inference Seen, exactly like a non-pack contact;
   --   * contact without the pack                  → today's local inference.
-  local receiptsOn = commCall("ReceiptsAllowed", W.rt) ~= false
+  local receiptsOn = commCall("ReceiptsAllowed", W.rt) == true
   local trueReceipts = receiptsOn and commPeer(W.rt, conversation.conversationKey)
   for index, message in ipairs(conversation.messages) do
     if type(message) == "table" then
@@ -3726,7 +3726,7 @@ function Win.ApplyReaction(key, messageId, emojiKey, wireId)
   if type(rt) ~= "table" or type(key) ~= "string" or type(emojiKey) ~= "string" then
     return false
   end
-  if commCall("ReceiptsAllowed", rt) == false then
+  if commCall("ReceiptsAllowed", rt) ~= true then
     return false
   end
   -- Resolve the shared id once here (the palette path passes it from
@@ -3735,7 +3735,11 @@ function Win.ApplyReaction(key, messageId, emojiKey, wireId)
   if wireId == nil and type(rt.store) == "table" then
     local conversation = Store.Find(rt.store, key)
     if type(conversation) == "table" and type(conversation.messages) == "table" then
-      for _, message in ipairs(conversation.messages) do
+      -- Newest-first, preferring a wireId match — the same order and
+      -- preference Comm.FindMessage / findReactionTarget use, so a local
+      -- id shared by two stored lines resolves to the newer one here too.
+      for index = #conversation.messages, 1, -1 do
+        local message = conversation.messages[index]
         if type(message) == "table" and message.id == messageId and type(message.wireId) == "string" then
           wireId = message.wireId
           break
@@ -3786,7 +3790,7 @@ function Win.MessageMenuOptions(key, messageId)
     { value = "reply", label = "Reply" },
     { value = "copy", label = "Copy text" },
     { value = "reactions", label = "Reactions",
-      disabled = commCall("ReceiptsAllowed", rt) == false },
+      disabled = commCall("ReceiptsAllowed", rt) ~= true },
   }
 end
 
@@ -4789,7 +4793,10 @@ function Win.Relayout()
   end
   -- Card 4 (Q6): the tab band under the composer, in the column only.
   if type(W.tabBar) == "table" then
-    local tabLeft = layout.railOpen and (M.HEADER_PAD_X + layout.railWidth + M.RAIL_DIVIDER) or M.HEADER_PAD_X
+    -- Anchor at the column's own left edge (railPart is 0 when the rail
+    -- is closed): TabLeft already adds TAB_PAD_X, so anchoring at
+    -- HEADER_PAD_X double-padded the first tab by 24px.
+    local tabLeft = layout.railPart or 0
     -- Card 4 (Q6): the tab band is the column's bottom 32px, UNDER the
     -- composer and flush to the window's bottom edge; the composer footer
     -- sits directly on top of it (see below) and the well ends at the
@@ -7591,7 +7598,7 @@ function Win.OpenReactionPalette(key, messageId, wireId)
   if type(key) ~= "string" or messageId == nil then
     return false
   end
-  if commCall("ReceiptsAllowed", W.rt) == false then
+  if commCall("ReceiptsAllowed", W.rt) ~= true then
     return false
   end
   if Win.EmojiPaletteIsOpen() then
@@ -8174,7 +8181,10 @@ function Win.Toast(conversationKey, message, isActive)
   W._toastRemaining = M.TOAST_SECONDS
   setText(W.toastName, name)
   local previewText = tostring(message.text or "")
-  if threadTitle ~= nil and type(rawName) == "string" and rawName ~= "" then
+  -- Only when the title adds context: in a 1:1 thread the title IS the
+  -- speaker, already on the name line above, so prefixing repeats it.
+  if threadTitle ~= nil and threadTitle ~= rawName
+    and type(rawName) == "string" and rawName ~= "" then
     previewText = threadTitle .. ": " .. previewText
   end
   setText(W.toastPreview, Win.ToastPreviewText(previewText))

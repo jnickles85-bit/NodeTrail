@@ -393,6 +393,19 @@ do
     and found.reactions[1].text == "♥" and found.reactions[1].sender == "Tester",
     "X5: TranscriptRows resolves the stored reaction to its glyph")
 
+  -- Challenge #3: two stored lines share a local id; the newer carries a
+  -- wireId. ApplyReaction must resolve the newer one (newest-first, like
+  -- Comm.FindMessage / findReactionTarget), not the older wireId-less line.
+  local olderDup = addMessage(world, "wow::WOW::alice", { id = "dup", text = "older dup" })
+  local newerDup = addMessage(world, "wow::WOW::alice", { id = "dup", text = "newer dup" })
+  olderDup.wireId = "w-old"
+  newerDup.wireId = "w-new"
+  check(Win.ApplyReaction("wow::WOW::alice", "dup", "joy") == true,
+    "Challenge #3. a reaction on a shared local id applies")
+  check(newerDup.reactions ~= nil and newerDup.reactions["Tester"] == "joy",
+    "Challenge #3. the reaction lands on the newer (wireId-carrying) line")
+  check(olderDup.reactions == nil, "Challenge #3. the older line with the shared id is untouched")
+
   -- Toggle off: the row disables and ApplyReaction refuses outright.
   local worldOff = freshWorld({ settings = { trueSeenReceipts = false } })
   local WinOff, WOff, rtOff = worldOff.Win, worldOff.W, worldOff.rt
@@ -406,6 +419,27 @@ do
     "X5: trueSeenReceipts off disables the Reactions row")
   check(WinOff.ApplyReaction("wow::WOW::alice", "m1", "heart") == false,
     "X5: trueSeenReceipts off refuses ApplyReaction outright")
+
+  -- KI-1: the Window receipts gates fail CLOSED. When Comm answers
+  -- unknown (nil — no Comm, a throw, or no readable setting), the gates
+  -- refuse / disable exactly as on an explicit false; only an explicit
+  -- true opens them.
+  do
+    local origAllowed = W.Comm.ReceiptsAllowed
+    W.Comm.ReceiptsAllowed = function() return nil end
+    -- A fresh line: m1 already carries a reaction, and a repeat set of
+    -- the same glyph answers false for an unrelated reason.
+    local ki1Msg = addMessage(world, "wow::WOW::alice", { id = "ki1", text = "ki-1 line" })
+    check(Win.ApplyReaction("wow::WOW::alice", "ki1", "joy") == false,
+      "KI-1. an unknown ReceiptsAllowed answer refuses ApplyReaction")
+    check(ki1Msg.reactions == nil, "KI-1. the refused pick stores nothing")
+    local optsUnknown = Win.MessageMenuOptions("wow::WOW::alice", "m1")
+    check(optsUnknown[3] ~= nil and optsUnknown[3].disabled == true,
+      "KI-1. an unknown ReceiptsAllowed answer disables the Reactions row")
+    check(Win.OpenReactionPalette("wow::WOW::alice", "m1", nil) == false,
+      "KI-1. an unknown ReceiptsAllowed answer refuses OpenReactionPalette")
+    W.Comm.ReceiptsAllowed = origAllowed
+  end
 
   -- Typing indicator: state + expiry prune (paint shipped with the
   -- comm foundation; this pins the state the paint reads).

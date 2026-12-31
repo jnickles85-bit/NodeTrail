@@ -32,6 +32,34 @@ local here = (arg and arg[0] or "tests/touchstone_tooltip_shift_spec.lua")
 local root = here:gsub("[/\\]tests$", "")
 if root == "tests" then root = "." end
 local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
+-- IMP-04: leg overrides arrive as CLI args (--advisor-src=) so child legs
+-- spawn identically under cmd.exe and sh; TS_ADVISOR_SRC is still honoured
+-- as a fallback (CLI wins).
+local IS_WIN = package.config:sub(1, 1) == "\\"
+-- Prefix compare, not a pattern: `name` contains hyphens, and a bare `-`
+-- in a Lua pattern is a quantifier, so embedding it silently never matched
+-- `--verdict-src=` and the leg guard below stayed off (legs re-spawned).
+local function cliArg(name)
+  local prefix = "--" .. name .. "="
+  for i = 1, #arg do
+    local a = arg[i]
+    if a:sub(1, #prefix) == prefix then
+      local v = a:sub(#prefix + 1)
+      if #v >= 2 and v:sub(1, 1) == '"' and v:sub(-1) == '"' then v = v:sub(2, -2) end
+      if v ~= "" then return v end
+    end
+  end
+  return nil
+end
+local function qPath(s)
+  if IS_WIN then return '"' .. s .. '"' end
+  return ("%q"):format(s)
+end
+local function cdCmd(dir) return IS_WIN and ("cd /d " .. qPath(dir)) or ("cd " .. qPath(dir)) end
+-- F2 (Ruth PR 488): the interpreter is quoted exactly like the leg paths
+-- already are — the installed Lua sits under "Program Files", so arg[-1]
+-- carries a space and an unquoted command name dies there before the leg runs.
+local LUA_EXE = qPath((arg and arg[-1]) or "lua5.1")
 
 local failed, checks = 0, 0
 local function check(cond, msg)
@@ -44,7 +72,7 @@ end
 
 -- TS_ADVISOR_SRC points the same assertions at another copy of the vendored
 -- ChestAdvisor.lua (the mutation legs below use it).
-local ADVISOR_SRC = os.getenv("TS_ADVISOR_SRC")
+local ADVISOR_SRC = cliArg("advisor-src") or os.getenv("TS_ADVISOR_SRC")
 
 local function fileExists(path)
   local f = io.open(path, "r")
@@ -407,8 +435,8 @@ local function readAll(path)
   local s = f:read("*a"); f:close(); return s
 end
 local function runLeg(path)
-  local lua = (arg and arg[-1]) or "lua5.1"
-  local cmd = ("cd %q && TS_ADVISOR_SRC=%q %s tests/touchstone_tooltip_shift_spec.lua 2>&1"):format(root, path, lua)
+  local cmd = cdCmd(root) .. " && " .. LUA_EXE
+    .. " tests/touchstone_tooltip_shift_spec.lua --advisor-src=" .. qPath(path) .. " 2>&1"
   local p = io.popen(cmd)
   local out = p and p:read("*a") or ""
   if p then p:close() end
@@ -417,9 +445,14 @@ local function runLeg(path)
   return n, k, out
 end
 if ADVISOR_SRC == nil then
+  check(LUA_EXE:sub(1, 1) == '"', "F2. the leg interpreter command is quoted (got " .. LUA_EXE .. ")")
   local shipped = readAll(TOUCH .. "ChestAdvisor/ChestAdvisor.lua") or ""
+  local legCounter = 0
   local function legFile(text)
-    local path = os.tmpname()
+    -- os.tmpname() returns an unopenable "\sij8." on this Windows Lua 5.1,
+    -- so write leg copies in the repo-root cwd (the legs run there).
+    legCounter = legCounter + 1
+    local path = "mp-leg-" .. legCounter .. ".lua"
     local f = io.open(path, "w"); f:write(text); f:close()
     return path
   end

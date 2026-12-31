@@ -452,6 +452,36 @@ do
   check(#allViolations == 0,
     ("S5: no bare os. reach in any MightiePack Lua file outside a guarded fallback "
       .. "(%d bare of %d os. reaches%s)"):format(#allViolations, totalHits, detail))
+  -- IMP-01: the six duplicated clock helpers must delegate to the one
+  -- pkg.ClockNow (defined in Core.lua) before any os.time reach of their own;
+  -- a local os.time fallback is kept only behind that delegation.
+  local function firstTokenPos(toks, first, second)
+    for k, t in ipairs(toks) do
+      if t.kind == "word" and t.text == first
+        and tokIs(toks[k + 1], "sym", ".") and tokIs(toks[k + 2], "word", second) then
+        return k
+      end
+    end
+    return nil
+  end
+  local coreText = readFile(root .. "/MightiePack/Core.lua") or ""
+  check(coreText:find("function pkg.ClockNow", 1, true) ~= nil,
+    "S5 (IMP-01): MightiePack/Core.lua defines the one shared pkg.ClockNow")
+  for _, rel in ipairs({
+    "MightiePack/Modules/OnTheGrind/Core.lua",
+    "MightiePack/Modules/TownList/TownList_Adapter.lua",
+    "MightiePack/Modules/TownList/TownList_Engine.lua",
+    "MightiePack/Modules/Whispers/Core.lua",
+    "MightiePack/Modules/Whispers/Moderation.lua",
+    "MightiePack/Modules/Whispers/Retention.lua",
+  }) do
+    local toks = tokenizeLua(readFile(root .. "/" .. rel) or "")
+    local clockPos = firstTokenPos(toks, "pkg", "ClockNow")
+    local osPos = firstTokenPos(toks, "os", "time")
+    check(clockPos ~= nil and (osPos == nil or clockPos < osPos),
+      "S5 (IMP-01): " .. rel
+        .. " delegates to pkg.ClockNow before any os.time reach of its own")
+  end
 end
 
 _G.ChatFrameUtil = nil

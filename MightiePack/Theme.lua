@@ -194,6 +194,9 @@ T.pack = {
   barCavity       = { craft = "barCavity" },
   -- The Whispers toast preview's sender name (Whispers P1b, Dec 27 2026).
   whisperRose     = { craft = "whisperRose" },
+  -- The keyword EditBox's focused border: whisperRose at 65% — the alpha
+  -- lives on the token (Options.lua reads it through T.R), not at the call.
+  whisperRoseEdge = { craft = "whisperRose", alpha = 0.65 },
   -- ── Whispers visual polish (Card B, Dec 27 2026) ─────────────────────────
   -- Neon's tonal-elevation set, Bruce-amended: every colour the restyled
   -- messenger hands the theme, as a token (W16 guards the call sites; the

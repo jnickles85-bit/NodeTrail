@@ -536,6 +536,12 @@ local function animate(frame, elapsed)
   local sprites = frame._sprites or {}
   local n = frame._count or #sprites
   local scale = frame._scale or 1
+  -- Show()/Hide() are edge-triggered on the shown count: re-showing a
+  -- sprite every render frame while the node is targeted costs a client
+  -- call per sprite per frame for no state change. Only a count change
+  -- (or the first paint, _shownCount nil) shows; a sprite hides only
+  -- when the count drops past it.
+  local shownCount = frame._shownCount
   for i, tex in ipairs(sprites) do
     if i <= n then
       local phase = (i - 1) / n * 2 * math.pi
@@ -550,11 +556,14 @@ local function animate(frame, elapsed)
       tex:SetPoint("CENTER", frame, "CENTER", x, y)
       tex:SetSize(sz, sz)
       tex:SetAlpha(tw)
-      tex:Show()
-    else
+      if shownCount ~= n then
+        tex:Show()
+      end
+    elseif shownCount ~= nil and i <= shownCount then
       tex:Hide()
     end
   end
+  frame._shownCount = n
 end
 
 local function ensureFrame()

@@ -90,6 +90,7 @@ local function nowOf(rt)
       return value
     end
   end
+  if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   local clock = rawget(_G, "time")
   if type(clock) == "function" then
     local ok, value = pcall(clock)
@@ -166,12 +167,25 @@ function Moderation.SanitizeKeywords(list)
   return out
 end
 
+-- The sanitised keyword list, cached per settings table. SanitizeKeywords
+-- re-lowers every rule, so ChannelRuleBlocks must not pay it per channel
+-- line: the cache is written by SetKeywords (the one writer AddKeyword /
+-- RemoveKeyword route through) and keyed on the settings table itself, so
+-- a new settings table never serves another table's rules.
+local keywordCache = { settings = nil, list = nil }
+
 function Moderation.Keywords(rt)
   local settings = settingsFor(rt)
   if type(settings) ~= "table" then
     return {}
   end
-  return Moderation.SanitizeKeywords(settings.keywordFilters)
+  if keywordCache.settings == settings and type(keywordCache.list) == "table" then
+    return keywordCache.list
+  end
+  local list = Moderation.SanitizeKeywords(settings.keywordFilters)
+  keywordCache.settings = settings
+  keywordCache.list = list
+  return list
 end
 
 function Moderation.SetKeywords(list, rt)
@@ -180,6 +194,8 @@ function Moderation.SetKeywords(list, rt)
     return nil
   end
   settings.keywordFilters = Moderation.SanitizeKeywords(list)
+  keywordCache.settings = settings
+  keywordCache.list = settings.keywordFilters
   notifyChanged()
   return settings.keywordFilters
 end
@@ -190,7 +206,15 @@ function Moderation.AddKeyword(text, rt)
   if value == nil then
     return Moderation.Keywords(rt)
   end
-  local list = Moderation.Keywords(rt)
+  -- Keywords() returns the live saved table (the cache IS
+  -- settings.keywordFilters once SetKeywords has run): appending in place
+  -- would write the raw, unsanitised value into saved state before
+  -- SetKeywords rebuilds the list. Copy first, append to the copy.
+  local current = Moderation.Keywords(rt)
+  local list = {}
+  for i, keyword in ipairs(current) do
+    list[i] = keyword
+  end
   list[#list + 1] = value
   return Moderation.SetKeywords(list, rt)
 end
@@ -234,11 +258,13 @@ end
 
 -- ── Fight / PvP stand-down ──────────────────────────────────────────────────
 -- True when the keyword filter must stand down: a boss encounter, combat or
--- PvP is active. The sources, in order: the injectable rt.isFightOrPvP seam
--- (headless specs); else the client's own reads — IsEncounterInProgress, then
--- UnitAffectingCombat("player"), InCombatLockdown, UnitIsPVP("player").
--- FAIL OPEN: a throw or no readable API at all answers true (stand down), so
--- a channel line is never suppressed on an unknown state.
+-- a PvP instance is active. The sources, in order: the injectable
+-- rt.isFightOrPvP seam (headless specs); else the client's own reads —
+-- IsEncounterInProgress, then UnitAffectingCombat("player"),
+-- InCombatLockdown, and IsInInstance (stand down only for the "pvp" and
+-- "arena" instance types — a PvP realm outside any instance is not a
+-- fight). FAIL OPEN: a throw or no readable API at all answers true
+-- (stand down), so a channel line is never suppressed on an unknown state.
 function Moderation.FightSuspended(rt)
   local checker = type(rt) == "table" and rt.isFightOrPvP or nil
   if type(checker) == "function" then
@@ -273,11 +299,14 @@ function Moderation.FightSuspended(rt)
       return true
     end
   end
-  local pvp = rawget(_G, "UnitIsPVP")
-  if type(pvp) == "function" then
+  local instance = rawget(_G, "IsInInstance")
+  if type(instance) == "function" then
     known = true
-    local ok, active = pcall(pvp, "player")
-    if not ok or active then
+    local ok, inside, instanceType = pcall(instance)
+    if not ok then
+      return true
+    end
+    if inside and (instanceType == "pvp" or instanceType == "arena") then
       return true
     end
   end
@@ -365,12 +394,26 @@ function Moderation.BlockKeyForName(name)
 end
 
 -- Drops expired (and malformed) entries. Returns true when anything went.
+-- Throttled to one full scan per PRUNE_BUCKET_SECONDS of runtime clock:
+-- IsBlocked runs up to 4x per whisper, and the scan is O(blocks). The
+-- throttle never lets an expired block act past its lapse — IsBlocked
+-- checks the one record it is asked about directly (below), so the first
+-- read after an expiry answers nil even inside a throttle window; only
+-- the bulk cleanup of other entries waits for the next bucket.
+Moderation.PRUNE_BUCKET_SECONDS = 30
+local pruneBucket = nil
+
 function Moderation.PruneBlocks(rt)
   local blocks = blocksBucket(rt, false)
   if blocks == nil then
     return false
   end
   local now = nowOf(rt)
+  local bucket = math.floor(now / Moderation.PRUNE_BUCKET_SECONDS)
+  if bucket == pruneBucket then
+    return false
+  end
+  pruneBucket = bucket
   local removed = false
   for key, record in pairs(blocks) do
     if type(record) ~= "table" then
@@ -388,6 +431,14 @@ function Moderation.ExpireBlocks(rt)
   return Moderation.PruneBlocks(rt)
 end
 
+-- A record whose time has run out. PruneBlocks sweeps on a 30 s bucket, so
+-- a reader that walks the bucket directly must skip lapsed records itself:
+-- inside the window between a record's expiry and the next sweep the record
+-- is still in the bucket, but it must never answer live.
+local function isLapsed(record, now)
+  return type(record.expiresAt) == "number" and now >= record.expiresAt
+end
+
 -- The live block record for a block key, or nil (prunes expired first).
 function Moderation.IsBlocked(rt, blockKey)
   if type(blockKey) ~= "string" then
@@ -400,6 +451,13 @@ function Moderation.IsBlocked(rt, blockKey)
   end
   local record = blocks[blockKey]
   if type(record) ~= "table" then
+    return nil
+  end
+  -- Per-record expiry: PruneBlocks is throttled, so an expired entry can
+  -- still sit in the bucket inside a throttle window — it must never
+  -- answer live on the first read after its lapse.
+  if type(record.expiresAt) == "number" and nowOf(rt) >= record.expiresAt then
+    blocks[blockKey] = nil
     return nil
   end
   return record
@@ -464,6 +522,7 @@ function Moderation.Block(rt, blockKey, duration, contact)
     end
   end
   blocks[blockKey] = record
+  notifyChanged()
   return record
 end
 
@@ -485,6 +544,7 @@ function Moderation.Unblock(rt, blockKey)
     return false
   end
   blocks[blockKey] = nil
+  notifyChanged()
   return true
 end
 
@@ -573,8 +633,10 @@ function Moderation.IsSpeakerBlocked(rt, playerName)
   if blocks == nil then
     return nil
   end
+  local now = nowOf(rt)
   for _, record in pairs(blocks) do
-    if type(record) == "table" and record.characterName == canonical then
+    if type(record) == "table" and record.characterName == canonical
+      and not isLapsed(record, now) then
       return record
     end
   end
@@ -619,8 +681,9 @@ function Moderation.Blocks(rt)
   if blocks == nil then
     return out
   end
+  local now = nowOf(rt)
   for _, record in pairs(blocks) do
-    if type(record) == "table" then
+    if type(record) == "table" and not isLapsed(record, now) then
       out[#out + 1] = record
     end
   end
