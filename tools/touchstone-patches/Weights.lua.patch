@@ -206,7 +206,25 @@
  --          Paladin … Disc/Holy Priest damage"). Card DD-4 owns that call; until
  --          it lands, a holy line reads as worth nothing rather than as an
  --          invented number.
-@@ -592,36 +639,39 @@
+@@ -580,48 +627,50 @@
+ -- label the validator looks for and the label the tables carry cannot drift.
+ local MARKER = "UNVERIFIED — transferred from Classic Era level-60 raiding, NOT measured on this build"
+ 
+ SF.WEIGHTS_MARKER = MARKER
+ 
+--- ── THE ONE TABLE TWO KEYS SHARE ────────────────────────────────────────────
+--- PRIEST.spell (the addon's own role word for a priest, and the app's class
+--- DEFAULT for the class) and PRIEST.damager (the client's DAMAGER literal) are
+--- the SAME spec — presets['priest-shadow'].dps. Declared once here and
+--- referenced twice inside SF.Weights below, so the two keys cannot drift
+--- apart: a second inline table would be one claim made twice, and the two
+--- copies could silently diverge. Every other table in this file is inline.
++-- ── PRIEST.damager (PRI-05 Shadow overrides) ────────────────────────────────
++-- Split from PRIEST.spell in Batch 2 (audit Note 1): PRIEST.damager carries
++-- the PRI-05 Shadow directional overrides for Shadow priests whose client
++-- literal is DAMAGER, while PRIEST.spell below keeps its own pre-override copy
++-- so unidentified Holy/Discipline priests without a client role literal do not
++-- route around the PRIEST.healer hold.
  local PRIEST_SHADOW = {
  	STR   = 0,     -- absent from the pack
  	AGI   = 0,     -- absent from the pack
@@ -218,11 +236,13 @@
  	               -- survival pack armor 0.2
 +	BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
  	BLOCK = 0,     -- absent from the pack
-+	BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
- 	-- card t_795eee9e: priced from its own pack (priest-shadow.dps); the
- 	-- DRUID.damager bridge carries the same ten values — it is the same pack
+-	-- card t_795eee9e: priced from its own pack (priest-shadow.dps); the
+-	-- DRUID.damager bridge carries the same ten values — it is the same pack
 -	HIT   = 0.4,   -- source key: hitRating 0.4 (ONE word since card t_9d3273cb)
 -	CRIT  = 0.5,   -- source key: critRating 0.5 (ONE word since card t_9d3273cb)
++	BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
++	-- Starts from presets['priest-shadow'].dps with PRI-05 Batch 2 directional
++	-- overrides (diverging from DRUID.damager, which carries D-07 overrides).
 +	HIT   = 1.0,   -- DIRECTIONAL (PRI-05, Batch 2): hitRating 0.4 -> 1.0
 +	CRIT  = 0.9,   -- DIRECTIONAL (PRI-05, Batch 2): critRating 0.5 -> 0.9
  	AP    = 0,     -- absent from the pack
@@ -252,7 +272,7 @@
  SF.Weights = {
  	-- ── WARRIOR ─────────────────────────────────────────────────────────────
  	WARRIOR = {
-@@ -641,11 +691,13 @@
+@@ -641,11 +690,13 @@
  			AGI   = 0.6,   -- source key: agility 0.6
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0,     -- absent from the pack (no intellect term)
@@ -266,7 +286,7 @@
  			CRIT  = 1.2,   -- source key: critRating 1.2 (ONE word since card t_9d3273cb)
  			AP    = 0.45,  -- source key: attackPower 0.45
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -662,11 +714,12 @@
+@@ -662,11 +713,12 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -280,7 +300,7 @@
  		-- Without it a prot warrior would be judged by the arms/fury numbers
  		-- above: ROLE_ALIAS maps WARRIOR TANK -> "melee" for the ORDER, and the
  		-- wrong-regime objection applies to a weight table exactly as it did to
-@@ -699,10 +752,11 @@
+@@ -699,10 +751,11 @@
  			AGI   = 0.3,   -- source key: agility 0.3
  			STA   = 1.0,   -- source key: stamina 1.0
  			INT   = 0,     -- absent from the pack
@@ -292,7 +312,7 @@
  			-- worth at most half a point of Stamina. ⚠ CARD t_ea260b42 RETIRED THE
  			-- MEASUREMENT THIS NUMBER WAS RAISED FOR: the old note here said the
  			-- card's shield fixture (+19 Block / +5 Strength / equal Armor against
-@@ -713,10 +767,11 @@
+@@ -713,10 +766,11 @@
  			-- price. The number stays as DD-5 ruled it and as the coverage record;
  			-- what changed is the layer that was reading it.
  			-- | review item 6 (WARRIOR / Protection: "BLOCK (block value) 0.35 ->
@@ -304,7 +324,7 @@
  			-- reader will ask about: BLOCK is TIEBREAK-ONLY, with Armor and
  			-- WeaponDps, in `Verdict.PROOF_EXEMPT`. The dominance proof may not
  			-- read it (it cannot overturn a class-order loss), and since
-@@ -748,11 +803,11 @@
+@@ -748,11 +802,11 @@
  			-- "bridges": { "HIT": "dps" } on this pack), so the citation diff
  			-- DERIVES 0.5 from the dps block instead of being skipped: this is a
  			-- sourced number, not a directional judgement, and it is deliberately
@@ -317,7 +337,7 @@
  			-- Attack Power. Useable in Defensive Stance." | 0 -> 0.2: the pack has
  			-- no attackPower term at all, so there is nothing to cite and the value
  			-- is set from the ONE AP price this file already carries (warrior-arms
-@@ -762,11 +817,11 @@
+@@ -762,11 +816,11 @@
  			-- | review item 6 (WARRIOR / Protection: "AP up from 0")
  			AP    = 0.2,
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
@@ -330,7 +350,7 @@
  			PARRY = 0.9,   -- source key: parryRating 0.9
  			WDN   = 0,     -- absent from the pack (the dps packs price it, not survival)
  			HEAL    = 0,     -- 0: no pack prices a healing term (card t_4e1e1b1d; the healer tables bridge it)
-@@ -775,16 +830,16 @@
+@@ -775,16 +829,16 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -349,7 +369,7 @@
  	-- ── PALADIN ─────────────────────────────────────────────────────────────
  	PALADIN = {
  		-- presets['paladin-ret'].dps — the melee order's spec (str>int>sta).
-@@ -792,38 +847,25 @@
+@@ -792,38 +846,25 @@
  		-- (healer), prot (tank) and ret (dps), and ret is the only physical one.
  		melee = {
  			STR   = 1.0,   -- source key: strength 1.0
@@ -393,7 +413,7 @@
  			CRIT  = 1.0,   -- source key: critRating 1.0 (ONE word since card t_9d3273cb)
  			AP    = 0.4,   -- source key: attackPower 0.4
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -833,19 +875,19 @@
+@@ -833,19 +874,19 @@
  			DEF   = 0,     -- absent from the pack (a survival term)
  			DODGE = 0,     -- absent from the pack (a survival term)
  			PARRY = 0,     -- absent from the pack (a survival term)
@@ -416,7 +436,7 @@
  		-- Holy is the app's FIRST TALENT TAB for a paladin
  		-- (tabSpecs.PALADIN[0] = 'paladin-holy'), and the addon's paladin
  		-- `spell` order is the caster shape. NOT the class default, though this
-@@ -855,22 +897,24 @@
+@@ -855,22 +896,24 @@
  		-- not rest on the default either way — Ret is the `melee` key above.
  		spell = {
  			STR   = 0,     -- absent from the pack (no strength term for Holy)
@@ -445,7 +465,7 @@
  			DODGE = 0,     -- absent from the pack (a survival term)
  			PARRY = 0,     -- absent from the pack (a survival term)
  			WDN   = 0,     -- absent from the pack (no weapon term for a caster spec)
-@@ -879,23 +923,99 @@
+@@ -879,23 +922,99 @@
  			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -554,7 +574,7 @@
  			-- attacks to hit ... including the taunt from Seal of Fury's Judgement"
  			-- | 0 -> 0.3: the pack is silent on hitRating, so nothing to cite; a
  			-- tank buys hit for the taunt and the threat it carries, not for damage,
-@@ -924,33 +1044,84 @@
+@@ -924,33 +1043,84 @@
  			-- differ in verdict only because the pairs differ in what they lose.
  			-- That is one rule, one price, one threshold. W2 records the weapon
  			-- path; this card's first cut claimed neither moved a weapon verdict,
@@ -651,7 +671,7 @@
  	-- ── SHAMAN ──────────────────────────────────────────────────────────────
  	SHAMAN = {
  		-- presets['shaman-enhancement'].dps — the melee order's spec
-@@ -965,41 +1136,48 @@
+@@ -965,41 +1135,48 @@
  			-- Enhancement shaman. THE QUOTES: "Mental Dexterity: Increases your
  			-- Attack Power by a percentage of your Intellect"; "Mental Quickness:
  			-- Increases your spell damage and healing by a percentage of your
@@ -721,7 +741,7 @@
  			CRIT  = 0.9,   -- source key: critRating 0.9 (ONE word since card t_9d3273cb)
  			AP    = 0.4,   -- source key: attackPower 0.4
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1016,44 +1194,47 @@
+@@ -1016,44 +1193,47 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -777,7 +797,7 @@
  		-- spec's own pack (card t_c222ff40, closing the defect card t_0e5381e1
  		-- REPORTED above). Before this key existed, a Resto shaman (client
  		-- literal HEALER) had no `healer` key to reach: the role word `spell`
-@@ -1086,21 +1267,23 @@
+@@ -1086,21 +1266,23 @@
  			AGI   = 0,     -- absent from the pack, and NOT bridged: the app's
  			               -- shaman-resto survival pack has no agility term
  			               -- either. Stated limitation for the healer spec.
@@ -804,7 +824,7 @@
  			DODGE = 0,     -- absent from the pack (a survival term)
  			PARRY = 0,     -- absent from the pack (a survival term)
  			WDN   = 0,     -- absent from the pack (no weapon term for a caster spec)
-@@ -1109,13 +1292,13 @@
+@@ -1109,13 +1291,13 @@
  			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -821,7 +841,7 @@
  	-- ── DRUID ───────────────────────────────────────────────────────────────
  	DRUID = {
  		-- presets['druid-feral'].dps — the FERAL CAT (card t_6c3f414a, DD-3).
-@@ -1140,11 +1323,13 @@
+@@ -1140,11 +1322,13 @@
  			AGI   = 0.8,   -- source key: agility 0.8 (the brief said 0.75; the pack wins)
  			STA   = 0.4,   -- source key: stamina 0.4 (the brief said 0.3; the pack wins)
  			INT   = 0,     -- absent from the pack (a physical pack: no intellect term)
@@ -835,7 +855,7 @@
  			AP    = 0.4,   -- source key: attackPower 0.4
  			-- DERIVED, not a second pack term: the pack has NO feralAttackPower
  			-- key, and for the one class that can read a feral-AP line the
-@@ -1189,12 +1374,12 @@
+@@ -1189,12 +1373,12 @@
  			SPFIRE   = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -850,7 +870,7 @@
  		-- DD-3). Resolved only through the client's TANK literal; that literal
  		-- comes from the talent-spec read, not from shapeshift form, so on
  		-- today's client the bear path is not reachable in real play yet
-@@ -1227,21 +1412,17 @@
+@@ -1227,21 +1411,17 @@
  			AGI   = 0.6,   -- source key: agility 0.6
  			STA   = 1.0,   -- source key: stamina 1.0
  			INT   = 0,     -- absent from the pack
@@ -878,7 +898,7 @@
  			HP5   = 0.3,   -- source key: hp5 0.3
  			DEF   = 0.6,   -- source key: defenseRating 0.6 (the card's bear DEF)
  			DODGE = 0.8,   -- source key: dodgeRating 0.8
-@@ -1259,12 +1440,12 @@
+@@ -1259,12 +1439,12 @@
  			SPFIRE   = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -893,7 +913,7 @@
  		-- WHY RESTO, when the app's DRUID default is druid-feral: its
  		-- tabSpecs.DRUID is ['druid-resto', 'druid-feral', 'druid-resto'] with
  		-- the comment "Balance -> caster weights", and this addon's druid
-@@ -1286,11 +1467,13 @@
+@@ -1286,11 +1466,13 @@
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0.7,   -- source key: intellect 0.7
  			SPI   = 0.8,   -- source key: spirit 0.8
@@ -907,7 +927,7 @@
  			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1306,13 +1489,13 @@
+@@ -1306,13 +1488,13 @@
  			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -924,7 +944,7 @@
  		-- the owner's one exception: "Leave Balance on the order fallback, or
  		-- bridge it from a caster DPS pack if one fits better than Resto").
  		--
-@@ -1360,11 +1543,13 @@
+@@ -1360,11 +1542,13 @@
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0.8,   -- source key: intellect 0.8
  			SPI   = 0.6,   -- source key: spirit 0.6
@@ -938,7 +958,7 @@
  			HIT   = 0.4,   -- source key: hitRating 0.4 (ONE word since card t_9d3273cb)
  			CRIT  = 0.5,   -- source key: critRating 0.5 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
-@@ -1379,15 +1564,15 @@
+@@ -1379,15 +1563,15 @@
  			HEAL    = 0,     -- 0: no pack prices a healing term (card t_4e1e1b1d; this is the DAMAGER key)
  			SPHOLY  = 0,     -- 0: no pack in the quote prices a holy damage term (card t_4e1e1b1d; DD-4 prices it per spec)
  			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -958,7 +978,7 @@
  	-- ── HUNTER ──────────────────────────────────────────────────────────────
  	HUNTER = {
  		-- presets['hunter-marksman'].dps — the class's ONLY pack, reachable from
-@@ -1454,22 +1639,24 @@
+@@ -1454,22 +1638,24 @@
  			-- It is still NOT a bridge: hunter-marksman.survival prices spirit at
  			-- 0.2 and armor remains the only bridge this file allows (review
  			-- section X4, hunter rows).
@@ -985,7 +1005,7 @@
  			DODGE = 0,     -- absent from the pack (a survival term)
  			PARRY = 0,     -- absent from the pack (a survival term)
  			WDN   = 6.0,   -- source key: weaponDps 6.0
-@@ -1479,12 +1666,45 @@
+@@ -1479,12 +1665,45 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -1033,7 +1053,7 @@
  	-- ── ROGUE ───────────────────────────────────────────────────────────────
  	ROGUE = {
  		-- presets['rogue-combat'].dps — the class's ONLY pack (classSpecs lists
-@@ -1496,19 +1716,21 @@
+@@ -1496,19 +1715,21 @@
  		--
  		-- UNLIKE WARRIOR and HUNTER, this pack DOES price strength, so a Rogue's
  		-- Strength line is weighed rather than dropped. That is the pack's own
@@ -1057,7 +1077,7 @@
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
  			RAP   = 0,     -- absent from the pack (no ranged term for a melee spec)
  			MP5   = 0,     -- absent from the pack
-@@ -1523,11 +1745,12 @@
+@@ -1523,40 +1744,83 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -1070,8 +1090,58 @@
  	},
  	-- ── PRIEST ──────────────────────────────────────────────────────────────
  	PRIEST = {
- 		-- presets['priest-shadow'].dps (the local PRIEST_SHADOW table above) —
-@@ -1544,19 +1767,30 @@
+-		-- presets['priest-shadow'].dps (the local PRIEST_SHADOW table above) —
+-		-- the addon's own `spell` word for a priest, and the app's class DEFAULT
+-		-- for the class. A priest is a PURE class (one order, int>spi>sta), so a
+-		-- priest with no client spec read reaches step 3 of weightsFor and THIS
+-		-- key is what answers; the pack agrees with the order (intellect 0.8 >
+-		-- spirit 0.6 > stamina 0.3).
+-		spell = PRIEST_SHADOW,
+-		-- The client's own DAMAGER literal — the same Shadow spec as `spell`
+-		-- above, and deliberately the SAME table object rather than a copy of
+-		-- it. A Shadow priest's client role is DAMAGER.
++		-- presets['priest-shadow'].dps — kept as its own pre-PRI-05 copy
++		-- (Batch 2 audit Note 1): a priest with no client role literal reaches
++		-- step 3 of weightsFor and gets THIS table, so an unidentified Holy or
++		-- Discipline priest never receives PRI-05 Shadow overrides and does not
++		-- route around the PRIEST.healer hold.
++		spell = {
++			STR   = 0,     -- absent from the pack
++			AGI   = 0,     -- absent from the pack
++			STA   = 0.3,   -- source key: stamina 0.3
++			INT   = 0.8,   -- source key: intellect 0.8
++			SPI   = 0.6,   -- source key: spirit 0.6
++			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
++			               -- survival pack armor 0.2
++			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
++			BLOCK = 0,     -- absent from the pack
++			BLC   = 0,     -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
++			HIT   = 0.4,   -- source key: hitRating 0.4 (ONE word since card t_9d3273cb)
++			CRIT  = 0.5,   -- source key: critRating 0.5 (ONE word since card t_9d3273cb)
++			AP    = 0,     -- absent from the pack
++			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
++			RAP   = 0,     -- absent from the pack
++			MP5   = 0.6,   -- source key: mp5 0.6
++			HP5   = 0,     -- absent from the pack
++			DEF   = 0,     -- absent from the pack (a survival term)
++			DODGE = 0,     -- absent from the pack (a survival term)
++			PARRY = 0,     -- absent from the pack (a survival term)
++			WDN   = 0,     -- absent from the pack (no weapon term for a caster spec)
++			HEAL    = 0,     -- 0: no pack prices a healing term (card t_4e1e1b1d; the healer tables bridge it)
++			SPHOLY  = 0,     -- 0: no pack in the quote prices a holy damage term (card t_4e1e1b1d; DD-4 prices it per spec)
++			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
++			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
++			SPSHADOW = 1.0,  -- source key: spellDamageShadow 1.0 (card t_4e1e1b1d)
++			SPNATURE = 0,    -- absent from the pack (card t_4e1e1b1d)
++			SPARCANE = 0,    -- absent from the pack (card t_4e1e1b1d)
++			SPOW  = 1.2,   -- source key: spellPower 1.2 (card t_b7cd07e1)
++			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['priest-shadow'].dps (ARMOR bridged from the same spec's .survival pack). Pre-PRI-05 copy retained for PRIEST.spell (Batch 2 audit Note 1) so unidentified Holy/Discipline priests do not receive Shadow overrides. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
++			directional = { BARM = true },
++		},
++		-- The client's own DAMAGER literal — carries the PRI-05 Shadow
++		-- directional overrides (PRIEST_SHADOW above). A Shadow priest's
++		-- client role is DAMAGER.
+ 		damager = PRIEST_SHADOW,
  		-- The client's own HEALER literal -> presets['priest-holy'].dps. This key
  		-- is the whole reason a priest needs the literal vocabulary: without it a
  		-- Holy priest would be judged by the Shadow numbers above, which price
@@ -1102,7 +1172,7 @@
  			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1572,13 +1806,13 @@
+@@ -1572,13 +1836,13 @@
  			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -1119,7 +1189,7 @@
  	-- ── MAGE ────────────────────────────────────────────────────────────────
  	MAGE = {
  		-- presets['mage-frostfire'].dps — the class's ONLY pack (classSpecs
-@@ -1607,11 +1841,13 @@
+@@ -1607,11 +1871,13 @@
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0.8,   -- source key: intellect 0.8
  			SPI   = 0.4,   -- source key: spirit 0.4
@@ -1133,7 +1203,7 @@
  			CRIT  = 0.6,   -- source key: critRating 0.6 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1626,13 +1862,42 @@
+@@ -1626,13 +1892,42 @@
  			SPHOLY  = 0,     -- 0: no pack in the quote prices a holy damage term (card t_4e1e1b1d; DD-4 prices it per spec)
  			SPFIRE  = 1.0,   -- source key: spellDamageFire 1.0 (card t_4e1e1b1d)
  			SPFROST = 1.0,   -- source key: spellDamageFrost 1.0 (card t_4e1e1b1d)
@@ -1178,7 +1248,7 @@
  	-- ── WARLOCK ─────────────────────────────────────────────────────────────
  	WARLOCK = {
  		-- presets['warlock-destruction'].dps — the class's ONLY pack (classSpecs
-@@ -1653,11 +1918,13 @@
+@@ -1653,11 +1948,13 @@
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0.7,   -- source key: intellect 0.7
  			SPI   = 0.3,   -- source key: spirit 0.3 (equal to stamina — see above)
@@ -1192,7 +1262,7 @@
  			CRIT  = 0.7,   -- source key: critRating 0.7 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1674,11 +1941,41 @@
+@@ -1674,11 +1971,41 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 1.0,   -- source key: spellDamageShadow 1.0 (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)

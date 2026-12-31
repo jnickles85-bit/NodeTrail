@@ -68,6 +68,7 @@ for _, pair in ipairs({
   { "SHAMAN.spell", SF_W.SHAMAN.spell },
   { "SHAMAN.healer", SF_W.SHAMAN.healer },
   { "PRIEST.spell", SF_W.PRIEST.spell },
+  { "PRIEST.damager", SF_W.PRIEST.damager },
 }) do checkTableSchema(pair[1], pair[2]) end
 
 -- 2. F-17 weightsFor optional weightsKey routing
@@ -153,14 +154,20 @@ do
   near(SF_W.SHAMAN.healer.HEAL, 1.0, "SHM-12: SHAMAN.healer keeps HEAL = 1.0")
   near(SF_W.SHAMAN.healer.SPOW, 0, "SHM-12: SHAMAN.healer keeps SPOW = 0")
   near(SF_W.SHAMAN.melee.STR, 1.0, "SHM-12: SHAMAN.melee untouched (STR = 1.0)")
-  -- PRI-05 Shadow half only; PRIEST.healer HELD untouched
-  near(SF_W.PRIEST.spell.SPSHADOW, 1.2, "PRI-05: PRIEST.spell SPSHADOW = 1.2")
-  near(SF_W.PRIEST.spell.HIT, 1.0, "PRI-05: PRIEST.spell HIT = 1.0")
-  near(SF_W.PRIEST.spell.CRIT, 0.9, "PRI-05: PRIEST.spell CRIT = 0.9")
-  near(SF_W.PRIEST.spell.INT, 0.8, "PRI-05: PRIEST.spell INT = 0.8")
-  near(SF_W.PRIEST.spell.SPI, 0.4, "PRI-05: PRIEST.spell SPI = 0.4")
-  near(SF_W.PRIEST.spell.MP5, 0.4, "PRI-05: PRIEST.spell MP5 = 0.4")
-  eq(SF_W.PRIEST.damager, SF_W.PRIEST.spell, "PRI-05: PRIEST.damager aliases PRIEST_SHADOW")
+  -- PRI-05 Shadow half on PRIEST.damager only; PRIEST.spell keeps pre-override copy; PRIEST.healer HELD untouched
+  near(SF_W.PRIEST.damager.SPSHADOW, 1.2, "PRI-05: PRIEST.damager SPSHADOW = 1.2")
+  near(SF_W.PRIEST.damager.HIT, 1.0, "PRI-05: PRIEST.damager HIT = 1.0")
+  near(SF_W.PRIEST.damager.CRIT, 0.9, "PRI-05: PRIEST.damager CRIT = 0.9")
+  near(SF_W.PRIEST.damager.INT, 0.8, "PRI-05: PRIEST.damager INT = 0.8")
+  near(SF_W.PRIEST.damager.SPI, 0.4, "PRI-05: PRIEST.damager SPI = 0.4")
+  near(SF_W.PRIEST.damager.MP5, 0.4, "PRI-05: PRIEST.damager MP5 = 0.4")
+  check(SF_W.PRIEST.spell ~= SF_W.PRIEST.damager,
+    "Note 1: PRIEST.spell is its own table, separate from PRIEST.damager")
+  near(SF_W.PRIEST.spell.SPSHADOW, 1.0, "Note 1: PRIEST.spell keeps pre-override SPSHADOW = 1.0")
+  near(SF_W.PRIEST.spell.HIT, 0.4, "Note 1: PRIEST.spell keeps pre-override HIT = 0.4")
+  near(SF_W.PRIEST.spell.CRIT, 0.5, "Note 1: PRIEST.spell keeps pre-override CRIT = 0.5")
+  near(SF_W.PRIEST.spell.SPI, 0.6, "Note 1: PRIEST.spell keeps pre-override SPI = 0.6")
+  near(SF_W.PRIEST.spell.MP5, 0.6, "Note 1: PRIEST.spell keeps pre-override MP5 = 0.6")
   check(SF_W.PRIEST.healer.source:find("PRI-05", 1, true) == nil,
     "PRI-05: PRIEST.healer is HELD untouched")
 end

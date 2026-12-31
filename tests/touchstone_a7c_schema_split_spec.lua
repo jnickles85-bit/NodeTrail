@@ -198,7 +198,6 @@ local MOVED_SINCE_SNAPSHOT = {
   ["PALADIN.melee"] = { INT = 0.18, SPHOLY = 0.3 },
   ["PALADIN.spell"] = { CRIT = 1.0, INT = 0.9, MP5 = 0.7, SPI = 0.5 },
   ["MAGE.spell"] = { SPARCANE = 1.0 },
-  ["PRIEST.spell"] = { SPSHADOW = 1.2, HIT = 1.0, CRIT = 0.9, SPI = 0.4, MP5 = 0.4 },
   ["PRIEST.damager"] = { SPSHADOW = 1.2, HIT = 1.0, CRIT = 0.9, SPI = 0.4, MP5 = 0.4 },
   ["DRUID.tank"] = { HIT = 0.5, AP = 0.2, FAP = 0.2, CRIT = 0.3 },
   ["DRUID.damager"] = { SPARCANE = 0.8, SPNATURE = 0.5 },
@@ -239,7 +238,7 @@ for cls, bySpec in pairs(SNAP) do
   end
 end
 check(snapKeys == 20, "AC3: the snapshot covers all 20 class+spec keys (got " .. snapKeys .. ")")
-check(#liveTables == 18, "AC3: 18 unique table objects (got " .. #liveTables .. ")")
+check(#liveTables == 19, "AC3: 19 unique table objects (got " .. #liveTables .. ")")
 local liveKeyCount = 0
 for cls, bySpec in pairs(W) do
   for spec in pairs(bySpec) do liveKeyCount = liveKeyCount + 1 end

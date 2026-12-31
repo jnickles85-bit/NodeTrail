@@ -629,13 +629,12 @@ local MARKER = "UNVERIFIED — transferred from Classic Era level-60 raiding, NO
 
 SF.WEIGHTS_MARKER = MARKER
 
--- ── THE ONE TABLE TWO KEYS SHARE ────────────────────────────────────────────
--- PRIEST.spell (the addon's own role word for a priest, and the app's class
--- DEFAULT for the class) and PRIEST.damager (the client's DAMAGER literal) are
--- the SAME spec — presets['priest-shadow'].dps. Declared once here and
--- referenced twice inside SF.Weights below, so the two keys cannot drift
--- apart: a second inline table would be one claim made twice, and the two
--- copies could silently diverge. Every other table in this file is inline.
+-- ── PRIEST.damager (PRI-05 Shadow overrides) ────────────────────────────────
+-- Split from PRIEST.spell in Batch 2 (audit Note 1): PRIEST.damager carries
+-- the PRI-05 Shadow directional overrides for Shadow priests whose client
+-- literal is DAMAGER, while PRIEST.spell below keeps its own pre-override copy
+-- so unidentified Holy/Discipline priests without a client role literal do not
+-- route around the PRIEST.healer hold.
 local PRIEST_SHADOW = {
 	STR   = 0,     -- absent from the pack
 	AGI   = 0,     -- absent from the pack
@@ -647,8 +646,8 @@ local PRIEST_SHADOW = {
 	BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
 	BLOCK = 0,     -- absent from the pack
 	BLC   = 0,   -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
-	-- card t_795eee9e: priced from its own pack (priest-shadow.dps); the
-	-- DRUID.damager bridge carries the same ten values — it is the same pack
+	-- Starts from presets['priest-shadow'].dps with PRI-05 Batch 2 directional
+	-- overrides (diverging from DRUID.damager, which carries D-07 overrides).
 	HIT   = 1.0,   -- DIRECTIONAL (PRI-05, Batch 2): hitRating 0.4 -> 1.0
 	CRIT  = 0.9,   -- DIRECTIONAL (PRI-05, Batch 2): critRating 0.5 -> 0.9
 	AP    = 0,     -- absent from the pack
@@ -1753,16 +1752,47 @@ SF.Weights = {
 	},
 	-- ── PRIEST ──────────────────────────────────────────────────────────────
 	PRIEST = {
-		-- presets['priest-shadow'].dps (the local PRIEST_SHADOW table above) —
-		-- the addon's own `spell` word for a priest, and the app's class DEFAULT
-		-- for the class. A priest is a PURE class (one order, int>spi>sta), so a
-		-- priest with no client spec read reaches step 3 of weightsFor and THIS
-		-- key is what answers; the pack agrees with the order (intellect 0.8 >
-		-- spirit 0.6 > stamina 0.3).
-		spell = PRIEST_SHADOW,
-		-- The client's own DAMAGER literal — the same Shadow spec as `spell`
-		-- above, and deliberately the SAME table object rather than a copy of
-		-- it. A Shadow priest's client role is DAMAGER.
+		-- presets['priest-shadow'].dps — kept as its own pre-PRI-05 copy
+		-- (Batch 2 audit Note 1): a priest with no client role literal reaches
+		-- step 3 of weightsFor and gets THIS table, so an unidentified Holy or
+		-- Discipline priest never receives PRI-05 Shadow overrides and does not
+		-- route around the PRIEST.healer hold.
+		spell = {
+			STR   = 0,     -- absent from the pack
+			AGI   = 0,     -- absent from the pack
+			STA   = 0.3,   -- source key: stamina 0.3
+			INT   = 0.8,   -- source key: intellect 0.8
+			SPI   = 0.6,   -- source key: spirit 0.6
+			ARMOR = 0.2,   -- BRIDGED: the dps pack omits armor; the same spec's
+			               -- survival pack armor 0.2
+			BARM  = 0.2,   -- A7(c): mirrors ARMOR — one armour pool (Tank.lua:826 folds Armor + BonusArmor into dArmor); no pack prices a bonusArmor term
+			BLOCK = 0,     -- absent from the pack
+			BLC   = 0,     -- A7(c): mirrors BLOCK (= 0) — the block-chance schema key; no pack cited here prices blockRating
+			HIT   = 0.4,   -- source key: hitRating 0.4 (ONE word since card t_9d3273cb)
+			CRIT  = 0.5,   -- source key: critRating 0.5 (ONE word since card t_9d3273cb)
+			AP    = 0,     -- absent from the pack
+			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
+			RAP   = 0,     -- absent from the pack
+			MP5   = 0.6,   -- source key: mp5 0.6
+			HP5   = 0,     -- absent from the pack
+			DEF   = 0,     -- absent from the pack (a survival term)
+			DODGE = 0,     -- absent from the pack (a survival term)
+			PARRY = 0,     -- absent from the pack (a survival term)
+			WDN   = 0,     -- absent from the pack (no weapon term for a caster spec)
+			HEAL    = 0,     -- 0: no pack prices a healing term (card t_4e1e1b1d; the healer tables bridge it)
+			SPHOLY  = 0,     -- 0: no pack in the quote prices a holy damage term (card t_4e1e1b1d; DD-4 prices it per spec)
+			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
+			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
+			SPSHADOW = 1.0,  -- source key: spellDamageShadow 1.0 (card t_4e1e1b1d)
+			SPNATURE = 0,    -- absent from the pack (card t_4e1e1b1d)
+			SPARCANE = 0,    -- absent from the pack (card t_4e1e1b1d)
+			SPOW  = 1.2,   -- source key: spellPower 1.2 (card t_b7cd07e1)
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['priest-shadow'].dps (ARMOR bridged from the same spec's .survival pack). Pre-PRI-05 copy retained for PRIEST.spell (Batch 2 audit Note 1) so unidentified Holy/Discipline priests do not receive Shadow overrides. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true },
+		},
+		-- The client's own DAMAGER literal — carries the PRI-05 Shadow
+		-- directional overrides (PRIEST_SHADOW above). A Shadow priest's
+		-- client role is DAMAGER.
 		damager = PRIEST_SHADOW,
 		-- The client's own HEALER literal -> presets['priest-holy'].dps. This key
 		-- is the whole reason a priest needs the literal vocabulary: without it a
