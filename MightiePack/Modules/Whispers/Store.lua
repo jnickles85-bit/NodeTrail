@@ -25,7 +25,8 @@
 --   state.messageRetentionAt  per-conversation earliest-expiry boundary cache
 --
 -- A4: no queued state anywhere. Pinned conversations are the only retention
--- exemption.
+-- exemption (age expiry and capacity eviction — the pinned message safety
+-- cap still applies; see StoreRetention.PINNED_MAX_MESSAGES).
 -- A7: every append path ignores a message whose id already exists in that
 -- conversation (a self-whisper echo pair never double-inserts).
 
@@ -536,7 +537,10 @@ function StoreRetention.Remove(state, key, reason)
   return conversation
 end
 
--- Pinning is the only "keep forever" switch (A4: no queued exemption).
+-- Pinning is the only retention exemption (A4: no queued exemption): a
+-- pinned conversation is exempt from age expiry and capacity eviction,
+-- but NOT from the pinned message safety cap — pinning is not "keep
+-- forever" for lines (#486 note 4).
 local function isRetained(conversation)
   return conversation.pinned == true
 end
@@ -579,6 +583,29 @@ local function messageCapFor(state, conversation)
     return StoreRetention.PINNED_MAX_MESSAGES
   end
   return state.config and state.config.maxMessagesPerConversation
+end
+
+-- The message trim every retention path runs (AfterAppend / Apply /
+-- ExpireAll), with one addition (#486 note 4): the FIRST time a pinned
+-- conversation is actually trimmed by the safety cap in a session, print
+-- one line saying so. Pinning reads as keep-forever; a silent trim is the
+-- surprise the Options text now warns about. Once per state (session),
+-- however many pinned chats trim afterwards.
+local function trimMessagesWithNotice(state, conversation)
+  local cap = messageCapFor(state, conversation)
+  local before = type(conversation) == "table" and type(conversation.messages) == "table"
+    and #conversation.messages or 0
+  Retention.TrimMessages(type(conversation) == "table" and conversation.messages or nil, cap)
+  if type(conversation) == "table" and conversation.pinned and type(state) == "table"
+    and not state._pinnedTrimNoted and type(conversation.messages) == "table"
+    and #conversation.messages < before then
+    state._pinnedTrimNoted = true
+    if type(pkg) == "table" and type(pkg.Print) == "function" then
+      pkg.Print("A pinned chat passed " .. tostring(cap)
+        .. " lines and was trimmed to the newest " .. tostring(cap)
+        .. " — pinning exempts a chat from expiry and eviction, not from the safety cap.")
+    end
+  end
 end
 
 -- Removes the least recently active non-retained conversation while over
@@ -731,7 +758,7 @@ function StoreRetention.AfterAppend(state, key, conversation, message)
   -- Pinned conversations are exempt from age expiry and eviction, but the
   -- message-count trim still applies: the generous pinned safety cap
   -- (M-04d) instead of maxMessagesPerConversation.
-  Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
+  trimMessagesWithNotice(state, conversation)
 
   state.messageRetentionAt = type(state.messageRetentionAt) == "table" and state.messageRetentionAt or {}
   local trackedBoundary = state.messageRetentionAt[key]
@@ -799,7 +826,7 @@ function StoreRetention.Apply(state, now, protectedKey)
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
-      Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
+      trimMessagesWithNotice(state, conversation)
       expireConversationMessages(state, key, conversation, now, true)
     end
   end)
@@ -832,7 +859,7 @@ function StoreRetention.ExpireAll(state, now)
     if StoreRetention.IsExpired(state, conversation, conversation.lastActivityAt, now) then
       expired[#expired + 1] = key
     else
-      Retention.TrimMessages(conversation.messages, messageCapFor(state, conversation))
+      trimMessagesWithNotice(state, conversation)
       expireConversationMessages(state, key, conversation, now, true)
     end
   end)

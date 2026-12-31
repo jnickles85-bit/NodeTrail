@@ -261,6 +261,16 @@ Store.AppendIncoming(pinState, pinKey, {
 }, true)
 check(#pinned.messages == 2000, "RET: pinned conversation trims to the 2000-message safety cap (got " .. #pinned.messages .. ")")
 check(pinned.messages[1].id == "pin7", "RET: pinned trim drops the oldest lines first (first kept = " .. tostring(pinned.messages[1] and pinned.messages[1].id) .. ")")
+-- #486 note 4 (optional half): the first pinned trim of a session says so,
+-- once — pinning reads as keep-forever, and the appends above trimmed the
+-- pinned conversation repeatedly, so exactly one notice line may exist.
+local trimNotices = 0
+for _, msg in ipairs(pkg.printed) do
+  if msg:find("pinned chat passed", 1, true) then
+    trimNotices = trimNotices + 1
+  end
+end
+check(trimNotices == 1, "RET: the first pinned trim prints exactly one notice line (got " .. trimNotices .. ")")
 check(pinned.messages[2000].id == "pin2006", "RET: pinned trim keeps the newest line")
 
 local overrideState = scaleState()
