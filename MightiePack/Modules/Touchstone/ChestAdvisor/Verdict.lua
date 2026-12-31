@@ -6433,6 +6433,8 @@ Verdict.WEIGHTS = {
 				name = "Holy",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect.",
+				-- caveat source: https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Holy Paladin DUNGEON order. No source publishes a dungeon-only ordered list, so this is the pack's own Raid list verbatim: a healer list carries no Hit, Defense or Expertise cap, so the level-62 dungeon figures move nothing. The order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
@@ -6483,6 +6485,8 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/paladin-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+				-- caveat source: https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide
 				-- order note: DIRECTIONAL — owner ruling PR #311 (Dec 13, 2026) preserved under Batch 2 Ruling 4 with D-03 leveling caps applied (Hit 5%, Expertise 5%, Defense uncapped/dynamic).
 				tiers = {
 					{ name = "Stamina", stats = { "Stamina" } },
@@ -6505,6 +6509,8 @@ Verdict.WEIGHTS = {
 				name = "Protection (Defensive)",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+				-- caveat source: https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide
 				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin Defensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Defensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, the Dec 13 baseline. Defense stands twice, as on the Balanced list. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Phantom 11% dungeon spell-hit window removed (Batch 2, Dec 31, 2026).
 				tiers = {
 					{ name = "Stamina", stats = { "Stamina" } },
@@ -6562,6 +6568,8 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/paladin-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+				-- caveat source: https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide
 				-- order note: DIRECTIONAL — owner ruling PR #311 (Dec 13, 2026) preserved under Batch 2 Ruling 4 with D-03 leveling caps applied (Hit 5%, Expertise 5%, Defense uncapped/dynamic).
 				tiers = {
 					{ name = "Stamina", stats = { "Stamina" } },
@@ -6584,6 +6592,8 @@ Verdict.WEIGHTS = {
 				name = "Protection",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+				-- caveat source: https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide
 				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin DUNGEON order — Wowhead's Forever Protection Balanced list (the pack's own endgame list) adapted to level-62 dungeon bosses, per the Dec 13, 2026 Prot priorities review with Gemini Neon's corrections, adopted by the owner the same day. No source publishes a dungeon-only ordered list; the adaptation moves only what the dungeon caps and the review's rulings move: melee Hit caps at 6% total (level-62), Defense at 435 (level-62 crit immunity), Block Chance stands ahead of Expertise, and Parry / Dodge tie. Intellect stands dead last, below Strength — the exact tail of Wowhead's Balanced list and of the pack's own shipped Raid list, both of which end Strength above Intellect. Both lead sources bury Intellect for Protection (Maxroll ranks it below Agility; Wowhead ranks it last), and the review's first draft, which stood it eighth, was the reviewer's own deviation from both. The owner's first correction (Dec 13, 2026) stood it just above Strength, but that placement failed its acceptance drive: the walk's minor-loss relief forgives a loss only on a profile's LAST tier (Verdict.MINOR_LOSS_BOTTOM_TIERS = 1), so second-from-bottom Intellect still let a 9-point Intellect loss refuse the Jailer's Discarded Chain pair the owner ruled on Dec 8, 2026. The reviewer had assumed lower-tier stats shared softer fence handling rather than forgiveness being gated strictly to the bottom slot — the miss was the reviewer's, caught by the builder — and the owner's Option A ruling of Dec 13, 2026 stands Intellect dead last, restoring the Dec 8 reads through the identical mechanism that produced them, with the Dungeon tail in exact parity with Raid. (A bundled bottom tier tying Intellect with Strength was considered and parked: it stays a possible future follow-up for Dungeon and Raid together, not this list alone.) Defense stands twice, as on the Balanced list: to the cap at fourth, and after the cap behind Agility — a swap is judged at the pre-cap position whenever either side of it is below the cap, and at the post-cap position only when both sides stay capped, so a swap can never quietly drop the tank under crit immunity. Weapon DPS, Spirit, Healing Power and HP5 are unranked, as on the Balanced list. Phantom 11% dungeon spell-hit window removed (Batch 2, Dec 31, 2026).
 				tiers = {
 					{ name = "Stamina", stats = { "Stamina" } },
@@ -6641,6 +6651,8 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/paladin-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+				-- caveat source: https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide
 				-- order note: DIRECTIONAL — owner ruling PR #311 (Dec 13, 2026) preserved under Batch 2 Ruling 4 with D-03 leveling caps applied (Hit 5%, Expertise 5%, Defense uncapped/dynamic).
 				tiers = {
 					{ name = "Stamina", stats = { "Stamina" } },
@@ -6663,6 +6675,8 @@ Verdict.WEIGHTS = {
 				name = "Protection (Offensive)",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
+				-- caveat source: https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide
 				-- order note: DIRECTIONAL (Mightie, Dec 13, 2026): the Protection Paladin Offensive DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid (Offensive) order and moves only what the level-62 dungeon caps move: Defense to 435 (level-62 crit immunity, standing twice — to the cap and after it — so a swap is judged pre-cap whenever either side is below it), melee Hit to 6% total. Expertise (to 5.5%) stands at #3 and Block Chance at #9 (after removal of the phantom 11% dungeon spell-hit window, P-12). Intellect stands dead last, the Dec 13 baseline. Defense stands twice, as on the Balanced list. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Phantom 11% dungeon spell-hit window removed (Batch 2, Dec 31, 2026).
 				tiers = {
 					{ name = "Spell Damage", stats = { "SpellDamage", "SpellPower", "HolyPower" } },
@@ -6721,6 +6735,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/paladin-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Paladin leveling guide; Intellect gains Champion of the Light value from L39+, Hit uses same-level 5% cap (Batch 2, D-03/Ruling 4).
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
@@ -6743,6 +6758,7 @@ Verdict.WEIGHTS = {
 				name = "Retribution",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Retribution Paladin DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 5.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, P-06; no Holy resistance).
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
@@ -6798,6 +6814,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/druid-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Balance and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Druid leveling guide prioritizes Spirit and Spell Power first, with Intellect and Stamina secondary; no SpellPen while leveling (Batch 2, Ruling 4/5).
 				tiers = {
 					{ name = "Spirit & Spell Damage", stats = { "Spirit", "SpellPower", "SpellDamage" } },
@@ -6809,6 +6826,7 @@ Verdict.WEIGHTS = {
 				name = "Balance",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Balance and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Balance Druid DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern).
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
@@ -7066,6 +7084,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide",
 				updated = "2026-12-30",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Elemental and no price is invented for it.",
 				-- order note: Maxroll Dec 30, 2026 Shaman leveling guide (Elemental): 'For early leveling, prioritize getting Weapon upgrades with more Spell Power and gear with any Spell Power, Hit, and Crit. Spirit and Intellect are also valuable as they increase your mana pool and mana regeneration.' Hit takes the 4% same-level spell cap as a solo capped tier.
 				tiers = {
 					{ name = "Spell Damage", stats = { "SpellPower", "SpellDamage" } },
@@ -7079,6 +7098,7 @@ Verdict.WEIGHTS = {
 				name = "Elemental",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Elemental and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Elemental Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern).
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
@@ -7099,7 +7119,7 @@ Verdict.WEIGHTS = {
 			url = "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/stat-priority-pve-dps",
 			updated = "2026-11-16",
 			fetched = "2026-11-29",
-			caveat = "Hit past the listed 8% melee minimum is not scored.",
+			caveat = "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
@@ -7109,7 +7129,6 @@ Verdict.WEIGHTS = {
 				{ name = "Intellect", stats = { "Intellect" } },
 				{ name = "Strength", stats = { "Strength" } },
 				{ name = "Spell Damage & Nature Damage & Fire Damage", stats = { "SpellDamage", "SpellPower", "NaturePower", "FirePower" } },
-				{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 				{ name = "Agility", stats = { "Agility" } },
 				{ name = "Attack Power", stats = { "AttackPower" } },
 				{ name = "Spirit", stats = { "Spirit" } },
@@ -7124,6 +7143,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide",
 				updated = "2026-12-30",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Shaman leveling guide (Enhancement): weapon upgrades first, then Str/Int/AP/SP tied, then same-level Hit 5% and Expertise 5% (Batch 2, D-03/Ruling 4).
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
@@ -7137,6 +7157,7 @@ Verdict.WEIGHTS = {
 				name = "Enhancement",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Enhancement Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 5.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights.
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
@@ -7147,7 +7168,6 @@ Verdict.WEIGHTS = {
 					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Strength", stats = { "Strength" } },
 					{ name = "Spell Damage & Nature Damage & Fire Damage", stats = { "SpellDamage", "SpellPower", "NaturePower", "FirePower" } },
-					{ name = "Spell Penetration", stats = { "SpellPenetration" } },
 					{ name = "Agility", stats = { "Agility" } },
 					{ name = "Attack Power", stats = { "AttackPower" } },
 					{ name = "Spirit", stats = { "Spirit" } },
@@ -7180,7 +7200,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide",
 				updated = "2026-12-30",
 				fetched = "2026-12-31",
-				-- order note: Maxroll Dec 30, 2026 Shaman leveling guide (Restoration): 'For early leveling, prioritize getting Weapon upgrades with bonus Healing Done and gear with Intellect, Spirit, and Spell Power / Healing Power.'
+				-- order note: Maxroll Dec 30, 2026 Shaman leveling guide (Restoration): 'For early leveling, prioritize getting Weapon upgrades with bonus Healing Done and gear with Intellect, Spirit, and Spell Power / Healing Power.' Healing Power sits alone on tier 1 ahead of Spell Power on tier 2 following the guide's Healing Done weapon lead even though the gear clause names Spell Power / Healing Power together.
 				tiers = {
 					{ name = "Healing Power", stats = { "Healing" } },
 					{ name = "Intellect & Spirit & Spell Damage", stats = { "Intellect", "Spirit", "SpellPower", "SpellDamage" } },
@@ -7332,6 +7352,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/priest-leveling-guide",
 				updated = "2026-12-09",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Shadow and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Priest leveling guide prioritizes Spirit and Spell Power ahead of Intellect and Stamina; no raid Hit cap or SpellPen while leveling (Batch 2, Ruling 4).
 				tiers = {
 					{ name = "Spirit & Spell Damage", stats = { "Spirit", "SpellPower", "SpellDamage" } },
@@ -7343,6 +7364,7 @@ Verdict.WEIGHTS = {
 				name = "Shadow",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Shadow and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Shadow Priest DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. OWNER RULING (Jeremy, Dec 22, 2026): Spell Piercing comes off this list with the Raid list — Spell Penetration is named, not ranked, and priced nowhere in the pack; the 6% dungeon Hit cap is untouched.
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
@@ -7383,6 +7405,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/mage-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Arcane and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Mage leveling guide prioritizes Intellect, Spell Power, and Stamina, with Spirit rising at L34+ with Mage Armor; no Hit/SpellPen/Haste chase while leveling (Batch 2, Ruling 4).
 				tiers = {
 					{ name = "Intellect & Spell Damage & Stamina", stats = { "Intellect", "SpellPower", "SpellDamage", "Stamina" } },
@@ -7394,6 +7417,7 @@ Verdict.WEIGHTS = {
 				name = "Arcane",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Arcane and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Arcane Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern).
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
@@ -7432,6 +7456,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/mage-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Fire and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Mage leveling guide prioritizes Intellect, Spell Power, and Stamina, with Spirit rising at L34+ with Mage Armor; no Hit/SpellPen/Haste chase while leveling (Batch 2, Ruling 4).
 				tiers = {
 					{ name = "Intellect & Spell Damage & Stamina", stats = { "Intellect", "SpellPower", "SpellDamage", "Stamina" } },
@@ -7443,6 +7468,7 @@ Verdict.WEIGHTS = {
 				name = "Fire",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Fire and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Fire Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern).
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
@@ -7465,7 +7491,7 @@ Verdict.WEIGHTS = {
 			caveat = "Spell Penetration is named, not measured: it is not ranked for Frost and no price is invented for it.",
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 17, hitKind = "spell", ratingPerPercent = 10 }, -- page states a from-gear hit target (talents cover the rest); clamp the player's total hit, which already includes talents, at the 17% cap stated on the page
-				{ name = "Spell Damage, Frost Damage & Arcane Damage", stats = { "SpellDamage", "SpellPower", "FrostPower", "ArcanePower" } },
+				{ name = "Spell Damage & Frost Damage", stats = { "SpellDamage", "SpellPower", "FrostPower" } },
 				{ name = "Crit", stats = { "Crit" } },
 				{ name = "Intellect", stats = { "Intellect" } },
 				{ name = "Haste", stats = { "Haste" } },
@@ -7481,6 +7507,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/mage-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Frost and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Mage leveling guide prioritizes Intellect, Spell Power, and Stamina, with Spirit rising at L34+ with Mage Armor; no Hit/SpellPen/Haste chase while leveling (Batch 2, Ruling 4).
 				tiers = {
 					{ name = "Intellect & Spell Damage & Stamina", stats = { "Intellect", "SpellPower", "SpellDamage", "Stamina" } },
@@ -7492,10 +7519,11 @@ Verdict.WEIGHTS = {
 				name = "Frost",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Frost and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Frost Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern).
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "spell", ratingPerPercent = 10 },
-					{ name = "Spell Damage, Frost Damage & Arcane Damage", stats = { "SpellDamage", "SpellPower", "FrostPower", "ArcanePower" } },
+					{ name = "Spell Damage & Frost Damage", stats = { "SpellDamage", "SpellPower", "FrostPower" } },
 					{ name = "Crit", stats = { "Crit" } },
 					{ name = "Intellect", stats = { "Intellect" } },
 					{ name = "Haste", stats = { "Haste" } },
@@ -7532,6 +7560,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/warlock-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Affliction and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Warlock leveling guide prioritizes Spell Power, Intellect, and Spirit (Life Tap scaling); no raid Hit cap or SpellPen while leveling (Batch 2, Ruling 4).
 				tiers = {
 					{ name = "Spell Damage & Intellect & Spirit", stats = { "SpellPower", "SpellDamage", "Intellect", "Spirit" } },
@@ -7542,6 +7571,7 @@ Verdict.WEIGHTS = {
 				name = "Affliction",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Affliction and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Affliction Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern).
 				tiers = {
 					{ name = "Spell Damage & Shadow Damage", stats = { "SpellPower", "SpellDamage", "ShadowPower" } },
@@ -7580,6 +7610,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/warlock-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Demonology and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Warlock leveling guide prioritizes Spell Power, Intellect, and Spirit (Life Tap scaling); no raid Hit cap or SpellPen while leveling (Batch 2, Ruling 4).
 				tiers = {
 					{ name = "Spell Damage & Intellect & Spirit", stats = { "SpellPower", "SpellDamage", "Intellect", "Spirit" } },
@@ -7590,6 +7621,7 @@ Verdict.WEIGHTS = {
 				name = "Demonology",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Demonology and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Demonology Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern).
 				tiers = {
 					{ name = "Spell Damage, Fire Damage & Shadow Damage", stats = { "SpellPower", "SpellDamage", "FirePower", "ShadowPower" } },
@@ -7629,6 +7661,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/warlock-leveling-guide",
 				updated = "2026-12-08",
 				fetched = "2026-12-31",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Destruction and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Warlock leveling guide prioritizes Spell Power, Intellect, and Spirit (Life Tap scaling); no raid Hit cap or SpellPen while leveling (Batch 2, Ruling 4).
 				tiers = {
 					{ name = "Spell Damage & Intellect & Spirit", stats = { "SpellPower", "SpellDamage", "Intellect", "Spirit" } },
@@ -7639,6 +7672,7 @@ Verdict.WEIGHTS = {
 				name = "Destruction",
 				kind = "order",
 				context = "dungeon",
+				caveat = "Spell Penetration is named, not measured: it is not ranked for Destruction and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Destruction Warlock DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern).
 				tiers = {
 					{ name = "Spell Damage & Fire Damage", stats = { "SpellPower", "SpellDamage", "FirePower" } },

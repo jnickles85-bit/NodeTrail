@@ -225,6 +225,7 @@ TIER_NAME = {
     frozenset(["SpellPower", "SpellDamage", "FirePower"]): "Spell Damage & Fire Damage",
     frozenset(["SpellPower", "SpellDamage", "FirePower", "ShadowPower"]): "Spell Damage, Fire Damage & Shadow Damage",
     frozenset(["SpellDamage", "SpellPower", "FrostPower", "ArcanePower"]): "Spell Damage, Frost Damage & Arcane Damage",
+    frozenset(["SpellDamage", "SpellPower", "FrostPower"]): "Spell Damage & Frost Damage",
     frozenset(["SpellDamage", "SpellPower", "ArcanePower"]): "Spell Damage & Arcane Damage",
     frozenset(["NaturePower", "FirePower"]): "Nature Damage & Fire Damage",
     frozenset(["Agility", "Strength"]): "Agility & Strength",
@@ -761,30 +762,51 @@ def source_string(rec: dict) -> str:
     return "".join(bits)
 
 
-def load_caveats() -> tuple[dict[str, str], dict[str, str]]:
+def _resolve_context_caveat(entry: dict, field: str, default: str | None) -> str | None:
+    if field not in entry:
+        return default
+    val = entry[field]
+    if val is None:
+        return None
+    if isinstance(val, str) and val.strip():
+        return val.strip()
+    return None
+
+
+def load_caveats() -> tuple[dict[str, dict[str, str | None]], dict[str, str]]:
     """Per-profile one-line caveats, keyed CLASS.weightsKey (e.g. SHAMAN.enhancement).
 
-    Each value may be a string, or an object with `text` and an optional
-    `source` URL (the official citation for the claim). Only `text` is
-    appended to verdicts; `source` is recorded as a Lua comment.
+    Each value may be a string, or an object with `text` (raid/default),
+    optional `text_dungeon` / `text_leveling` per-context overrides (`null`
+    or blank omits the caveat on that context), and an optional `source` URL
+    (the official citation for the claim). Only the text is appended to
+    verdicts; `source` is recorded as a Lua comment.
     """
     if not CAVEATS_PATH.is_file():
         return {}, {}
-    data = json.loads(CAVEATS_PATH.read_text())
+    data = json.loads(CAVEATS_PATH.read_text(encoding="utf-8"))
     raw = data.get("caveats") if isinstance(data, dict) else None
-    out: dict[str, str] = {}
+    out: dict[str, dict[str, str | None]] = {}
     sources: dict[str, str] = {}
     if isinstance(raw, dict):
         for k, v in raw.items():
             if not isinstance(k, str) or not k:
                 continue
             if isinstance(v, str) and v.strip():
-                out[k] = v.strip()
+                t = v.strip()
+                out[k] = {"raid": t, "dungeon": t, "leveling": t}
             elif isinstance(v, dict):
-                text = v.get("text") or v.get("caveat")
+                raw_text = v.get("text") if "text" in v else v.get("caveat")
+                raid_text = raw_text.strip() if isinstance(raw_text, str) and raw_text.strip() else None
+                dungeon_text = _resolve_context_caveat(v, "text_dungeon", raid_text)
+                leveling_text = _resolve_context_caveat(v, "text_leveling", raid_text)
+                if any(x is not None for x in (raid_text, dungeon_text, leveling_text)):
+                    out[k] = {
+                        "raid": raid_text,
+                        "dungeon": dungeon_text,
+                        "leveling": leveling_text,
+                    }
                 src = v.get("source") or v.get("url")
-                if isinstance(text, str) and text.strip():
-                    out[k] = text.strip()
                 if isinstance(src, str) and src.strip():
                     sources[k] = src.strip()
     return out, sources
@@ -1024,7 +1046,7 @@ COTL_DUNGEON_COMMENT = [
 ]
 
 
-def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -> str:
+def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str, caveat: str | None = None, caveat_source: str | None = None) -> str:
     """The nested `leveling` order inside a pack. The tiers are the spec's
     line in the order doc (orderVerbatim). Hit, Expertise and Defense carry
     the doc's caps (Mightie, 2026-11-30); see parse_order_line."""
@@ -1065,6 +1087,10 @@ def emit_leveling(display: str, rec: dict, class_name: str, profile_kind: str) -
     lines.append(f"\t\t\t\turl = {lua_str(rec['url'])},")
     lines.append(f"\t\t\t\tupdated = {lua_str(rec.get('updated') or '')},")
     lines.append(f"\t\t\t\tfetched = {lua_str(rec.get('fetched') or '')},")
+    if caveat:
+        lines.append(f"\t\t\t\tcaveat = {lua_str(caveat)},")
+        if caveat_source:
+            lines.append(f"\t\t\t\t-- caveat source: {caveat_source}")
     lines.append(f"\t\t\t\t-- order note: {rec['orderNote']}")
     lines.append("\t\t\t\ttiers = {")
     for raw, ptier in zip(tiers_raw, parsed):
@@ -1164,7 +1190,7 @@ def _dungeon_verbatim_words(rec: dict, class_name: str) -> list[list[str]]:
     return out
 
 
-def emit_dungeon(display: str, rec: dict, class_name: str, profile_kind: str) -> str:
+def emit_dungeon(display: str, rec: dict, class_name: str, profile_kind: str, caveat: str | None = None, caveat_source: str | None = None) -> str:
     """The nested `dungeon` order inside a pack. The record is the source
     of record (no order doc): its tiers carry their caps outright, and
     its orderVerbatim must parse to the same tiers, one for one."""
@@ -1198,6 +1224,10 @@ def emit_dungeon(display: str, rec: dict, class_name: str, profile_kind: str) ->
     lines.append(f"\t\t\t\tname = {lua_str(display)},")
     lines.append('\t\t\t\tkind = "order",')
     lines.append('\t\t\t\tcontext = "dungeon",')
+    if caveat:
+        lines.append(f"\t\t\t\tcaveat = {lua_str(caveat)},")
+        if caveat_source:
+            lines.append(f"\t\t\t\t-- caveat source: {caveat_source}")
     lines.append(f"\t\t\t\t-- order note: {rec['orderNote']}")
     lines.append("\t\t\t\ttiers = {")
     for t in tiers:
@@ -1360,21 +1390,34 @@ def generate_lua(data: dict) -> str:
         # kept as an inert bottom tier so Dodge (tier 7, a survival stat) is
         # never promoted into the MINOR_LOSS_BOTTOM_TIERS forgiven slot
         # (Batch 2 audit B3).
-        caveat = caveats.get(f"{token}.{key}")
+        caveat_entry = caveats.get(f"{token}.{key}") or {}
+        raid_caveat = caveat_entry.get("raid")
+        dungeon_caveat = caveat_entry.get("dungeon")
+        leveling_caveat = caveat_entry.get("leveling")
         caveat_source = caveat_sources.get(f"{token}.{key}")
         lv_key = (class_name, spec_name, profile) if (class_name, spec_name, profile) in leveling else (class_name, spec_name, None)
         lv_rec = leveling.get(lv_key)
         lv_block = None
         if lv_rec is not None:
-            lv_block = emit_leveling(display, lv_rec, class_name, profile_kind)
+            lv_block = emit_leveling(
+                display, lv_rec, class_name, profile_kind,
+                leveling_caveat, caveat_source if leveling_caveat else None,
+            )
             leveling_used.add(lv_key)
         dg_key = (class_name, spec_name, profile) if (class_name, spec_name, profile) in dungeon else (class_name, spec_name, None)
         dg_rec = dungeon.get(dg_key)
         dg_block = None
         if dg_rec is not None:
-            dg_block = emit_dungeon(display, dg_rec, class_name, profile_kind)
+            dg_block = emit_dungeon(
+                display, dg_rec, class_name, profile_kind,
+                dungeon_caveat, caveat_source if dungeon_caveat else None,
+            )
             dungeon_used.add(dg_key)
-        block = emit_profile(key, display, rec, tiers, extra, caveat, caveat_source, lv_block, dg_block)
+        block = emit_profile(
+            key, display, rec, tiers, extra,
+            raid_caveat, caveat_source if raid_caveat else None,
+            lv_block, dg_block,
+        )
         grouped[token].append(block)
         k = (token, key)
         if k in seen_keys:

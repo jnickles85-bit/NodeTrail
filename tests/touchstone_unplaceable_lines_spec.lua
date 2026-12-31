@@ -198,13 +198,15 @@ end
 do
   -- Ret x AP: the Jailer pair with NO client read now reads exactly
   -- what the client's read used to explain it into.
+  local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
+  local HOLY_CAVEAT = " — Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect."
   local wantRet = {
     leveling = COTL .. " — +Attack Power, +Stamina vs " .. MINUS
-      .. "Intellect — the 9 Intellect you'd give up is only 7% "
+      .. "Intellect" .. RET_CAVEAT .. " — the 9 Intellect you'd give up is only 7% "
       .. "of the 136 Intellect you have, and the 7 Stamina you'd gain "
       .. "is 4% of the 169 Stamina you have, so the loss does not settle it",
     dungeon = COTL .. " — +Attack Power, +Stamina vs "
-      .. MINUS .. "Intellect — the 9 Intellect you'd give up is only "
+      .. MINUS .. "Intellect" .. RET_CAVEAT .. " — the 9 Intellect you'd give up is only "
       .. "7% of the 136 Intellect you have, and the 7 Stamina you'd "
       .. "gain is 4% of the 169 Stamina you have, so the loss does "
       .. "not settle it",
@@ -215,7 +217,7 @@ do
     local vL, rL = pair(JAILER, LILAC, "ret", "leveling")
     check(vL == "NOT_UPGRADE",
       "Ret x AP (leveling) reads NOT_UPGRADE (Maxroll Ret leveling omits AP/Stamina; got " .. tostring(vL) .. ")")
-    check(rL == COTL,
+    check(rL == COTL .. RET_CAVEAT,
       "Ret x AP (leveling) reason matches the bare CoTL line (got: " .. tostring(rL) .. ")")
     local vD, rD = pair(JAILER, LILAC, "ret", "dungeon")
     check(vD == "TRADE_OFF",
@@ -237,7 +239,7 @@ do
   local vD, rD = pair(JAILER, LILAC, "holy", "dungeon")
   check(vD == "TRADE_OFF"
       and rD == "decided by Intellect [Holy (talents)] — "
-        .. "+Stamina vs " .. MINUS .. "Intellect, " .. MINUS .. "Spirit — "
+        .. "+Stamina vs " .. MINUS .. "Intellect, " .. MINUS .. "Spirit" .. HOLY_CAVEAT .. " — "
         .. "the 9 Intellect you'd give up is only 7% of the 136 Intellect "
         .. "you have, and the 7 Stamina you'd gain is 4% of the 169 "
         .. "Stamina you have, so the loss does not settle it — every "
@@ -246,11 +248,12 @@ do
     "Holy x AP (dungeon) reads Trade-off on the Dungeon healer list "
     .. "(got " .. tostring(vD) .. " | " .. tostring(rD) .. ")")
 
-  -- Holy x Healing: tier-1 gain, clean Upgrade in both contexts.
+  -- Holy x Healing: tier-1 gain, clean Upgrade in both contexts (leveling omits endgame caveat per B3-505-1).
   for _, cx in ipairs({ "leveling", "dungeon" }) do
+    local wantCaveat = (cx == "leveling") and "" or HOLY_CAVEAT
     local v, r = pair(HEALCAND, LILAC, "holy", cx)
     check(v == "UPGRADE"
-      and r == "decided by Healing Power [Holy (talents)]",
+      and r == "decided by Healing Power [Holy (talents)]" .. wantCaveat,
       "Holy x Healing (" .. cx .. ") reads Upgrade, decided by "
       .. "Healing Power (got " .. tostring(v) .. " | " .. tostring(r)
       .. ")")
@@ -260,7 +263,7 @@ do
   -- on the -9 Intellect alone.
   for _, cx in ipairs({ "leveling", "dungeon" }) do
     local v, r = pair(HEALCAND, LILAC, "ret", cx)
-    check(v == "NOT_UPGRADE" and r == COTL,
+    check(v == "NOT_UPGRADE" and r == COTL .. RET_CAVEAT,
       "Ret x Healing (" .. cx .. ") reads Downgrade, decided by "
       .. "Intellect (got " .. tostring(v) .. " | " .. tostring(r)
       .. ")")

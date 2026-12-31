@@ -959,14 +959,15 @@ do
         .. tostring(f and f.axis) .. "/" .. tostring(f and f.word) .. "/" .. join(f and f.ignored) .. ")")
     check(type(d) == "table" and d.tankAuthority == nil, "H. " .. label .. ": no authority answer")
   end
+  local PROT_CAVEAT = " — Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive)."
   fallbackEval("Haste", HASTE5, PLAIN, 48, "Haste", "haste",
-    "decided by Haste [Protection (talents)] — judged by priority — haste not measured for tanks")
+    "decided by Haste [Protection (talents)]" .. PROT_CAVEAT .. " — judged by priority — haste not measured for tanks")
   fallbackEval("ExpertiseRating", EXP5, PLAIN, 48, "ExpertiseRating", "expertise rating",
-    "decided by Expertise (cap status unknown) [Protection (talents)] — judged by priority — expertise rating not measured for tanks")
+    "decided by Expertise (cap status unknown) [Protection (talents)]" .. PROT_CAVEAT .. " — judged by priority — expertise rating not measured for tanks")
   fallbackEval("SpellPenetration", PEN5, PLAIN, 48, "SpellPenetration", "spell penetration",
-    "nothing ranked moves either way [Protection (talents)] — judged by priority — spell penetration not measured for tanks")
+    "nothing ranked moves either way [Protection (talents)]" .. PROT_CAVEAT .. " — judged by priority — spell penetration not measured for tanks")
   fallbackEval("Spirit L15", SPI5_15, PLAIN_15, 15, "Spirit", "spirit",
-    "nothing ranked moves either way [Protection (talents)] — judged by priority — spirit not measured for tanks")
+    "nothing ranked moves either way [Protection (talents)]" .. PROT_CAVEAT .. " — judged by priority — spirit not measured for tanks")
   -- No tail on a fallback line (the model did not judge; the ladder did).
   for _, candEq in ipairs({ { HASTE5, PLAIN }, { EXP5, PLAIN }, { PEN5, PLAIN } }) do
     local _, r = evalPair(candEq[1], candEq[2], spec, "Shoulder", T48)

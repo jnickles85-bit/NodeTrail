@@ -315,14 +315,15 @@ do
   -- The published hook is read at CALL time: `Verdict.casterAuthority = nil`
   -- is the control run (ladder + the legacy caster seams, as at 4827cc4).
   local sAffNoTal = specFor("WARLOCK", "affliction", "leveling", 48, { profileSource = false })
+  local AFF_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Affliction and no price is invented for it."
   local cv, cr = control(PADS, KHAN, sAffNoTal, "Shoulder", base48())
-  check(cv == "UPGRADE" and cr == "decided by Spell Damage & Intellect & Spirit [Affliction]",
+  check(cv == "UPGRADE" and cr == "decided by Spell Damage & Intellect & Spirit [Affliction]" .. AFF_CAVEAT,
     "A. control (authority nil): Pads vs Khan is today's ladder answer (got " .. fmt(cv, cr) .. ")")
   local av, ar = evaluate(PADS, KHAN, sAffNoTal, nil, "Shoulder", base48())
   check(av == "UPGRADE" and ar == "caster DPS +1.4% (Agility, Stamina, Armor not measured for casters)",
     "A. armed: the authority's clause replaces the ladder (got " .. fmt(av, ar) .. ")")
   local cv2, cr2 = control(PADS, KHAN, sAffL48, "Shoulder", base48())
-  check(cv2 == "UPGRADE" and cr2 == "decided by Spell Damage & Intellect & Spirit [Affliction (talents)]",
+  check(cv2 == "UPGRADE" and cr2 == "decided by Spell Damage & Intellect & Spirit [Affliction (talents)]" .. AFF_CAVEAT,
     "A. control with a talents spec: today's ladder answer (got " .. fmt(cv2, cr2) .. ")")
 
   -- Out of scope is byte-identical armed vs control, with no caster record.
@@ -797,8 +798,9 @@ do
   check(type(ed) == "table" and type(ed.casterAuthority) == "table",
     "E. evaluate: d.casterAuthority rides the answer")
   local sAffNoTal = specFor("WARLOCK", "affliction", "leveling", 48, { profileSource = false })
+  local AFF_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Affliction and no price is invented for it."
   local cv, cr = control(PADS, KHAN, sAffNoTal, nil, "Shoulder", base48())
-  check(cv == "UPGRADE" and cr == "decided by Spell Damage & Intellect & Spirit [Affliction]",
+  check(cv == "UPGRADE" and cr == "decided by Spell Damage & Intellect & Spirit [Affliction]" .. AFF_CAVEAT,
     "E. evaluate control (authority nil): today's ladder answer (got " .. fmt(cv, cr) .. ")")
 end
 
@@ -960,8 +962,9 @@ do
   local GLOVE_SWORD = { "Glove of the Sword", "Soulbound", "Hands", "Plate", "300 Armor", "+5 Sword Skill" }
   local GLOVE_PLAIN = { "Plain Glove", "Soulbound", "Hands", "Plate", "300 Armor" }
   local av, ar, ad = evaluate(GLOVE_SWORD, GLOVE_PLAIN, sFireDun, nil, "Hands")
+  local FIRE_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Fire and no price is invented for it."
   check(av == "NOT_UPGRADE"
-    and ar == "nothing ranked moves either way [Fire (talents)] — judged by priority — weapon skill not measured for casters",
+    and ar == "nothing ranked moves either way [Fire (talents)]" .. FIRE_CAVEAT .. " — judged by priority — weapon skill not measured for casters",
     "H. the Sword Skill glove line exact (got " .. fmt(av, ar) .. ")")
   local fbg = type(ad) == "table" and ad.casterFallback or nil
   check(type(fbg) == "table", "H. the glove carries d.casterFallback")
@@ -991,11 +994,12 @@ do
       "H. " .. label .. ": no caster authority record")
     return wv, wr
   end
+  local FIRE_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Fire and no price is invented for it."
   local sv, sr = sameWeapon("staff vs dagger (Main Hand)", STAFF, DAGGER, "Main Hand")
-  check(sv == "UPGRADE" and sr == "decided by Spell Damage & Fire Damage [Fire (talents)]",
+  check(sv == "UPGRADE" and sr == "decided by Spell Damage & Fire Damage [Fire (talents)]" .. FIRE_CAVEAT,
     "H. staff vs dagger answers as at 4827cc4 (got " .. fmt(sv, sr) .. ")")
   local wv, wr = sameWeapon("wand vs staff (Ranged)", WAND, STAFF, "Ranged")
-  check(wv == "NOT_UPGRADE" and wr == "decided by Spell Damage & Fire Damage [Fire (talents)]",
+  check(wv == "NOT_UPGRADE" and wr == "decided by Spell Damage & Fire Damage [Fire (talents)]" .. FIRE_CAVEAT,
     "H. wand vs staff answers as at 4827cc4 (got " .. fmt(wv, wr) .. ")")
   -- compareWeapon and the legacy caster weapon seam are still there.
   local vf = io.open(TOUCH .. "ChestAdvisor/Verdict.lua", "r")
@@ -1065,7 +1069,8 @@ do
   local av, ar, ad = evaluate(WSF, SPI5, sDun)
   check(av == "TRADE_OFF", "I. the WSkill/Int-vs-Spirit pair keeps the ladder's TRADE_OFF (got "
     .. fmt(av, ar) .. ")")
-  check(ar == "decided by Intellect [Fire (talents)] — +Intellect vs −Spirit — judged by priority — weapon skill not measured for casters",
+  local FIRE_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Fire and no price is invented for it."
+  check(ar == "decided by Intellect [Fire (talents)] — +Intellect vs −Spirit" .. FIRE_CAVEAT .. " — judged by priority — weapon skill not measured for casters",
     "I. the A3 sentence bytes exact (got " .. tostring(ar) .. ")")
   check(type(ad) == "table" and type(ad.casterFallback) == "table"
     and ad.casterFallback.cause == "moves_unpriced" and ad.casterFallback.word == "WeaponSkill"
@@ -1467,14 +1472,15 @@ do
     "UPGRADE", "Upgrade — caster DPS +0.8%")
   local GLOVE_SWORD = { "Glove of the Sword", "Soulbound", "Hands", "Plate", "300 Armor", "+5 Sword Skill" }
   local GLOVE_PLAIN = { "Plain Glove", "Soulbound", "Hands", "Plate", "300 Armor" }
+  local FIRE_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Fire and no price is invented for it."
   exactEval("14 Sword Skill glove vs plain, fire", GLOVE_SWORD, GLOVE_PLAIN, sFireDun, "NOT_UPGRADE",
-    "Not an upgrade — nothing ranked moves either way [Fire (talents)] — judged by priority — weapon skill not measured for casters",
+    "Not an upgrade — nothing ranked moves either way [Fire (talents)]" .. FIRE_CAVEAT .. " — judged by priority — weapon skill not measured for casters",
     "Hands")
   local ROBE_SWORD = { "Robe of the Sword", "Soulbound", "Chest", "Cloth", "100 Armor",
     "Equip: Increases damage and healing done by magical spells and effects by up to 12.", "+5 Sword Skill" }
   local ROBE_PLAIN = { "Plain Robe", "Soulbound", "Chest", "Cloth", "100 Armor" }
   exactEval("15 SpellPower 12 + Sword Skill vs plain, fire", ROBE_SWORD, ROBE_PLAIN, sFireDun, "UPGRADE",
-    "Upgrade — decided by Spell Damage & Fire Damage [Fire (talents)] — judged by priority — weapon skill not measured for casters",
+    "Upgrade — decided by Spell Damage & Fire Damage [Fire (talents)]" .. FIRE_CAVEAT .. " — judged by priority — weapon skill not measured for casters",
     "Chest")
 
   -- Literals: the middle dot U+00B7, plus-minus U+00B1, em dash U+2014; the

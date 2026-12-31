@@ -1140,9 +1140,6 @@
           "Fire Damage"
         ],
         [
-          "Spell Piercing"
-        ],
-        [
           "Agility"
         ],
         [
@@ -1155,7 +1152,7 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Crit > Haste > Intellect > Strength > Spell Damage / Nature Damage / Fire Damage > Spell Piercing > Agility > Attack Power > Spirit > Stamina",
+      "orderVerbatim": "Hit (to 6% melee) > Expertise (to 5.5%) > Weapon DPS > Crit > Haste > Intellect > Strength > Spell Damage / Nature Damage / Fire Damage > Agility > Attack Power > Spirit > Stamina",
       "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Enhancement Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 5.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights."
     },
     {
@@ -1335,8 +1332,7 @@
         },
         [
           "Spell Damage",
-          "Frost Damage",
-          "Arcane Damage"
+          "Frost Damage"
         ],
         [
           "Crit"
@@ -1354,7 +1350,7 @@
           "Stamina"
         ]
       ],
-      "orderVerbatim": "Hit (to 6% spell) > Spell Damage / Frost Damage / Arcane Damage > Crit > Intellect > Haste > Spirit > Stamina",
+      "orderVerbatim": "Hit (to 6% spell) > Spell Damage / Frost Damage > Crit > Intellect > Haste > Spirit > Stamina",
       "orderNote": "DIRECTIONAL (Jeremy, Dec 13, 2026): the Frost Mage DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon cap moves: spell Hit to 6% total. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Spell Penetration removed from ranked tiers (Batch 2, Dec 31, 2026, Ruling 5; PR #401 pattern)."
     },
     {

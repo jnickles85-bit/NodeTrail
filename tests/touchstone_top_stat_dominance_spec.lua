@@ -80,7 +80,7 @@ if type(V.profileDominance) == "function" then
     { "WARRIOR", "arms", "dungeon", 60, "WeaponDps" },    -- Hit + Expertise capped; Weapon DPS now sits above Crit (owner-adopted placement)
     { "WARRIOR", "fury", "dungeon", 60, "WeaponDps" },    -- Weapon Skill + Hit capped; same placement
     { "WARRIOR", "arms", "leveling", 14, "WeaponDps" },
-    { "MAGE", "frost", "dungeon", 60, "ArcanePower+FrostPower+SpellDamage+SpellPower" }, -- owner caster order
+    { "MAGE", "frost", "dungeon", 60, "FrostPower+SpellDamage+SpellPower" }, -- owner caster order (B3-18: ArcanePower stripped)
     { "MAGE", "arcane", "dungeon", 60, "ArcanePower+SpellDamage+SpellPower" }, -- Arcane damage added as a defect
     { "WARLOCK", "affliction", "dungeon", 60, "ShadowPower+SpellDamage+SpellPower" },
     { "SHAMAN", "elemental", "dungeon", 60, "SpellDamage+SpellPower" }, -- owner caster order

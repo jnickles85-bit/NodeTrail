@@ -172,8 +172,7 @@ for _, cx in ipairs({ "raid", "dungeon" }) do
   local row = rowOf(v, r, d, "Lilac Sash")
   local w = UI.weighted(row)
   local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
-  local wantHead = "+Attack Power, +Stamina vs \226\136\146Intellect — " .. HEAD_WANT
-    .. (cx == "raid" and RET_CAVEAT or "")
+  local wantHead = "+Attack Power, +Stamina vs \226\136\146Intellect — " .. HEAD_WANT .. RET_CAVEAT
   check(type(w) == "table" and w.head == wantHead,
     "Jailer (" .. cx .. ") COMPOSED headline is annotated (got: "
     .. tostring(w and w.head) .. ")")
@@ -201,8 +200,9 @@ do
     and dr.decidedBy == "Crit" and dr.decidedByLabel == nil,
     "Ret Crit decider carries no label")
   local wR = UI.weighted(rowOf(vr, rr, dr, "Lilac Sash"))
+  local RET_CAVEAT = " — Spell Penetration is named, not measured: it is not ranked for Retribution and no price is invented for it."
   check(type(wR) == "table"
-    and wR.head == "decided by Crit vs Lilac Sash [Retribution (talents)]",
+    and wR.head == "decided by Crit vs Lilac Sash [Retribution (talents)]" .. RET_CAVEAT,
     "Ret Crit headline composes bare (got: "
     .. tostring(wR and wR.head) .. ")")
 

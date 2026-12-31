@@ -1,8 +1,10 @@
 {
-  "note": "Optional one-line caveats appended to that spec's verdicts. The published Wowhead order is never reordered. Each entry may be a string, or an object with `text` (the verdict line) and `source` (the official citation URL). Delete an entry and re-run tools/gen_wowhead_priorities.py when the Wowhead page catches up.",
+  "note": "Optional one-line caveats appended to that spec's verdicts. The published Wowhead order is never reordered. Each entry may be a string, or an object with `text` (raid and default verdict line), optional `text_dungeon` and `text_leveling` per-context overrides (`null` omits the caveat on that context), and optional `source` (the official citation URL). Delete an entry and re-run tools/gen_wowhead_priorities.py when the Wowhead page catches up.",
   "caveats": {
     "SHAMAN.enhancement": {
-      "text": "Hit past the listed 8% melee minimum is not scored."
+      "text": "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+      "text_dungeon": "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+      "text_leveling": "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it."
     },
     "PRIEST.shadow": {
       "text": "Spell Penetration is named, not measured: it is not ranked for Shadow and no price is invented for it."
@@ -36,6 +38,7 @@
     },
     "PALADIN.holy": {
       "text": "Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect.",
+      "text_leveling": null,
       "source": "https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide"
     },
     "PALADIN.prot": {

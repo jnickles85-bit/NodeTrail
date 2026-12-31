@@ -1262,7 +1262,6 @@
         "5. Intellect",
         "4. Strength",
         "9. Spell Damage",
-        "6. Spell Piercing",
         "8. Agility",
         "10. Attack Power",
         "11. Spirit",
@@ -1294,9 +1293,6 @@
           "Spell Damage",
           "Nature Damage",
           "Fire Damage"
-        ],
-        [
-          "Spell Piercing"
         ],
         [
           "Agility"
@@ -1695,8 +1691,7 @@
         ],
         [
           "Spell Damage",
-          "Frost Damage",
-          "Arcane Damage"
+          "Frost Damage"
         ],
         [
           "Critical Strike Chance"
@@ -1723,7 +1718,8 @@
         "Body Intellect conversion text mistakenly says 'Druids receive 1% Spell Critical Strike Chance for every 60 points of Intellect' on a Mage page.",
         "Strength, Agility, and Attack Power are called useless.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit > Crit > Spell Damage (Frost and Arcane) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration.",
-        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
+        "Batch 3 (Dec 31, 2026, B3-18): Arcane Damage stripped from ranked tier 2 so Frost ranks Spell Damage and Frost Damage only; Wowhead verbatim line kept intact."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
