@@ -1069,9 +1069,6 @@ function Store.AppendOutgoing(state, key, message)
     return false
   end
   local conversation = Store.EnsureConversation(state, key)
-  -- Writing to someone accepts their message request (P2 key; cleared here as
-  -- the upstream store does so a stale request never survives a reply).
-  conversation.request = nil
   table.insert(conversation.messages, message)
   MessageMetadata.Apply(state, key, conversation, message)
   MessageMetadata.Compact(message, conversation)
@@ -1087,8 +1084,6 @@ function Store.InsertOutgoingChronological(state, key, message)
   if existing ~= nil and Store.HasMessageId(existing, message.id) then
     return false, false
   end
-  local conversation = Store.EnsureConversation(state, key)
-  conversation.request = nil
   return ChronologicalInsert.Outgoing(Store.EnsureConversation, state, key, message)
 end
 
@@ -1255,8 +1250,14 @@ function Store.Unpin(state, key)
   local conversation = Store.Find(state, key)
   if conversation then
     conversation.pinned = false
-    Store.ExpireAll(state)
-    StoreRetention.EvictOldest(state)
+    -- Honour state.now (a clock function; ExpireAll takes a number, so
+    -- call it here — passing the function through would ignore the
+    -- store's clock and break the expiry arithmetic).
+    Store.ExpireAll(state, type(state.now) == "function" and state.now() or nil)
+    local guard = 0
+    while StoreRetention.EvictOldest(state) ~= nil and guard < 1000 do
+      guard = guard + 1
+    end
   end
   return conversation
 end

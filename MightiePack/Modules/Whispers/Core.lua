@@ -49,7 +49,7 @@ W.SETTINGS_DEFAULTS = {
   playSoundOnWhisper = false,    -- base default; A8 coupling via EffectivePlaySoundOnWhisper
   playSoundOnSend = false,
   flashTaskbarOnWhisper = true,
-  requestSound = "ping",
+  incomingSound = "ping",
   sentSound = "chime",
   -- MightiePack comm channel (Comm.lua, Dec 28 2026): the two behaviour
   -- toggles the original carries. On by default (the original's own defaults);
@@ -88,7 +88,7 @@ W.SETTINGS_FILL_KEYS = {
   "autoOpenOutgoing",
   "playSoundOnSend",
   "flashTaskbarOnWhisper",
-  "requestSound",
+  "incomingSound",
   "sentSound",
   "trueSeenReceipts",
   "typingIndicators",
@@ -104,6 +104,13 @@ W.SETTINGS_FILL_KEYS = {
 }
 
 function W.FillSettingsDefaults(settings)
+  -- IMP-03 migration: the incoming-whisper sound key was renamed
+  -- requestSound -> incomingSound. Carry an old save's value over, then
+  -- clear the legacy key so it cannot shadow the new one.
+  if settings.incomingSound == nil and settings.requestSound ~= nil then
+    settings.incomingSound = settings.requestSound
+  end
+  settings.requestSound = nil
   for _, key in ipairs(W.SETTINGS_FILL_KEYS) do
     if settings[key] == nil then
       settings[key] = W.SETTINGS_DEFAULTS[key]
@@ -135,7 +142,7 @@ end
 -- nothing waits for a reload.
 --
 -- The storage caps (maxMessagesPerConversation, maxConversations) and the
--- sound ids (requestSound, sentSound) are deliberately NOT on this list:
+-- sound ids (incomingSound, sentSound) are deliberately NOT on this list:
 -- the caps are tuning constants, not settings.
 W.USER_SETTINGS = {
   "hideFromDefaultChat",
@@ -214,6 +221,18 @@ function W.SetUserSetting(key, on)
   -- default", and a choice made on the page is a choice, not a default.
   settings[key] = on and true or false
   W.NotifySettingsChanged()
+  -- Repaint an open window live (e.g. showPlayerLevels on the header):
+  -- the options-page write must not need a second call. Window.lua binds
+  -- refreshWindow / scheduleRefresh onto W.runtime at build; guard nil
+  -- for the headless harness, where neither exists yet.
+  local runtime = W.runtime
+  if type(runtime) == "table" then
+    if type(runtime.refreshWindow) == "function" then
+      runtime.refreshWindow()
+    elseif type(runtime.scheduleRefresh) == "function" then
+      runtime.scheduleRefresh("settings")
+    end
+  end
   return settings[key]
 end
 
@@ -370,6 +389,7 @@ end
 -- (BuildRuntime) threw "attempt to index a nil value" on the client and took
 -- W.Enable down with it, so the whole module never enabled.
 local function defaultNow()
+  if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   if type(_G.time) == "function" then
     return _G.time()
   end
@@ -453,12 +473,12 @@ function W.SetCap(key, value)
   return settings[key]
 end
 
--- Notification-sound choices (Bundle B): requestSound (incoming) and
+-- Notification-sound choices (Bundle B): incomingSound (incoming) and
 -- sentSound (sent) keep their existing keys and defaults; the page now
 -- offers a choice from W.SOUND_IDS through this setter. Unknown keys
 -- are refused, so a hand-edited value can never reach PlaySound.
 function W.SetNotificationSound(which, key)
-  local field = which == "incoming" and "requestSound"
+  local field = which == "incoming" and "incomingSound"
     or which == "sent" and "sentSound" or nil
   if field == nil or type(key) ~= "string" or W.SOUND_IDS[key] == nil then
     return nil
@@ -993,7 +1013,7 @@ function W.AlertIncoming(rt, conversationKey, message, isActive)
     return true
   end
   if W.EffectivePlaySoundOnWhisper(settings) then
-    W.PlaySoundKey(settings.requestSound or "ping")
+    W.PlaySoundKey(settings.incomingSound or "ping")
   end
   if settings.flashTaskbarOnWhisper ~= false then
     W.FlashTaskbar()

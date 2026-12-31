@@ -30,6 +30,19 @@ function pkg.Print(msg)
   return true
 end
 
+-- The pack's one wall clock (IMP-01). Client-safe: `time()` when callable,
+-- `os.time()` only as the headless-spec fallback behind the check — the WoW
+-- client has no `os` table at all. Modules use this through pkg.ClockNow
+-- and keep a local fallback only for standalone harness loads.
+function pkg.ClockNow()
+  local clock = rawget(_G, "time")
+  if type(clock) == "function" then
+    local ok, value = pcall(clock)
+    if ok and type(value) == "number" then return value end
+  end
+  return os.time()
+end
+
 -- Guarded frame creation for this file's two loader frames (audit round 2,
 -- B23): the theme's kit when it is there, a pcall'd CreateFrame otherwise —
 -- this file loads BEFORE Theme.lua, so the kit is resolved at call time and

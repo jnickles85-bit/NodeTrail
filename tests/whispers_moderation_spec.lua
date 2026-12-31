@@ -213,6 +213,30 @@ check(Moderation.IsBlocked(rtB, "BN::eve#55") ~= nil, "B2. the forever block sti
 -- Unblock.
 check(Moderation.Unblock(rtB, "BN::eve#55") == true, "B2. unblock removes the entry")
 check(Moderation.IsBlocked(rtB, "BN::eve#55") == nil, "B2. the player is no longer blocked")
+
+-- ── B3: a lapsed Battle.net block stops answering at once ───────────────────
+-- Hark's HOLD of d6cc266: the speaker gate's characterName loop and Blocks()
+-- never checked expiresAt, and PruneBlocks only sweeps on a 30 s bucket, so
+-- an expired BN block kept dropping the account's lines for up to 30 s past
+-- its expiry. His sequence, in one prune bucket so the sweep cannot rescue
+-- the read: block for a day at t=3000007, read 2 s before expiry (blocked),
+-- then 5 s after (gone). FAILS at d6cc266.
+local rtL, clockL = makeRt({ clock = { now = 3000007 } })
+local lapseRec = Moderation.BlockContact(rtL,
+  { channel = "BN", battleTag = "Bob#1234", gameAccountName = "Bob" }, "day")
+check(lapseRec ~= nil and type(lapseRec.characterName) == "string"
+  and lapseRec.characterName ~= "",
+  "B3. precondition: the BN block carries the account's character name")
+eq(lapseRec and lapseRec.expiresAt, 3000007 + 86400,
+  "B3. the day block expires at start + 86400")
+clockL.now = lapseRec.expiresAt - 2
+check(Moderation.IsSpeakerBlocked(rtL, "Bob") ~= nil,
+  "B3. two seconds before expiry the speaker is still blocked")
+eq(#Moderation.Blocks(rtL), 1, "B3. two seconds before expiry Blocks() lists the block")
+clockL.now = lapseRec.expiresAt + 5
+check(Moderation.IsSpeakerBlocked(rtL, "Bob") == nil,
+  "B3. five seconds after expiry the speaker is no longer blocked")
+eq(#Moderation.Blocks(rtL), 0, "B3. five seconds after expiry Blocks() is empty")
 check(Moderation.Unblock(rtB, "BN::eve#55") == false, "B2. a second unblock is a no-op")
 eq(#Moderation.Blocks(rtB), 1, "B2. the Blocks list carries the one live block")
 check(Moderation.BlockLabel(weekRec, clockB.now):find("Carl", 1, true) ~= nil, "B2. the label names the player")
@@ -357,30 +381,106 @@ rtFight.isFightOrPvP = function() error("boom") end
 local _, fThrow = Ingest.Dispatch(rtFight, "CHAT_MSG_CHANNEL", "gold gold", "Seller", "", "Trade - City", "", "", "", 1, "Trade - City", "", "F3", nil)
 check(fThrow ~= nil and fThrow.stored == true and fThrow.ruleBlocked ~= true,
   "K5. a throwing fight check fails open (the line is kept)")
--- Client reads when no seam is injected: IsEncounterInProgress / combat / PvP.
+-- Client reads when no seam is injected: IsEncounterInProgress / combat /
+-- IsInInstance. PvP is an INSTANCE property now: a PvP realm outside any
+-- instance (UnitIsPVP true, instanceType "none") does not suspend.
 local rtClient = makeRt({ track = true, settings = { keywordFilters = { "gold" } } })
-local origEncounter, origLockdown, origCombat, origPvp = _G.IsEncounterInProgress, _G.InCombatLockdown,
-  _G.UnitAffectingCombat, _G.UnitIsPVP
+local origEncounter, origLockdown, origCombat, origInstance = _G.IsEncounterInProgress,
+  _G.InCombatLockdown, _G.UnitAffectingCombat, _G.IsInInstance
 _G.IsEncounterInProgress = function() return false end
 _G.InCombatLockdown = function() return false end
 _G.UnitAffectingCombat = function() return false end
 _G.UnitIsPVP = function() return false end
+_G.IsInInstance = function() return false, "none" end
 check(Moderation.FightSuspended(rtClient) == false, "K5. calm client reads: filter active")
 _G.IsEncounterInProgress = function() return true end
 check(Moderation.FightSuspended(rtClient) == true, "K5. IsEncounterInProgress true suspends the filter")
 _G.IsEncounterInProgress = function() return false end
+-- PvP realm, no instance: UnitIsPVP alone must NOT suspend.
 _G.UnitIsPVP = function() return true end
-check(Moderation.FightSuspended(rtClient) == true, "K5. UnitIsPVP('player') true suspends the filter")
+check(Moderation.FightSuspended(rtClient) == false,
+  "K5. a PvP realm outside any instance (UnitIsPVP true, type \"none\") does NOT suspend")
+_G.IsInInstance = function() return true, "pvp" end
+check(Moderation.FightSuspended(rtClient) == true, "K5. inside a \"pvp\" instance suspends the filter")
+_G.IsInInstance = function() return true, "arena" end
+check(Moderation.FightSuspended(rtClient) == true, "K5. inside an \"arena\" instance suspends the filter")
+for _, instanceType in ipairs({ "party", "raid", "scenario" }) do
+  _G.IsInInstance = function() return true, instanceType end
+  check(Moderation.FightSuspended(rtClient) == false,
+    "K5. inside instance type " .. tostring(instanceType) .. " (not PvP) does NOT suspend")
+end
+_G.IsInInstance = function() return true end -- inside, type unreadable
+check(Moderation.FightSuspended(rtClient) == false,
+  "K5. inside an instance with no readable type does NOT suspend")
+_G.IsInInstance = function() return false, "none" end
 _G.UnitIsPVP = function() return false end
 _G.UnitAffectingCombat = function() return true end
 check(Moderation.FightSuspended(rtClient) == true, "K5. UnitAffectingCombat true suspends the filter")
 _G.UnitAffectingCombat = function() return false end
 _G.InCombatLockdown = function() return true end
 check(Moderation.FightSuspended(rtClient) == true, "K5. InCombatLockdown true suspends the filter")
-_G.IsEncounterInProgress, _G.InCombatLockdown, _G.UnitAffectingCombat, _G.UnitIsPVP =
-  origEncounter, origLockdown, origCombat, origPvp
+_G.IsEncounterInProgress, _G.InCombatLockdown, _G.UnitAffectingCombat, _G.IsInInstance =
+  origEncounter, origLockdown, origCombat, origInstance
+_G.UnitIsPVP = nil
 -- No API at all: unknown => fail open (suspended, the line is kept).
 check(Moderation.FightSuspended(rtClient) == true, "K5. with no client API at all the filter stands down (fail open)")
+
+-- ── m-03 (audit): Block / Unblock notify; PruneBlocks throttle; keyword cache ─
+-- Block and Unblock refresh the Pack Settings blocked list via notifyChanged.
+do
+  local rtN = makeRt()
+  local notes = 0
+  local origNotify = W.NotifySettingsChanged
+  W.NotifySettingsChanged = function() notes = notes + 1 end
+  check(Moderation.Block(rtN, "WOW::notify-me", "forever") ~= nil, "m-03. precondition: block written")
+  check(notes == 1, "m-03. Block calls notifyChanged (got " .. notes .. ")")
+  check(Moderation.Unblock(rtN, "WOW::notify-me") == true, "m-03. precondition: unblock written")
+  check(notes == 2, "m-03. Unblock calls notifyChanged (got " .. notes .. ")")
+  W.NotifySettingsChanged = origNotify
+end
+-- PruneBlocks scans at most once per 30 s bucket; IsBlocked still answers
+-- nil for a lapsed record on the first read after expiry, inside the window.
+do
+  local rtP, clockP = makeRt()
+  clockP.now = 2000000 -- bucket boundary (2000000 / 30 = 66666.67 -> 66666)
+  rtP.accountState.blocks = {}
+  Moderation.Block(rtP, "WOW::scan-me", "forever")
+  rtP.accountState.blocks["WOW::stale1"] = "malformed"
+  check(Moderation.IsBlocked(rtP, "WOW::scan-me") ~= nil, "m-03. precondition: block live")
+  check(rtP.accountState.blocks["WOW::stale1"] == nil,
+    "m-03. first read in a new bucket scans: malformed entry pruned")
+  rtP.accountState.blocks["WOW::stale2"] = "malformed"
+  rtP.accountState.blocks["WOW::lapsed"] = { key = "WOW::lapsed", expiresAt = clockP.now - 1 }
+  check(Moderation.IsBlocked(rtP, "WOW::lapsed") == nil,
+    "m-03. an expired block stops blocking on the first read after it lapses")
+  check(rtP.accountState.blocks["WOW::stale2"] ~= nil,
+    "m-03. second read in the same bucket does not rescan (malformed entry survives)")
+  clockP.now = clockP.now + (Moderation.PRUNE_BUCKET_SECONDS or 30)
+  check(Moderation.IsBlocked(rtP, "WOW::scan-me") ~= nil, "m-03. live block still stands next bucket")
+  check(rtP.accountState.blocks["WOW::stale2"] == nil,
+    "m-03. next bucket scans again: malformed entry pruned")
+end
+-- Keywords: Sanitize runs once per settings write, not per read; a keyword
+-- added through SetKeywords blocks immediately.
+do
+  local rtK2 = makeRt({ settings = {} })
+  local calls = 0
+  local origSanitize = Moderation.SanitizeKeywords
+  Moderation.SanitizeKeywords = function(list)
+    calls = calls + 1
+    return origSanitize(list)
+  end
+  Moderation.SetKeywords({ "gold" }, rtK2)
+  calls = 0
+  Moderation.Keywords(rtK2)
+  Moderation.Keywords(rtK2)
+  check(calls == 0, "m-03. repeated Keywords reads do not re-sanitise (got " .. calls .. ")")
+  Moderation.SetKeywords({ "gold", "newrule" }, rtK2)
+  check(calls == 1, "m-03. SetKeywords sanitises once, reads stay cached (got " .. calls .. ")")
+  check(Moderation.MatchKeyword("selling newrule now", Moderation.Keywords(rtK2)) == "newrule",
+    "m-03. a keyword added via SetKeywords blocks immediately")
+  Moderation.SanitizeKeywords = origSanitize
+end
 
 -- ── B6: the contact menu's block rows ───────────────────────────────────────
 local rtMenu, clockMenu = makeRt()

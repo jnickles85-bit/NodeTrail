@@ -611,7 +611,9 @@ function Comm.SendPayload(rt, target, payload)
     bump(rt, "sendErrors")
     return false
   end
-  if result == false then
+  if result == false or (type(result) == "number" and result ~= 0) then
+    -- Interface 16001 answers a NUMBER (0 = ok, 3 = throttled, 9 = error),
+    -- not a boolean: a nonzero number is a refusal, not a send (KI-2b).
     bump(rt, "sendRefused")
     return false
   end
@@ -652,6 +654,13 @@ function Comm.SendBattleNetPayload(rt, gameAccountID, payload)
   if not ok then
     noteSendFailure(rt, err, now)
     bump(rt, "sendErrors")
+    return false
+  end
+  if err == false or (type(err) == "number" and err ~= 0) then
+    -- SendGameData answered a clean refusal: not a send, not an error. On
+    -- Interface 16001 the refusal is a nonzero NUMBER (3 = throttled,
+    -- 9 = error), not false (KI-2b).
+    bump(rt, "sendRefused")
     return false
   end
   bump(rt, "sent")

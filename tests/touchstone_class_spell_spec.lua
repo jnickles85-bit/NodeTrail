@@ -49,6 +49,34 @@
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
 local root = src:match("^(.*)/tests/[^/]+$") or "."
 local TOUCH = root .. "/MightiePack/Modules/Touchstone/"
+-- IMP-04: leg overrides arrive as CLI args (--leg=, --verdict-src=, ...)
+-- so child legs spawn identically under cmd.exe and sh; the TS_* env vars
+-- are still honoured as a fallback (CLI wins).
+local IS_WIN = package.config:sub(1, 1) == "\\"
+-- Prefix compare, not a pattern: `name` contains hyphens, and a bare `-`
+-- in a Lua pattern is a quantifier, so embedding it silently never matched
+-- `--verdict-src=` and the leg guard below stayed off (legs re-spawned).
+local function cliArg(name)
+  local prefix = "--" .. name .. "="
+  for i = 1, #arg do
+    local a = arg[i]
+    if a:sub(1, #prefix) == prefix then
+      local v = a:sub(#prefix + 1)
+      if #v >= 2 and v:sub(1, 1) == '"' and v:sub(-1) == '"' then v = v:sub(2, -2) end
+      if v ~= "" then return v end
+    end
+  end
+  return nil
+end
+local function qPath(s)
+  if IS_WIN then return '"' .. s .. '"' end
+  return ("%q"):format(s)
+end
+local function cdCmd(dir) return IS_WIN and ("cd /d " .. qPath(dir)) or ("cd " .. qPath(dir)) end
+-- F2 (Ruth PR 488): the interpreter is quoted exactly like the leg paths
+-- already are — the installed Lua sits under "Program Files", so arg[-1]
+-- carries a space and an unquoted command name dies there before the leg runs.
+local LUA_EXE = qPath((arg and arg[-1]) or "lua5.1")
 local VERDICT_SRC = os.getenv("TS_VERDICT_SRC") or (TOUCH .. "ChestAdvisor/Verdict.lua")
 local ADVISOR_SRC = os.getenv("TS_ADVISOR_SRC") or (TOUCH .. "ChestAdvisor/ChestAdvisor.lua")
 local ARB_SRC = os.getenv("TS_ARBITRATION_SRC") or (TOUCH .. "ChestAdvisor/Arbitration.lua")
@@ -321,7 +349,7 @@ local function recordClaimsLeg()
 end
 
 -- ── dispatch ────────────────────────────────────────────────────────────────
-local LEG = os.getenv("TS_CLASS_LEG")
+local LEG = cliArg("leg") or os.getenv("TS_CLASS_LEG")
 if LEG == "DRUID" then
   noHolyLightLeg("Restoration Druid", { name = "Druid", token = "DRUID", id = 11 }, "resto", "DRUID")
 elseif LEG == "PRIEST" then
@@ -332,10 +360,10 @@ else
   -- The parent: the legs that need no particular class, then one child per class.
   classUnknownLeg()
   recordClaimsLeg()
-  local lua = (arg and arg[-1]) or "lua5.1"
+  check(LUA_EXE:sub(1, 1) == '"', "F2. the leg interpreter command is quoted (got " .. LUA_EXE .. ")")
   local function runLeg(leg)
-    local cmd = ("cd %q && TS_CLASS_LEG=%s %s tests/touchstone_class_spell_spec.lua 2>&1")
-      :format(root, leg, lua)
+    local cmd = cdCmd(root) .. " && " .. LUA_EXE
+      .. " tests/touchstone_class_spell_spec.lua --leg=" .. leg .. " 2>&1"
     local p = io.popen(cmd)
     local out = p and p:read("*a") or ""
     if p then p:close() end

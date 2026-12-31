@@ -742,7 +742,7 @@ local WHISPERS_CHOICE_ROWS = {
   },
   {
     kind = "sound", box = "WhispersIncomingSound", label = "Incoming whisper sound",
-    which = "incoming", field = "requestSound",
+    which = "incoming", field = "incomingSound",
     tipTitle = "Incoming whisper sound",
     tipBody = "The sound for a new whisper (only while the sound toggle above is on). It plays on the Master channel, so it still fires when the game's sound categories are muted. Applies immediately.",
   },
@@ -1462,8 +1462,8 @@ local function buildWhispersSection()
           T.size.editInset, T.size.editInset)
         call(edit, "SetScript", "OnEditFocusGained", function()
           if type(kwBg) == "table" and type(T.R) == "function" then
-            local er, eg, eb = T.R("whisperRose")
-            call(kwBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
+            local er, eg, eb, ea = T.R("whisperRoseEdge")
+            call(kwBg, "SetBackdropBorderColor", er, eg, eb, ea)
           end
         end)
         call(edit, "SetScript", "OnEditFocusLost", function()

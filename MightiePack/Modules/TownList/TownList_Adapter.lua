@@ -113,6 +113,7 @@ end
 --- The wall clock the engine stamps rows with (time() on the client; os.time in
 --- a headless spec).
 function Adapter.Now()
+  if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   local t = callApi("time")
   if type(t) == "number" then return t end
   return os.time()
@@ -620,8 +621,15 @@ end
 
 --- The one global write for the alias: SLASH_TOWNLIST1 = "/shop" (listed in
 --- pkg.SlashAliases in Core.lua, checked by tests/slash_retirement_spec.lua).
+--- Through pkg.ClaimSlashToken when the pack engine is loaded, so a foreign
+--- /shop claim withdraws the alias with a chat line instead of clobbering it;
+--- the raw write below is only the engine-loaded-alone fallback.
 function Adapter.RegisterSlash(handler)
   if type(handler) ~= "function" then return false end
+  if type(pkg.ClaimSlashToken) == "function" then
+    return pkg.ClaimSlashToken("TOWNLIST", "/shop", handler,
+      "Open the shopping list with /mp shop, or toggle Town List in Pack Settings.")
+  end
   SLASH_TOWNLIST1 = "/shop"
   local list = rawget(_G, "SlashCmdList")
   if type(list) ~= "table" then return false end

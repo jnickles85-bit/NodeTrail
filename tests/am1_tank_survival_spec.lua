@@ -966,9 +966,16 @@ do
     end
     return table.concat(lines, "\n"), cells
   end
-  local J4_LEN, J4_HASH = 61448, 436009303
+  -- Re-pin (audit m-01 / Challenge #1): the 1e-12 epsilon floor on the two
+  -- `spread > band` compares drops dust bandSources on the pure-EH words
+  -- (Armor/BonusArmor/Stamina, indices 5/10/48). J4: 24 lines change, only
+  -- bandSource -> nil (61448/436009303 -> 60630/880373388). PALMODE: 9 lines,
+  -- only bandSource -> nil (26916/389392529 -> 26590/2073372270; the Windows
+  -- base already read 26909/439226430). State, margin, band and driving are
+  -- identical on every changed line.
+  local J4_LEN, J4_HASH = 60630, 880373388
   -- Batch A (T-01): Healing -> ZERO and Tank.SOF re-based (84 / 32 / 0.10 / healConversion=0).
-  local PALMODE_LEN, PALMODE_HASH = 26916, 389392529
+  local PALMODE_LEN, PALMODE_HASH = 26590, 2073372270
   local blob4, cells4 = buildGrid(nil)
   check(cells4 == 8 * 54,
     "J. the 4-arg control grid is 8 profiles x 54 words = 432 cells (got " .. cells4 .. ")")

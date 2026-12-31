@@ -639,7 +639,18 @@ check(settings.autoOpenIncoming == false and settings.autoOpenOutgoing == false,
 check(settings.flashTaskbarOnWhisper == true, "flashTaskbarOnWhisper defaults true")
 check(settings.trueSeenReceipts == true and settings.typingIndicators == true,
   "the comm-channel behaviour toggles default on (the original's own defaults)")
-check(settings.requestSound == "ping" and settings.sentSound == "chime", "sound keys are ping / chime")
+check(settings.incomingSound == "ping" and settings.sentSound == "chime", "sound keys are ping / chime")
+-- IMP-03 migration: an old save's requestSound carries into incomingSound
+-- (and the legacy key is cleared); a fresh account gets the ping default;
+-- an explicit incomingSound wins over a legacy value.
+local legacySave = { requestSound = "bell" }
+WGood.FillSettingsDefaults(legacySave)
+check(legacySave.incomingSound == "bell" and legacySave.requestSound == nil,
+  "IMP-03: an old requestSound save migrates to incomingSound and the legacy key is cleared")
+local bothSave = { requestSound = "bell", incomingSound = "ding" }
+WGood.FillSettingsDefaults(bothSave)
+check(bothSave.incomingSound == "ding" and bothSave.requestSound == nil,
+  "IMP-03: an explicit incomingSound wins over a legacy requestSound")
 check(rt.store.config.maxMessagesPerConversation == 150, "the store config reads the saved cap")
 check(rt.store.config.maxConversations == 100, "the store config reads the cap default")
 check(rt.store.config.messageMaxAge == 2592000, "the store config reads messageMaxAge")
