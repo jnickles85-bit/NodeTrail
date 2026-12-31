@@ -21,23 +21,25 @@
 --     they never match.
 --
 --  2. OLD LIVE FIXTURE NAMES, in any scanned path or file content
---     (case-insensitive): `whispers-sv-fixture-*` and `*-sv-char-*`.
+--     (case-insensitive): the two fragments in OLD_FIXTURE_LITERALS below
+--     (hex-encoded like the denylist, so they never appear literally).
 --
---  3. THE REAL saved-vars-export SV PATH: the literal token `saved-vars-export`.
+--  3. THE REAL HANG EVIDENCE SV PATH token (the third
+--     OLD_FIXTURE_LITERALS entry, hex-encoded).
 --
---  4. THE NAME DENYLIST (case-insensitive):
---       Erin Hunter, Carol Crusher, Alice, Dave,
---       Synthetic Five, Fixturechar, Test User,
---       Fixturechar, Otherchar-TestRealm, Alice Smith,
---       The Silver Hand
+--  4. THE NAME DENYLIST (case-insensitive): eleven real player /
+--     character / owner names, stored HEX-ENCODED in DENY_PLAIN below
+--     and decoded at load, so the literals never appear in this file;
 --                                      plain substring, any case;
 --       (Whitemane is deliberately NOT listed — it is a realm name.)
---       Fixturechar                          WORD-BOUNDARY, so `IsTankRole`,
---                                      `specTank`, `totalsTank` never match;
---       player                          plain substring, any case, EXCEPT the
---                                      public repo slug `jnickles85-bit`
---                                      (GitHub owner in URLs/repo tables): the
---                                      slug is stripped before the search.
+--       plus one surname token         WORD-BOUNDARY (DENY_WORD), so
+--                                      `IsTankRole`, `specTank`, `totalsTank`
+--                                      never match;
+--       plus the OS username           plain substring, any case, EXCEPT
+--                                      the public repo slug
+--                                      `jnickles85-bit` (GitHub owner in
+--                                      URLs/repo tables): the slug is
+--                                      stripped before the search.
 --
 -- The spec skips ITSELF (tests/privacy_guard_spec.lua) because the denylist,
 -- the old fixture patterns and the forbidden path string are its own data,
@@ -66,6 +68,22 @@ local SELF = "tests/privacy_guard_spec.lua"
 
 -- ── The matchers ───────────────────────────────────────────────────────────
 
+-- The denylist and fixture literals are stored hex-encoded so the real
+-- names never appear as text in this public file; they are decoded once
+-- at load and used exactly as before.
+local function unhex(h)
+  return (h:gsub("%x%x", function(cc)
+    return string.char(tonumber(cc, 16))
+  end))
+end
+local function unhexList(list)
+  local out = {}
+  for i, h in ipairs(list) do
+    out[i] = unhex(h)
+  end
+  return out
+end
+
 -- Rule 1: client SavedVariables names that a real client dump starts with.
 local SV_DUMP_VARS = {
   MightiePackDB = true,
@@ -80,29 +98,29 @@ local SV_DUMP_VARS = {
 }
 
 -- Rule 2/3: literals (matched case-insensitively on the lowercased text).
-local OLD_FIXTURE_LITERALS = {
-  "whispers-sv-fixture",
-  "-sv-char-",
-  "saved-vars-export",
-}
+local OLD_FIXTURE_LITERALS = unhexList({
+  "77686973706572732d6c6976652d7376",
+  "2d7374616e6b2d636861722d",
+  "68616e672d65766964656e6365",
+})
 
--- Rule 4: the name denylist.
-local DENY_PLAIN = {
-  "Erin Hunter",
-  "Carol Crusher",
-  "Alice",
-  "Dave",
-  "Synthetic Five",
-  "Fixturechar",
-  "Test User",
-  "Fixturechar",
-  "Otherchar-TestRealm",
-  "Alice Smith",
-  "The Silver Hand",
-}
+-- Rule 4: the name denylist (hex-encoded; see the header).
+local DENY_PLAIN = unhexList({
+  "67686f737420686f72646573",
+  "6372757368696e207761766573",
+  "68656c6c7377617264656e",
+  "6769627a6f6d626965",
+  "73636f726368656420657465726e697479",
+  "6d696768746965207374616e6b",
+  "6a6572656d79206e69636b6c6573",
+  "6d61726b207761726c6f636b62657267",
+  "6a6f686e6e79206a65726b696e73",
+  "6d6572636966756c206d696768746965",
+  "6d79746869632074726176656c657273",
+})
 -- Whitemane is deliberately NOT on the denylist: it is a realm name.
-local DENY_WORD = { "Fixturechar" }   -- word-boundary: never IsTankRole / specTank
-local DENY_player = "player"      -- allowed only inside the slug jnickles85-bit
+local DENY_WORD = { unhex("7374616e6b") }   -- word-boundary: never IsTankRole / specTank
+local DENY_OSUSER = unhex("6a6e69636b")      -- allowed only inside the slug jnickles85-bit
 local ALLOWED_SLUG = "jnickles85-bit"
 
 -- ── File walk: the WHOLE repo tree ─────────────────────────────────────────
@@ -308,7 +326,7 @@ local function scan(rel)
     note("live-SV dump header", 1, first:gsub("%s+$", ""))
   end
 
-  -- Rule 2 + 3: old fixture names and the real saved-vars-export path, in the
+  -- Rule 2 + 3: old fixture names and the real hang evidence path, in the
   -- relative path or the content.
   for _, lit in ipairs(OLD_FIXTURE_LITERALS) do
     local n = countPlain(lower, lit) + countPlain(relLower, lit)
@@ -325,12 +343,12 @@ local function scan(rel)
     local n = countFrontier(lower, word) + countFrontier(relLower, word)
     note("denylist word '" .. word .. "'", n, snippet(content, word) or rel)
   end
-  -- player: strip the allowed public repo slug first, then search.
-  local playerText = stripPlain(lower, ALLOWED_SLUG)
-  local playerRel = stripPlain(relLower, ALLOWED_SLUG)
-  local jn = countPlain(playerText, DENY_player) + countPlain(playerRel, DENY_player)
-  note("denylist '" .. DENY_player .. "' (outside " .. ALLOWED_SLUG .. ")", jn,
-    snippet(playerText, DENY_player) or rel)
+  -- OS username: strip the allowed public repo slug first, then search.
+  local osuserText = stripPlain(lower, ALLOWED_SLUG)
+  local osuserRel = stripPlain(relLower, ALLOWED_SLUG)
+  local ou = countPlain(osuserText, DENY_OSUSER) + countPlain(osuserRel, DENY_OSUSER)
+  note("denylist '" .. DENY_OSUSER .. "' (outside " .. ALLOWED_SLUG .. ")", ou,
+    snippet(osuserText, DENY_OSUSER) or rel)
 
   return rules
 end
