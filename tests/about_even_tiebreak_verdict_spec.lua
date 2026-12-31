@@ -313,8 +313,8 @@ end
 do
   local tot = makeTotals()
 
-  -- 3a. Arms Warrior modeled_lean (real P.judge)
-  local pA = { "Brawler Pauldrons", "Plate", "400 Armor", "+16 Strength", "+1 Stamina" }
+  -- 3a. Arms Warrior modeled_lean (real P.judge; +17 Str clears lean floor with Impale 2/2 critMult=2.20)
+  local pA = { "Brawler Pauldrons", "Plate", "400 Armor", "+17 Strength", "+1 Stamina" }
   local pB = { "Skirmish Pauldrons", "Plate", "400 Armor", "+10 Strength", "+10 Agility", "+2 Stamina" }
   local v1, _, d1 = V.evaluate(pA, pB, ARMS_WAR, nil, "Shoulder", tot)
   eq(v1, "NOT_UPGRADE", "Arms lean stays NOT_UPGRADE")

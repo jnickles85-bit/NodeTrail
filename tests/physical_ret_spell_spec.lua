@@ -113,8 +113,8 @@ do
   check(clause == "physical DPS +0.6% (Stamina, Armor not measured for physical DPS)",
     "B2. cloak clause: +0.6%, tail no longer names Intellect or Spell Damage (got " .. tostring(clause) .. ")")
   local a = type(det) == "table" and det.physicalAuthority or nil
-  check(type(a) == "table" and near(a.margin, 0.006166975, 1e-6) and near(a.band, 0.001500633, 1e-6),
-    "B3. cloak margin +0.617%, band 0.150% (got " .. tostring(a and a.margin) .. "/" .. tostring(a and a.band) .. ")")
+  check(type(a) == "table" and near(a.margin, 0.005815373, 1e-6) and near(a.band, 0.001417306, 1e-6),
+    "B3. cloak margin +0.582%, band 0.142% (got " .. tostring(a and a.margin) .. "/" .. tostring(a and a.band) .. ")")
   check(type(a) == "table" and a.ignored ~= nil and #a.ignored == 2
       and a.ignored[1] == "Stamina" and a.ignored[2] == "Armor",
     "B4. ignored tail is Stamina, Armor only")
@@ -124,9 +124,9 @@ do
   check(near(t.spell, a and a.margin, 1e-9) and near(t.melee or 1, 0, 1e-12),
     "B6. breakdown: the spell term IS the margin, melee moves nothing (spell="
       .. tostring(t.spell) .. ", melee=" .. tostring(t.melee) .. ")")
-  check(near(t.seal, 0.002054729, 1e-6) and near(t.judgement, 0.002986415, 1e-6)
-      and near(t.holystrike, 0.001125831, 1e-6),
-    "B7. breakdown parts: seal +0.205%, judgement +0.299%, holy strike +0.113% (got "
+  check(near(t.seal, 0.001937581, 1e-6) and near(t.judgement, 0.002816149, 1e-6)
+      and near(t.holystrike, 0.001061643, 1e-6),
+    "B7. breakdown parts: seal +0.194%, judgement +0.282%, holy strike +0.106% (got "
       .. tostring(t.seal) .. "/" .. tostring(t.judgement) .. "/" .. tostring(t.holystrike) .. ")")
   check(near((t.seal or 0) + (t.judgement or 0) + (t.holystrike or 0), t.spell or 0, 1e-9),
     "B8. spell term = seal + judgement + holystrike")
@@ -161,9 +161,10 @@ do
   local jSP = P.judge({ SpellPower = 10 }, {}, s, T60, UNMEAS)
   local jInt = P.judge({ Intellect = 10 }, {}, s, T60, UNMEAS)
   check(type(jSP) == "table" and type(jInt) == "table", "C1. SP and Int pairs judge")
-  check(near(jSP.margin, 0.006159176, 1e-6), "C2. +10 SP margin +0.616% (got " .. tostring(jSP.margin) .. ")")
-  check(near(jInt.margin, 0.6 * jSP.margin, 1e-9),
-    "C3. +10 Int is exactly 0.60 x +10 SP (Champion of the Light conversion)")
+  check(near(jSP.margin, 0.005632521, 1e-6), "C2. +10 SP margin +0.563% (got " .. tostring(jSP.margin) .. ")")
+  -- C3: +10 Int = 0.60 x +10 SP (CotL) + Int->spell crit (10 / 59.9 * 0.50 on spell channel).
+  check(near(jInt.margin, 0.003609008, 1e-6) and jInt.margin > 0.6 * jSP.margin,
+    "C3. +10 Int is 0.60 x +10 SP + Int->spell crit (got " .. tostring(jInt.margin) .. ")")
   check(jInt.bandSource == "Champion of the Light 5/5 -> 0/5",
     "C4. Int moves carry the 0/5 talent leg in the band (got " .. tostring(jInt.bandSource) .. ")")
   check(jSP.bandSource == "Ret spell SP coefficient -25%",
@@ -171,10 +172,10 @@ do
   local t = jSP.breakdown and jSP.breakdown.terms or {}
   check(near(t.spell, jSP.margin, 1e-9) and near(t.melee or 1, 0, 1e-12),
     "C6. +10 SP breakdown is all spell term")
-  check(near(bt(jSP).seal, 0.002093182, 1e-6)
-      and near(bt(jSP).judgement, 0.002952825, 1e-6)
-      and near(bt(jSP).holystrike, 0.001113168, 1e-6),
-    "C7. +10 SP parts: seal 0.209%, judgement 0.295%, holy strike 0.111%")
+  check(near(bt(jSP).seal, 0.001914200, 1e-6)
+      and near(bt(jSP).judgement, 0.002700337, 1e-6)
+      and near(bt(jSP).holystrike, 0.001017984, 1e-6),
+    "C7. +10 SP parts: seal 0.191%, judgement 0.270%, holy strike 0.102%")
   -- Unlock gates: below 10 no judgement, below 6 no Holy Strike (HS unlocks L6).
   local j9 = P.judge({ SpellPower = 10 }, {}, retSpec(9), totals(9, 200, 18, 3.0, 8, 2, 10), UNMEAS)
   check(type(j9) == "table" and near((bt(j9).judgement or 1), 0, 1e-12)
@@ -214,40 +215,42 @@ end
 -- ── E. Other profiles are byte-identical (captured on fa1c043) ──────────────
 -- (state, margin, band, bandSource, ignored) for 5 pairs x 6 profiles; every
 -- value was measured on the unfixed tree and must not move.
+-- Re-pinned Batch 3 PR 5a: profile-relative critMultDelta=0.15 ("crit multiplier low"),
+-- Warrior critMult=2.20 (Impale 2/2), and Enhancement split hybrid spell channel.
 local OTHER = {
   { "arms",   "WARRIOR", "arms",           totals(60, 900, 60, 3.3, 20, 6, 0),
     { Str10 = { "UPGRADE", 0.011494253, 0.001237843, "AP share -20%", "" },
-      Crit14 = { "SIDEGRADE", 0.008333333, 0.001344086, "crit multiplier 2.2", "" },
+      Crit14 = { "SIDEGRADE", 0.009677419, 0.000999733, "crit multiplier low", "" },
       SP10 = { "SIDEGRADE", 0, 0, nil, "SpellPower" },
       Int10 = { "SIDEGRADE", 0, 0, nil, "Intellect" },
       Str5_SP5 = { "SIDEGRADE", 0.005747126, 0.000618921, "AP share -20%", "SpellPower" } } },
   { "fury",   "WARRIOR", "fury",           totals(60, 900, 55, 2.4, 20, 6, 0),
     { Str10 = { "UPGRADE", 0.011976048, 0.001237793, "AP share -20%", "" },
-      Crit14 = { "SIDEGRADE", 0.008333333, 0.001344086, "crit multiplier 2.2", "" },
+      Crit14 = { "SIDEGRADE", 0.009677419, 0.000999733, "crit multiplier low", "" },
       SP10 = { "SIDEGRADE", 0, 0, nil, "SpellPower" },
       Int10 = { "SIDEGRADE", 0, 0, nil, "Intellect" },
       Str5_SP5 = { "SIDEGRADE", 0.005988024, 0.000618896, "AP share -20%", "SpellPower" } } },
   { "enhancement", "SHAMAN", "enhancement", totals(60, 800, 40, 2.4, 20, 6, 100),
-    { Str10 = { "SIDEGRADE", 0.009090909, 0.001247772, "AP share -20%", "" },
-      Crit14 = { "SIDEGRADE", 0.008333333, 0.001344086, "crit multiplier 2.2", "" },
-      SP10 = { "SIDEGRADE", 0.006363636, 0.001207099, "enhancement spell K -20%", "" },
-      Int10 = { "SIDEGRADE", 0.006454545, 0.000474153, "AP share -20%", "" },
-      Str5_SP5 = { "SIDEGRADE", 0.007727273, 0.000544952, "enhancement spell K -20%", "" } } },
+    { Str10 = { "SIDEGRADE", 0.009520451, 0.001276177, "AP share -20%", "" },
+      Crit14 = { "SIDEGRADE", 0.007157969, 0.000704795, "crit multiplier low", "" },
+      SP10 = { "SIDEGRADE", 0.005876822, 0.001119448, "enhancement spell K -20%", "" },
+      Int10 = { "SIDEGRADE", 0.006822573, 0.000468063, "AP share -20%", "" },
+      Str5_SP5 = { "SIDEGRADE", 0.007698637, 0.000503109, "enhancement spell K -20%", "" } } },
   { "combat", "ROGUE", "combat",           totals(60, 800, 45, 1.8, 25, 8, 0),
     { Str10 = { "SIDEGRADE", 0.006993007, 0.000693794, "AP share -20%", "" },
-      Crit14 = { "SIDEGRADE", 0.008, 0.001230769, "crit multiplier 2.2", "" },
+      Crit14 = { "SIDEGRADE", 0.008, 0.000989691, "crit multiplier low", "" },
       SP10 = { "SIDEGRADE", 0, 0, nil, "SpellPower" },
       Int10 = { "SIDEGRADE", 0, 0, nil, "Intellect" },
       Str5_SP5 = { "SIDEGRADE", 0.003496503, 0.000346897, "AP share -20%", "SpellPower" } } },
   { "feral_cat", "DRUID", "feral_cat",     totals(60, 900, 55, 2.5, 25, 5, 0),
     { Str10 = { "UPGRADE", 0.011976048, 0.001237793, "AP share -20%", "" },
-      Crit14 = { "SIDEGRADE", 0.008, 0.001230769, "crit multiplier 2.2", "" },
+      Crit14 = { "SIDEGRADE", 0.008, 0.000989691, "crit multiplier low", "" },
       SP10 = { "SIDEGRADE", 0, 0, nil, "SpellPower" },
       Int10 = { "SIDEGRADE", 0, 0, nil, "Intellect" },
       Str5_SP5 = { "SIDEGRADE", 0.005988024, 0.000618896, "AP share -20%", "SpellPower" } } },
   { "marksmanship", "HUNTER", "marksmanship", totals(60, 1000, 50, 2.8, 20, 6, 0),
     { Str10 = { "SIDEGRADE", 0, 0, nil, "" },
-      Crit14 = { "SIDEGRADE", 0.008333333, 0.001344086, "crit multiplier 2.2", "" },
+      Crit14 = { "SIDEGRADE", 0.008333333, 0.001068376, "crit multiplier low", "" },
       SP10 = { "SIDEGRADE", 0, 0, nil, "SpellPower" },
       Int10 = { "SIDEGRADE", 0.005882353, 0.000549020, "AP share -20%", "" },
       Str5_SP5 = { "SIDEGRADE", 0, 0, nil, "SpellPower" } } },

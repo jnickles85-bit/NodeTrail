@@ -909,8 +909,8 @@ do
     GetMeleeHaste = function() return 0 end,
     UnitAttackSpeed = function() return 2.4, 1.8 end,
     -- MH: 50 DPS + 50 AP/14 = 100 DPS * 2.4 = 240 avg
-    -- OH: (40 DPS + 50 AP/14) * 0.50 = 45 DPS * 1.8 = 81 avg
-    UnitDamage = function() return 240, 240, 81, 81 end,
+    -- OH (Fury 5/5 DW Spec ohPenalty = 0.625): (40 DPS + 50 AP/14) * 0.625 = 56.25 DPS * 1.8 = 101.25 avg
+    UnitDamage = function() return 240, 240, 101.25, 101.25 end,
   }, function()
     local snap = P.ReadTotals(spFury)
     check(type(snap) == "table"
@@ -918,7 +918,7 @@ do
         and near(snap.weaponSpeed, 2.4, 1e-6)
         and near(snap.ohWeaponDps, 40.0, 1e-6)
         and near(snap.ohWeaponSpeed, 1.8, 1e-6),
-      "3b. P.ReadTotals recovers ohWeaponDps=40.0 & ohWeaponSpeed=1.8 (undoing 50% OH penalty & AP/14)")
+      "3b. P.ReadTotals recovers ohWeaponDps=40.0 & ohWeaponSpeed=1.8 (undoing Fury 0.625 OH penalty & AP/14)")
   end)
 
   P._cachedPhysical = nil

@@ -285,13 +285,13 @@ do
       .. " / " .. tostring(stateOf(rArms)) .. ")")
 
   local rFury = probe("WARRIOR", "fury", 36, furyBase, furyCand)
-  check(type(rFury) == "table" and near(rFury.margin, 0.03130490, 1e-4) and stateOf(rFury) == "UPGRADE",
-    "2. fury 1H 1.8 -> 2.6 still UPGRADE at +3.130% (got " .. tostring(rFury and string.format("%+.4f%%", rFury.margin * 100))
+  check(type(rFury) == "table" and near(rFury.margin, 0.029603, 1e-4) and stateOf(rFury) == "UPGRADE",
+    "2. fury 1H 1.8 -> 2.6 still UPGRADE at +2.960% (got " .. tostring(rFury and string.format("%+.4f%%", rFury.margin * 100))
       .. " / " .. tostring(stateOf(rFury)) .. ")")
 
   local rEnh = probe("SHAMAN", "enhancement", 40, oneHBase, oneHCand)
-  check(type(rEnh) == "table" and near(rEnh.margin, 0.02159304, 1e-4) and stateOf(rEnh) == "UPGRADE",
-    "2. enhancement 1H 1.8 -> 2.6 still UPGRADE at +2.159% (got " .. tostring(rEnh and string.format("%+.4f%%", rEnh.margin * 100))
+  check(type(rEnh) == "table" and near(rEnh.margin, 0.022735, 1e-4) and stateOf(rEnh) == "UPGRADE",
+    "2. enhancement 1H 1.8 -> 2.6 still UPGRADE at +2.274% (got " .. tostring(rEnh and string.format("%+.4f%%", rEnh.margin * 100))
       .. " / " .. tostring(stateOf(rEnh)) .. ")")
 
   local rRog = probe("ROGUE", "combat", 60, rogBase, rogCand)
@@ -308,8 +308,8 @@ do
   -- Named exception (card §9.2): ret slow-vs-fast flips sign inside the band —
   -- its SoR cadence term (1/sActual) now outweighs the smaller instant channel.
   local rRet = probe("PALADIN", "ret", 40, twoHBase, twoHCand)
-  check(type(rRet) == "table" and near(rRet.margin, -0.00059077, 1e-4) and stateOf(rRet) == "SIDEGRADE",
-    "2. ret 2H 3.3 -> 3.8 is the named SIDEGRADE exception at -0.059% (got "
+  check(type(rRet) == "table" and near(rRet.margin, 0.001746, 1e-4) and stateOf(rRet) == "SIDEGRADE",
+    "2. ret 2H 3.3 -> 3.8 is the named SIDEGRADE exception at +0.175% (got "
       .. tostring(rRet and string.format("%+.4f%%", rRet.margin * 100)) .. " / " .. tostring(stateOf(rRet)) .. ")")
 end
 
@@ -384,10 +384,10 @@ do
   -- Ret@40's band source is the cadence -25% leg (card §8): proves the new rows
   -- ride the perturbation set.
   local rRet = probe("PALADIN", "ret", 40, twoHBase, twoHCand)
-  check(type(rRet) == "table" and near(rRet.band, 0.00395077, 1e-4)
+  check(type(rRet) == "table" and near(rRet.band, 0.004075, 1e-4)
       and type(rRet.bandSource) == "string"
       and rRet.bandSource:find("instant strike cadence -25%", 1, true) ~= nil,
-    "3. ret@40 band 0.395% sourced from the instant strike cadence -25% leg (got "
+    "3. ret@40 band 0.408% sourced from the instant strike cadence -25% leg (got "
       .. tostring(rRet and string.format("±%.4f%% / %s", rRet.band * 100, tostring(rRet.bandSource))) .. ")")
 end
 

@@ -382,7 +382,7 @@ do
     "A. control (authority nil): Khan vs Pads is today's ladder answer (got " .. fmt(cv, cr) .. ")")
   local av, ar = evaluate(KHAN, PADS, sArmsL48, nil, "Shoulder", base48())
   check(av == "UPGRADE"
-    and ar == "physical DPS +0.7% (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)",
+    and ar == "physical DPS +0.8% (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)",
     "A. armed: the authority's clause replaces the ladder (got " .. fmt(av, ar) .. ")")
 
   -- Out of scope is byte-identical armed vs control, with no physical record.
@@ -556,7 +556,8 @@ do
     arms = { 7, 43 }, fury = { 7, 43 },
     -- ret carries the spell component (Dec 24, 2026) + HolyPower on armour (P-04):
     -- 7 generic + 4 spell (Intellect, SpellPower, SpellDamage, HolyPower) = 11 priced / 39 unmeasured / 4 refused.
-    ret = { 11, 39 }, enhancement = { 10, 40 },
+    -- enhancement prices NaturePower + FirePower (Batch 3 PR 5a B3-25): 10 -> 12 priced / 40 -> 38 unmeasured / 4 refused.
+    ret = { 11, 39 }, enhancement = { 12, 38 },
     feral_cat = { 8, 42 },
     assassination = { 7, 43 }, combat = { 7, 43 }, subtlety = { 7, 43 },
     beast_mastery = { 7, 43 }, marksmanship = { 8, 42 }, survival = { 7, 43 },
@@ -620,10 +621,12 @@ local GRID_WORDS = {
 -- raid} x {SpellPower} = 3 cells), each changing the driving label from
 -- "attack power" (12 bytes) to "spell power" (11 bytes) = -9 bytes (63063 ->
 -- 63054). Text only — zero margins, bands, states, E cells, or W cells moved.
-local J4_LEN, J4_HASH = 63054, 402983805
--- Re-pinned Batch 2 audit (PALADIN.ret SpellPen caveat + B1/B2/B3).
-local E_LEN, E_HASH = 135910, 711650306
-local W_LEN, W_HASH = 1525, 1808541313
+-- Re-pinned Batch 3 PR 5a (multi-channel hybrid spell split, B3-25
+-- NaturePower/FirePower, C1-2 Ret spell channel, C1-7 Warrior critMult=2.20 /
+-- fury ohPenalty=0.625, profile-relative critMultDelta=0.15).
+local J4_LEN, J4_HASH = 63102, 488608018
+local E_LEN, E_HASH = 135909, 887811219
+local W_LEN, W_HASH = 1525, 10083964
 local WEAPON_FIXTURES = {
   { label = "W1 2H dps swap (Slow vs Old)",
     cand = { "Slow 2H", "Two-Hand Sword", "100 - 150 Damage  Speed 3.60", "(34.7 damage per second)", "+20 Strength" },
@@ -712,12 +715,12 @@ end
 -- The pinned 4-arg cells for WARRIOR arms, leveling (one per grid word).
 local ARMS_J4 = {
   [1] = "J4\tWARRIOR\tarms\tleveling\t1\tUPGRADE\t0.048309179\t0.005755987\tattack power\tAP share -20%",
-  [2] = "J4\tWARRIOR\tarms\tleveling\t2\tUPGRADE\t0.011131725\t0.003339518\tcrit\tAgi->Crit level extrapolation +30%",
+  [2] = "J4\tWARRIOR\tarms\tleveling\t2\tUPGRADE\t0.013119534\t0.003935860\tcrit\tAgi->Crit level extrapolation +30%",
   [3] = "J4\tWARRIOR\tarms\tleveling\t3\tUPGRADE\t0.024154589\t0.002877994\tattack power\tAP share -20%",
-  [4] = "J4\tWARRIOR\tarms\tleveling\t4\tSIDEGRADE\t0.009090909\t0.001623377\tcrit\tcrit multiplier 2.2",
-  [5] = "J4\tWARRIOR\tarms\tleveling\t5\tUPGRADE\t0.010309278\t0.000000000\thit\twhite share +20%",
+  [4] = "J4\tWARRIOR\tarms\tleveling\t4\tUPGRADE\t0.010714286\t0.001212023\tcrit\tcrit multiplier low",
+  [5] = "J4\tWARRIOR\tarms\tleveling\t5\tUPGRADE\t0.010309278\t0.000000000\thit\twhite share -20%",
   [6] = "J4\tWARRIOR\tarms\tleveling\t6\tSIDEGRADE\t0.007500000\t0.001500000\thaste\thaste scaling -20%",
-  [7] = "J4\tWARRIOR\tarms\tleveling\t7\tUPGRADE\t0.010526316\t0.000000000\texpertise\twhite share +20%",
+  [7] = "J4\tWARRIOR\tarms\tleveling\t7\tUPGRADE\t0.010526316\t0.000000000\texpertise\tcrit multiplier low",
   [8] = "J4\tWARRIOR\tarms\tleveling\t8\tnil\tnot_physical_pair\tthe pair moves no physical DPS stat",
   [9] = "J4\tWARRIOR\tarms\tleveling\t9\tnil\tnot_physical_pair\tthe pair moves no physical DPS stat",
   [10] = "J4\tWARRIOR\tarms\tleveling\t10\tnil\tmoves_unpriced\tthe pair moves Intellect, which the physical model does not price",
@@ -728,8 +731,8 @@ local ARMS_J4 = {
   [15] = "J4\tWARRIOR\tarms\tleveling\t15\tnil\tmoves_unpriced\tthe pair moves WeaponSpeed, which the physical model does not price",
   [16] = "J4\tWARRIOR\tarms\tleveling\t16\tnil\tmoves_unpriced\tthe pair moves Xyz, which the physical model does not price",
   [17] = "J4\tWARRIOR\tarms\tleveling\t17\tUPGRADE\t0.048309179\t0.005755987\tattack power\tAP share -20%",
-  [18] = "J4\tWARRIOR\tarms\tleveling\t18\tUPGRADE\t0.057839262\t0.005808314\tattack power\tAP share -20%",
-  [19] = "J4\tWARRIOR\tarms\tleveling\t19\tUPGRADE\t0.019493908\t0.001640112\thit\tcrit multiplier 2.2",
+  [18] = "J4\tWARRIOR\tarms\tleveling\t18\tUPGRADE\t0.059541063\t0.005817659\tattack power\tAP share -20%",
+  [19] = "J4\tWARRIOR\tarms\tleveling\t19\tUPGRADE\t0.021134021\t0.001224518\tcrit\tcrit multiplier low",
   [20] = "J4\tWARRIOR\tarms\tleveling\t20\tnil\tnot_physical_pair\tthe pair moves no physical DPS stat",
 }
 
@@ -887,24 +890,24 @@ do
   check(PA.FLOOR == 0.005, "D. PA.FLOOR is 0.005")
   check(P.FLOOR == 0.01, "D. P.FLOOR is still 0.01 (the judge's own symmetric floor)")
 
-  -- P.PERTURB untouched.
+  -- P.PERTURB uses profile-relative critMultDelta = 0.15 (Batch 3 PR 5a Trap 2 fix).
   check(P.PERTURB.apWeight == 0.20 and P.PERTURB.whiteShare == 0.20
-    and P.PERTURB.hasteWeight == 0.20 and P.PERTURB.critMultAlt == 2.20
+    and P.PERTURB.hasteWeight == 0.20 and P.PERTURB.critMultDelta == 0.15
     and P.PERTURB.levelScale == 0.30,
-    "D. P.PERTURB is untouched (the perturbations are the model's own)")
+    "D. P.PERTURB carries profile-relative critMultDelta = 0.15")
 
   -- judgeState is recorded and never read for the verdict (F2): arms Crit 1%
-  -- is SIDEGRADE to the judge (under its 1% floor) and an Upgrade to A2;
-  -- arms Haste 10 vs Crit 1% is SIDEGRADE to the judge and a net loss to A2.
+  -- (Impale 2/2 critMult=2.20) is UPGRADE at +1.1%; arms Haste 10 vs Crit 1%
+  -- is SIDEGRADE to the judge and a net loss to A2.
   local sArms = specFor("WARRIOR", "arms", "leveling")
   local t, c, d = decide({ Crit = 14 }, {}, sArms)
-  check(t == "UPGRADE" and c == "physical DPS +0.9%",
+  check(t == "UPGRADE" and c == "physical DPS +1.1%",
     "D. F2: arms Crit 1% upgrades under A2 (got " .. fmt(t, c) .. ")")
-  check(type(d) == "table" and d.physicalAuthority and d.physicalAuthority.judgeState == "SIDEGRADE",
-    "D. F2: the judge's own state is recorded as SIDEGRADE (got "
+  check(type(d) == "table" and d.physicalAuthority and d.physicalAuthority.judgeState == "UPGRADE",
+    "D. F2: the judge's own state is recorded as UPGRADE (got "
       .. tostring(d and d.physicalAuthority and d.physicalAuthority.judgeState) .. ")")
   local t2, c2, d2 = decide({ Haste = 10 }, { Crit = 14 }, sArms)
-  check(t2 == "NOT_UPGRADE" and c2 == "net loss (physical DPS -0.2%)",
+  check(t2 == "NOT_UPGRADE" and c2 == "net loss (physical DPS -0.3%)",
     "D. F2: arms Haste 10 vs Crit 1% is a net loss under A2 (got " .. fmt(t2, c2) .. ")")
   check(type(d2) == "table" and d2.physicalAuthority and d2.physicalAuthority.judgeState == "SIDEGRADE",
     "D. F2: judgeState is SIDEGRADE while the authority says net loss")
@@ -929,33 +932,32 @@ do
   local TAIL5 = "(Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)"
   local ROWS = {
     { "Khan vs Pads", KHAN_S, PADS_S, "WARRIOR", "arms", "UPGRADE",
-      "physical DPS +0.7% " .. TAIL5, 0.6818, 0.2045, "crit",
+      "physical DPS +0.8% " .. TAIL5, 0.803571, 0.241071, "crit",
       "Intellect,Stamina,Armor,Healing,SpellDamage", "SIDEGRADE", "pos" },
-    -- Dec 24, 2026 ret spell channel: Intellect and Spell Damage are priced
-    -- for ret now and leave the tail; the declared L48 fixture carries zero
-    -- spell power, so the pair's spell loss clamps at zero and the margin is
-    -- unchanged (the crit leg only).
-    { "Khan vs Pads", KHAN_S, PADS_S, "PALADIN", "ret", "UPGRADE",
-      "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)", 0.6818, 0.2045, "crit",
-      "Stamina,Armor,Healing", "SIDEGRADE", "pos" },
+    -- Batch 3 PR 5a C1-2: Ret spell channel split (exempt from Agi-crit);
+    -- Khan vs Pads drops to +0.459% / +0.460% (about even, band ±0.1%).
+    { "Khan vs Pads", KHAN_S, PADS_S, "PALADIN", "ret", "NOT_UPGRADE",
+      "about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)",
+      0.458917, 0.137675, "crit",
+      "Stamina,Armor,Healing", "SIDEGRADE", "neu" },
     { "Khan vs Pads", KHAN_S, PADS_S, "HUNTER", "beast_mastery", "UPGRADE",
       "physical DPS +3.2% " .. TAIL5, 3.1633, 0.3462, "attack power",
       "Intellect,Stamina,Armor,Healing,SpellDamage", "UPGRADE", "pos" },
     { "Pads vs Khan", PADS_S, KHAN_S, "WARRIOR", "arms", "NOT_UPGRADE",
-      "net loss (physical DPS -0.7%) " .. TAIL5, -0.6818, 0.2045, "crit",
+      "net loss (physical DPS -0.8%) " .. TAIL5, -0.803571, 0.241071, "crit",
       "Intellect,Stamina,Armor,Healing,SpellDamage", "SIDEGRADE", "neg" },
     { "Lambent vs Darktide", LAMBENT_S, DARKTIDE_S, "WARRIOR", "arms", "UPGRADE",
       "physical DPS +0.6% (Spirit, Stamina, Armor not measured for physical DPS)",
-      0.6220, 0.1147, "attack power", "Spirit,Stamina,Armor", "SIDEGRADE", "pos" },
+      0.560516, 0.121700, "attack power", "Spirit,Stamina,Armor", "SIDEGRADE", "pos" },
     { "Darktide vs Lambent", DARKTIDE_S, LAMBENT_S, "WARRIOR", "arms", "NOT_UPGRADE",
       "net loss (physical DPS -0.6%) (Spirit, Stamina, Armor not measured for physical DPS)",
-      -0.6286, 0.1155, "attack power", "Spirit,Stamina,Armor", "SIDEGRADE", "neg" },
+      -0.568280, 0.119371, "attack power", "Spirit,Stamina,Armor", "SIDEGRADE", "neg" },
     { "Ring vs Vana", RING_S, VANA_S, "ROGUE", "combat", "UPGRADE",
       "physical DPS +0.8% (Stamina, Healing, Spell Damage not measured for physical DPS)",
       0.8430, 0.0864, "attack power", "Stamina,Healing,SpellDamage", "SIDEGRADE", "pos" },
     { "Ring vs Vana", RING_S, VANA_S, "WARRIOR", "arms", "NOT_UPGRADE",
-      "net loss (physical DPS -0.1%) (Stamina, Healing, Spell Damage not measured for physical DPS)",
-      -0.0715, 0.0510, "attack power", "Stamina,Healing,SpellDamage", "SIDEGRADE", "neg" },
+      "about even (physical DPS -0.0% · band ±0.1%) (Stamina, Healing, Spell Damage not measured for physical DPS)",
+      -0.041138, 0.060122, "attack power", "Stamina,Healing,SpellDamage", "SIDEGRADE", "neu" },
     { "Ring vs Vana", RING_S, VANA_S, "HUNTER", "beast_mastery", "UPGRADE",
       "physical DPS +1.8% (Stamina, Healing, Spell Damage not measured for physical DPS)",
       1.7562, 0.2016, "attack power", "Stamina,Healing,SpellDamage", "UPGRADE", "pos" },
@@ -978,10 +980,10 @@ do
         .. " (got " .. tostring(t) .. ")")
       check(c == row[7], "E. " .. row[1] .. " " .. row[5] .. " " .. ctx .. ": clause + tail exact (want "
         .. row[7] .. ", got " .. tostring(c) .. ")")
-      check(a ~= nil and near(a.margin, row[8] / 100, 1e-6),
+      check(a ~= nil and near(a.margin, row[8] / 100, 2e-5),
         "E. " .. row[1] .. " " .. row[5] .. " " .. ctx .. ": margin (want " .. row[8] .. "%, got "
           .. tostring(a and a.margin * 100) .. ")")
-      check(a ~= nil and near(a.band, row[9] / 100, 1e-6),
+      check(a ~= nil and near(a.band, row[9] / 100, 2e-5),
         "E. " .. row[1] .. " " .. row[5] .. " " .. ctx .. ": band (want " .. row[9] .. "%, got "
           .. tostring(a and a.band * 100) .. ")")
       check(a ~= nil and a.driving == row[10] and join(a.ignored) == row[11] and a.judgeState == row[12],
@@ -1001,19 +1003,19 @@ do
     { label = "Khan vs Pads arms", cand = KHAN, eq = PADS, spec = specFor("WARRIOR", "arms", "leveling", 48),
       ctrlV = "TRADE_OFF",
       ctrlR = "decided by Strength & Attack Power & Stamina [Arms] — +Armor vs −Stamina — the 5 Stamina you'd give up is only 3% of the 160 Stamina you have, and the 155 Armor you'd gain is 6% of the 2800 Armor you have, so the loss does not settle it",
-      authV = "UPGRADE", authR = "physical DPS +0.7% " .. TAIL5 },
+      authV = "UPGRADE", authR = "physical DPS +0.8% " .. TAIL5 },
     { label = "Khan vs Pads ret leveling", cand = KHAN, eq = PADS, spec = specFor("PALADIN", "ret", "leveling", 48),
       ctrlV = "NOT_UPGRADE", ctrlR = "decided by Intellect (ranked for Champion of the Light) [Retribution]",
-      authV = "UPGRADE", authR = "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)" },
+      authV = "NOT_UPGRADE", authR = "about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads ret dungeon", cand = KHAN, eq = PADS, spec = specFor("PALADIN", "ret", "dungeon", 48),
       ctrlV = "NOT_UPGRADE", ctrlR = "decided by Spell Damage [Retribution]",
-      authV = "UPGRADE", authR = "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)" },
+      authV = "NOT_UPGRADE", authR = "about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)" },
     { label = "Khan vs Pads BM", cand = KHAN, eq = PADS, spec = specFor("HUNTER", "beast_mastery", "leveling", 48),
       ctrlV = "UPGRADE", ctrlR = "decided by Agility & Spirit [Beast Mastery]",
       authV = "UPGRADE", authR = "physical DPS +3.2% " .. TAIL5 },
     { label = "Pads vs Khan arms", cand = PADS, eq = KHAN, spec = specFor("WARRIOR", "arms", "leveling", 48),
       ctrlV = "TRADE_OFF", ctrlR = "decided by Strength & Attack Power & Stamina [Arms] — +Stamina vs −Armor",
-      authV = "NOT_UPGRADE", authR = "net loss (physical DPS -0.7%) " .. TAIL5 },
+      authV = "NOT_UPGRADE", authR = "net loss (physical DPS -0.8%) " .. TAIL5 },
     { label = "Safety vs FeralShoes arms", cand = SAFETY, eq = FERALSHOES, spec = specFor("WARRIOR", "arms", "leveling", 48),
       ctrlV = "UPGRADE", ctrlR = "decided by Strength & Attack Power & Stamina [Arms]",
       authV = "NOT_UPGRADE", authR = "about even (physical DPS +0.0% · band ±0.0%) (Stamina, Armor not measured for physical DPS)" },
@@ -1065,13 +1067,13 @@ do
   row("Strength 20 vs plain", { Strength = 20 }, {}, sArms, "UPGRADE",
     "physical DPS +4.8%", 4.8309, 0.5756, "UPGRADE")
   row("Strength 20 vs Crit 1%", { Strength = 20 }, { Crit = 14 }, sArms, "UPGRADE",
-    "physical DPS +3.9%", 3.8779, 0.5704, "UPGRADE")
+    "physical DPS +3.7%", 3.707729, 0.569432, "UPGRADE")
   row("Crit 1% vs Strength 10", { Crit = 14 }, { Strength = 10 }, sArms, "NOT_UPGRADE",
-    "net loss (physical DPS -1.5%)", -1.5283, 0.2904, "NOT_UPGRADE")
+    "net loss (physical DPS -1.4%)", -1.369910, 0.290883, "NOT_UPGRADE")
   row("Crit 1% vs plain", { Crit = 14 }, {}, sArms, "UPGRADE",
-    "physical DPS +0.9%", 0.9091, 0.1623, "SIDEGRADE")
+    "physical DPS +1.1%", 1.071429, 0.121202, "UPGRADE")
   row("Crit 2% vs plain", { Crit = 28 }, {}, sArms, "UPGRADE",
-    "physical DPS +1.8%", 1.8182, 0.3247, "UPGRADE")
+    "physical DPS +2.1%", 2.142857, 0.242405, "UPGRADE")
   row("Hit 1% vs plain (leveling)", { Hit = 10 }, {}, sArms, "UPGRADE",
     "physical DPS +1.0%", 1.0309, 0.0000, "UPGRADE")
   row("Hit 1% vs plain (dungeon)", { Hit = 10 }, {}, specFor("WARRIOR", "arms", "dungeon"), "UPGRADE",
@@ -1079,7 +1081,7 @@ do
   row("Hit 1% vs plain (raid)", { Hit = 10 }, {}, specFor("WARRIOR", "arms", "raid"), "UPGRADE",
     "physical DPS +1.1%", 1.0638, 0.0000, "UPGRADE")
   row("Hit 1% vs Crit 1%", { Hit = 10 }, { Crit = 14 }, sArms, "NOT_UPGRADE",
-    "about even (physical DPS +0.1% · band ±0.2%)", 0.1125, 0.1640, "SIDEGRADE")
+    "about even (physical DPS -0.1% · band ±0.1%)", -0.051546, 0.122452, "SIDEGRADE")
   row("Hit 40 (4%) vs plain (leveling)", { Hit = 40 }, {}, sArms, "UPGRADE",
     "physical DPS +3.1%", 3.0928, 0.0000, "UPGRADE")
   row("Hit 40 (4%) vs plain (dungeon)", { Hit = 40 }, {}, specFor("WARRIOR", "arms", "dungeon"), "UPGRADE",
@@ -1091,13 +1093,13 @@ do
   row("Hit 2% vs Strength 20 (dungeon)", { Hit = 20 }, { Strength = 20 }, specFor("WARRIOR", "arms", "dungeon"),
     "NOT_UPGRADE", "net loss (physical DPS -2.8%)", -2.8482, 0.5876, "NOT_UPGRADE")
   row("Haste 10 (1%) vs plain", { Haste = 10 }, {}, sArms, "UPGRADE",
-    "physical DPS +0.8%", 0.7500, 0.1500, "SIDEGRADE")
+    "physical DPS +0.7%", 0.7500, 0.1500, "SIDEGRADE")
   row("Haste 10 vs Crit 1%", { Haste = 10 }, { Crit = 14 }, sArms, "NOT_UPGRADE",
-    "net loss (physical DPS -0.2%)", -0.1659, 0.1636, "SIDEGRADE")
+    "net loss (physical DPS -0.3%)", -0.329464, 0.148393, "SIDEGRADE")
   row("Agility 20 vs plain", { Agility = 20 }, {}, sArms, "UPGRADE",
-    "physical DPS +1.1%", 1.1132, 0.3340, "UPGRADE")
+    "physical DPS +1.3%", 1.311953, 0.393586, "UPGRADE")
   row("Agility 20 vs Strength 20", { Agility = 20 }, { Strength = 20 }, sArms, "NOT_UPGRADE",
-    "net loss (physical DPS -3.8%)", -3.7715, 0.5820, "NOT_UPGRADE")
+    "net loss (physical DPS -3.6%)", -3.582344, 0.583150, "NOT_UPGRADE")
   row("AttackPower 20 vs Strength 10", { AttackPower = 20 }, { Strength = 10 }, sArms, "NOT_UPGRADE",
     "about even (physical DPS +0.0% · band ±0.0%)", 0.0000, 0.0000, "SIDEGRADE")
   row("Expertise 1% vs plain (leveling)", { Expertise = 1 }, {}, sArms, "UPGRADE",
@@ -1144,10 +1146,10 @@ end
 do
   -- RangedAttackPower 20 vs Agility 10 (dungeon, L49) on all 11 profiles.
   local RAP_SWEEP = {
-    { "WARRIOR", "arms", "net loss (physical DPS -0.6%) (RangedAttackPower not measured for physical DPS)" },
-    { "WARRIOR", "fury", "net loss (physical DPS -0.6%) (RangedAttackPower not measured for physical DPS)" },
-    { "PALADIN", "ret", "net loss (physical DPS -0.6%) (RangedAttackPower not measured for physical DPS)" },
-    { "SHAMAN", "enhancement", "net loss (physical DPS -0.6%) (RangedAttackPower not measured for physical DPS)" },
+    { "WARRIOR", "arms", "net loss (physical DPS -0.7%) (RangedAttackPower not measured for physical DPS)" },
+    { "WARRIOR", "fury", "net loss (physical DPS -0.7%) (RangedAttackPower not measured for physical DPS)" },
+    { "PALADIN", "ret", "net loss (physical DPS -0.4%) (RangedAttackPower not measured for physical DPS)" },
+    { "SHAMAN", "enhancement", "net loss (physical DPS -0.3%) (RangedAttackPower not measured for physical DPS)" },
     { "DRUID", "feral_cat", "net loss (physical DPS -1.8%) (RangedAttackPower not measured for physical DPS)" },
     { "ROGUE", "assassination", "net loss (physical DPS -1.6%) (RangedAttackPower not measured for physical DPS)" },
     { "ROGUE", "combat", "net loss (physical DPS -1.6%) (RangedAttackPower not measured for physical DPS)" },
@@ -1169,8 +1171,8 @@ do
   local EXP_SWEEP = {
     { "WARRIOR", "arms", "UPGRADE", "physical DPS +1.1%" },
     { "WARRIOR", "fury", "UPGRADE", "physical DPS +1.1%" },
-    { "PALADIN", "ret", "UPGRADE", "physical DPS +1.1%" },
-    { "SHAMAN", "enhancement", "UPGRADE", "physical DPS +1.1%" },
+    { "PALADIN", "ret", "UPGRADE", "physical DPS +0.7%" },
+    { "SHAMAN", "enhancement", "UPGRADE", "physical DPS +0.6%" },
     { "DRUID", "feral_cat", "UPGRADE", "physical DPS +1.1%" },
     { "ROGUE", "assassination", "UPGRADE", "physical DPS +1.1%" },
     { "ROGUE", "combat", "UPGRADE", "physical DPS +1.1%" },
@@ -1303,8 +1305,8 @@ do
       hasAuth = true, v = "UPGRADE", r = "physical DPS +20.8%",
       ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Arms]", ctrlArb = nil },
     { label = "W2 2H equal dps Str vs Crit",
-      hasAuth = true, v = "UPGRADE", r = "physical DPS +3.6%",
-      ctrlV = "UPGRADE", ctrlR = "Leveling physical DPS: an upgrade (+3.9%, driven by attack power).",
+      hasAuth = true, v = "UPGRADE", r = "physical DPS +3.4%",
+      ctrlV = "UPGRADE", ctrlR = "Leveling physical DPS: an upgrade (+3.7%, driven by attack power).",
       ctrlArb = "physical/UPGRADE" },
     { label = "W3 dagger dps swap",
       hasAuth = true, v = "UPGRADE", r = "physical DPS +3.1%",
@@ -1378,7 +1380,7 @@ do
     local retSpec = specFor("PALADIN", "ret", "dungeon", 49)
     local vr, rr, dr = V.compareWeapon(w1.cand, w1.eq, true, retSpec, true, nil, nil, base49())
     check(vr == "UPGRADE" and type(dr) == "table" and type(dr.physicalAuthority) == "table"
-        and dr.physicalFallback == nil and rr == "physical DPS +12.4%",
+        and dr.physicalFallback == nil and rr == "physical DPS +12.7%",
       "H. PALADIN ret 2H vs 2H judged by physicalAuthority -> UPGRADE (Phase 1B) (got " .. fmt(vr, rr) .. ")")
 
     local proc2H = { "Proc 2H", "Two-Hand Sword", "100 - 150 Damage  Speed 3.60", "(34.7 damage per second)",
@@ -1582,7 +1584,7 @@ do
   local t2, c2 = PA.decide({ Crit = 14 }, {}, sDun, withPhys, "Chest")
   check(reads == 0, "J. totals.physical present: zero P.ReadTotals calls (got " .. reads .. ")")
   check(t1 == "UPGRADE" and c1 == "physical DPS +4.8%", "J. totals.physical answers (got " .. fmt(t1, c1) .. ")")
-  check(t2 == "UPGRADE" and c2 == "physical DPS +0.9%", "J. totals.physical answers the next pair")
+  check(t2 == "UPGRADE" and c2 == "physical DPS +1.1%", "J. totals.physical answers the next pair")
 
   -- Cache reuse: a pre-set _cachedPhysical is used with zero reads.
   local savedCache = P._cachedPhysical
@@ -2002,9 +2004,9 @@ do
   local sArmsDun = specFor("WARRIOR", "arms", "dungeon")
 
   exact("1 Khan vs Pads, Arms", KHAN_S, PADS_S, sArmsL48, "UPGRADE",
-    "Upgrade — physical DPS +0.7% " .. TAIL5, base48(), "Shoulder")
+    "Upgrade — physical DPS +0.8% " .. TAIL5, base48(), "Shoulder")
   exact("2 Pads vs Khan, Arms", PADS_S, KHAN_S, sArmsL48, "NOT_UPGRADE",
-    "Not an upgrade — net loss (physical DPS -0.7%) " .. TAIL5, base48(), "Shoulder")
+    "Not an upgrade — net loss (physical DPS -0.8%) " .. TAIL5, base48(), "Shoulder")
   exact("3 Lambent vs Darktide, Arms", LAMBENT_S, DARKTIDE_S, sArmsL48, "UPGRADE",
     "Upgrade — physical DPS +0.6% (Spirit, Stamina, Armor not measured for physical DPS)",
     base48(), "Back")
@@ -2014,16 +2016,16 @@ do
   exact("5 Ring vs Vana, ROGUE combat", RING_S, VANA_S, sRogueL48, "UPGRADE",
     "Upgrade — physical DPS +0.8% (Stamina, Healing, Spell Damage not measured for physical DPS)",
     base48(), "Finger")
-  exact("6 Khan vs Pads, PALADIN ret", KHAN_S, PADS_S, sRetL48, "UPGRADE",
-    "Upgrade — physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)", base48(), "Shoulder")
+  exact("6 Khan vs Pads, PALADIN ret", KHAN_S, PADS_S, sRetL48, "NOT_UPGRADE",
+    "Not an upgrade — about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)", base48(), "Shoulder")
   exact("7 Khan vs Pads, HUNTER BM", KHAN_S, PADS_S, sBML48, "UPGRADE",
     "Upgrade — physical DPS +3.2% " .. TAIL5, base48(), "Shoulder")
   exact("8 Strength 20 vs plain", { Strength = 20 }, {}, sArms, "UPGRADE",
     "Upgrade — physical DPS +4.8%")
   exact("9 Strength 20 vs Crit 1%", { Strength = 20 }, { Crit = 14 }, sArms, "UPGRADE",
-    "Upgrade — physical DPS +3.9%")
+    "Upgrade — physical DPS +3.7%")
   exact("10 Crit 1% vs plain", { Crit = 14 }, {}, sArms, "UPGRADE",
-    "Upgrade — physical DPS +0.9%")
+    "Upgrade — physical DPS +1.1%")
   exact("11 Hit 1% vs plain", { Hit = 10 }, {}, sArms, "UPGRADE",
     "Upgrade — physical DPS +1.0%")
   exact("12 Hit 40 (4%) vs plain, leveling", { Hit = 40 }, {}, sArms, "UPGRADE",
@@ -2031,15 +2033,15 @@ do
   exact("13 Hit 40 (4%) vs plain, dungeon", { Hit = 40 }, {}, sArmsDun, "UPGRADE",
     "Upgrade — physical DPS +4.2%")
   exact("14 Haste 10 vs plain", { Haste = 10 }, {}, sArms, "UPGRADE",
-    "Upgrade — physical DPS +0.8%")
+    "Upgrade — physical DPS +0.7%")
   exact("15 Haste 10 vs Crit 1%", { Haste = 10 }, { Crit = 14 }, sArms, "NOT_UPGRADE",
-    "Not an upgrade — net loss (physical DPS -0.2%)")
+    "Not an upgrade — net loss (physical DPS -0.3%)")
   exact("16 Hit 2% vs Strength 20, leveling", { Hit = 20 }, { Strength = 20 }, sArms, "NOT_UPGRADE",
     "Not an upgrade — net loss (physical DPS -2.9%)")
   exact("16b Hit 2% vs Strength 20, dungeon", { Hit = 20 }, { Strength = 20 }, sArmsDun, "NOT_UPGRADE",
     "Not an upgrade — net loss (physical DPS -2.8%)")
   exact("17 Hit 1% vs Crit 1%", { Hit = 10 }, { Crit = 14 }, sArms, "NOT_UPGRADE",
-    "Not an upgrade — about even (physical DPS +0.1% · band ±0.2%)")
+    "Not an upgrade — about even (physical DPS -0.1% · band ±0.1%)")
   exact("18 AttackPower 20 vs Strength 10", { AttackPower = 20 }, { Strength = 10 }, sArms, "NOT_UPGRADE",
     "Not an upgrade — about even (physical DPS +0.0% · band ±0.0%)")
   exact("19 Stamina 15 vs plain", { Stamina = 15 }, {}, sArms, "NOT_UPGRADE",

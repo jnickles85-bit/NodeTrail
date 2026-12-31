@@ -330,13 +330,13 @@ local PINNED = {
     raid     = { moved = 10, legacy = 5, tu = 1, un = 4, tn = 5 },
   },
   ret = {
-    leveling = { moved = 13, legacy = 2, tu = 0, un = 3, tn = 4, nu = 6 },
-    dungeon  = { moved = 12, legacy = 6, tu = 0, un = 4, tn = 7, nu = 1 },
-    raid     = { moved = 12, legacy = 6, tu = 0, un = 4, tn = 7, nu = 1 },
+    leveling = { moved = 12, legacy = 2, tu = 1, un = 3, tn = 3, nu = 5 },
+    dungeon  = { moved = 11, legacy = 6, tu = 1, un = 4, tn = 6, nu = 0 },
+    raid     = { moved = 11, legacy = 6, tu = 1, un = 4, tn = 6, nu = 0 },
   },
   enhancement = {
     leveling = { moved = 12, legacy = 2, tu = 0, un = 4, tn = 4, nu = 4 },
-    dungeon  = { moved = 13, legacy = 6, tu = 1, un = 4, tn = 8, nu = 0 },
+    dungeon  = { moved = 12, legacy = 6, tu = 1, un = 4, tn = 7, nu = 0 },
     raid     = { moved = 13, legacy = 6, tu = 1, un = 4, tn = 8, nu = 0 },
   },
   feral_cat = {
@@ -408,8 +408,8 @@ end
 check(ALL.total == 1089, "the corpus ran 33 x 3 x 11 = 1089 runs (got " .. ALL.total .. ")")
 check(ALL.answered == 1023 and ALL.fallback == 66,
   "1023 of 1089 runs answered (93.9%), 66 fallback (6.1%) (got " .. ALL.answered .. "/" .. ALL.fallback .. ")")
-check(ALL.moved == 400 and ALL.legacy == 117,
-  "400 token moves and 117 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
+check(ALL.moved == 396 and ALL.legacy == 117,
+  "396 token moves and 117 legacy-model-answered control runs (got " .. ALL.moved .. "/" .. ALL.legacy .. ")")
 print(string.format("  ALL      total %d  answered %d  fallback %d  moved %d  legacy %d", ALL.total,
   ALL.answered, ALL.fallback, ALL.moved, ALL.legacy))
 
@@ -424,9 +424,9 @@ end
 local REAL = {
   arms = {
     khan = { ctrl = "UPGRADE", auth = "UPGRADE",
-      reason = "physical DPS +0.7% (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
+      reason = "physical DPS +0.8% (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
     pads = { ctrl = "NOT_UPGRADE", auth = "NOT_UPGRADE",
-      reason = "net loss (physical DPS -0.7%) (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
+      reason = "net loss (physical DPS -0.8%) (Intellect, Stamina, Armor, Healing, Spell Damage not measured for physical DPS)" },
     lambent = { ctrl = "TRADE_OFF", auth = "UPGRADE",
       reason = "physical DPS +0.6% (Spirit, Stamina, Armor not measured for physical DPS)" },
     darktide = { ctrl = "TRADE_OFF", auth = "NOT_UPGRADE",
@@ -436,14 +436,14 @@ local REAL = {
     feral = { ctrl = "NOT_UPGRADE", auth = "NOT_UPGRADE",
       reason = "about even (physical DPS +0.0% · band ±0.0%) (Stamina, Armor not measured for physical DPS)" },
   },
-  -- Dec 24, 2026 ret spell channel: Intellect and Spell Damage are priced for
-  -- ret and leave the tail; Pads vs Khan reads about even (+0.6%, band ±0.6%:
-  -- the Champion of the Light 0/5 leg) instead of a -0.7% net loss.
+  -- Batch 3 PR 5a C1-2 (split Ret spell channel + Int->spell crit):
+  -- Khan vs Pads reads about even (+0.5%, band ±0.1%); Pads vs Khan upgrades
+  -- (+0.8%, band ±0.6%).
   ret = {
-    khan = { ctrl = "NOT_UPGRADE", auth = "UPGRADE",
-      reason = "physical DPS +0.7% (Stamina, Armor, Healing not measured for physical DPS)" },
-    pads = { ctrl = "TRADE_OFF", auth = "NOT_UPGRADE",
-      reason = "about even (physical DPS +0.6% · band ±0.6%) (Stamina, Armor, Healing not measured for physical DPS)" },
+    khan = { ctrl = "NOT_UPGRADE", auth = "NOT_UPGRADE",
+      reason = "about even (physical DPS +0.5% · band ±0.1%) (Stamina, Armor, Healing not measured for physical DPS)" },
+    pads = { ctrl = "TRADE_OFF", auth = "UPGRADE",
+      reason = "physical DPS +0.8% (Stamina, Armor, Healing not measured for physical DPS)" },
   },
   combat = {
     ring = { ctrl = "TRADE_OFF", auth = "UPGRADE",
@@ -524,8 +524,8 @@ local WANT_W = {
     hasAuth = true, v = "UPGRADE", r = "physical DPS +20.8%",
     ctrlV = "UPGRADE", ctrlR = "decided by Weapon DPS [Arms]", ctrlArb = nil },
   { label = "W2 2H equal dps Str vs Crit",
-    hasAuth = true, v = "UPGRADE", r = "physical DPS +3.6%",
-    ctrlV = "UPGRADE", ctrlR = "Leveling physical DPS: an upgrade (+3.9%, driven by attack power).",
+    hasAuth = true, v = "UPGRADE", r = "physical DPS +3.4%",
+    ctrlV = "UPGRADE", ctrlR = "Leveling physical DPS: an upgrade (+3.7%, driven by attack power).",
     ctrlArb = "physical/UPGRADE" },
   { label = "W3 dagger dps swap",
     hasAuth = true, v = "UPGRADE", r = "physical DPS +3.1%",
