@@ -279,7 +279,7 @@ function OS.BuildSpec(mainSpec, entry)
   -- explicitly chosen Healer off-spec opts into healing evaluation in
   -- every context; any other off-spec records nothing, so it can never
   -- inherit the main spec's "spell" (or be blocked by its "melee").
-  out.recordedRole = (out.clientRole == "HEALER" and out.role == "spell")
+  out.recordedRole = (out.clientRole == "HEALER" and (out.role == "spell" or out.role == "healer"))
     and "spell" or nil
   local V = rawget(_G, "Verdict")
   if type(V) == "table" and type(V.classRoleOrder) == "function" then

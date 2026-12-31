@@ -790,7 +790,7 @@ local function buildOverrideSpecLocal(mainSpec, entry)
   out.specSource = "auction_override"
   out.specName = entry.name
   out.talentTree = nil
-  out.recordedRole = (out.clientRole == "HEALER" and out.role == "spell") and "spell" or nil
+  out.recordedRole = (out.clientRole == "HEALER" and (out.role == "spell" or out.role == "healer")) and "spell" or nil
   local V = rawget(_G, "Verdict")
   if type(V) == "table" and type(V.classRoleOrder) == "function" then
     local okOrd, ord = pcall(V.classRoleOrder, out.class, out.role)

@@ -80,35 +80,18 @@ Verdict.ORDERS = {
 	-- Pure classes: role argument is accepted but ignored.
 	WARRIOR  = { melee = { "Strength", "Stamina", "Agility" } },
 	ROGUE    = { melee = { "Agility", "Strength", "Stamina" } },
-	HUNTER   = { melee = { "Agility", "Stamina", "Intellect" } },
+	HUNTER   = { melee = { "Agility", "Intellect", "Stamina" } },
 	MAGE     = { spell = { "Intellect", "Spirit", "Stamina" } },
 	PRIEST   = { spell = { "Intellect", "Spirit", "Stamina" } },
 	WARLOCK  = { spell = { "Intellect", "Spirit", "Stamina" } },
 	-- Hybrids: two orders, no default.
 	DRUID    = {
-		-- C1b (t_03a1196c), §9: Druid is a hybrid. Its `spell` role carries
-		-- the documented int>agi>sta (stat-weights §8.1).
-		--
-		-- Its `melee` role (feral) carried NO_ORDER until card t_6c3f414a
-		-- (DD-3), which gives it the feral order: strength > agility >
-		-- stamina. WHY THESE WORDS, and what they are NOT:
-		--   * The order is drawn from the feral PLAYER's own pack
-		--     (statforge-app presets['druid-feral'].dps: strength 1.0,
-		--     agility 0.8, stamina 0.4 — armory AP and crit follow), and the
-		--     card's brief names the same three words. It is the CAT's
-		--     priority; the BEAR reads the same ORDER (one role word serves
-		--     both physical specs) but its own WEIGHT table (DRUID.tank),
-		--     which is where stamina-first lives.
-		--   * The order is not used to choose the weight table and cannot be
-		--     (Druid weights resolve through weightsFor's role/literal
-		--     lookup). It words the reason and supplies the dominance terms;
-		--     Armor and the shield stat join the relevance set unconditionally.
-		--   * Strength first is a FERAL-specific claim (a cat's attack power
-		--     comes from strength in this era's feral model), not a
-		--     class-wide one: a Balance druid never sees this order, because
-		--     its role resolves to `spell`.
-		melee = { "Strength", "Agility", "Stamina" },
-		spell = { "Intellect", "Agility", "Stamina" },
+		-- Batch 2 D-02 (Dec 31, 2026): four 3-word primary-stat role orders
+		-- so Balance/Resto no longer carry Agility #2 and Bear/Cat split cleanly.
+		melee  = { "Strength", "Agility", "Stamina" },
+		tank   = { "Stamina", "Agility", "Strength" },
+		spell  = { "Intellect", "Spirit", "Stamina" },
+		healer = { "Spirit", "Intellect", "Stamina" },
 	},
 	PALADIN  = {
 		-- Both docs (stat-weights §8.1 and the t_97a8ea03 scoping card, §5.3)
@@ -119,7 +102,7 @@ Verdict.ORDERS = {
 	},
 	SHAMAN   = {
 		melee = { "Strength", "Intellect", "Stamina" },
-		spell = { "Intellect", "Strength", "Stamina" },
+		spell = { "Intellect", "Spirit", "Stamina" },
 	},
 }
 
@@ -221,7 +204,7 @@ local ROLE_ALIAS = {
 	-- addon's own recorded role, which is the only vocabulary that can tell
 	-- the two DAMAGER specs apart. HEALER is absent for the same reason Resto
 	-- needs no alias: its literal already names DRUID.healer.
-	DRUID = { TANK = "melee" },
+	DRUID = { TANK = "tank", HEALER = "healer" },
 }
 
 -- ---- The literal's SPECIFIC-ROLE constraint (card t_6c3f414a, DD-3) ----------
@@ -250,7 +233,11 @@ local ROLE_ALIAS = {
 -- to the CASTER order, and t_03a1196c (C1b, R5) ruled exactly that out. This
 -- table is read in ONE place — weightsFor's literal step — and nowhere else.
 local LITERAL_NEEDS_ROLE = {
-	DRUID = { DAMAGER = "spell", HEALER = "spell", TANK = "melee" },
+	DRUID = {
+		DAMAGER = "spell",
+		HEALER  = { healer = true, spell = true },
+		TANK    = { tank = true, melee = true },
+	},
 }
 
 -- ---- The role's SPECIFIC-LITERAL constraint (card t_6c3f414a, DD-3) ----------
@@ -267,7 +254,10 @@ local LITERAL_NEEDS_ROLE = {
 -- shape as a missing table everywhere else in this file. Read in ONE place:
 -- weightsFor's role step.
 local ROLE_NEEDS_LITERAL = {
-	DRUID = { melee = { DAMAGER = true, TANK = true } },
+	DRUID = {
+		melee = { DAMAGER = true, TANK = true },
+		tank  = { TANK = true },
+	},
 }
 
 -- ---- The client's literal vocabulary (card t_41697d02, gate t_35b75690 F2) ---
@@ -5168,7 +5158,7 @@ Verdict.WEIGHT_THRESHOLD = 0.5
 -- DIRECTIONAL marker pointing at nothing is a claim no test can check, and this
 -- file's posture is to decline rather than to ignore. Absent is the normal
 -- case and means "no key in this table overrides its citation".
-function Verdict.weightsFor(class, role, clientRole)
+function Verdict.weightsFor(class, role, clientRole, weightsKey)
 	if type(class) ~= "string" then return nil end
 	local store = (type(_G) == "table") and rawget(_G, "StatForge") or nil
 	local all = (type(store) == "table") and rawget(store, "Weights") or nil
@@ -5181,9 +5171,20 @@ function Verdict.weightsFor(class, role, clientRole)
 
 	-- The client's own word (when it has one) and whether this table carries it.
 	local named, carried = nil, false
-
 	local key = nil
-	if type(clientRole) == "string" then
+	local byWeightsKey = false
+
+	-- F-17 (Batch 2, Dec 31, 2026): optional per-spec weightsKey lookup
+	-- (e.g., Warlock destruction/affliction/demonology, Mage arcane/fire/frost,
+	-- Hunter survival). Still runs full marker, 28-key, and directional checks.
+	if type(weightsKey) == "string" and weightsKey ~= ""
+		and type(rawget(byClass, weightsKey)) == "table" then
+		key = weightsKey
+		carried = true
+		byWeightsKey = true
+	end
+
+	if key == nil and type(clientRole) == "string" then
 		local literal = clientRole:lower()
 		named = clientRole:upper()
 		-- card t_6c3f414a (DD-3): a literal that names a spec ONLY for one role
@@ -5194,7 +5195,13 @@ function Verdict.weightsFor(class, role, clientRole)
 		local needs = rawget(LITERAL_NEEDS_ROLE, class)
 		local neededRole = (type(needs) == "table")
 			and rawget(needs, named) or nil
-		if neededRole ~= nil and role ~= neededRole then
+		local roleBlocked = false
+		if type(neededRole) == "string" then
+			roleBlocked = (role ~= neededRole)
+		elseif type(neededRole) == "table" then
+			roleBlocked = (neededRole[role] ~= true)
+		end
+		if roleBlocked then
 			-- The client's word belongs to ANOTHER role's spec for this class:
 			-- ignore it and let the role steps answer.
 		elseif type(rawget(byClass, literal)) == "table" then
@@ -5202,9 +5209,9 @@ function Verdict.weightsFor(class, role, clientRole)
 			carried = true
 		end
 	end
-	-- an unidentified druid melee (no literal, or a literal that does not name one of its packs,
-	-- e.g. HEALER or a word the client does not have) gets no pack and keeps the ordinal path (review item 11, round 2).
-	if type(role) == "string" then
+	-- an unidentified druid melee/tank (no literal, or a literal that does not
+	-- name one of its packs) gets no pack and keeps the ordinal path.
+	if not byWeightsKey and type(role) == "string" then
 		local needsLiteral = rawget(ROLE_NEEDS_LITERAL, class)
 		local allowed = (type(needsLiteral) == "table") and rawget(needsLiteral, role) or nil
 		if type(allowed) == "table" and (named == nil or rawget(allowed, named) ~= true) then
@@ -5239,7 +5246,7 @@ function Verdict.weightsFor(class, role, clientRole)
 	-- publishes (WARRIOR.melee) never trips this: a Fury warrior's DAMAGER
 	-- finds no key either, and there the fall-through is the shipped, correct
 	-- answer.
-	if named ~= nil and not carried and CLIENT_ROLE_LITERALS[named]
+	if not byWeightsKey and named ~= nil and not carried and CLIENT_ROLE_LITERALS[named]
 		and servesAnotherLiteral(byClass, table_, named) then return nil end
 
 	local source = rawget(table_, "source")
@@ -5944,7 +5951,7 @@ local function weightedResolution(candStats, eqStats, spec)
 	local threshold = Verdict.WEIGHT_THRESHOLD
 	if type(threshold) ~= "number" or threshold ~= threshold then return nil end
 	local weights = Verdict.weightsFor(spec and spec.class, spec and spec.role,
-		spec and spec.clientRole)
+		spec and spec.clientRole, spec and spec.weightsKey)
 	if weights == nil then return nil end
 	local delta, disagree, gainWord, lossWord =
 		weightedScore(candStats, eqStats, weights, spec)
@@ -11224,7 +11231,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						-- — the loss scan's own discipline, over
 						-- the same tables it scans.
 						local weights = Verdict.weightsFor(spec.class,
-							spec.role, spec.clientRole)
+							spec.role, spec.clientRole, spec.weightsKey)
 						if type(weights) == "table" then
 							local lossKey = WEIGHT_KEY_FOR_WORD[lossWord]
 							local lossWeight = (lossKey
@@ -13555,7 +13562,7 @@ function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals
 	-- specWeights is not read by the gate (card C1); it is resolved here
 	-- because the dominance proof below takes its terms from it (proofTerms).
 	local specWeights =
-		Verdict.weightsFor(spec_.class, spec_.role, spec_.clientRole)
+		Verdict.weightsFor(spec_.class, spec_.role, spec_.clientRole, spec_.weightsKey)
 	local candUnpriced = Verdict.unpricedWord(candStats)
 	if candUnpriced ~= nil then
 		return "UNKNOWN", Verdict.unpricedWordReason(candUnpriced)
@@ -14625,11 +14632,9 @@ Verdict.OFF_HAND_BUCKETS = {
 		DAMAGER = { shield = "irrelevant" },
 	},
 	SHAMAN = {
-		-- review §4: the shaman row is CONTESTED in our corpus. Marked, not
-		-- hidden. A shield is a legitimate off-hand for every shaman role,
-		-- so this is `allowed` for all three and the marker never changes a
-		-- verdict; `roles` covers all three words at once.
-		roles = { shield = "allowed", contested = true },
+		-- Batch 2 SHM-13 (Dec 31, 2026): stale contested = true stripped.
+		-- A shield is a legitimate off-hand for Shaman roles in Forever 1.60.1.
+		roles = { shield = "allowed" },
 	},
 	-- §4 rows 134-137, the classes with NO shield story of their own. These are
 	-- NOT absences: §4 assigns them a bucket, and G2 is what expresses it.
@@ -15929,7 +15934,9 @@ local function levelingContext(spec)
 end
 
 local function healerSpellSpec(spec)
-	return type(spec) == "table" and spec.clientRole == "HEALER" and spec.role == "spell"
+	-- D-02 (Batch 2): Restoration Druid uses role = "healer" alongside clientRole = "HEALER".
+	return type(spec) == "table" and spec.clientRole == "HEALER"
+		and (spec.role == "spell" or spec.role == "healer")
 end
 
 -- The spec was named by Auto's talent tree pick (and only that).
