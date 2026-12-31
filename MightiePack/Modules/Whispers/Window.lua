@@ -234,6 +234,11 @@ local activeState
 -- with the frame build below; AutoOpen shows through it).
 local showFrameOnly
 
+-- Forward declaration: the file's one combat-lockdown test (defined with
+-- the Layout B keyboard code below; the focus and hyperlink code above
+-- that definition reads it too).
+local combatBlocksPropagation
+
 -- Clear the composer focus when combat starts (A10's optional clear-focus).
 Win.CLEAR_FOCUS_ON_COMBAT_START = true
 
@@ -2018,6 +2023,14 @@ function Win.SettingOn(key, default)
 end
 
 function Win.FocusComposer()
+  -- Focus is never urgent, and the pack keeps caret state out of combat
+  -- (A10 clears it at combat start): under lockdown the call is skipped
+  -- outright rather than risk a protected-call refusal on the open path.
+  -- The player can always click into the box; a click is the client's own
+  -- focus handling, not ours.
+  if combatBlocksPropagation() then
+    return
+  end
   local edit = W.composer
   if type(edit) == "table" then
     call(edit, "SetFocus")
@@ -3211,7 +3224,7 @@ end
 -- focus would still be true when the player re-focused the composer in
 -- combat (the guard forbids turning it back off there) — the same live bug,
 -- one click later. A flag that never becomes true cannot be left stale.
-local function combatBlocksPropagation()
+combatBlocksPropagation = function()
   if type(pkg.InCombat) == "function" then
     if pkg.InCombat() then
       return true
@@ -7189,7 +7202,11 @@ function Win.ToggleNewTarget(show)
   W._newTargetOpen = want and true or false
   if want then
     call(bg, "Show")
-    call(W.newTargetEntry, "SetFocus")
+    -- Same lockdown rule as FocusComposer: the entry opens unfocused in
+    -- combat rather than making a focus call the client may refuse.
+    if not combatBlocksPropagation() then
+      call(W.newTargetEntry, "SetFocus")
+    end
   else
     call(W.newTargetEntry, "ClearFocus")
     call(bg, "Hide")
@@ -7384,12 +7401,66 @@ function Win.InsertLinkIntoComposer(link)
   return true
 end
 
+-- SetItemRef is FrameXML, not a protected API itself — but it is the
+-- client's link dispatcher, and what it triggers (a player link's secure
+-- menu paths, for one) runs under this addon's taint: under combat
+-- lockdown those refusals surface as ADDON_ACTION_BLOCKED, and a pcall
+-- does not stop them. A link clicked in combat is therefore HELD, not
+-- dispatched: the combat watcher's PLAYER_REGEN_ENABLED branch opens it
+-- once lockdown lifts — the B-03 flush pattern. The latest click wins; a
+-- hold older than HELD_LINK_MAX_AGE seconds is dropped instead of popping
+-- open long after the click; a reload drops it with the rest of W.
+-- (Hardening, Dec 30 2026: the live block report that prompted this had
+-- no link click in it — this closes a plausible path, not that report.
+-- Wording per Hark's review of PR #492.)
+local HELD_LINK_MAX_AGE = 10
+
+local function heldLinkNow()
+  local getTime = rawget(_G, "GetTime")
+  if type(getTime) ~= "function" then
+    return nil
+  end
+  local ok, now = pcall(getTime)
+  if ok and type(now) == "number" then
+    return now
+  end
+  return nil
+end
+
+function Win.OpenHeldLink()
+  local held = W._pendingLink
+  W._pendingLink = nil
+  if type(held) ~= "table" or type(held.link) ~= "string" then
+    return false
+  end
+  -- A stale hold is dropped, never opened: the click that asked for it is
+  -- long past. A missing clock reading (either end) treats it as fresh —
+  -- the hold itself is the safety property, not the stamp.
+  local heldAt, now = tonumber(held.at), heldLinkNow()
+  if heldAt ~= nil and now ~= nil and now - heldAt > HELD_LINK_MAX_AGE then
+    return false
+  end
+  local setItemRef = rawget(_G, "SetItemRef")
+  if type(setItemRef) ~= "function" then
+    return false
+  end
+  pcall(setItemRef, held.link, held.text or held.link, held.button or "LeftButton")
+  return true
+end
+
 function Win.HandleHyperlinkClick(link, text, button)
   if type(link) ~= "string" or link == "" then
     return false
   end
   if type(IsShiftKeyDown) == "function" and IsShiftKeyDown() then
     return Win.InsertLinkIntoComposer(link)
+  end
+  -- combatBlocksPropagation() is this file's combat-lockdown test (the
+  -- pkg.InCombat read with the InCombatLockdown fallback).
+  if combatBlocksPropagation() then
+    W._pendingLink = { link = link, text = text or link, button = button or "LeftButton",
+      at = heldLinkNow() }
+    return true
   end
   local setItemRef = rawget(_G, "SetItemRef")
   if type(setItemRef) ~= "function" then
@@ -8327,6 +8398,9 @@ function Win.AttachCombatWatcher()
         if W._secureTargetHidePending == true then
           Win.CloseSecureTarget()
         end
+        -- A hyperlink clicked during lockdown opens now (see
+        -- Win.HandleHyperlinkClick): SetItemRef is permitted again.
+        Win.OpenHeldLink()
         -- B-03: a menu opened IN combat got no secure Target row
         -- (ShowSecureTarget refuses while locked down). Combat is over now
         -- and the menu is still open — build the row out of combat.

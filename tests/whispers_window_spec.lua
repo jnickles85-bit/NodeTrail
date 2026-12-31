@@ -1250,6 +1250,110 @@ do
   check(source:find("SetItemRef", 1, true) ~= nil, "Window.lua uses SetItemRef for link clicks")
 end
 
+-- ── W9d: hyperlinks in combat — the click is held, never dispatched ─────
+-- Hardening (Dec 30 2026, Hark's notes on PR #492): SetItemRef is the
+-- client's link dispatcher; what it triggers runs under addon taint, and
+-- under combat lockdown those refusals print ADDON_ACTION_BLOCKED past a
+-- pcall. So in combat the click is held and the combat watcher's regen
+-- branch dispatches it after combat; a hold older than ~10s is dropped.
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  Win.Show()
+
+  local refs = {}
+  _G.SetItemRef = function(link, text, button)
+    refs[#refs + 1] = { link = link, text = text, button = button }
+  end
+  _G.IsShiftKeyDown = function() return false end
+  local link = "|cff1eff00|Hitem:1001:0:0:0:0:0:0:0|h[Linen Cloth]|h|r"
+  local link2 = "|cff0070dd|Hitem:2002:0:0:0:0:0:0:0|h[Blue Widget]|h|r"
+
+  _G.InCombatLockdown = function() return true end
+  check(Win.HandleHyperlinkClick(link, "[Linen Cloth]", "LeftButton") == true,
+    "W9d. a link click in combat is still handled")
+  check(#refs == 0, "W9d. SetItemRef is never called under combat lockdown")
+  check(type(W._pendingLink) == "table" and W._pendingLink.link == link,
+    "W9d. the clicked link is held for combat end")
+  check(Win.HandleHyperlinkClick(link2, "[Blue Widget]", "LeftButton") == true,
+    "W9d. a second in-combat click is handled")
+  check(W._pendingLink.link == link2, "W9d. the latest click wins the held slot")
+
+  _G.InCombatLockdown = function() return false end
+  check(Win.OpenHeldLink() == true, "W9d. the held link opens when combat ends")
+  check(#refs == 1 and refs[1].link == link2 and refs[1].text == "[Blue Widget]",
+    "W9d. the held link goes through SetItemRef after lockdown")
+  check(W._pendingLink == nil, "W9d. the held slot is cleared once opened")
+  check(Win.OpenHeldLink() == false, "W9d. opening with nothing held is a no-op")
+  check(#refs == 1, "W9d. the no-op opens nothing")
+
+  -- The held link ages out: a click held through a long fight is dropped,
+  -- not popped open minutes later (Hark note 1 on PR #492).
+  local fakeNow = 100
+  _G.GetTime = function() return fakeNow end
+  _G.InCombatLockdown = function() return true end
+  check(Win.HandleHyperlinkClick(link, "[Linen Cloth]", "LeftButton") == true,
+    "W9d. a click is held with the clock running")
+  fakeNow = 111
+  _G.InCombatLockdown = function() return false end
+  check(Win.OpenHeldLink() == false, "W9d. a hold older than 10 seconds is dropped")
+  check(#refs == 1, "W9d. the stale hold never reaches SetItemRef")
+  check(W._pendingLink == nil, "W9d. the stale hold is cleared when dropped")
+  fakeNow = 200
+  _G.InCombatLockdown = function() return true end
+  check(Win.HandleHyperlinkClick(link, "[Linen Cloth]", "LeftButton") == true,
+    "W9d. a fresh click is held again")
+  fakeNow = 205
+  _G.InCombatLockdown = function() return false end
+  check(Win.OpenHeldLink() == true, "W9d. a hold inside 10 seconds still opens")
+  check(#refs == 2 and refs[2].link == link, "W9d. the fresh hold goes through SetItemRef")
+  _G.GetTime = nil
+
+  -- The flush is wired into the combat watcher, not left as dead code:
+  -- the definition plus the PLAYER_REGEN_ENABLED call site.
+  local source = readFile(root .. "/MightiePack/Modules/Whispers/Window.lua") or ""
+  local mentions = 0
+  for _ in source:gmatch("OpenHeldLink") do
+    mentions = mentions + 1
+  end
+  check(mentions >= 2, "W9d. OpenHeldLink is defined and called by the combat watcher")
+
+  _G.InCombatLockdown = nil
+  _G.IsShiftKeyDown = nil
+  _G.SetItemRef = nil
+end
+
+-- ── W9e: focus calls under combat lockdown ────────────────────────────────
+-- The same lockdown rule as W9d, applied to the composer's SetFocus and the
+-- new-target entry's: focus is never urgent (A10 already clears it at
+-- combat start), so in combat the boxes open unfocused instead of making a
+-- call the client may refuse.
+do
+  local world = freshWorld()
+  local Win, rt, W = world.Win, world.rt, world.W
+  Win.Bind(rt)
+  addConversation(world, "wow::WOW::alice", { channel = "WOW", displayName = "Alice" })
+  Win.Show()
+
+  Win.FocusComposer()
+  check(W.composer.focused == true, "W9e. control: the composer focuses out of combat")
+  Win.ClearComposerFocus()
+  check(W.composer.focused ~= true, "W9e. control: clear focus works")
+  Win.ToggleNewTarget(true)
+  check(W.newTargetEntry.focused == true, "W9e. control: the new-target entry focuses out of combat")
+  Win.ToggleNewTarget(false)
+
+  _G.InCombatLockdown = function() return true end
+  Win.FocusComposer()
+  check(W.composer.focused ~= true, "W9e. the composer is not focused under combat lockdown")
+  Win.ToggleNewTarget(true)
+  check(W.newTargetEntry.focused ~= true, "W9e. the new-target entry is not focused under combat lockdown")
+  Win.ToggleNewTarget(false)
+  _G.InCombatLockdown = nil
+end
+
 -- ── W9d: composer focus discipline (A10) ────────────────────────────────────
 do
   local world = freshWorld()
