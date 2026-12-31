@@ -117,6 +117,7 @@ local DENY_PLAIN = unhexList({
   "6a6f686e6e79206a65726b696e73",
   "6d6572636966756c206d696768746965",
   "6d79746869632074726176656c657273",
+  "6d6967687469652064726f6f64",
 })
 -- Whitemane is deliberately NOT on the denylist: it is a realm name.
 local DENY_WORD = { unhex("7374616e6b") }   -- word-boundary: never IsTankRole / specTank

@@ -66,7 +66,7 @@ if failed > 0 then os.exit(1) end
 -- The player, as the client would report them (probed APIs, installed the
 -- way a spec installs any global) — including the client's class-colour
 -- table, with a DRUID entry in array form.
-UnitName = function() return "Mightie Drood" end
+UnitName = function() return "Fiona Fern" end
 UnitLevel = function() return 34 end
 UnitClass = function() return "Druid", "DRUID" end
 RAID_CLASS_COLORS = { DRUID = { 1.0, 0.49, 0.04 } }
@@ -110,7 +110,7 @@ if type(chrome.chipPortrait) == "table" then
   check(tc[1] == 0.75 and tc[2] == 1 and tc[3] == 0 and tc[4] == 0.25,
     "C2: the badge is the DRUID cell of the sheet")
 end
-check(chrome.chipName:GetText() == "Mightie Drood",
+check(chrome.chipName:GetText() == "Fiona Fern",
   "C2: the chip names the player (got " .. tostring(chrome.chipName:GetText()) .. ")")
 check(type(chrome.chipName.fontPath) == "string"
   and chrome.chipName.fontPath:find("EBGaramond%-SemiBold%.ttf$") ~= nil,
@@ -152,7 +152,7 @@ check(not C.Visible(chrome.chipPill), "C4: the pill hides when collapsed")
 check(C.Visible(chrome.chipLine), "C4: the one-line form shows")
 check(C.Visible(chrome.tiles), "C4: the tiles stay shown when collapsed")
 local line = chrome.chipLine:GetText() or ""
-check(line:find("Mightie Drood") ~= nil and line:find("Restoration") ~= nil
+check(line:find("Fiona Fern") ~= nil and line:find("Restoration") ~= nil
   and line:find("Leveling") ~= nil,
   "C4: the line reads name · spec · context (got " .. line .. ")")
 
