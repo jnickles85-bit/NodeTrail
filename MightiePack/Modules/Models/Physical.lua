@@ -326,7 +326,7 @@ P.ENH_SPELL_BASE = {
 -- NOT priced in this component (declared omissions, not measured): Consecration
 -- (Threat.lua carries its measured 0.35 per 8 s cast, but no Ret rotation
 -- share is declared here), Seal of Command / Judgement of Command, and the
--- school words (HolyPower stays priced only on modeled weapons, RET_SP_WORDS).
+-- non-Holy school words (HolyPower is priced across all Retribution slots via wordPricedFor and buildCandDelta).
 P.RET_HS_SP_COEF   = 0.19
 P.RET_HS_SP_LOW    = 0.19
 P.RET_HS_SP_HIGH   = 0.23
@@ -403,8 +403,9 @@ local STAT_STICK_WEAPON_WORDS = {
 local RANGED_STAT_STICK_WORDS = { WeaponDps = true, RangedDps = true, WeaponSpeed = true }
 local RANGED_STAT_STICK_PROFILES = { arms = true, fury = true, rogue = true }
 
--- A7(d) Phase 1B: Holy/Spell Power words priced ONLY for Retribution Paladin
--- modeled weapons (feeds SoR + JoR SP terms).
+-- A7(d) Phase 1B: Holy/Spell Power words used by prepareScorer weapon and
+-- cross-config modes for Retribution Paladin (feeds SoR + JoR SP terms).
+-- HolyPower itself is priced for Retribution across all slots via wordPricedFor.
 local RET_SP_WORDS = {
   SpellPower = true,
   HolyPower = true,
@@ -1647,8 +1648,8 @@ local function buildCandDelta(cand, eq, prof, mode)
   -- Spell component (enhancement via Mental Quickness; ret via Champion of the
   -- Light + the SoR/JoR/Holy Strike spell coefficients): the effective
   -- spell-power move is the generic spell words' move plus the Intellect move
-  -- at spPerInt -- and, on a Ret modeled weapon, HolyPower (the one seam that
-  -- word is priced on). It feeds computeOutput's spell component
+  -- at spPerInt -- and, for Retribution (prof.retSpell), HolyPower across
+  -- all slots (armour, jewellery, and weapons). It feeds computeOutput's spell component
   -- (totals spellPower + dSpellEff), never dAP. Computed below, after the
   -- mode/stat-stick flags are known.
   local dIntRaw = delta(cand, eq, "Intellect")

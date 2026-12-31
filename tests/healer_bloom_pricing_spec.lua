@@ -249,6 +249,77 @@ do
   end
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- G. PRI-01 TOOLTIP HONESTY: Holy Priest discloses unmeasured Spirit regen leg
+-- while keeping spPerSpirit throughput priced; Druid Resto stays untouched.
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local HA = assert(loadfile(root .. "/MightiePack/Modules/Models/HealerAuthority.lua"))("MightiePack", pkg)
+  local HOLY_RAID = { class = "PRIEST", weightsKey = "holy", context = "raid", level = 60, role = "spell", clientRole = "HEALER" }
+  local DRUID_AUTH = { class = "DRUID", weightsKey = "resto", context = "raid", level = 60, role = "spell", clientRole = "HEALER" }
+  local totNil = makeTotals(nil)
+  local totSlope = makeTotals(0.0375)
+
+  -- 1. Holy Priest without measured slope: throughput priced, regen disclosed.
+  local jH = H.judge({ Spirit = 40 }, {}, HOLY_RAID, totNil, { unmeasured = true })
+  check(type(jH) == "table" and jH.margin > 0,
+    "G1. Holy Priest without slope still prices throughput (margin > 0)")
+  check(type(jH) == "table" and jH.spiritRegenUnmeasured == true,
+    "G1. Holy Priest without slope sets j.spiritRegenUnmeasured == true")
+  local _, clauseH, detH = HA.decide({ Spirit = 40 }, {}, HOLY_RAID, totNil, "Shoulder")
+  local aH = type(detH) == "table" and detH.healerAuthority or nil
+  check(type(clauseH) == "string" and clauseH:find("(Spirit regen not measured for healers)", 1, true) ~= nil,
+    "G1. Holy Priest without slope emits '(Spirit regen not measured for healers)' in clause (got "
+      .. tostring(clauseH) .. ")")
+  check(type(aH) == "table" and aH.ignoredNote == "Spirit regen not measured for healers"
+    and #aH.ignored == 0 and aH.spiritRegenUnmeasured == true,
+    "G1. Holy Priest without slope sets ignoredNote, keeps ignored empty, and marks spiritRegenUnmeasured")
+
+  -- 2. Holy Priest WITH measured slope: no regen disclosure.
+  local jHS = H.judge({ Spirit = 40 }, {}, HOLY_RAID, totSlope, { unmeasured = true })
+  check(type(jHS) == "table" and jHS.spiritRegenUnmeasured == nil,
+    "G2. Holy Priest with measured slope has spiritRegenUnmeasured == nil")
+  local _, clauseHS, detHS = HA.decide({ Spirit = 40 }, {}, HOLY_RAID, totSlope, "Shoulder")
+  local aHS = type(detHS) == "table" and detHS.healerAuthority or nil
+  check(type(clauseHS) == "string" and clauseHS:find("Spirit regen", 1, true) == nil,
+    "G2. Holy Priest with measured slope emits no 'Spirit regen' in clause")
+  check(type(aHS) == "table" and aHS.ignoredNote == nil and aHS.spiritRegenUnmeasured == nil,
+    "G2. Holy Priest with measured slope has nil ignoredNote and nil spiritRegenUnmeasured")
+
+  -- 3. Holy Priest on a non-Spirit pair: no regen disclosure.
+  local jHN = H.judge({ Healing = 40 }, {}, HOLY_RAID, totNil, { unmeasured = true })
+  check(type(jHN) == "table" and jHN.spiritRegenUnmeasured == nil,
+    "G3. Holy Priest on non-Spirit pair has spiritRegenUnmeasured == nil")
+  local _, clauseHN, detHN = HA.decide({ Healing = 40 }, {}, HOLY_RAID, totNil, "Shoulder")
+  local aHN = type(detHN) == "table" and detHN.healerAuthority or nil
+  check(type(clauseHN) == "string" and clauseHN:find("Spirit regen", 1, true) == nil,
+    "G3. Holy Priest on non-Spirit pair emits no 'Spirit regen' in clause")
+  check(type(aHN) == "table" and aHN.ignoredNote == nil and aHN.spiritRegenUnmeasured == nil,
+    "G3. Holy Priest on non-Spirit pair has nil ignoredNote and nil spiritRegenUnmeasured")
+
+  -- 4. Druid Resto without measured slope: untouched.
+  local jD = H.judge({ Spirit = 40 }, {}, DRUID_AUTH, totNil, { unmeasured = true })
+  check(type(jD) == "table" and jD.spiritRegenUnmeasured == nil,
+    "G4. Druid Resto without slope keeps spiritRegenUnmeasured == nil")
+  local _, clauseD, detD = HA.decide({ Spirit = 40 }, {}, DRUID_AUTH, totNil, "Shoulder")
+  local aD = type(detD) == "table" and detD.healerAuthority or nil
+  check(type(clauseD) == "string" and clauseD:find("Spirit regen", 1, true) == nil,
+    "G4. Druid Resto without slope emits no 'Spirit regen' in clause")
+  check(type(aD) == "table" and aD.spiritRegenUnmeasured == nil,
+    "G4. Druid Resto without slope keeps detail.spiritRegenUnmeasured == nil")
+
+  -- 5. prepareScorer for Holy Priest without slope.
+  local scH = H.prepareScorer(HOLY_RAID, totNil, { unmeasured = true })
+  check(type(scH) == "table" and scH.spiritUnmeasured == false and scH.spiritRegenUnmeasured == true,
+    "G5. Holy Priest prepareScorer without slope keeps spiritUnmeasured == false and sets spiritRegenUnmeasured == true")
+  local scHS = H.prepareScorer(HOLY_RAID, totSlope, { unmeasured = true })
+  check(type(scHS) == "table" and scHS.spiritUnmeasured == false and scHS.spiritRegenUnmeasured == false,
+    "G5. Holy Priest prepareScorer with slope keeps spiritRegenUnmeasured == false")
+  local scD = H.prepareScorer(DRUID_RAID, totNil, { unmeasured = true })
+  check(type(scD) == "table" and scD.spiritUnmeasured == false and scD.spiritRegenUnmeasured == false,
+    "G5. Druid Resto prepareScorer without slope keeps spiritRegenUnmeasured == false")
+end
+
 if failed == 0 then
   print(string.format("healer_bloom_pricing_spec: %d check(s), 0 failed", checks))
   print("healer_bloom_pricing_spec: ok")

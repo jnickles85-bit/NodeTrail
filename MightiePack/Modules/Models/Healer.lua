@@ -1008,6 +1008,7 @@ function H.prepareScorer(spec, totals, mode)
     -- the word unmeasured off it); a Bloom profile prices Spirit, so it
     -- stays false there even with no regen slope measured.
     spiritUnmeasured = unmeasured and not spiritMeasured and not bloom,
+    spiritRegenUnmeasured = (unmeasured and not spiritMeasured and num(prof.spPerSpirit) and prof.spPerSpirit > 0) == true,
     scoreDelta = scoreDelta,
     evaluateDelta = evaluateDelta,
   }
@@ -1048,6 +1049,8 @@ function H.judge(candStats, eqStats, spec, totals, mode)
   end
 
   local candD = buildCandDelta(cand, eq, mode)
+  local spiritRegenUnmeasured = (candD.dSpirit ~= 0 and effHs.spiritSlope == nil
+    and num(prof.spPerSpirit) and prof.spPerSpirit > 0)
 
   if candD.dSpirit ~= 0 and effHs.spiritSlope == nil and not bloomPriced(prof) then
     if not unmeasured then
@@ -1103,6 +1106,7 @@ function H.judge(candStats, eqStats, spec, totals, mode)
   -- the unmeasured class (HealerAuthority). Without the flag the table is
   -- exactly today's — no `ignored` key.
   if unmeasured then out.ignored = ignored end
+  if spiritRegenUnmeasured then out.spiritRegenUnmeasured = true end
   return out
 end
 

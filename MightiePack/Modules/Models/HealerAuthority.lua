@@ -316,14 +316,18 @@ local function ignoredLabels(list)
   return labels
 end
 
-local function ignoredNote(list)
+local function ignoredNote(list, spiritRegenUnmeasured)
   local labels = ignoredLabels(list)
-  if labels == nil then return nil end
+  if spiritRegenUnmeasured then
+    labels = labels or {}
+    labels[#labels + 1] = "Spirit regen"
+  end
+  if labels == nil or #labels == 0 then return nil end
   return table.concat(labels, ", ") .. " not measured for healers"
 end
 
-local function ignoredTail(list)
-  local note = ignoredNote(list)
+local function ignoredTail(list, spiritRegenUnmeasured)
+  local note = ignoredNote(list, spiritRegenUnmeasured)
   if note == nil then return "" end
   return " (" .. note .. ")"
 end
@@ -449,6 +453,7 @@ function HA.decide(cand, eq, spec, totals, slotWord, tieCtx)
       type(jWhy) == "string" and jWhy or "the healer model refused the pair")
   end
   if type(j.ignored) == "table" then Ignored = j.ignored end
+  local spiritRegenUnmeasured = (j.spiritRegenUnmeasured == true)
   if not num(j.margin) or not num(j.band) then
     return fallback("healing", "no_output",
       "the healer model returned no usable margin")
@@ -496,7 +501,7 @@ function HA.decide(cand, eq, spec, totals, slotWord, tieCtx)
   end
   -- S5 guardrail 2 (no silent judging): every ignored word is named at the END
   -- of the clause, inside the stored reason.
-  clause = clause .. ignoredTail(Ignored)
+  clause = clause .. ignoredTail(Ignored, spiritRegenUnmeasured)
 
   local level = levelOf(spec, totals) or 60
   local bracket = nil
@@ -523,7 +528,8 @@ function HA.decide(cand, eq, spec, totals, slotWord, tieCtx)
       band = j.band,
       bandSource = j.bandSource,
       ignored = Ignored,
-      ignoredNote = ignoredNote(Ignored),
+      ignoredNote = ignoredNote(Ignored, spiritRegenUnmeasured),
+      spiritRegenUnmeasured = spiritRegenUnmeasured or nil,
       judgeState = j.state,
       driving = j.driving,
       confidence = j.confidence,

@@ -1832,8 +1832,9 @@ local openDropdown = nil
 local pendingRearmMenus = setmetatable({}, { __mode = "k" })
 
 local function isKeyboardCombatBlocked()
-  if type(pkg.InCombat) == "function" and pkg.InCombat() then
-    return true
+  if type(pkg.InCombat) == "function" then
+    local ok, inCombat = pcall(pkg.InCombat)
+    if not ok or inCombat then return true end
   end
   local icl = rawget(_G, "InCombatLockdown")
   if type(icl) == "function" then
@@ -1841,6 +1842,12 @@ local function isKeyboardCombatBlocked()
     if not ok or locked then return true end
   end
   return false
+end
+
+local function isMenuShown(m)
+  if type(m) ~= "table" or type(m.IsShown) ~= "function" then return false end
+  local ok, shown = pcall(m.IsShown, m)
+  return ok and shown == true
 end
 
 local function setMenuPropagate(m, flag)
@@ -1853,8 +1860,8 @@ local function setMenuPropagate(m, flag)
     if flag then pendingRearmMenus[m] = true end
     return
   end
-  pcall(m.SetPropagateKeyboardInput, m, flag)
-  if flag then
+  local ok = pcall(m.SetPropagateKeyboardInput, m, flag)
+  if flag and ok then
     pendingRearmMenus[m] = nil
   end
 end
@@ -1869,7 +1876,7 @@ if type(pkg.WatchEvents) == "function" then
         toRearm[#toRearm + 1] = m
       end
       for _, m in ipairs(toRearm) do
-        if pendingRearmMenus[m] then
+        if pendingRearmMenus[m] and not isMenuShown(m) then
           setMenuPropagate(m, true)
         end
       end
