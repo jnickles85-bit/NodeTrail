@@ -574,13 +574,23 @@ check(frameEventCount == #WGood.Ingest.EVENTS and frameEventCount == 27,
   "the event frame registered the 27 ingest events (got " .. frameEventCount .. ")")
 -- M-04a: the Battle.net friend-list change events invalidate the cached
 -- guid -> accountInfo map, so they ride the same ingest frame.
-local hasFriendEvents = false
+-- #486 note 9: BOTH events are asserted explicitly — the old loop's
+-- `hasFriendEvents or eventName == "BN_FRIEND_INFO_CHANGED"` could only
+-- ever prove INFO_CHANGED was present; ACCOUNT_ONLINE could have
+-- vanished from the list and the check still passed.
+local hasInfoChanged, hasAccountOnline = false, false
 for _, eventName in ipairs(WGood.Ingest.EVENTS) do
-  if eventName == "BN_FRIEND_INFO_CHANGED" or eventName == "BN_FRIEND_ACCOUNT_ONLINE" then
-    hasFriendEvents = hasFriendEvents or eventName == "BN_FRIEND_INFO_CHANGED"
+  if eventName == "BN_FRIEND_INFO_CHANGED" then
+    hasInfoChanged = true
+  elseif eventName == "BN_FRIEND_ACCOUNT_ONLINE" then
+    hasAccountOnline = true
   end
 end
-check(hasFriendEvents, "Ingest.EVENTS includes BN_FRIEND_INFO_CHANGED (cache invalidation)")
+check(hasInfoChanged, "Ingest.EVENTS includes BN_FRIEND_INFO_CHANGED (cache invalidation)")
+check(hasAccountOnline, "Ingest.EVENTS includes BN_FRIEND_ACCOUNT_ONLINE (cache invalidation)")
+check(eventFrame.events["BN_FRIEND_INFO_CHANGED"] == true
+  and eventFrame.events["BN_FRIEND_ACCOUNT_ONLINE"] == true,
+  "the ingest frame registered both BN friend events")
 -- WhisperMessenger parity FOUNDATION (Dec 28 2026): the comm channel has its
 -- OWN frame (so a malformed addon message can never trip the chat ingest
 -- failsafe); the chat frame still carries no addon event (A3's old pin, now
