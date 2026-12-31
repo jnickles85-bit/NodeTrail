@@ -316,6 +316,12 @@ do
     "N6: a first name followed by a lowercase word is still a mention")
   check(Mention.Matches("@Alice you there?", "Alice", "Alice Carter") == true,
     "N6: @First followed by a lowercase word is still a mention")
+  check(Mention.Matches("Alice I need a heal", "Alice", "Alice Carter") == true,
+    "N6: a first name followed by the pronoun I is still a mention")
+  check(Mention.Matches("alice I'm here", "Alice", "Alice Carter") == true,
+    "N6: a first name followed by I'm is still a mention")
+  check(Mention.Matches("Alice OMW", "Alice", "Alice Carter") == true,
+    "N6: a first name followed by an all-caps word is still a mention")
   check(Mention.Matches("hi Alicia Carter", "Alice", "Alice Carter") == false,
     "N6: Alicia Carter is not Alice Carter")
   check(Mention.Matches("hi Alice Smythe", "Alice", "Alice Carter") == false,
