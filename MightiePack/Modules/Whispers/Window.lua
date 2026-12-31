@@ -3436,14 +3436,15 @@ function Win.SecureTargetButton()
   if type(W.secureTarget) == "table" then
     return W.secureTarget
   end
-  if inCombatLockdown() or type(W.frame) ~= "table" then
+  local uiParent = rawget(_G, "UIParent")
+  if inCombatLockdown() or type(uiParent) ~= "table" then
     return nil
   end
   local cf = rawget(_G, "CreateFrame")
   if type(cf) ~= "function" then
     return nil
   end
-  local ok, btn = pcall(cf, "Button", "MightiePackWhispersSecureTarget", W.frame,
+  local ok, btn = pcall(cf, "Button", "MightiePackWhispersSecureTarget", uiParent,
     "SecureActionButtonTemplate")
   if not ok or type(btn) ~= "table" then
     return nil
@@ -3517,6 +3518,18 @@ function Win.ShowSecureTarget(key)
   end
   local name = contact.name
   if type(name) ~= "string" or name == "" then return nil end
+  -- Validate UIParent and menu coordinates BEFORE creating/mutating the
+  -- protected button (no macrotext, strata, or level writes on a fail-closed
+  -- path). Anchor in UIParent space, never to the unprotected menu frame
+  -- (N31-C1).
+  local uiParent = rawget(_G, "UIParent")
+  local okL, left = call(menu, "GetLeft")
+  local okB, bottom = call(menu, "GetBottom")
+  if type(uiParent) ~= "table"
+    or not (okL and isFiniteNumber(left) and okB and isFiniteNumber(bottom)) then
+    Win.CloseSecureTarget()
+    return nil
+  end
   local btn = Win.SecureTargetButton()
   if type(btn) ~= "table" then return nil end
   if not pcall(btn.SetAttribute, btn, "macrotext", "/targetexact " .. name) then
@@ -3540,8 +3553,19 @@ function Win.ShowSecureTarget(key)
       call(btn, "SetFrameLevel", menuLvl + 1)
     end
   end
+  local okPL, parentLeft = call(uiParent, "GetLeft")
+  local okPB, parentBottom = call(uiParent, "GetBottom")
+  parentLeft = (okPL and isFiniteNumber(parentLeft)) and parentLeft or 0
+  parentBottom = (okPB and isFiniteNumber(parentBottom)) and parentBottom or 0
+  local okMS, menuScale = call(menu, "GetEffectiveScale")
+  local okPS, parentScale = call(uiParent, "GetEffectiveScale")
+  menuScale = (okMS and isFiniteNumber(menuScale) and menuScale > 0) and menuScale or 1
+  parentScale = (okPS and isFiniteNumber(parentScale) and parentScale > 0) and parentScale or 1
+  local scaleRatio = menuScale / parentScale
+  local x = left * scaleRatio - parentLeft
+  local y = (bottom - 4) * scaleRatio - parentBottom
   call(btn, "ClearAllPoints")
-  call(btn, "SetPoint", "TOPLEFT", menu, "BOTTOMLEFT", 0, -4)
+  call(btn, "SetPoint", "TOPLEFT", uiParent, "BOTTOMLEFT", x, y)
   call(btn, "Show")
   W._secureTargetKey = key
   return btn
@@ -3557,6 +3581,7 @@ function Win.CloseSecureTarget()
     W._secureTargetHidePending = true
     return false
   end
+  call(btn, "ClearAllPoints")
   -- Clear the pending flag only when the Hide actually lands: a failed Hide
   -- must leave the flag set so a later flush retries instead of stranding
   -- the row with no pending marker.
