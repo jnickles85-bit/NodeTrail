@@ -270,42 +270,35 @@ do
   local mp = T.judge(mantlePure, {}, l48Spec, l48Totals)
   local mr = T.judge(mantleReal, {}, l48Spec, l48Totals)
   local cr = T.judge(capeReal, {}, l48Spec, l48Totals)
-  -- t_0acffaae re-pin (paladin target-avoidance channel / Expertise priced):
-  -- the paladin melee terms now roll the shared declared target dodge/parry
-  -- table, so every melee-moving margin and band moves (Phase 1B anchors were
-  -- 0.002970907785/0.000576140857, -0.004609548091/0.000669874537,
-  -- -0.001798770474/0.000302104610).
-  check(type(mp) == "table" and near(mp.margin, 0.002704750162, 1e-9)
-    and near(mp.band, 0.000524949694, 1e-9) and mp.state == "neu"
+  -- B3-08 + C1-9 re-pin (RF 1.80x all threat + Shieldsworn 6s HS + free HS proc).
+  check(type(mp) == "table" and near(mp.margin, 0.002976281456, 1e-9)
+    and near(mp.band, 0.000578734637, 1e-9) and mp.state == "neu"
     and mp.driving == "white swings" and mp.kit == "prot_paladin",
-    "B. paladin mantlePure anchor matches t_0acffaae (margin/band/state/driving)")
-  check(type(mr) == "table" and near(mr.margin, -0.004994472072, 1e-9)
-    and near(mr.band, 0.000628944450, 1e-9) and mr.state == "neg"
+    "B. paladin mantlePure anchor matches B3-08+C1-9 (margin/band/state/driving)")
+  check(type(mr) == "table" and near(mr.margin, -0.003330515603, 1e-9)
+    and near(mr.band, 0.000660563926, 1e-9) and mr.state == "neg"
     and mr.driving == "Consecration",
-    "B. paladin mantleReal anchor matches t_0acffaae")
-  check(type(cr) == "table" and near(cr.margin, -0.001986646286, 1e-9)
-    and near(cr.band, 0.000287799972, 1e-9) and cr.state == "neg"
-    and cr.driving == "Consecration",
-    "B. paladin capeReal anchor matches t_0acffaae")
+    "B. paladin mantleReal anchor matches B3-08+C1-9")
+  check(type(cr) == "table" and near(cr.margin, -0.001240893648, 1e-9)
+    and near(cr.band, 0.000299289613, 1e-9) and cr.state == "neg"
+    and cr.driving == "white swings",
+    "B. paladin capeReal anchor matches B3-08+C1-9")
 end
 
--- 2-arg weightTable pins (re-pinned for Phase 1B: Hammer removal + Holy Strike normalization).
+-- 2-arg weightTable pins (re-pinned for B3-08 + C1-9).
 do
   local t = T.weightTable("45-49")
   check(type(t) == "table" and t.stamp == T.STAMP and t.unit == T.UNIT,
     "B. 2-arg weightTable still returns the paladin table")
   local r = t.contexts.dungeon
-  -- t_0acffaae re-pin: the target-avoidance channel lowers the melee
-  -- denominator (weights were 0.001003664805 / 0.000833375634 /
-  -- 0.000657336792 / 0.002266083999 and 60 SP 0.000766412269).
-  check(near(r.SpellPower, 0.001014746424, 5e-12)
-    and near(r.Hit, 0.000915302446, 5e-12)
-    and near(r.Strength, 0.000599186615, 5e-12)
-    and near(r.BlockChance, 0.002415237224, 5e-12),
-    "B. paladin 45-49 dungeon weight pins match t_0acffaae")
+  check(near(r.SpellPower, 0.000841499121, 5e-12)
+    and near(r.Hit, 0.000874085563, 5e-12)
+    and near(r.Strength, 0.000748533675, 5e-12)
+    and near(r.BlockChance, 0.001843928303, 5e-12),
+    "B. paladin 45-49 dungeon weight pins match B3-08+C1-9")
   local r60 = T.weightTable("60").contexts.dungeon
-  check(near(r60.SpellPower, 0.000773395873, 5e-12),
-    "B. paladin 60 dungeon SpellPower pin matches t_0acffaae")
+  check(near(r60.SpellPower, 0.000651008317, 5e-12),
+    "B. paladin 60 dungeon SpellPower pin matches B3-08+C1-9")
 end
 
 -- The warrior sheet (built in t_1ea9c8f2) is untouched by this build.
@@ -314,8 +307,8 @@ do
   for _ in pairs(T.WARRIOR_SHEETS) do wCount = wCount + 1 end
   check(wCount == 13 and T.WARRIOR_STAMP ~= nil
     and T.WARRIOR_STAMP.measuredByOwner == false
-    and #(T.WARRIOR_STAMP.pendingMeasurement or {}) == 8,
-    "B. T.WARRIOR_SHEETS (13) and T.WARRIOR_STAMP are unchanged")
+    and #(T.WARRIOR_STAMP.pendingMeasurement or {}) == 9,
+    "B. T.WARRIOR_SHEETS (13) and T.WARRIOR_STAMP carry B3-05 pendingMeasurement (9)")
   local wsnap48 = {
     strength = 170.0, agility = 75.0, attackPower = 340.0,
     weaponDps = 50.0 * (48 / 60.0), weaponSpeed = 2.0,
@@ -333,8 +326,8 @@ do
   check(type(t) == "table" and t.kit == "prot_warrior"
     and type(t.contexts.dungeon.Block) == "number",
     "B. warrior weightTable branch unchanged")
-  check(#T.perturbationNames("45-49", "dungeon", wspec) == 54,
-    "B. warrior perturbationNames branch unchanged (54 names)")
+  check(#T.perturbationNames("45-49", "dungeon", wspec) == 56,
+    "B. warrior perturbationNames branch updated (56 names, B3-05/C1-8)")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -380,7 +373,13 @@ for _, b in ipairs(T.BRACKETS) do
       and type(tal.leaderOfThePack) == "number" and type(tal.primalBite) == "number"
       and type(tal.naturalInstinct) == "number" and type(tal.rendAndTear) == "number",
       "C. " .. b.key .. " talentProfile is the §4.2 row")
-    check(tal.naturalist == 0, "C. " .. b.key .. " naturalist 0 (recorded, not modelled)")
+    if b.key == "60" then
+      check(tal.naturalist == 5 and tal.genesis == 5,
+        "C. 60 naturalist 5, genesis 5 (Archon 9/32/10, C1-6)")
+    else
+      check(tal.naturalist == 0 and tal.genesis == 0,
+        "C. " .. b.key .. " naturalist 0, genesis 0 (sub-60)")
+    end
     local ref = sh.reference
     local allNum = type(ref) == "table"
     if allNum then
@@ -534,7 +533,7 @@ do
     { "25-29", 256.6, 230.3, 205.3 }, { "30-34", 320.1, 287.4, 256.3 },
     { "35-39", 373.5, 335.4, 299.3 }, { "40-44", 645.9, 581.8, 524.3 },
     { "45-49", 719.3, 648.0, 583.9 }, { "50-54", 792.7, 714.1, 643.4 },
-    { "55-59", 866.1, 780.2, 703.0 }, { "60", 880.8, 793.4, 714.9 },
+    { "55-59", 866.1, 780.2, 703.0 }, { "60", 978.5, 881.5, 794.3 },
   }
   local ZD = { dStr = 0, dAgi = 0, dAP = 0, dHitRating = 0, dCritRating = 0, dExp = 0 }
   for _, row in ipairs(TPS) do
@@ -652,13 +651,13 @@ end
 -- The §8.2 weight table agreement (per +1 tooltip point, %).
 do
   local TABLE = {
-    { "Strength", 0.1224, 0.1219, 0.1208, 0.1000, 0.0996, 0.0987 },
-    { "Agility", 0.0593, 0.0592, 0.0590, 0.0484, 0.0484, 0.0482 },
-    { "AttackPower", 0.0612, 0.0610, 0.0604, 0.0500, 0.0498, 0.0493 },
-    { "FeralAttackPower", 0.0612, 0.0610, 0.0604, 0.0500, 0.0498, 0.0493 },
+    { "Strength", 0.1224, 0.1219, 0.1208, 0.0990, 0.0986, 0.0977 },
+    { "Agility", 0.0593, 0.0592, 0.0590, 0.0480, 0.0479, 0.0477 },
+    { "AttackPower", 0.0612, 0.0610, 0.0604, 0.0495, 0.0493, 0.0489 },
+    { "FeralAttackPower", 0.0612, 0.0610, 0.0604, 0.0495, 0.0493, 0.0489 },
     { "Hit", 0.1240, 0.1377, 0.1528, 0.1240, 0.1377, 0.1528 },
-    { "Crit", 0.0692, 0.0691, 0.0688, 0.0692, 0.0691, 0.0688 },
-    { "Expertise", 2.4678, 2.7395, 3.0403, 2.4678, 2.7395, 3.0403 },
+    { "Crit", 0.0692, 0.0691, 0.0688, 0.0685, 0.0684, 0.0681 },
+    { "Expertise", 2.4678, 2.7395, 3.0403, 2.4712, 2.7434, 3.0443 },
   }
   local w48 = T.weightTable("45-49", bearSpec)
   local w60 = T.weightTable("60", bearSpec)
@@ -675,8 +674,8 @@ do
   check(near(w48.contexts.leveling.Strength, 0.001224062254, 5e-12)
     and near(w48.contexts.dungeon.Hit, 0.001377084606, 5e-12)
     and near(w48.contexts.raid.Expertise, 0.030403110773, 5e-12)
-    and near(w60.contexts.dungeon.Agility, 0.000483504736, 5e-12)
-    and near(w60.contexts.raid.Crit, 0.000688229046, 5e-12),
+    and near(w60.contexts.dungeon.Agility, 0.000478733970, 5e-12)
+    and near(w60.contexts.raid.Crit, 0.000681370198, 5e-12),
     "D. §8.2 weight pins (45-49 leveling Strength, dungeon Hit, raid Expertise, 60 dungeon Agility, 60 raid Crit)")
 end
 
@@ -711,7 +710,7 @@ local ANCHORS = {
       { "L48", "leveling", 0.0183609338, 0.0013719365, 1.84, 0.14 },
       { "L48", "dungeon",  0.0182900631, 0.0013912783, 1.83, 0.14 },
       { "L48", "raid",     0.0181263336, 0.0014411268, 1.81, 0.14 },
-      { "L60", "dungeon",  0.0149368849, 0.0011362106, 1.49, 0.11 },
+      { "L60", "dungeon",  0.0147895019, 0.0011527959, 1.48, 0.12 },
     } },
   { id = "A2", name = "+12 Str, +10 Sta vs +8 Agi, +10 Sta",
     cand = { Strength = 12, Stamina = 10 }, eq = { Agility = 8, Stamina = 10 },
@@ -720,7 +719,7 @@ local ANCHORS = {
       { "L48", "leveling", 0.0098635670, 0.0020679343, 0.99, 0.21 },
       { "L48", "dungeon",  0.0098162379, 0.0020639197, 0.98, 0.21 },
       { "L48", "raid",     0.0097030534, 0.0020562915, 0.97, 0.21 },
-      { "L60", "dungeon",  0.0080284882, 0.0008460018, 0.80, 0.08 },
+      { "L60", "dungeon",  0.0079492707, 0.0009165724, 0.79, 0.09 },
     } },
   { id = "A3", name = "+25 Attack Power vs +12 Sta, +4 Agi",
     cand = { AttackPower = 25 }, eq = { Stamina = 12, Agility = 4 },
@@ -729,7 +728,7 @@ local ANCHORS = {
       { "L48", "leveling", 0.0128865267, 0.0010800668, 1.29, 0.11 },
       { "L48", "dungeon",  0.0128321580, 0.0010950420, 1.28, 0.11 },
       { "L48", "raid",     0.0127046310, 0.0011340361, 1.27, 0.11 },
-      { "L60", "dungeon",  0.0104857904, 0.0008947555, 1.05, 0.09 },
+      { "L60", "dungeon",  0.0103823266, 0.0009056081, 1.04, 0.09 },
     } },
   { id = "A4", name = "+10 Hit Rating vs +8 Agility", cand = { Hit = 10 }, eq = { Agility = 8 },
     state = "pos", driving = "Primal Bite", erratumBand = false,
@@ -737,8 +736,8 @@ local ANCHORS = {
       { "L48", "leveling", 0.0076001406, 0.0020592012, 0.76, 0.21 },
       { "L48", "dungeon",  0.0089685655, 0.0020581202, 0.90, 0.21 },
       { "L48", "raid",     0.0104903235, 0.0020538979, 1.05, 0.21 },
-      { "L60", "dungeon",  0.0098489836, 0.0010950628, 0.98, 0.11 },
-      { "L60", "raid",     0.0113689354, 0.0016416597, 1.14, 0.16 },
+      { "L60", "dungeon",  0.0098994922, 0.0010972155, 0.99, 0.11 },
+      { "L60", "raid",     0.0114195207, 0.0016447022, 1.14, 0.16 },
     } },
   { id = "A5", name = "+10 Crit Rating vs +8 Stamina", cand = { Crit = 10 }, eq = { Stamina = 8 },
     state = "pos", driving = "Primal Bite", erratumBand = true,
@@ -746,7 +745,7 @@ local ANCHORS = {
       { "L48", "leveling", 0.0069204225, 0.0008921262, 0.69, 0.08 },
       { "L48", "dungeon",  0.0069072105, 0.0008977376, 0.69, 0.08 },
       { "L48", "raid",     0.0068822905, 0.0009141066, 0.69, 0.08 },
-      { "L60", "dungeon",  0.0069072105, 0.0008977376, 0.69, 0.08 },
+      { "L60", "dungeon",  0.0068390567, 0.0009773952, 0.68, 0.10 },
     } },
   { id = "A6", name = "+12 Agility vs +8 Stamina", cand = { Agility = 12 }, eq = { Stamina = 8 },
     state = "pos", driving = "Primal Bite", erratumBand = false,
@@ -754,7 +753,7 @@ local ANCHORS = {
       { "L48", "leveling", 0.0071181488, 0.0030506352, 0.71, 0.31 },
       { "L48", "dungeon",  0.0071045594, 0.0030448112, 0.71, 0.30 },
       { "L48", "raid",     0.0070789273, 0.0030338260, 0.71, 0.30 },
-      { "L60", "dungeon",  0.0058020568, 0.0007540995, 0.58, 0.07 },
+      { "L60", "dungeon",  0.0057448076, 0.0008210120, 0.57, 0.08 },
     } },
   { id = "A7", name = "+8 Defense vs +10 Stamina", cand = { Defense = 8 }, eq = { Stamina = 10 },
     state = "neu", driving = "none", erratumBand = false,
@@ -770,7 +769,7 @@ local ANCHORS = {
       { "L48", "leveling", -0.0047454325, 0.0020337568, -0.47, 0.20 },
       { "L48", "dungeon",  -0.0047363729, 0.0020298741, -0.47, 0.20 },
       { "L48", "raid",     -0.0047192849, 0.0020225507, -0.47, 0.20 },
-      { "L60", "dungeon",  -0.0038680379, 0.0005027330, -0.39, 0.05 },
+      { "L60", "dungeon",  -0.0038298718, 0.0005473413, -0.38, 0.05 },
     } },
   { id = "A9", name = "+5 Block vs +5 Stamina", cand = { Block = 5 }, eq = { Stamina = 5 },
     state = "neu", driving = "none", erratumBand = false,
@@ -795,7 +794,7 @@ local ANCHORS = {
       { "L48", "leveling", -0.0047454325, 0.0020337568, -0.47, 0.20 },
       { "L48", "dungeon",  -0.0047363729, 0.0020298741, -0.47, 0.20 },
       { "L48", "raid",     -0.0047192849, 0.0020225507, -0.47, 0.20 },
-      { "L60", "dungeon",  -0.0038680379, 0.0005027330, -0.39, 0.05 },
+      { "L60", "dungeon",  -0.0038298718, 0.0005473413, -0.38, 0.05 },
     } },
   { id = "A12", name = "+20 Dodge vs +12 Stamina", cand = { Dodge = 20 }, eq = { Stamina = 12 },
     state = "neu", driving = "none", erratumBand = false,
@@ -1148,16 +1147,17 @@ do
   check(S.state == "formula-derived from a declared sheet", "H. stamp state is declared")
   check(S.verified == false, "H. stamp verified false")
   check(S.unverified == true, "H. stamp unverified true")
-  check(S.measuredByOwner == false, "H. stamp measuredByOwner false")
-  check(type(S.measuredCells) == "table" and #S.measuredCells == 0,
-    "H. stamp measuredCells is empty")
-  check(join(S.pendingMeasurement or {}) == table.concat({
+  check(S.measuredByOwner == true, "H. stamp measuredByOwner true (B3-30)")
+  check(join(S.measuredCells or {}) == table.concat({
     "bear_form.threatMult", "maul.threatMult", "lacerate.hitMult", "lacerate.bleedMult",
-    "primal_bite.threatMult", "faerie_fire.flat", "lacerate.directHitWeaponShare",
+    "primal_bite.threatMult",
+  }, ","), "H. stamp measuredCells is the 5 verified patch-note multipliers (B3-30)")
+  check(join(S.pendingMeasurement or {}) == table.concat({
+    "faerie_fire.flat", "lacerate.directHitWeaponShare",
     "swipe.threatMult", "swipe.apCoef", "demoralizing_roar.rankLadder", "target avoidance",
     "expertise-rating conversion",
-  }, ","), "H. stamp pendingMeasurement is the 12 declared names")
-  check(#(S.pendingMeasurement or {}) == 12, "H. 12 pendingMeasurement names")
+  }, ","), "H. stamp pendingMeasurement is the 7 remaining names (B3-30)")
+  check(#(S.pendingMeasurement or {}) == 7, "H. 7 pendingMeasurement names (B3-30)")
   check(type(S.declaredCells) == "table" and #S.declaredCells > 0,
     "H. stamp declaredCells non-empty")
   check(type(S.source) == "string" and S.source:find("no bear live read", 1, true) ~= nil
@@ -1171,8 +1171,8 @@ do
     and #T.STAMP.measuredCells == 5,
     "H. T.STAMP (paladin) is unchanged and distinct")
   check(T.WARRIOR_STAMP ~= T.BEAR_STAMP and T.WARRIOR_STAMP.measuredByOwner == false
-    and #T.WARRIOR_STAMP.pendingMeasurement == 8,
-    "H. T.WARRIOR_STAMP is unchanged and distinct")
+    and #T.WARRIOR_STAMP.pendingMeasurement == 9,
+    "H. T.WARRIOR_STAMP is distinct and carries 9 pendingMeasurement names (B3-05)")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════

@@ -624,24 +624,26 @@ do
   -- t_0acffaae re-pin: the paladin target-avoidance channel moved the threat
   -- column (leveling 1.061/0.075 -> 1.063/0.071, dungeon 1.056/0.076 ->
   -- 1.059/0.069, raid 1.050/0.077 -> 1.053/0.067; raid clause +1.0% -> +1.1%).
+  -- B3-08 + C1-9 re-pin (RF 1.80x all threat + Shieldsworn 6s HS + free HS proc):
+  -- threat column 1.063/0.071 -> 0.902/0.061, 1.059/0.069 -> 0.900/0.059, 1.053/0.067 -> 0.896/0.057.
   local EXPECT = {
     leveling = {
-      fwd = "survival +2.0% · damage/threat +1.1%" .. OWNER_TAIL,
-      rev = "net loss (survival -2.0% · damage/threat -1.1%)" .. OWNER_TAIL,
-      s = 2.040, sb = 0.367, t = 1.063, tb = 0.071,
-      rs = -2.011, rsb = 0.340, rt = -1.065, rtb = 0.071,
+      fwd = "survival +2.0% · damage/threat +0.9%" .. OWNER_TAIL,
+      rev = "net loss (survival -2.0% · damage/threat -0.9%)" .. OWNER_TAIL,
+      s = 2.040, sb = 0.367, t = 0.902, tb = 0.061,
+      rs = -2.011, rsb = 0.340, rt = -0.904, rtb = 0.061,
     },
     dungeon = {
-      fwd = "survival +1.6% · threat +1.1%" .. OWNER_TAIL,
-      rev = "net loss (survival -1.6% · threat -1.1%)" .. OWNER_TAIL,
-      s = 1.570, sb = 0.088, t = 1.059, tb = 0.069,
-      rs = -1.564, rsb = 0.084, rt = -1.061, rtb = 0.069,
+      fwd = "survival +1.6% · threat +0.9%" .. OWNER_TAIL,
+      rev = "net loss (survival -1.6% · threat -0.9%)" .. OWNER_TAIL,
+      s = 1.570, sb = 0.088, t = 0.900, tb = 0.059,
+      rs = -1.564, rsb = 0.084, rt = -0.901, rtb = 0.059,
     },
     raid = {
-      fwd = "survival +1.4% · threat +1.1%" .. OWNER_TAIL,
-      rev = "net loss (survival -1.4% · threat -1.1%)" .. OWNER_TAIL,
-      s = 1.414, sb = 0.026, t = 1.053, tb = 0.067,
-      rs = -1.413, rsb = 0.025, rt = -1.055, rtb = 0.067,
+      fwd = "survival +1.4% · threat +0.9%" .. OWNER_TAIL,
+      rev = "net loss (survival -1.4% · threat -0.9%)" .. OWNER_TAIL,
+      s = 1.414, sb = 0.026, t = 0.896, tb = 0.057,
+      rs = -1.413, rsb = 0.025, rt = -0.897, rtb = 0.057,
     },
   }
   local POSTURES = { "survival-first", "balanced", "threat-first" }
@@ -693,7 +695,7 @@ do
   -- The full tooltip line, leveling, Wall vs Prophet.
   local tok, clause = TA.decide(WALL, PROPHET, specFor("leveling", 49, "balanced"), ownerTotals(false), "off hand")
   local line = tooltipHead(tok, clause)
-  check(line == "Upgrade — survival +2.0% · damage/threat +1.1% (Spirit, MP5 not measured for tanks)",
+  check(line == "Upgrade — survival +2.0% · damage/threat +0.9% (Spirit, MP5 not measured for tanks)",
     "D. the owner's leveling line: " .. tostring(line))
   check(endsWith(line, OWNER_TAIL), "D. the tooltip line ends with the tail")
 
@@ -924,7 +926,7 @@ do
   -- auto-corrects), so ignored = {} and there is NO tail.
   do
     local tok, clause, det, fb = TA.decide({ Expertise = 5 }, {}, specFor("dungeon", 48, "balanced"), totalsAt(48), "Shoulder")
-    check(tok == "NOT_UPGRADE" and clause == "about even (survival +0.0% · threat +5.9%)" and fb == nil,
+    check(tok == "NOT_UPGRADE" and clause == "about even (survival +0.0% · threat +6.5%)" and fb == nil,
       "H. Expertise L48: the authority answers (priced), no fallback (got " .. fmt(tok, clause) .. ")")
     local a = type(det) == "table" and det.tankAuthority
     check(type(a) == "table" and type(a.ignored) == "table" and #a.ignored == 0
@@ -1211,7 +1213,7 @@ do
 
   -- 1. upgrade, survival positive, threat positive (the owner's pair, leveling)
   local t1, c1 = TA.decide(WALL, PROPHET, specFor("leveling", 49, "balanced"), ownerTotals(false), "off hand")
-  check(lineOf(t1, c1) == "Upgrade — survival +2.0% · damage/threat +1.1% (Spirit, MP5 not measured for tanks)",
+  check(lineOf(t1, c1) == "Upgrade — survival +2.0% · damage/threat +0.9% (Spirit, MP5 not measured for tanks)",
     "K. row 1 (upgrade, survival+, threat+): " .. tostring(lineOf(t1, c1)))
   withTailRows[#withTailRows + 1] = c1
 
@@ -1225,7 +1227,7 @@ do
   -- 3. upgrade, survival-first with a decisive threat loss (costs)
   local t3, c3 = TA.decide({ Stamina = 15, Intellect = 5 }, { SpellDamage = 20 },
     specFor("dungeon", 48, "survival-first"), T48, "Shoulder")
-  check(lineOf(t3, c3) == "Upgrade — survival +7.4% · costs threat (-2.0%)",
+  check(lineOf(t3, c3) == "Upgrade — survival +7.4% · costs threat (-1.7%)",
     "K. row 3 (upgrade, survival-first costs threat): " .. tostring(lineOf(t3, c3)))
   noTailRows[#noTailRows + 1] = c3
 
@@ -1243,13 +1245,13 @@ do
   check(g5.upgrade == true and g5.reason == "Upgrade — survival +7.3% · threat +1.0%",
     "K. row 5: the gate's threat-first sPos arm emits row 1's clause (got " .. tostring(g5.reason) .. ")")
   local t5, c5 = TA.decide(WALL, PROPHET, specFor("leveling", 49, "threat-first"), ownerTotals(false), "off hand")
-  check(lineOf(t5, c5) == "Upgrade — survival +2.0% · damage/threat +1.1% (Spirit, MP5 not measured for tanks)",
+  check(lineOf(t5, c5) == "Upgrade — survival +2.0% · damage/threat +0.9% (Spirit, MP5 not measured for tanks)",
     "K. row 5 (owner pair under threat-first): row 1 clause + tail")
   withTailRows[#withTailRows + 1] = c5
 
   -- 6. not upgrade, better on survival, costs threat
   local t6, c6 = TA.decide({ Stamina = 15, Intellect = 5 }, { SpellDamage = 20 }, spec, T48, "Shoulder")
-  check(lineOf(t6, c6) == "Not an upgrade — better on survival (+7.4%), costs threat (-2.0%)",
+  check(lineOf(t6, c6) == "Not an upgrade — better on survival (+7.4%), costs threat (-1.7%)",
     "K. row 6 (not upgrade, better on survival, costs threat): " .. tostring(lineOf(t6, c6)))
   noTailRows[#noTailRows + 1] = c6
 
@@ -1261,7 +1263,7 @@ do
 
   -- 8. not upgrade, net loss (the owner's pair, reverse)
   local t8, c8 = TA.decide(PROPHET, WALL, specFor("leveling", 49, "balanced"), ownerTotals(false), "off hand")
-  check(lineOf(t8, c8) == "Not an upgrade — net loss (survival -2.0% · damage/threat -1.1%) (Spirit, MP5 not measured for tanks)",
+  check(lineOf(t8, c8) == "Not an upgrade — net loss (survival -2.0% · damage/threat -0.9%) (Spirit, MP5 not measured for tanks)",
     "K. row 8 (not upgrade, net loss): " .. tostring(lineOf(t8, c8)))
   withTailRows[#withTailRows + 1] = c8
 
@@ -1286,7 +1288,7 @@ do
   withTailRows[#withTailRows + 1] = c2s
   local t3s, c3s = TA.decide({ Stamina = 15, Spirit = 5 }, { SpellDamage = 20 },
     specFor("dungeon", 48, "survival-first"), T48, "Shoulder")
-  check(lineOf(t3s, c3s) == "Upgrade — survival +7.4% · costs threat (-2.0%) (Spirit not measured for tanks)",
+  check(lineOf(t3s, c3s) == "Upgrade — survival +7.4% · costs threat (-1.7%) (Spirit not measured for tanks)",
     "K. row 3t (upgrade, survival-first costs threat, tail): " .. tostring(lineOf(t3s, c3s)))
   withTailRows[#withTailRows + 1] = c3s
   local t4s, c4s = TA.decide({ Hit = 10, Spirit = 5 }, {}, specFor("dungeon", 48, "threat-first"), T48, "Shoulder")
@@ -1294,7 +1296,7 @@ do
     "K. row 4t (threat-first promotion, tail): " .. tostring(lineOf(t4s, c4s)))
   withTailRows[#withTailRows + 1] = c4s
   local t6s, c6s = TA.decide({ Stamina = 15, Spirit = 5 }, { SpellDamage = 20 }, spec, T48, "Shoulder")
-  check(lineOf(t6s, c6s) == "Not an upgrade — better on survival (+7.4%), costs threat (-2.0%) (Spirit not measured for tanks)",
+  check(lineOf(t6s, c6s) == "Not an upgrade — better on survival (+7.4%), costs threat (-1.7%) (Spirit not measured for tanks)",
     "K. row 6t (not upgrade, better on survival, costs threat, tail): " .. tostring(lineOf(t6s, c6s)))
   withTailRows[#withTailRows + 1] = c6s
   local t7s, c7s = TA.decide({ Hit = 10, Spirit = 5 }, { Stamina = 10 }, specFor("dungeon", 48, "threat-first"), T48, "Shoulder")
@@ -1440,7 +1442,7 @@ do
     "M. Crit-only: NOT_UPGRADE | about even (survival +0.0% · threat +0.5%) (got " .. fmt(tokC, clauseC) .. ")")
   noTail(clauseC, "Crit-only")
   local aC = type(detC) == "table" and detC.tankAuthority
-  check(type(aC) == "table" and near(aC.threat.margin * 100, 0.56, 0.05)
+  check(type(aC) == "table" and near(aC.threat.margin * 100, 0.4914, 0.05)
       and aC.threat.pricedMove == true and #aC.ignored == 0 and aC.ignoredNote == nil,
     "M. Crit-only: threat moves, ignored {}, ignoredNote nil")
 
@@ -1456,7 +1458,7 @@ do
   -- 4. The owner pair's tail: Intellect dropped, Spirit and MP5 remain.
   local tokO, clauseO, detO = TA.decide(WALL, PROPHET, specFor("leveling", 49, "balanced"), ownerTotals(false), "off hand")
   check(tokO == "UPGRADE"
-      and clauseO == "survival +2.0% · damage/threat +1.1% (Spirit, MP5 not measured for tanks)",
+      and clauseO == "survival +2.0% · damage/threat +0.9% (Spirit, MP5 not measured for tanks)",
     "M. owner pair: the shield anchor tail is (Spirit, MP5 not measured for tanks) (got " .. fmt(tokO, clauseO) .. ")")
   hasTail(clauseO, " (Spirit, MP5 not measured for tanks)", "owner pair")
   local aO = type(detO) == "table" and detO.tankAuthority

@@ -123,13 +123,13 @@ do
   check(type(t) == "table" and t.refused.Expertise == nil and t.zero.Expertise == nil,
     "A. weightTable(45-49): Expertise is neither refused nor declared zero")
   local r = t.contexts.dungeon
-  check(near(r.Expertise, 0.011917811141, 5e-12),
-    "A. 45-49 dungeon Expertise weight is +1.1917% of reference TPS per point (got "
+  check(near(r.Expertise, 0.013124052333, 5e-12),
+    "A. 45-49 dungeon Expertise weight is +1.3124% of reference TPS per point (got "
       .. tostring(r.Expertise) .. ")")
-  check(near(t.contexts.leveling.Expertise, 0.011219724494, 5e-12)
-    and near(t.contexts.raid.Expertise, 0.012567519960, 5e-12),
+  check(near(t.contexts.leveling.Expertise, 0.012367512188, 5e-12)
+    and near(t.contexts.raid.Expertise, 0.013818401865, 5e-12),
     "A. 45-49 leveling / raid Expertise weights pinned")
-  check(near(T.weightTable("60").contexts.dungeon.Expertise, 0.011081197077, 5e-12),
+  check(near(T.weightTable("60").contexts.dungeon.Expertise, 0.012610431714, 5e-12),
     "A. 60 dungeon Expertise weight pinned")
 end
 
@@ -142,8 +142,8 @@ do
     "B. judge({Expertise=1}) returns a verdict, not a refusal (got " .. tostring(why)
       .. " / " .. tostring(cause) .. ")")
   if type(v) == "table" then
-    check(near(v.margin, 0.011759783314, 1e-9),
-      string.format("B. 45-49 dungeon +1%% Expertise margin is +1.17598%% (got %.12f)", v.margin))
+    check(near(v.margin, 0.012940354155, 1e-9),
+      string.format("B. 45-49 dungeon +1%% Expertise margin is +1.29404%% (got %.12f)", v.margin))
     check(v.pricedMove == true and v.kit == "prot_paladin"
       and v.bracket == "45-49" and v.context == "dungeon",
       "B. the verdict is a priced prot_paladin move in the 45-49 dungeon context")
@@ -158,10 +158,10 @@ do
       check(type(bc) == "table" and type(bc.margin) == "number" and type(bc.band) == "number",
         "B. byContext." .. ctx .. " present")
     end
-    check(near(v.byContext.leveling.margin, 0.011077177593, 1e-9)
-      and near(v.byContext.dungeon.margin, 0.011759783314, 1e-9)
-      and near(v.byContext.raid.margin, 0.012394556111, 1e-9),
-      "B. byContext margins pinned: leveling +1.108%, dungeon +1.176%, raid +1.239%")
+    check(near(v.byContext.leveling.margin, 0.012202462265, 1e-9)
+      and near(v.byContext.dungeon.margin, 0.012940354155, 1e-9)
+      and near(v.byContext.raid.margin, 0.013616872390, 1e-9),
+      "B. byContext margins pinned: leveling +1.220%, dungeon +1.294%, raid +1.362%")
   end
   -- Direction reverse with a declared worn Expertise baseline (the reference
   -- snapshot carries none, so a bare removal prices 0 — same as warrior/bear).
@@ -172,11 +172,11 @@ do
   for k, v2 in pairs(l48Totals) do eqWith[k] = v2 end
   eqWith.expertise = 1
   local rev = T.judge({}, { Expertise = 1 }, l48Spec, eqWith)
-  check(type(rev) == "table" and near(rev.margin, -0.011623098198, 1e-9),
+  check(type(rev) == "table" and near(rev.margin, -0.012775040605, 1e-9),
     "B. reverse direction (baseline 1% worn, candidate 0%) is a loss (got "
       .. tostring(rev and rev.margin) .. ")")
   local fwd = T.judge({ Expertise = 2 }, { Expertise = 1 }, l48Spec, eqWith)
-  check(type(fwd) == "table" and near(fwd.margin, 0.011623098198, 1e-9),
+  check(type(fwd) == "table" and near(fwd.margin, 0.012775040605, 1e-9),
     "B. +1% over a worn 1% prices the same gain (got " .. tostring(fwd and fwd.margin) .. ")")
   -- The totals.threat shape accepts an expertise baseline too.
   local tsTotals = { level = 48, threat = {
@@ -185,12 +185,12 @@ do
     crit = 5, hit = 0, attackPower = 2 * 170 * 48 / 47, blockChance = 5,
     weaponDps = 50 * 48 / 60, weaponSpeed = 2.0, expertise = 0 } }
   local tsv = T.judge({ Expertise = 1 }, {}, l48Spec, tsTotals)
-  check(type(tsv) == "table" and near(tsv.margin, 0.011715350612, 1e-9),
-    "B. totals.threat shape prices Expertise (+1.1715%)")
+  check(type(tsv) == "table" and near(tsv.margin, 0.012889975734, 1e-9),
+    "B. totals.threat shape prices Expertise (+1.2890%)")
   -- A pair that also moves Stamina keeps the same threat margin (Stamina is
   -- declared zero on the threat axis; survival is the other axis).
   local sta = T.judge({ Expertise = 1 }, { Stamina = 15 }, l48Spec, l48Totals)
-  check(type(sta) == "table" and near(sta.margin, 0.011759783314, 1e-9),
+  check(type(sta) == "table" and near(sta.margin, 0.012940354155, 1e-9),
     "B. {Expertise=1} vs {Stamina=15} prices the Expertise delta on the threat axis")
 end
 
@@ -236,9 +236,9 @@ do
   end
   local m1, m45, m55, m6, m65, m7 = m(1), m(4.5), m(5.5), m(6), m(6.5), m(7)
   local m14, m20 = m(14), m(20)
-  check(near(m1, 0.011759783314, 1e-9) and near(m45, 0.052919024912, 1e-9)
-    and near(m55, 0.064678808226, 1e-9) and near(m6, 0.067618754055, 1e-9)
-    and near(m65, 0.070558699883, 1e-9) and near(m7, 0.072028672797, 1e-9),
+  check(near(m1, 0.012940354155, 1e-9) and near(m45, 0.058231593699, 1e-9)
+    and near(m55, 0.071171947854, 1e-9) and near(m6, 0.074407036393, 1e-9)
+    and near(m65, 0.077642124931, 1e-9) and near(m7, 0.079259669201, 1e-9),
     "D. dungeon margins at 1 / 4.5 / 5.5 / 6 / 6.5 / 7 pp pinned")
   if m1 and m45 and m55 and m6 and m65 and m7 then
     -- Below the dodge base (5.5) each point takes 1 pp off dodge AND 1 pp off
@@ -256,7 +256,7 @@ do
         m7 - m65, 0.5 * (m65 - m6)))
   end
   if m14 and m20 and m7 then
-    check(near(m14, 0.092608293597, 1e-9) and near(m20, 0.097018212339, 1e-9),
+    check(near(m14, 0.101905288972, 1e-9) and near(m20, 0.106757921781, 1e-9),
       "D. 14 / 20 pp margins pinned (hard-cap region)")
     check(m20 > m14 and (m20 - m14) < (m14 - m7),
       "D. parry clamps at its target base: gains flatten out past the bases")
@@ -396,8 +396,8 @@ do
     check(found ~= nil,
       "G. the live paladin StatFocus reading reports an Expertise row (it was skipped before)")
     if found then
-      check(near(found.margin, 0.00539, 0.0005),
-        string.format("G. the paladin Expertise probe margin is the posture-weighted ~0.54%% (got %.5f)",
+      check(near(found.margin, 0.00610, 0.0005),
+        string.format("G. the paladin Expertise probe margin is the posture-weighted ~0.61%% (got %.5f)",
           found.margin))
     end
   end

@@ -404,17 +404,17 @@ do
   -- word is Intellect, which Threat prices, so the clause carries NO tail; the
   -- ladder tokens they kept before S5 (TRADE_OFF / UPGRADE) moved to
   -- NOT_UPGRADE in every context and posture.
-  -- Phase 1B re-pin (Hammer removal + Holy Strike 2.4x norm / rank curve / holy = true).
+  -- B3-08 + C1-9 re-pin (RF 1.80x all threat + Shieldsworn 6s HS + free HS proc).
   local MOVED = {
     ["L48 Mantle real"] = {
-      leveling = "net loss (survival -0.0% · damage/threat -0.5%)",
-      dungeon = "net loss (survival +0.0% · threat -0.5%)",
-      raid = "net loss (survival +0.1% · threat -0.5%)",
+      leveling = "net loss (survival -0.0% · damage/threat -0.3%)",
+      dungeon = "net loss (survival +0.0% · threat -0.3%)",
+      raid = "net loss (survival +0.1% · threat -0.3%)",
     },
     ["L48 Cape real"] = {
-      leveling = "net loss (survival -0.8% · damage/threat -0.2%)",
-      dungeon = "net loss (survival -0.7% · threat -0.2%)",
-      raid = "net loss (survival -0.7% · threat -0.2%)",
+      leveling = "net loss (survival -0.8% · damage/threat -0.1%)",
+      dungeon = "net loss (survival -0.7% · threat -0.1%)",
+      raid = "net loss (survival -0.7% · threat -0.1%)",
     },
   }
   local anchorCount = 0
@@ -466,8 +466,8 @@ do
       check(sf.token == "NOT_UPGRADE" and ba.token == "NOT_UPGRADE" and tf.token == "UPGRADE",
         "P2: NOT_UPGRADE under survival-first and Balanced, UPGRADE under Threat-first (got "
           .. sf.token .. "/" .. ba.token .. "/" .. tf.token .. ")")
-      -- Phase 1B re-pin (Hammer removal + Holy Strike normalization): threat +2.0%.
-      check(tf.reason == "threat +2.0% · survival about even (+0.3%)",
+      -- B3-08 + C1-9 re-pin (RF 1.80x all threat + Shieldsworn 6s HS + free HS proc): threat +1.6%.
+      check(tf.reason == "threat +1.6% · survival about even (+0.3%)",
         "P2 Threat-first clause (got " .. tostring(tf.reason) .. ")")
     end
   end

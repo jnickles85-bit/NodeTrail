@@ -308,12 +308,12 @@ do
   check(countOf(plainLines(raLines), "judged by priority") == 0,
     "A. priced authority UPGRADE: no A3 sentence")
 
-  -- Phase 1B re-pin: Hammer removed + Holy Strike normalized x2.4 rank curve + holy = true.
+  -- B3-08 + C1-9 re-pin: Hammer removed + RF 1.80x all threat + Shieldsworn 6s HS + free HS proc.
   local vn, rn, dn = evalRow(RING, VANA, "Finger")
-  check(vn == "NOT_UPGRADE" and rn == "net loss (survival -0.9% · threat -0.4%)",
+  check(vn == "NOT_UPGRADE" and rn == "net loss (survival -0.9% · threat -0.3%)",
     "A. priced authority NOT_UPGRADE: evaluate clause (" .. tostring(vn) .. " | " .. tostring(rn) .. ")")
   local rnHead, rnLines = headline(scanRow(vn, rn, dn, RING, VANA, link(9305, "Vanadium Loop of the Knight")))
-  check(rnHead == "Not an upgrade — net loss (survival -0.9% · threat -0.4%)",
+  check(rnHead == "Not an upgrade — net loss (survival -0.9% · threat -0.3%)",
     "A. priced authority NOT_UPGRADE line: Not an upgrade — <clause> (got " .. rnHead .. ")")
   check(countOf(plainLines(rnLines), "judged by priority") == 0,
     "A. priced authority NOT_UPGRADE: no A3 sentence")
@@ -406,11 +406,11 @@ do
   end
   check(altLine ~= nil, "C. priced fold: the Full tooltip carries the Vanadium alt line")
   if altLine then
-    -- Phase 1B re-pin: Hammer removed + Holy Strike normalized x2.4 rank curve + holy = true.
-    check(altLine:find(" — net loss (survival -0.9% · threat -0.4%) — ", 1, true) ~= nil,
+    -- B3-08 + C1-9 re-pin: RF 1.80x all threat + Shieldsworn 6s HS + free HS proc.
+    check(altLine:find(" — net loss (survival -0.9% · threat -0.3%) — ", 1, true) ~= nil,
       "C. priced fold: the alt line carries the authority clause (got " .. altLine .. ")")
     check(altLine == "Not an upgrade vs Vanadium Loop of the Knight"
-        .. " — net loss (survival -0.9% · threat -0.4%)"
+        .. " — net loss (survival -0.9% · threat -0.3%)"
         .. " — +3 Agi, +8 AttackPower, -4 Healing, -4 Spell Damage, \226\128\166",
       "C. priced fold: exact alt line = word vs item — clause — deltas (got " .. altLine .. ")")
   end

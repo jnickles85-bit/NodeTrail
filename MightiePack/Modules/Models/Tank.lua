@@ -66,10 +66,16 @@ T.SPEC_PROFILES = {
     prot_offensive = { canParry = true,  canBlock = true,  agiPerDodge60 = 20, strPerBV = 0.05, ehWeight = 0.45 },
   },
   DRUID = {
-    feral_bear           = { canParry = false, canBlock = false, agiPerDodge60 = 20, strPerBV = 0, ehWeight = 0.55 },
-    feral_bear_offensive = { canParry = false, canBlock = false, agiPerDodge60 = 20, strPerBV = 0, ehWeight = 0.45 },
+    feral_bear           = { canParry = false, canBlock = false, agiPerDodge60 = 20, strPerBV = 0, ehWeight = 0.55, bearForm = true },
+    feral_bear_offensive = { canParry = false, canBlock = false, agiPerDodge60 = 20, strPerBV = 0, ehWeight = 0.45, bearForm = true },
   },
 }
+
+-- B3-29: Bear / Dire Bear delta multipliers (no form Stamina multiplier:
+-- Dire Bear Health is flat +1,240, Bear +560).
+T.DIRE_BEAR_ARMOR_MULT = 4.6  -- level >= 40
+T.BEAR_ARMOR_MULT      = 2.8  -- level < 40
+T.HOTW_STAM_PER_RANK   = 0.04 -- Heart of the Wild (17003): +4/8/12/16/20% Stamina
 
 -- Context attacker-level offset and nominal unmitigated melee swing at L60.
 T.CONTEXTS = {
@@ -719,7 +725,7 @@ local function delta(cand, eq, word)
 end
 
 local ZERO_DELTA = {
-  dStamina = 0, dArmor = 0, dDefense = 0, dDodgePct = 0,
+  dStamina = 0, dArmor = 0, dArmorItem = 0, dBonusArmor = 0, dDefense = 0, dDodgePct = 0,
   dParryPct = 0, dBlockChancePct = 0, dBlock = 0, dAgi = 0, dStr = 0,
   dSoFPerSwing = 0, dWeaponSpeed = 0,
 }
@@ -731,9 +737,13 @@ local function buildCandDelta(cand, eq, soFActive, modeledWeapon)
       + delta(cand, eq, "SpellDamage")
     dSoFPerSwing = T.SOF.slope * dSoFSpell
   end
+  local dArmorItem = delta(cand, eq, "Armor")
+  local dBonusArmor = delta(cand, eq, "BonusArmor")
   return {
     dStamina        = delta(cand, eq, "Stamina"),
-    dArmor          = delta(cand, eq, "Armor") + delta(cand, eq, "BonusArmor"),
+    dArmor          = dArmorItem + dBonusArmor,
+    dArmorItem      = dArmorItem,
+    dBonusArmor     = dBonusArmor,
     dDefense        = delta(cand, eq, "Defense"),
     dDodgePct       = delta(cand, eq, "Dodge") / T.DODGE_RATING_PER_PCT,
     dParryPct       = delta(cand, eq, "Parry") / T.PARRY_RATING_PER_PCT,
@@ -799,11 +809,33 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
   local attackerLevel = level + ctx.levelOffset
   local hpPerSta = num(tk.hpPerStamina) and tk.hpPerStamina or T.DEFAULT_HP_PER_STAMINA
 
-  local hp = tk.hpMax + d.dStamina * hpPerSta
+  local formArmorMult = 1.0
+  local thickHideRank = 0
+  local hotwRank = 0
+  if prof.bearForm then
+    formArmorMult = (level >= 40) and T.DIRE_BEAR_ARMOR_MULT or T.BEAR_ARMOR_MULT
+    thickHideRank = num(tk.thickHideRank) and tk.thickHideRank or (level >= 10 and 3 or 0)
+    hotwRank = num(tk.hotwRank) and tk.hotwRank
+      or (level >= 39 and 5 or (level >= 35 and (level - 34) or 0))
+  end
+
+  local stamMult = 1 + T.HOTW_STAM_PER_RANK * hotwRank
+  local hp = tk.hpMax + d.dStamina * stamMult * hpPerSta
   if hp <= 0 then return nil end
 
-  -- Classic/Forever: +1 Agility also grants +2 Armor
-  local armor = tk.armor + d.dArmor + d.dAgi * 2
+  -- Classic/Forever: +1 Agility also grants +2 Armor.
+  -- B3-29: Bear/Dire Bear applies Thick Hide (per Defense above 5*level)
+  -- BEFORE formArmorMult; BonusArmor is flat (post-form).
+  local dArmorItem = d.dArmorItem ~= nil and d.dArmorItem or (d.dArmor or 0)
+  local dBonusArmor = d.dBonusArmor or 0
+  local dThickHideArmor = 0
+  if thickHideRank > 0 then
+    local defBefore = num(tk.defense) and tk.defense or (5 * level)
+    local defAfter = defBefore + (d.dDefense or 0)
+    dThickHideArmor = thickHideRank
+      * (math.max(0, defAfter - 5 * level) - math.max(0, defBefore - 5 * level))
+  end
+  local armor = tk.armor + (dArmorItem + dThickHideArmor) * formArmorMult + dBonusArmor + d.dAgi * 2
   if armor < 0 then armor = 0 end
   local mit = armorMitigation(armor, attackerLevel, mitFn, level)
   local armorFactor = 1 - mit
@@ -1093,6 +1125,15 @@ local function resolveTankSetup(spec, totals, am1)
   -- tank snapshot (ReadTotals spellPower/bonusHealing); when either is absent
   -- the declared reference pool at this level stands in.
   local lv = num(effTk.level) and effTk.level or 60
+  if prof.bearForm then
+    local th = num(spec.thickHideRank) and math.floor(spec.thickHideRank) or (lv >= 10 and 3 or 0)
+    if th < 0 then th = 0 elseif th > 3 then th = 3 end
+    local hotw = num(spec.hotwRank) and math.floor(spec.hotwRank)
+      or (lv >= 39 and 5 or (lv >= 35 and (lv - 34) or 0))
+    if hotw < 0 then hotw = 0 elseif hotw > 5 then hotw = 5 end
+    effTk.thickHideRank = th
+    effTk.hotwRank = hotw
+  end
   if am1 and prof.sof ~= nil and lv >= T.SOF.minLevel then
     local sp = num(effTk.spellPower) and effTk.spellPower
       or (T.SOF.refSpellPowerAt47 * lv / 47)

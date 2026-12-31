@@ -973,7 +973,9 @@ do
   -- only bandSource -> nil (26916/389392529 -> 26590/2073372270; the Windows
   -- base already read 26909/439226430). State, margin, band and driving are
   -- identical on every changed line.
-  local J4_LEN, J4_HASH = 60630, 880373388
+  -- B3-29 re-pin: Bear delta multipliers (Dire Bear 4.6x armor, HotW +20% Stam at L49)
+  -- move only the 2 DRUID bear rows in the 8x54 grid (len 60590, hash 607462785).
+  local J4_LEN, J4_HASH = 60590, 607462785
   -- Batch A (T-01): Healing -> ZERO and Tank.SOF re-based (84 / 32 / 0.10 / healConversion=0).
   local PALMODE_LEN, PALMODE_HASH = 26590, 2073372270
   local blob4, cells4 = buildGrid(nil)
@@ -1061,16 +1063,16 @@ do
       and wHitAw:find("Hit", 1, true) ~= nil,
     "J. WARRIOR { am1 } alone +10 Hit is refused naming Hit")
 
-  -- Bear: priced baseline unchanged; Strength / Parry / SpellPower are zeros
-  -- (the tank-rest §6.1 probe_refusals pair { Strength = 15 } is the witness).
+  -- Bear: B3-29 Dire Bear 4.6x armor & HotW 5/5 (+20% Stam) at L49;
+  -- Strength / Parry / SpellPower remain declared zeros.
   local bStaA = marginOf({ Stamina = 15 }, { Stamina = 5 }, B, AM1)
-  check(bStaA ~= nil and near(bStaA * 100, 5.0483, 0.002),
-    "J. DRUID bear { am1 } +15 Sta vs +5 Sta +5.048% (got "
+  check(bStaA ~= nil and near(bStaA * 100, 6.0580, 0.002),
+    "J. DRUID bear { am1 } +15 Sta vs +5 Sta +6.058% (got "
       .. string.format("%.4f", (bStaA or 0) * 100) .. ")")
   local bArmA = marginOf({ Armor = 100 }, {}, B, AM1)
   local bArm4 = marginOf({ Armor = 100 }, {}, B, nil)
-  check(bArmA ~= nil and near(bArmA * 100, 1.2552, 0.002),
-    "J. DRUID bear { am1 } +100 Armor +1.255% (got "
+  check(bArmA ~= nil and near(bArmA * 100, 5.7739, 0.002),
+    "J. DRUID bear { am1 } +100 Armor +5.774% (got "
       .. string.format("%.4f", (bArmA or 0) * 100) .. ")")
   check(bArm4 ~= nil and bArmA == bArm4,
     "J. DRUID bear { am1 } leaves the priced Armor margin byte-identical")

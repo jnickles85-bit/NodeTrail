@@ -296,9 +296,10 @@ do
   local critFactor49 = 1 + (10 / 100) * (2.0 - 1.0)
   local rf49 = 1.80
   local ic49 = 1 + 0.05 * 5
-  local expectedNormHS = (1 / 12) * hitFactor49 * critFactor49
+  -- C1-9: at L49 Shieldsworn is active, so Holy Strike runs on a 6 s CD (1/6).
+  local expectedNormHS = (1 / 6) * hitFactor49 * critFactor49
     * (0.43 * (20.2 * 1.60 + (422 / 14) * 2.4)) * rf49 * ic49
-  local unnormHS = (1 / 12) * hitFactor49 * critFactor49
+  local unnormHS = (1 / 6) * hitFactor49 * critFactor49
     * (0.43 * (20.2 + 422 / 14) * 1.60) * rf49 * ic49
   local actualHS = jRune.terms and jRune.terms.holy_strike_weapon
   check(near(actualHS, expectedNormHS, 1e-6),

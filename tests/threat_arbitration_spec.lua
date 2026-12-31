@@ -204,7 +204,7 @@ check(T.SHEETS["1-4"].talentProfile.righteousFury == false
   and T.SHEETS["1-4"].talentProfile.holyShield == false,
   "B. 1-4: no Righteous Fury, no Holy Shield")
 check(T.SHEETS["15-19"].talentProfile.righteousFury == true,
-  "B. 15-19: Righteous Fury trained at 16")
+  "B. 15-19: Righteous Fury trained at 10")
 check(T.SHEETS["15-19"].talentProfile.reckoning == 2
   and T.SHEETS["20-24"].talentProfile.reckoning == 5,
   "B. AM3: Reckoning declared per bracket (2 at 15-19, 5 at 20-24)")
@@ -800,19 +800,14 @@ do
     local tot = 0
     for _, v in pairs(refProbe.terms) do tot = tot + v end
     local share = (refProbe.terms.consecration or 0) / tot
-    -- Phase 1B re-pin (Hammer removal + Holy Strike 2.4x norm / holy = true): Consecration ~20.04% of TPS.
-    -- t_0acffaae re-pin: the paladin melee terms now roll target dodge/parry
-    -- (the shared declared target-avoidance table), so the melee share of
-    -- reference TPS is smaller and the spell side is a larger share. Was
-    -- 0.2004 before the avoidance channel.
-    check(tot > 0 and near(share, 0.2199, 0.0005),
-      "H. 45-49 Consecration is ~22.0% of TPS (got "
+    -- B3-08 + C1-9 re-pin (RF 1.80x all threat + Shieldsworn 6s HS + free HS proc): Consecration ~14.99% of TPS.
+    check(tot > 0 and near(share, 0.1499, 0.0005),
+      "H. 45-49 Consecration is ~15.0% of TPS (got "
         .. string.format("%.2f%%", share * 100) .. ")")
   end
-  -- t_0acffaae re-pin: dungeon SP weight after the target-avoidance channel
-  -- (was 0.0010037; the smaller melee-threat denominator raises it).
-  check(near(t4549.contexts.dungeon.SpellPower, 0.0010148, 5e-7),
-    "H. 45-49 dungeon SP weight is ~0.0010148 (got "
+  -- B3-08 + C1-9 re-pin: dungeon SP weight after RF 1.80x all threat + Shieldsworn 6s HS + free HS proc.
+  check(near(t4549.contexts.dungeon.SpellPower, 0.0008415, 5e-7),
+    "H. 45-49 dungeon SP weight is ~0.0008415 (got "
       .. tostring(t4549.contexts.dungeon.SpellPower) .. ")")
 
   -- §7.2 Consecration ticks can crit — owner-reported / community source, NOT
