@@ -666,7 +666,7 @@ end
 -- MightiePackWhisperDB._corrupt.conversationRecords and dropped from the
 -- history, reported once.
 function W.QuarantineMalformedConversations(account)
-  local bad, count = nil, 0
+  local bad, seen, count = nil, nil, 0
   -- m-05: both buckets — a malformed record in account.threads raises
   -- later just as one in account.conversations does.
   for _, bucketName in ipairs({ "conversations", "threads" }) do
@@ -675,7 +675,19 @@ function W.QuarantineMalformedConversations(account)
       for key, conversation in pairs(bucket) do
         if not Store.IsUsableConversation(conversation) then
           bad = bad or {}
-          bad[key] = conversation
+          seen = seen or {}
+          -- #486 note 7: the same key malformed in BOTH buckets must keep
+          -- both records. Keyed by key alone, the second bucket's record
+          -- overwrote the first in this table — the first was dropped from
+          -- its bucket but never kept under _corrupt, while the count
+          -- still claimed it. The first bucket keeps the plain key; a
+          -- colliding record is kept under a bucket-namespaced key.
+          local storeKey = key
+          if seen[storeKey] and type(key) == "string" then
+            storeKey = bucketName .. "\0" .. key
+          end
+          seen[storeKey] = true
+          bad[storeKey] = conversation
           bucket[key] = nil
           count = count + 1
         end
@@ -718,7 +730,17 @@ function W.QuarantineMalformedMessages(account)
           local entries = Store.SanitizeMessages(conversation)
           if entries ~= nil then
             bad = bad or {}
-            bad[key] = entries
+            -- #486 note 7: append into the key's list, never overwrite —
+            -- the same key can hold bad entries in both buckets, and all
+            -- of them are kept (the _corrupt side already appends).
+            local list = bad[key]
+            if type(list) ~= "table" then
+              list = {}
+              bad[key] = list
+            end
+            for _, entry in ipairs(entries) do
+              list[#list + 1] = entry
+            end
             count = count + #entries
           end
         end

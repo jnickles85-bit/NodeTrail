@@ -333,6 +333,34 @@ check(msgQuarantined == 2, "QUA: malformed message entries quarantined from thre
 check(#account.threads["group::guild::badmsg"].messages == 1 and account.threads["group::guild::badmsg"].messages[1].id == "2",
   "QUA: thread's valid message stays, bad entries removed")
 
+-- ── QUA2: the same key malformed in BOTH buckets (#486 note 7) ─────────────
+-- Keyed by key alone, the second bucket's record overwrote the first in the
+-- collection table: the first was dropped from its bucket but never kept
+-- under _corrupt, while the printed count still claimed both.
+local dupAccount = {
+  conversations = {
+    ["wow::WOW::dup"] = "garbage-conv",
+    ["wow::WOW::dupmsg"] = { messages = { { id = "1", direction = "in", kind = "user", text = "kept", sentAt = 1, channel = "WOW" }, "junkA" } },
+  },
+  threads = {
+    ["wow::WOW::dup"] = "garbage-thread",
+    ["wow::WOW::dupmsg"] = { messages = { { id = "2", direction = "in", kind = "user", text = "kept", sentAt = 2, channel = "WOW" }, "junkB", 42 } },
+  },
+}
+local dupConvCount = W.QuarantineMalformedConversations(dupAccount)
+check(dupConvCount == 2, "QUA2: both buckets' malformed records counted (got " .. tostring(dupConvCount) .. ", expected 2)")
+check(dupAccount.conversations["wow::WOW::dup"] == nil and dupAccount.threads["wow::WOW::dup"] == nil,
+  "QUA2: the duplicated key is dropped from both buckets")
+check(type(dupAccount._corrupt) == "table"
+  and dupAccount._corrupt.conversationRecords["wow::WOW::dup"] == "garbage-conv"
+  and dupAccount._corrupt.conversationRecords["threads\0wow::WOW::dup"] == "garbage-thread",
+  "QUA2: BOTH buckets' records are kept under _corrupt (first bucket plain, second bucket-namespaced)")
+local dupMsgCount = W.QuarantineMalformedMessages(dupAccount)
+check(dupMsgCount == 3, "QUA2: bad entries from both buckets counted (got " .. tostring(dupMsgCount) .. ", expected 3)")
+local keptEntries = type(dupAccount._corrupt) == "table" and dupAccount._corrupt.messageEntries["wow::WOW::dupmsg"] or {}
+check(#keptEntries == 3 and keptEntries[1] == "junkA" and keptEntries[2] == "junkB" and keptEntries[3] == 42,
+  "QUA2: bad entries from BOTH buckets are kept under the one key, in bucket order")
+
 -- ── OTG: SaveSession caps history at 200 ───────────────────────────────────
 local otgClock = 1700000000
 _G.time = function() return otgClock end
