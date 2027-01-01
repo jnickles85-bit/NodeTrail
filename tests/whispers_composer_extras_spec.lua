@@ -204,10 +204,57 @@ do
   end
   check(not bad, "X1: every palette entry has a unique wire-safe reaction key")
   local byKey = type(Emoji.ByKey) == "function" and Emoji.ByKey or function() return nil end
-  check(byKey("heart") ~= nil and byKey("heart").text == "♥",
-    "X1: ByKey resolves 'heart' to the heart glyph")
+  check(byKey("heart") ~= nil and byKey("heart").text == "<3",
+    "X1: ByKey resolves 'heart' to chat-safe ASCII '<3'")
   check(byKey("nope") == nil, "X1: ByKey refuses an unknown key")
   check(byKey(42) == nil and byKey(nil) == nil, "X1: ByKey refuses non-strings")
+
+  -- Strict 7-bit printable ASCII guard (no UTF-8 tofu boxes anywhere in picker).
+  local nonAscii = {}
+  for i, entry in ipairs(Emoji.LIST) do
+    if type(entry.text) ~= "string" or entry.text == "" then
+      nonAscii[#nonAscii + 1] = "entry " .. i .. " empty"
+    else
+      for j = 1, #entry.text do
+        local b = string.byte(entry.text, j)
+        if b < 32 or b > 126 then
+          nonAscii[#nonAscii + 1] = string.format("%s byte %d=%d", tostring(entry.key), j, b)
+        end
+      end
+    end
+  end
+  check(#nonAscii == 0,
+    "X1: every emoji picker insert string is printable 7-bit ASCII (bad: " .. table.concat(nonAscii, ", ") .. ")")
+
+  -- Render-time substitution: {rt1}..{rt8} and whole-token atlas codes render
+  -- as |T...|t escapes, while URLs, times, ASCII emoticons, and hyperlinks stay intact.
+  local rRaid = Emoji.RenderText("Focus {rt8} then {rt1}", 16)
+  check(rRaid:find("|TInterface\\TargetingFrame\\UI%-RaidTargetingIcons:16:16:0:0:256:256:192:256:64:128|t", 1, false) ~= nil
+    and rRaid:find("|TInterface\\TargetingFrame\\UI%-RaidTargetingIcons:16:16:0:0:256:256:0:64:0:64|t", 1, false) ~= nil,
+    "X1: RenderText replaces {rt8} and {rt1} with native raid icon |T...|t escapes")
+
+  local rAtlas = Emoji.RenderText("gg :) <3 :fire: +1", 16)
+  check(rAtlas:find("whisper%-emoji%-atlas%.tga:16:16:0:0:128:128:") ~= nil
+    and not rAtlas:find(":fire:", 1, true)
+    and not rAtlas:find("<3", 1, true)
+    and not rAtlas:find("+1", 1, true),
+    "X1: RenderText replaces whole-token atlas emoticons and shortcodes with atlas |T...|t escapes")
+
+  local rSafe = Emoji.RenderText("meet at 4:19 https://example.com ^_^ -__-", 16)
+  check(rSafe == "meet at 4:19 https://example.com ^_^ -__-",
+    "X1: RenderText leaves times, URLs, and pure ASCII emoticons untouched (got " .. rSafe .. ")")
+
+  local link = "|cff1eff00|Hitem:2002:0:0:0:0:0:0:0|h[Wool :fire: <3 {rt1} Cloth]|h|r"
+  local rLink = Emoji.RenderText("check " .. link .. " <3 {rt8}", 16)
+  check(rLink:find(link, 1, true) ~= nil,
+    "X1: RenderText never corrupts |Hitem:...|h hyperlinks containing shortcodes or {rt1}")
+  check(rLink:find("UI%-RaidTargetingIcons:16:16:0:0:256:256:192:256:64:128|t", 1, false) ~= nil
+    and rLink:find("whisper%-emoji%-atlas%.tga:16:16:0:0:128:128:96:128:32:64|t", 1, false) ~= nil
+    and rLink:sub(-2) == "|t",
+    "X1: RenderText still renders emoji tokens outside the hyperlink")
+  local spellLink = "|Hspell:133|h[Fireball :fire:]|h"
+  check(Emoji.RenderText("cast " .. spellLink, 16) == "cast " .. spellLink,
+    "X1: RenderText never corrupts |Hspell:...|h hyperlinks")
 end
 
 -- ── X2: Store drafts ───────────────────────────────────────────────────────
@@ -390,8 +437,10 @@ do
     if row.id == "m1" then found = row end
   end
   check(found ~= nil and type(found.reactions) == "table" and #found.reactions == 1
-    and found.reactions[1].text == "♥" and found.reactions[1].sender == "Tester",
-    "X5: TranscriptRows resolves the stored reaction to its glyph")
+    and found.reactions[1].text == "<3" and found.reactions[1].sender == "Tester",
+    "X5: TranscriptRows resolves the stored reaction to its ASCII token")
+  check(Win.ReactionsText(found.reactions):find("whisper%-emoji%-atlas%.tga:14:14:0:0:128:128:") ~= nil,
+    "X5: ReactionsText renders the atlas |T...|t escape for graphical reactions")
 
   -- Challenge #3: two stored lines share a local id; the newer carries a
   -- wireId. ApplyReaction must resolve the newer one (newest-first, like

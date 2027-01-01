@@ -72,4 +72,8 @@ window shell, composer, and floating launcher orb. No third-party art:
 - Modules/Whispers/Media/whisper-send.tga (composer send paper plane / arrow)
 - Modules/Whispers/Media/whisper-orb-speech.tga (floating orb speech bubble)
 - Modules/Whispers/Media/whisper-rivet.tga (12x12 corner rivet stud)
+- Modules/Whispers/Media/whisper-round-fill.tga (24x24 rounded 9-slice fill mask, r=6)
+- Modules/Whispers/Media/whisper-round-border.tga (24x24 hollow 1px rounded 9-slice border mask, r=6)
+- Modules/Whispers/Media/whisper-frame-edge.tga (36x36 hollow double-rule outer frame 9-slice mask, r=6)
+- Modules/Whispers/Media/whisper-emoji-atlas.tga (128x128 4x4 graphical emoji sprite sheet, 32x32 cells)
 ---------------------------------------------------------------------------

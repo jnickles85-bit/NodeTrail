@@ -203,9 +203,10 @@ T.pack = {
   -- Named separately from shared brand/main-window keys (whisperTextMuted,
   -- bgSidebar) so StatForge.Colors.textMuted and Window.lua's walnut rail
   -- are never shadowed.
-  bgCanvas             = { craft = "bgCanvas", alpha = 0.96 },
-  bgSidebar            = { craft = "bgSidebar" },
-  bgHeader             = { craft = "bgHeader" },
+  bgCanvas             = { craft = "bgCanvas", alpha = 0.99 },
+  bgSidebar            = { craft = "bgSidebar", alpha = 0.99 },
+  bgHeader             = { craft = "bgHeader", alpha = 0.99 },
+  tabActiveFill        = { craft = "tabActiveFill" },
   bgBubbleIn           = { craft = "bgBubbleIn" },
   bgBubbleOut          = { craft = "bgBubbleOut" },
   bgInput              = { craft = "bgInput" },
@@ -221,7 +222,7 @@ T.pack = {
   whisperTextMuted     = { craft = "whisperTextMuted" },
   statusOnline         = { craft = "statusOnline" },
   statusSeen           = { craft = "statusSeen" },
-  rowSelectedGrad      = { craft = "goldActive", alpha = 0.22 },
+  rowSelectedGrad      = { craft = "goldActive", alpha = 0.30 },
   orbBg                = { craft = "bgToast", alpha = 1 },
   -- ── Whispers visual polish (Card B, Dec 27 2026) ─────────────────────────
   -- Neon's tonal-elevation set, Bruce-amended: every colour the restyled
@@ -412,17 +413,18 @@ T.craftPalette = {
   -- value is stated here and reached through T.R("whisperRose").
   whisperRose  = { 0.851, 0.420, 0.541 },  -- #D96B8A  unread launcher ring & badge
   -- Whispers standalone shell palette (espresso-charcoal + burnished gold):
-  bgCanvas             = { 0.078, 0.063, 0.055 },  -- #14100E  main chat viewport (alpha 0.96)
-  bgSidebar            = { 0.098, 0.078, 0.067 },  -- #191411  left contact list panel
-  bgHeader             = { 0.110, 0.086, 0.075 },  -- #1C1613  window chrome & contact header
-  bgBubbleIn           = { 0.122, 0.098, 0.086 },  -- #1F1916  incoming bubble (all senders)
-  bgBubbleOut          = { 0.169, 0.110, 0.133 },  -- #2B1C22  outgoing bubble (deepened whisperRose)
-  bgInput              = { 0.067, 0.051, 0.043 },  -- #110D0B  search & composer input well
+  bgCanvas             = { 0.086, 0.071, 0.059 },  -- #16120F  main chat viewport (alpha 0.99)
+  bgSidebar            = { 0.114, 0.090, 0.075 },  -- #1D1713  left contact list panel (alpha 0.99)
+  bgHeader             = { 0.133, 0.106, 0.086 },  -- #221B16  window chrome & contact header (alpha 0.99)
+  tabActiveFill        = { 0.180, 0.141, 0.102 },  -- #2E241A  active mode tab pill fill
+  bgBubbleIn           = { 0.157, 0.125, 0.106 },  -- #28201B  incoming bubble (all senders)
+  bgBubbleOut          = { 0.231, 0.141, 0.176 },  -- #3B242D  outgoing bubble (rich whisperRose)
+  bgInput              = { 0.071, 0.055, 0.047 },  -- #120E0C  search & composer input well
   bgToast              = { 0.086, 0.071, 0.063 },  -- #161210  floating toast card (alpha 0.94) & orb disc
-  borderFrame          = { 0.549, 0.427, 0.247 },  -- #8C6D3F  outer frame & toast border
-  borderSubtle         = { 0.227, 0.180, 0.141 },  -- #3A2E24  internal dividers, inputs, incoming bubbles
+  borderFrame          = { 0.659, 0.518, 0.290 },  -- #A8844A  outer frame & toast border (matches Home)
+  borderSubtle         = { 0.306, 0.243, 0.188 },  -- #4E3E30  warm bronze-brown hairlines
   borderFocus          = { 0.784, 0.643, 0.365 },  -- #C8A45D  active focus ring
-  borderBubbleOut      = { 0.431, 0.267, 0.329 },  -- #6E4454  outgoing bubble rose-gold hairline
+  borderBubbleOut      = { 0.549, 0.345, 0.416 },  -- #8C586A  outgoing bubble rose-gold hairline
   goldActive           = { 0.831, 0.686, 0.353 },  -- #D4AF5A  active tab, selection bar, send arrow
   goldEyebrow          = { 0.659, 0.541, 0.322 },  -- #A88A52  title pill & utility icons
   whisperTextPrimary   = { 0.929, 0.894, 0.835 },  -- #EDE4D5  message body & active labels
@@ -680,6 +682,7 @@ T.tex = {
   -- one cell of this sheet, cut by the client's own CLASS_ICON_TCOORDS — read
   -- only through T.ClassIcon, never named at a call site.
   classIcon = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES",
+  raidIcons = "Interface\\TargetingFrame\\UI-RaidTargetingIcons",
 }
 
 -- ── Blizzard art (Phase 2 groundwork, Jeremy's go Dec 5, 2026) ────────────
@@ -1339,6 +1342,12 @@ T.whispersMedia = {
   send = "whisper-send.tga",
   orbSpeech = "whisper-orb-speech.tga",
   rivet = "whisper-rivet.tga",
+  -- 9-slice rounded-corner masks (white RGB + AA alpha, tinted from tokens).
+  roundFill = "whisper-round-fill.tga",
+  roundBorder = "whisper-round-border.tga",
+  frameEdge = "whisper-frame-edge.tga",
+  -- 128x128 4x4 full-color graphical emoji sprite sheet (32x32 cells).
+  emojiAtlas = "whisper-emoji-atlas.tga",
 }
 
 --- Resolve a Whispers module media texture path.

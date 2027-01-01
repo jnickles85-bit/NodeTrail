@@ -412,10 +412,11 @@ do
     })
     rt.localPlayerFullName = "Alice Carter"
     W2.rt = rt
+    local heartTex = W2.Emoji.InlineMarkup(W2.Emoji.ByKey("heart"), 14)
     eq(Win.ReactionsText({
       { sender = "Alice Smith", key = "star", text = "★" },
-      { sender = "Alice Carter", key = "heart", text = "♥" },
-    }), "★ Alice Smith  ♥ You",
+      { sender = "Alice Carter", key = "heart", text = "<3" },
+    }), "★ Alice Smith  " .. heartTex .. " You",
       "N3-render: the own reaction renders as You, the peer keeps its name")
     local rtFirst = W2.BuildRuntime({
       accountState = account, characterState = character,
@@ -425,9 +426,9 @@ do
     })
     W2.rt = rtFirst
     eq(Win.ReactionsText({
-      { sender = "Alice", key = "heart", text = "♥" },
+      { sender = "Alice", key = "heart", text = "<3" },
       { sender = "Alice Jones", key = "star", text = "★" },
-    }), "♥ You  ★ Alice Jones",
+    }), heartTex .. " You  ★ Alice Jones",
       "N3-render: first-name-only identity still renders You for its own key")
   end
 end

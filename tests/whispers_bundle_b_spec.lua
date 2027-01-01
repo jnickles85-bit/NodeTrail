@@ -197,27 +197,32 @@ do
   local Emoji = world.W.Emoji
   check(type(Emoji) == "table" and Emoji.Count() == 32, "B1: the palette carries 32 entries")
   check(Emoji.COLUMNS == 8, "B1: the grid is 8 columns")
-  local allOk, hasHeart, hasHand, hasFace = true, false, false, false
+  local allOk, allAscii, hasRaid, hasHeart, hasAscii = true, true, false, false, false
   for _, entry in ipairs(Emoji.LIST) do
     if type(entry.text) ~= "string" or entry.text == "" or type(entry.label) ~= "string"
-      or entry.label == "" or #entry.text > 3 then
+      or entry.label == "" then
       allOk = false
     end
-    if entry.text == "♥" then hasHeart = true end
-    if entry.text == "✋" then hasHand = true end
-    if entry.text == ":-)" then hasFace = true end
+    for i = 1, #entry.text do
+      local b = string.byte(entry.text, i)
+      if b < 32 or b > 126 then allAscii = false end
+    end
+    if entry.text == "{rt1}" and entry.kind == "raid" then hasRaid = true end
+    if entry.text == "<3" and entry.kind == "atlas" then hasHeart = true end
+    if entry.text == "^_^" and entry.kind == "ascii" then hasAscii = true end
   end
-  check(allOk, "B1: every entry has text + label and is <= 3 bytes (no 4-byte pictographs)")
-  check(hasHeart and hasHand and hasFace, "B1: hearts, hands and faces are in the set")
-  local text, caret = Emoji.InsertAt("hello", 2, "♥")
-  check(text == "he♥llo" and caret == 5, "B1: InsertAt splices at the caret (2 + 3 bytes)")
-  local text2, caret2 = Emoji.InsertAt("hello", 99, "★")
-  check(text2 == "hello★" and caret2 == 8, "B1: an over-end caret clamps to the end")
-  local text3, caret3 = Emoji.InsertAt("a♥b", 2, "★")
-  check(text3 == "a★♥b" and caret3 == 4, "B1: a caret inside a multi-byte glyph backs up to its lead byte")
-  check(Emoji.FitsIn(string.rep("x", 796), "♥", 799) == true, "B1: 796 bytes + a 3-byte heart fits 799")
-  check(Emoji.FitsIn(string.rep("x", 797), "♥", 799) == false, "B1: 797 bytes + a 3-byte heart exceeds 799")
-  check(Emoji.FitsIn("hi", "♥") == true, "B1: FitsIn defaults to the composer cap")
+  check(allOk, "B1: every entry has text + label")
+  check(allAscii, "B1: every entry insert text is strictly printable 7-bit ASCII (no tofu glyphs)")
+  check(hasRaid and hasHeart and hasAscii, "B1: raid icons, atlas icons, and classic ASCII are all in the set")
+  local text, caret = Emoji.InsertAt("hello", 2, "<3")
+  check(text == "he<3llo" and caret == 4, "B1: InsertAt splices at the caret (2 + 2 bytes)")
+  local text2, caret2 = Emoji.InsertAt("hello", 99, ":gg:")
+  check(text2 == "hello:gg:" and caret2 == 9, "B1: an over-end caret clamps to the end")
+  local text3, caret3 = Emoji.InsertAt("a♥b", 2, ":)")
+  check(text3 == "a:)♥b" and caret3 == 3, "B1: a caret inside a multi-byte glyph backs up to its lead byte")
+  check(Emoji.FitsIn(string.rep("x", 796), ":D", 799) == true, "B1: 796 bytes + 2-byte :D fits 799")
+  check(Emoji.FitsIn(string.rep("x", 798), ":D", 799) == false, "B1: 798 bytes + 2-byte :D exceeds 799")
+  check(Emoji.FitsIn("hi", ":)") == true, "B1: FitsIn defaults to the composer cap")
   check(Emoji.FitsIn("hi", "") == false, "B1: an empty emoji never fits")
 end
 
@@ -355,17 +360,17 @@ do
   composer:SetText("hello")
   composer:SetCursorPosition(2)
   W.emojiBtn:GetScript("OnMouseDown")(W.emojiBtn)
-  check(Win.InsertEmoji("♥") == true, "B2: a pick inserts")
-  check(composer:GetText() == "he♥llo", "B2: the pick lands at the caret, not the end")
-  check(composer:GetCursorPosition() == 5, "B2: the caret sits just past the glyph")
+  check(Win.InsertEmoji("<3") == true, "B2: a pick inserts")
+  check(composer:GetText() == "he<3llo", "B2: the pick lands at the caret, not the end")
+  check(composer:GetCursorPosition() == 4, "B2: the caret sits just past the ASCII token")
   check(composer.focused == true, "B2: the insert returns focus to the composer")
   check(Win.EmojiPaletteIsOpen() == false, "B2: a pick closes the palette")
 
   -- Over the composer cap: refused, text untouched.
-  composer:SetText(string.rep("x", 797))
+  composer:SetText(string.rep("x", 798))
   composer:SetCursorPosition(0)
-  check(Win.InsertEmoji("♥") == false, "B2: an insert past the 799-byte cap is refused")
-  check(composer:GetText() == string.rep("x", 797), "B2: a refused insert changes nothing")
+  check(Win.InsertEmoji("<3") == false, "B2: an insert past the 799-byte cap is refused")
+  check(composer:GetText() == string.rep("x", 798), "B2: a refused insert changes nothing")
 end
 
 -- ── B3: Esc both ways ──────────────────────────────────────────────────────
