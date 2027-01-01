@@ -804,9 +804,9 @@ do
 
   -- Shrink the window: the row count must flex down, never spill.
   local root16 = rootFrame()
+  local root16W0, root16H0 = C.Rect(root16).width, C.Rect(root16).height
   if type(root16.SetSize) == "function" and root16 ~= host then
-    local w0 = C.Rect(root16).width
-    root16:SetSize(w0 > 0 and w0 or 960, 470)
+    root16:SetSize(root16W0 > 0 and root16W0 or 960, 470)
     C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
     flushTimers()
     local pR2 = C.Rect(panel)
@@ -820,6 +820,144 @@ do
       eq(panel.moreLabel:GetText(), ("+%d more upgrades"):format(9 - shownSmall),
         "16: the tail restates the flexed row count")
     end
+    root16:SetSize(root16W0 > 0 and root16W0 or 960, root16H0 > 0 and root16H0 or 640)
+  end
+end
+
+-- 17: short-panel never-spill invariant under the full 10-swap Druid-shaped
+-- summary block (gain line + 2-line Ignored + 2-line enchant note + Confidence
+-- footer) with trimmed note padding.
+do
+  local panel = host.bestSetPanel
+  local root17 = rootFrame()
+  local w0, h0 = C.Rect(root17).width, C.Rect(root17).height
+  if type(root17.SetSize) == "function" and root17 ~= host then
+    root17:SetSize(w0 > 0 and w0 or 960, 470)
+  end
+
+  local swaps = {}
+  for i = 1, 10 do
+    swaps[i] = {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    }
+  end
+  nextSearchResult = {
+    status = "proposal", swaps = swaps,
+    gainText = "healing +35.3% (+17.0% to +44.2%)",
+    ignoredText = "Ignored (not measured): Armor, Stamina, Strength, Agility, Fire Resistance, Nature Resistance, Shadow Resistance, Weapon DPS, Weapon Speed",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Healer model (declared sheet)", date = "2026-12-16", reasons = {} },
+    confidenceText = "Confidence: Medium \194\183 Healer model (2026-12-16) \226\128\148 hover for details",
+  }
+  C.FireScript(panel.rerunBtn, "OnClick")
+  flushTimers()
+
+  local pR = C.Rect(panel)
+  local cR = C.Rect(panel.confidenceFrame)
+  local shown17 = #BSV.State().rows
+  check(panel.confidenceFrame:IsShown(), "17: confidence footer shown on short Druid proposal")
+  check(cR.bottom >= pR.bottom - 0.5,
+    ("17: footer stays inside short panel (footer bottom %.1f, panel bottom %.1f)"):format(cR.bottom, pR.bottom))
+  check(shown17 >= 1 and shown17 < 6,
+    ("17: rendered rows flex below cap on short panel (got %d)"):format(shown17))
+  eq(panel.moreLabel:GetText(), ("+%d more upgrades"):format(10 - shown17),
+    "17: tail restates the hidden upgrades truthfully")
+
+  if type(root17.SetSize) == "function" and root17 ~= host then
+    root17:SetSize(w0 > 0 and w0 or 960, h0 > 0 and h0 or 640)
+  end
+end
+
+-- 17b: the same Druid-shaped block at the fit boundary (root 449, panel 279).
+-- Pins the seams the row-trim PR changed: at this height the base renders
+-- exactly 2 rows with the footer slack equal to the fit pad (6). Restoring
+-- the +4 note padding (M1) or the budget-side gap (M3) drops a row; a
+-- draw-side gap drift (M2) or a zeroed fit pad (M4) eats the slack below 6.
+do
+  local panel = host.bestSetPanel
+  local root17b = rootFrame()
+  local w0, h0 = C.Rect(root17b).width, C.Rect(root17b).height
+  if type(root17b.SetSize) == "function" and root17b ~= host then
+    root17b:SetSize(w0 > 0 and w0 or 960, 449)
+  end
+
+  local swaps = {}
+  for i = 1, 10 do
+    swaps[i] = {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    }
+  end
+  nextSearchResult = {
+    status = "proposal", swaps = swaps,
+    gainText = "healing +35.3% (+17.0% to +44.2%)",
+    ignoredText = "Ignored (not measured): Armor, Stamina, Strength, Agility, Fire Resistance, Nature Resistance, Shadow Resistance, Weapon DPS, Weapon Speed",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Healer model (declared sheet)", date = "2026-12-16", reasons = {} },
+    confidenceText = "Confidence: Medium \194\183 Healer model (2026-12-16) \226\128\148 hover for details",
+  }
+  C.FireScript(panel.rerunBtn, "OnClick")
+  flushTimers()
+
+  local pR = C.Rect(panel)
+  local cR = C.Rect(panel.confidenceFrame)
+  local shown17b = #BSV.State().rows
+  local slack17b = cR.bottom - pR.bottom
+  eq(shown17b, 2, "17b: boundary panel renders exactly 2 rows")
+  check(slack17b >= 6 - 0.5,
+    ("17b: footer slack honours the fit pad (slack %.1f, want >= 5.5)"):format(slack17b))
+  check(slack17b < 6 + 62,
+    ("17b: footer slack below one row plus pad (slack %.1f, want < 68)"):format(slack17b))
+
+  if type(root17b.SetSize) == "function" and root17b ~= host then
+    root17b:SetSize(w0 > 0 and w0 or 960, h0 > 0 and h0 or 640)
+  end
+end
+
+-- 17c: the same block at root 507 (panel 337), where the fit pad is the only
+-- thing holding the third row out: zeroing the pad (M4) leaves the footer's
+-- placed position untouched at 17b's height, so only a height where the pad
+-- binds the row count can pin it. Base: 2 rows, slack 64.
+do
+  local panel = host.bestSetPanel
+  local root17c = rootFrame()
+  local w0, h0 = C.Rect(root17c).width, C.Rect(root17c).height
+  if type(root17c.SetSize) == "function" and root17c ~= host then
+    root17c:SetSize(w0 > 0 and w0 or 960, 507)
+  end
+
+  local swaps = {}
+  for i = 1, 10 do
+    swaps[i] = {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    }
+  end
+  nextSearchResult = {
+    status = "proposal", swaps = swaps,
+    gainText = "healing +35.3% (+17.0% to +44.2%)",
+    ignoredText = "Ignored (not measured): Armor, Stamina, Strength, Agility, Fire Resistance, Nature Resistance, Shadow Resistance, Weapon DPS, Weapon Speed",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Healer model (declared sheet)", date = "2026-12-16", reasons = {} },
+    confidenceText = "Confidence: Medium \194\183 Healer model (2026-12-16) \226\128\148 hover for details",
+  }
+  C.FireScript(panel.rerunBtn, "OnClick")
+  flushTimers()
+
+  local pR = C.Rect(panel)
+  local cR = C.Rect(panel.confidenceFrame)
+  local shown17c = #BSV.State().rows
+  local slack17c = cR.bottom - pR.bottom
+  eq(shown17c, 2, "17c: fit pad holds the third row out at panel 337")
+  check(slack17c >= 6 - 0.5 and slack17c < 6 + 62,
+    ("17c: footer slack in bounds (slack %.1f)"):format(slack17c))
+
+  if type(root17c.SetSize) == "function" and root17c ~= host then
+    root17c:SetSize(w0 > 0 and w0 or 960, h0 > 0 and h0 or 640)
   end
 end
 

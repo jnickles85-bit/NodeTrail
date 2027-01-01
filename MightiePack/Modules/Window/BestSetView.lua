@@ -451,11 +451,12 @@ local function renderPanel(host)
       and res.enchantNote or ENCHANT_NOTE_DEFAULT
     local mConfTxt = (type(res.confidenceText) == "string" and res.confidenceText ~= "")
       and res.confidenceText or nil
-    local mGainH = (mGainTxt ~= "") and (measureNote(panel.gainLabel, mGainTxt, w) + 4) or 0
-    local mIgnH = (mIgnTxt ~= nil) and (measureNote(panel.ignoredLabel, mIgnTxt, w) + 4) or 0
-    local mWeapH = (mWeapTxt ~= nil) and (measureNote(panel.weaponNoteLabel, mWeapTxt, w) + 4) or 0
-    local mEnchH = measureNote(panel.enchantLabel, mEnchTxt, w) + 4
-    local blockH = 6 + mGainH + mIgnH + mWeapH + mEnchH + ((mConfTxt ~= nil) and 16 or 0)
+    local mGainH = (mGainTxt ~= "") and measureNote(panel.gainLabel, mGainTxt, w) or 0
+    local mIgnH = (mIgnTxt ~= nil) and measureNote(panel.ignoredLabel, mIgnTxt, w) or 0
+    local mWeapH = (mWeapTxt ~= nil) and measureNote(panel.weaponNoteLabel, mWeapTxt, w) or 0
+    local mEnchH = measureNote(panel.enchantLabel, mEnchTxt, w)
+    local blockTopGap = 2
+    local blockH = blockTopGap + mGainH + mIgnH + mWeapH + mEnchH + ((mConfTxt ~= nil) and 16 or 0)
     -- R-10: cap what the panel draws; the rest is stated, not dropped.
     local shown = math.min(#swaps, MAX_SWAP_ROWS)
     local panelH = nil
@@ -511,7 +512,7 @@ local function renderPanel(host)
       panel.moreLabel:Hide()
     end
 
-    y = y - 6
+    y = y - blockTopGap
     local gainText = (type(res.gainText) == "string" and res.gainText ~= "") and res.gainText or ""
     state.summaryText = gainText
     panel.gainLabel:ClearAllPoints()
