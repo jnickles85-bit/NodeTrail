@@ -237,7 +237,7 @@ do
 end
 
 do
-  -- 9. Multi-class PT.TRAIT_DEFS integrity: 7 classes, verified numeric spellIDs,
+  -- 9. Multi-class PT.TRAIT_DEFS integrity: 9 classes, verified numeric spellIDs,
   --    zero #... trait keys, valid maxRank in {1,2,3,5}.
   local classCount = 0
   local totalDefs = 0
@@ -261,8 +261,8 @@ do
       end
     end
   end
-  check(classCount == 7 and totalDefs == 25 and not badKey and not badRank and not badSpell,
-    "9. PT.TRAIT_DEFS covers 7 classes / 25 spellID-keyed traits with zero # keys (classes="
+  check(classCount == 9 and totalDefs == 32 and not badKey and not badRank and not badSpell,
+    "9. PT.TRAIT_DEFS covers 9 classes / 32 spellID-keyed traits with zero # keys (classes="
       .. tostring(classCount) .. ", defs=" .. tostring(totalDefs) .. ")")
 end
 
@@ -334,7 +334,7 @@ do
     "10. MAGE ReadTraits: negative rank clamped=0")
   check(type(warlock) == "table" and next(warlock) == nil,
     "10. WARLOCK ReadTraits: empty table when no matches")
-  check(PT.ReadTraits("HUNTER") == nil and PT.ReadTraits(nil) == nil,
+  check(PT.ReadTraits("DEATHKNIGHT") == nil and PT.ReadTraits(nil) == nil,
     "10. ReadTraits returns nil for unregistered class or non-string")
   local warCopy = PT.ReadTraits("WARRIOR")
   warCopy.defianceRank = 99
