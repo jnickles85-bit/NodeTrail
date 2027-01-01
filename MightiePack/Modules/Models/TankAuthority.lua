@@ -565,6 +565,11 @@ function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
   -- the fold alt line and /up diag all carry it with zero UI edits.
   clause = clause .. ignoredTail(Ignored)
 
+  local gearComplete = nil
+  if type(tankTotals) == "table" and tankTotals.gearComplete ~= nil then
+    gearComplete = tankTotals.gearComplete
+  end
+
   local detail = {
     tankAuthority = {
       source = "tankAuthority",
@@ -578,18 +583,28 @@ function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
       bracket = t.bracket,
       ignored = Ignored,
       ignoredNote = ignoredNote(Ignored),
+      traitMeta = (type(spec) == "table" and type(spec._traitMeta) == "table") and spec._traitMeta or nil,
+      gearComplete = gearComplete,
+      gearIncompleteWhy = (type(tankTotals) == "table") and tankTotals.gearIncompleteWhy or nil,
+      buffed = (s.buffed == true) or (type(tankTotals) == "table" and tankTotals.buffed == true) or nil,
+      truth = (type(tankTotals) == "table" and type(tankTotals.truth) == "table") and tankTotals.truth or nil,
       survival = {
         margin = s.margin,
         band = s.band,
+        bandSource = s.bandSource,
+        confidence = s.confidence,
         state = gate.sState,
         judgeState = s.state,
         driving = s.driving,
         reason = s.reason,
         byContext = s.byContext,
+        stamp = Tank.STAMP,
       },
       threat = {
         margin = t.margin,
         band = t.band,
+        bandSource = t.bandSource,
+        confidence = t.confidence,
         state = gate.tState,
         judgeState = t.state,
         driving = type(t.driving) == "string" and t.driving or "none",

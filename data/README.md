@@ -21,3 +21,12 @@ recorded as a Lua comment). The published Wowhead order is never
 reordered. Delete an entry and regenerate when the Wowhead page
 catches up.
 
+## Citation register vs. `StatOrders.lua`
+
+`Verdict.WEIGHTS` (generated from this directory's JSON files) is the
+live, dated cited-order register consumed by Touchstone confidence and
+evidence checks (`MightiePack/Modules/Models/VerdictEvidence.lua`).
+`MightiePack/Modules/Touchstone/ChestAdvisor/StatOrders.lua` is a
+frozen historical published-claims register with no shipped runtime
+consumer.
+

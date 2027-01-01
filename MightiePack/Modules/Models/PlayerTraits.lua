@@ -182,19 +182,29 @@ end
 
 local _cacheConfigID = nil
 local _cacheByField = nil
+local _cacheScanState = nil
+local _cacheUnreadable = nil
 
 --- Forget the cached scan (e.g. after a talent change the caller can
 --- observe). The next read re-scans under the then-active config.
 function PT.InvalidateCache()
   _cacheConfigID = nil
   _cacheByField = nil
+  _cacheScanState = nil
+  _cacheUnreadable = nil
+end
+
+--- Return the scan state from the most recent scanConfig call
+--- ("ok" | "api_unavailable" | "config_unavailable" | "error" | nil).
+function PT.ScanState()
+  return _cacheScanState
 end
 
 local function extractRank(ninfo, maxRank)
   local r = numVal(ninfo.ranksPurchased)
     or numVal(ninfo.currentRank)
     or numVal(ninfo.activeRank)
-    or 0
+  if r == nil then return nil end
   r = math.floor(r)
   if r < 0 then r = 0 elseif r > maxRank then r = maxRank end
   return r
@@ -210,34 +220,38 @@ local function recordMatch(byField, def, rank, nodeID, isActive)
 end
 
 -- Single-pass scan over the active C_Traits config, cached per configID.
--- Returns the cached map `{ [field] = { rank, nodeID, isActive } }` or nil
--- when the APIs are unavailable, raise, or no active config exists.
+-- Returns `byField, scanState, unreadable`:
+--   byField    = `{ [field] = { rank, nodeID, isActive } }` or nil
+--   scanState  = "ok" | "api_unavailable" | "config_unavailable" | "error"
+--   unreadable = `{ [field] = true }` (nodes matched by spellID whose rank
+--                fields were all missing or secret — NEVER fabricated as 0)
 local function scanConfig()
-  local ok, result = pcall(function()
+  local ok, result, state, unreadable = pcall(function()
     local C_ClassTalents = rawget(_G, "C_ClassTalents")
     local C_Traits = rawget(_G, "C_Traits")
     if type(C_ClassTalents) ~= "table" or type(C_ClassTalents.GetActiveConfigID) ~= "function" then
-      return nil
+      return nil, "api_unavailable", nil
     end
     if type(C_Traits) ~= "table" or type(C_Traits.GetConfigInfo) ~= "function"
       or type(C_Traits.GetTreeNodes) ~= "function"
       or type(C_Traits.GetNodeInfo) ~= "function"
       or type(C_Traits.GetEntryInfo) ~= "function"
       or type(C_Traits.GetDefinitionInfo) ~= "function" then
-      return nil
+      return nil, "api_unavailable", nil
     end
     local configID = numVal(call(C_ClassTalents.GetActiveConfigID))
-    if configID == nil then return nil end
+    if configID == nil then return nil, "config_unavailable", nil end
     if configID == _cacheConfigID and _cacheByField ~= nil then
-      return _cacheByField
+      return _cacheByField, _cacheScanState or "ok", _cacheUnreadable
     end
     local info = call(C_Traits.GetConfigInfo, configID)
     if type(info) ~= "table" or isSecret(info) or type(info.treeIDs) ~= "table" then
-      return nil
+      return nil, "config_unavailable", nil
     end
 
     local spellMap = buildSpellLookup()
     local byField = {}
+    local secretOrUnreadable = {}
 
     for _, treeID in ipairs(info.treeIDs) do
       local tree = numVal(treeID)
@@ -281,7 +295,11 @@ local function scanConfig()
                     if defs ~= nil then
                       for _, def in ipairs(defs) do
                         local r = extractRank(ninfo, def.maxRank)
-                        recordMatch(byField, def, r, nodeID, entryRef.isActive)
+                        if r ~= nil then
+                          recordMatch(byField, def, r, nodeID, entryRef.isActive)
+                        else
+                          secretOrUnreadable[def.field] = true
+                        end
                       end
                     end
                   end
@@ -297,10 +315,19 @@ local function scanConfig()
     -- under the same configID do not re-scan GetTreeNodes.
     _cacheConfigID = configID
     _cacheByField = byField
-    return byField
+    _cacheScanState = "ok"
+    _cacheUnreadable = secretOrUnreadable
+    return byField, "ok", secretOrUnreadable
   end)
-  if not ok then return nil end
-  return result
+  if not ok then
+    _cacheScanState = "error"
+    return nil, "error", nil
+  end
+  if result == nil then
+    _cacheScanState = state or "error"
+    return nil, _cacheScanState, nil
+  end
+  return result, state or "ok", unreadable
 end
 
 --- Read the Efficient Strikes rank from the active C_Traits config.
@@ -347,30 +374,77 @@ function PT.EnrichSpec(spec)
   local defs = PT.TRAIT_DEFS[copy.class]
   if type(defs) ~= "table" or #defs == 0 then return copy end
 
+  local explicit = {}
   local needScan = false
   for _, def in ipairs(defs) do
     local skipped = def.skipIf ~= nil and type(copy[def.skipIf]) == "number"
-    if not skipped and type(copy[def.field]) ~= "number" then
+    if skipped or type(copy[def.field]) == "number" then
+      explicit[def.field] = true
+    else
       needScan = true
-      break
     end
   end
-  if not needScan then return copy end
+  if not needScan then
+    copy._traitMeta = {
+      state = "explicit",
+      scanned = {},
+      explicit = explicit,
+      missing = {},
+      rankZero = {},
+      unreadable = {},
+    }
+    return copy
+  end
 
-  local ok, byField = pcall(scanConfig)
-  if not ok or type(byField) ~= "table" then return copy end
+  local ok, byField, scanState, unreadableMap = pcall(scanConfig)
+  if not ok or type(byField) ~= "table" then
+    local missing = {}
+    for _, def in ipairs(defs) do
+      if not explicit[def.field] then
+        missing[def.field] = true
+      end
+    end
+    copy._traitMeta = {
+      state = (ok and type(scanState) == "string") and scanState or "error",
+      scanned = {},
+      explicit = explicit,
+      missing = missing,
+      rankZero = {},
+      unreadable = {},
+    }
+    return copy
+  end
 
+  local scanned = {}
+  local missing = {}
+  local rankZero = {}
+  local unreadable = {}
   for _, def in ipairs(defs) do
-    local skipped = def.skipIf ~= nil and type(copy[def.skipIf]) == "number"
-    if not skipped and type(copy[def.field]) ~= "number" then
-      local rec = byField[def.field]
+    local field = def.field
+    if not explicit[field] then
+      local rec = byField[field]
       if type(rec) == "table" then
-        copy[def.field] = rec.rank
+        copy[field] = rec.rank
+        scanned[field] = true
+        if rec.rank == 0 then rankZero[field] = true end
         if def.nodeField ~= nil then copy[def.nodeField] = rec.nodeID end
         if def.sourceField ~= nil then copy[def.sourceField] = "live" end
+      else
+        missing[field] = true
+        if type(unreadableMap) == "table" and unreadableMap[field] == true then
+          unreadable[field] = true
+        end
       end
     end
   end
+  copy._traitMeta = {
+    state = scanState or "ok",
+    scanned = scanned,
+    explicit = explicit,
+    missing = missing,
+    rankZero = rankZero,
+    unreadable = unreadable,
+  }
   return copy
 end
 

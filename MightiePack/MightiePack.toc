@@ -88,6 +88,7 @@ Modules/Models/Healer.lua
 Modules/Models/HealerAuthority.lua
 Modules/Models/PhysicalAuthority.lua
 Modules/Models/TooltipPhrasing.lua
+Modules/Models/VerdictEvidence.lua
 Modules/Models/TruthLayer.lua
 Modules/Models/SpiritCal.lua
 Modules/Models/StatFocus.lua

@@ -724,5 +724,35 @@ do
   BSV.OnCombatChanged()
 end
 
+-- 15 (PR 1 / Rev 4): 1-line confidence footer renders, updates BSV.State().confidenceText, and clears on non-proposal.
+do
+  local confFooter = "Confidence: Medium \194\183 Physical model (2026-12-17) \226\128\148 hover for details"
+  nextSearchResult = {
+    status = "proposal",
+    swaps = { {
+      equipSlot = 5, slotWord = "chest",
+      bag = 0, slot = 1, link = R_CAND, name = "Aldric's Vest", id = 9801,
+      wornLink = R_WEAK, wornName = "Torn Tunic", wornId = 9802,
+    } },
+    gainText = "physical DPS +3.0%",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Physical DPS model (declared sheet)", date = "2026-12-17", reasons = { "Level 55 scaling estimated" } },
+    confidenceText = confFooter,
+  }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(BSV.State().confidenceText, confFooter, "15: confidenceText published on proposal")
+  check(host.bestSetPanel.confidenceFrame ~= nil and host.bestSetPanel.confidenceFrame:IsShown(),
+    "15: confidenceFrame shown on proposal")
+  eq(host.bestSetPanel.confidenceLabel:GetText(), confFooter, "15: confidenceLabel displays 1-line footer")
+
+  -- Non-proposal clears confidence footer
+  nextSearchResult = { status = "about_even", reason = "Inside band." }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(BSV.State().confidenceText, nil, "15: confidenceText cleared on about_even")
+  check(not host.bestSetPanel.confidenceFrame:IsShown(), "15: confidenceFrame hidden on about_even")
+end
+
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end

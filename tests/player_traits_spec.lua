@@ -489,6 +489,78 @@ do
   _G.Verdict = savedVerdict
 end
 
+do
+  -- 12. extractRank nil-vs-zero honesty & _traitMeta states (PR 1 Phase 0).
+  installFake(); state.configID = 77; state.targetRank = 0; state.targetVia = "activeEntry"
+  local origGetNode = _G.C_Traits.GetNodeInfo
+  PT.InvalidateCache()
+  local sp0 = PT.EnrichSpec({ class = "ROGUE", weightsKey = "combat", level = 60 })
+  check(sp0.efficientStrikesRank == 0
+      and type(sp0._traitMeta) == "table"
+      and sp0._traitMeta.state == "ok"
+      and sp0._traitMeta.scanned.efficientStrikesRank == true
+      and sp0._traitMeta.rankZero.efficientStrikesRank == true
+      and sp0._traitMeta.missing.efficientStrikesRank ~= true,
+    "12. verified rank 0 records scanned=true, rankZero=true, missing=false")
+
+  -- Missing / secret rank fields on a matched node MUST return nil, NEVER 0.
+  local fakeSecret = { _secret = true }
+  local savedIsSecret = _G.issecretvalue
+  _G.issecretvalue = function(v) return v == fakeSecret end
+  _G.C_Traits.GetNodeInfo = function(cfg, nid)
+    local info = origGetNode(cfg, nid)
+    if type(info) == "table" and nid == 105741 then
+      return {
+        ID = info.ID,
+        activeEntry = info.activeEntry,
+        entryIDs = info.entryIDs,
+        ranksPurchased = fakeSecret,
+        currentRank = nil,
+        activeRank = nil,
+      }
+    end
+    return info
+  end
+  PT.InvalidateCache()
+  local rNil = PT.ReadEfficientStrikes()
+  check(rNil == nil, "12. secret/missing rank fields return nil, not 0 (got " .. tostring(rNil) .. ")")
+  local spUn = PT.EnrichSpec({ class = "ROGUE", weightsKey = "combat", level = 60 })
+  check(spUn.efficientStrikesRank == nil
+      and type(spUn._traitMeta) == "table"
+      and spUn._traitMeta.state == "ok"
+      and spUn._traitMeta.missing.efficientStrikesRank == true
+      and spUn._traitMeta.unreadable.efficientStrikesRank == true
+      and spUn._traitMeta.rankZero.efficientStrikesRank ~= true,
+    "12. unreadable matched node sets rank=nil, missing=true, unreadable=true")
+  _G.issecretvalue = savedIsSecret
+  _G.C_Traits.GetNodeInfo = origGetNode
+
+  -- Explicit rank wins without scanning.
+  clearFake(); PT.InvalidateCache()
+  local spExp = PT.EnrichSpec({ class = "ROGUE", efficientStrikesRank = 0 })
+  check(type(spExp._traitMeta) == "table"
+      and spExp._traitMeta.state == "explicit"
+      and spExp._traitMeta.explicit.efficientStrikesRank == true
+      and spExp._traitMeta.missing.efficientStrikesRank ~= true,
+    "12. explicit rank 0 sets _traitMeta.state='explicit', no missing flag")
+
+  -- Scan failure states.
+  clearFake(); PT.InvalidateCache()
+  local spApi = PT.EnrichSpec({ class = "ROGUE", weightsKey = "combat" })
+  check(spApi._traitMeta.state == "api_unavailable"
+      and spApi._traitMeta.missing.efficientStrikesRank == true
+      and PT.ScanState() == "api_unavailable",
+    "12. missing C_Traits sets state='api_unavailable' and marks missing")
+
+  installFake(); _G.C_ClassTalents.GetActiveConfigID = function() return nil end
+  PT.InvalidateCache()
+  local spCfg = PT.EnrichSpec({ class = "ROGUE", weightsKey = "combat" })
+  check(spCfg._traitMeta.state == "config_unavailable"
+      and spCfg._traitMeta.missing.efficientStrikesRank == true
+      and PT.ScanState() == "config_unavailable",
+    "12. nil configID sets state='config_unavailable' and marks missing")
+end
+
 clearFake()
 print(string.format("player_traits_spec: %d check(s), %d failed — %s",
   checks, failed, failed == 0 and "ok" or "FAIL"))

@@ -46,6 +46,7 @@ local state = {
   ignoredText = nil,
   enchantNote = nil,
   weaponNote = nil,
+  confidenceText = nil,
   renderedRows = {},
 }
 
@@ -496,6 +497,32 @@ local function renderPanel(host)
     panel.enchantLabel:SetWidth(w)
     panel.enchantLabel:SetText(enchantNote)
     panel.enchantLabel:Show()
+    y = y - 18
+
+    local confText = (type(res.confidenceText) == "string" and res.confidenceText ~= "")
+      and res.confidenceText or nil
+    state.confidenceText = confText
+    if type(panel.confidenceFrame) == "table" then
+      if confText ~= nil then
+        local ev = type(res.evidence) == "table" and res.evidence or nil
+        local tok = (ev and ev.tier == "high" and "ledgerUpgrade")
+          or (ev and ev.tier == "low" and "danger")
+          or "ledgerMuted"
+        local cr, cg, cb, ca = tokenColor(tok)
+        panel.confidenceLabel:SetTextColor(cr, cg, cb, ca)
+        panel.confidenceFrame:ClearAllPoints()
+        panel.confidenceFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
+        panel.confidenceFrame:SetSize(w, 16)
+        panel.confidenceLabel:SetWidth(w)
+        panel.confidenceLabel:SetText(confText)
+        panel.confidenceFrame.__evidence = ev
+        panel.confidenceFrame:Show()
+      else
+        panel.confidenceLabel:SetText("")
+        panel.confidenceFrame.__evidence = nil
+        panel.confidenceFrame:Hide()
+      end
+    end
   else
     for _, row in ipairs(panel.rows) do
       row:Hide()
@@ -510,8 +537,14 @@ local function renderPanel(host)
     panel.weaponNoteLabel:Hide()
     panel.enchantLabel:SetText("")
     panel.enchantLabel:Hide()
+    if type(panel.confidenceFrame) == "table" then
+      panel.confidenceLabel:SetText("")
+      panel.confidenceFrame.__evidence = nil
+      panel.confidenceFrame:Hide()
+    end
     state.ignoredText = nil
     state.enchantNote = nil
+    state.confidenceText = nil
     state.weaponNote = (type(res) == "table" and type(res.weaponNote) == "string" and res.weaponNote ~= "") and res.weaponNote or nil
 
     local msg
@@ -760,6 +793,47 @@ function BSV.build(host)
   enchantLabel:Hide()
   panel.enchantLabel = enchantLabel
 
+  local confidenceFrame = newFrame("Frame", nil, panel)
+  if type(confidenceFrame.EnableMouse) == "function" then
+    confidenceFrame:EnableMouse(true)
+  end
+  local confidenceLabel = SF.UI_CreateLabel(confidenceFrame, "", "GameFontNormalSmall")
+  confidenceLabel:SetPoint("TOPLEFT", confidenceFrame, "TOPLEFT", 0, 0)
+  confidenceLabel:SetJustifyH("LEFT")
+  confidenceLabel:SetTextColor(mr, mg, mb, ma)
+  if type(confidenceLabel.SetWordWrap) == "function" then
+    confidenceLabel:SetWordWrap(false)
+  end
+  confidenceFrame:SetScript("OnEnter", function(self)
+    local ev = self.__evidence
+    local VE = type(pkg) == "table" and type(pkg.Models) == "table" and pkg.Models.VerdictEvidence or nil
+    if type(ev) ~= "table" or type(VE) ~= "table" or type(VE.FormatBestSetHoverLines) ~= "function" then
+      return
+    end
+    local gt = rawget(_G, "GameTooltip")
+    if type(gt) ~= "table" then return end
+    local lines = VE.FormatBestSetHoverLines(ev)
+    if type(lines) ~= "table" or #lines == 0 then return end
+    gt:SetOwner(self, "ANCHOR_TOP")
+    local hr, hg, hb = tokenColor("ledgerText")
+    local br, bg, bb = tokenColor("ledgerMuted")
+    for i, line in ipairs(lines) do
+      if i == 1 then
+        gt:AddLine(line, hr, hg, hb)
+      else
+        gt:AddLine(line, br, bg, bb, true)
+      end
+    end
+    gt:Show()
+  end)
+  confidenceFrame:SetScript("OnLeave", function()
+    local gt = rawget(_G, "GameTooltip")
+    if type(gt) == "table" then gt:Hide() end
+  end)
+  confidenceFrame:Hide()
+  panel.confidenceFrame = confidenceFrame
+  panel.confidenceLabel = confidenceLabel
+
   -- R-10: the tail line for a proposal longer than the panel can draw. Small
   -- and muted, the same voice as the ignored/enchant notes above it.
   local moreLabel = SF.UI_CreateLabel(panel, "", "GameFontNormalSmall")
@@ -820,6 +894,7 @@ function BSV.State()
     combatReason = combat and COMBAT_REASON or nil,
     summaryText = state.summaryText,
     enchantNote = state.enchantNote,
+    confidenceText = state.confidenceText,
     ignoredText = state.ignoredText,
     weaponNote = state.weaponNote,
     staleText = state.stale and (state.staleText or STALE_DEFAULT) or nil,
