@@ -190,15 +190,7 @@ end
 -- The token a group thread key carries (guild name, leader GUID, or the
 -- session fallback stamp — never compared against live membership).
 local function threadToken(key)
-  local parts = {}
-  for part in string.gmatch(key, "[^:]+") do
-    parts[#parts + 1] = part
-  end
-  -- group::<family>::<token...> — rejoin from the third segment.
-  if #parts < 3 then
-    return nil
-  end
-  return table.concat(parts, "::", 3, #parts)
+  return string.match(key, "^group::[^:]+::(.+)$")
 end
 
 -- True when the key is a group/channel thread this character is not currently
@@ -224,7 +216,7 @@ function Actions.ThreadReadOnly(rt, key)
   if family == "party" or family == "raid" then
     local token = threadToken(key)
     -- A session-fallback thread has no live group to be in: read-only.
-    if type(token) ~= "string" or string.sub(token, 1, 8) == "session::" then
+    if type(token) ~= "string" or string.sub(token, 1, 9) == "session::" then
       return true
     end
     local live = liveGroupToken(rt, family)
@@ -877,7 +869,22 @@ local function run(name, ...)
   return ok
 end
 
+local function inCombatLockdown()
+  local fn = globalFn("InCombatLockdown")
+  if fn == nil then
+    return false
+  end
+  local ok, locked = pcall(fn)
+  if not ok then
+    return true
+  end
+  return locked == true
+end
+
 function Actions.InviteToParty(rt, contact)
+  if inCombatLockdown() then
+    return false
+  end
   if not Actions.InviteToPartyRule(rt, contact) then
     return false
   end
@@ -889,6 +896,9 @@ function Actions.InviteToParty(rt, contact)
 end
 
 function Actions.InviteToGuild(rt, contact)
+  if inCombatLockdown() then
+    return false
+  end
   if not Actions.InviteToGuildRule(rt, contact) then
     return false
   end
@@ -896,6 +906,9 @@ function Actions.InviteToGuild(rt, contact)
 end
 
 function Actions.AddFriend(rt, contact)
+  if inCombatLockdown() then
+    return false
+  end
   if not Actions.AddFriendRule(rt, contact) then
     return false
   end
@@ -908,6 +921,9 @@ function Actions.AddFriend(rt, contact)
 end
 
 function Actions.SetIgnored(rt, contact, ignore)
+  if inCombatLockdown() then
+    return false
+  end
   if type(contact) ~= "table" or not contact.isCharacter or type(contact.name) ~= "string" then
     return false
   end

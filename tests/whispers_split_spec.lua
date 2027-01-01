@@ -210,6 +210,17 @@ local chars = TextLimits.CapChars("ü€𝄞x", 3)
 check(chars == "ü€𝄞", "CapChars counts characters, not bytes")
 check(validUtf8(chars), "CapChars output is valid UTF-8")
 
+-- ── B4-61 (legs 9 & 10): CapBytes bad limits + HasOversizePart default 255 ──
+local nanLimit = 0 / 0
+check(TextLimits.CapBytes("hello", 0) == "", "B4-61 leg 9: CapBytes returns '' for 0")
+check(TextLimits.CapBytes("hello", -5) == "", "B4-61 leg 9: CapBytes returns '' for negative maxBytes")
+check(TextLimits.CapBytes("hello", nanLimit) == "", "B4-61 leg 9: CapBytes returns '' for NaN maxBytes")
+check(TextLimits.CapBytes("hello", "bad") == "", "B4-61 leg 9: CapBytes returns '' for non-number maxBytes")
+check(MessageSplit.HasOversizePart({ { text = string.rep("a", 255) } }) == false,
+  "B4-61 leg 10: HasOversizePart defaults partBytes to 255 (255 fits)")
+check(MessageSplit.HasOversizePart({ { text = string.rep("a", 256) } }) == true,
+  "B4-61 leg 10: HasOversizePart defaults partBytes to 255 (256 overflows)")
+
 if failed == 0 then
   print(("whispers_split_spec: ok (%d checks)"):format(checks))
 else

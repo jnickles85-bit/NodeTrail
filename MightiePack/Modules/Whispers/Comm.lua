@@ -460,7 +460,7 @@ function Comm.Decode(payload)
       operation = operation,
       messageId = fields[4],
       key = fields[5],
-      sender = fields[6],
+      sender = trimName(fields[6]),
     }
   end
   return nil
@@ -496,7 +496,7 @@ function Comm.RegisterPrefix(rt)
     return false
   end
   local ok, result = pcall(api.RegisterAddonMessagePrefix, Comm.PREFIX)
-  if ok and (result == nil or result == true) then
+  if ok and (result == nil or result == true or result == 0) then
     rt.commPrefixRegistered = true
     return true
   end
@@ -661,9 +661,12 @@ function Comm.SendBattleNetPayload(rt, gameAccountID, payload)
     return false
   end
   local send
-  local api = rawget(_G, "C_BattleNet")
+  local api = type(rt) == "table" and rt.bnetApi or nil
+  local globalApi = rawget(_G, "C_BattleNet")
   if type(api) == "table" and type(api.SendGameData) == "function" then
     send = api.SendGameData
+  elseif type(globalApi) == "table" and type(globalApi.SendGameData) == "function" then
+    send = globalApi.SendGameData
   else
     send = rawget(_G, "BNSendGameData")
   end
@@ -1409,11 +1412,15 @@ function Comm.MergeReceivedParts(rt, key, wireId, partCount)
     chunks[#chunks + 1] = tostring(join) .. tostring(part.text or "")
     removeSet[part] = true
   end
-  local removed = 0
+  local headCounted = head.unreadCounted == true
+  local unreadRemoved = 0
   for index = #messages, 1, -1 do
-    if removeSet[messages[index]] == true then
+    local candidate = messages[index]
+    if removeSet[candidate] == true then
+      if candidate.unreadCounted == true then
+        unreadRemoved = unreadRemoved + 1
+      end
       table.remove(messages, index)
-      removed = removed + 1
     end
   end
   head.text = table.concat(chunks)
@@ -1422,13 +1429,20 @@ function Comm.MergeReceivedParts(rt, key, wireId, partCount)
   head.join = nil
   head.mergedAt = nowOf(rt)
 
-  local unread = tonumber(conversation.unreadCount) or 0
-  if unread > 0 and removed > 0 then
-    conversation.unreadCount = math.max(0, unread - removed)
+  local unreadDecrement = unreadRemoved
+  if unreadRemoved > 0 and not headCounted then
+    head.unreadCounted = true
+    unreadDecrement = unreadRemoved - 1
   end
-  local activity = tonumber(conversation.unreadActivityCount) or 0
-  if activity > 0 and removed > 0 then
-    conversation.unreadActivityCount = math.max(0, activity - removed)
+  if unreadDecrement > 0 then
+    local unread = tonumber(conversation.unreadCount) or 0
+    if unread > 0 then
+      conversation.unreadCount = math.max(0, unread - unreadDecrement)
+    end
+    local activity = tonumber(conversation.unreadActivityCount) or 0
+    if activity > 0 then
+      conversation.unreadActivityCount = math.max(0, activity - unreadDecrement)
+    end
   end
   -- When the merged line is the newest line in the thread, the conversation's
   -- previews follow the whole text.

@@ -48,6 +48,9 @@ function TextLimits.CapBytes(text, maxBytes)
   if type(text) ~= "string" then
     return nil
   end
+  if type(maxBytes) ~= "number" or maxBytes ~= maxBytes or maxBytes <= 0 then
+    return ""
+  end
   if #text <= maxBytes then
     return text
   end

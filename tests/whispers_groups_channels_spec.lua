@@ -555,6 +555,50 @@ eq(Win.ComposerPlaceholderFor({ family = "group", title = "Officer", guildName =
 eq(Win.ComposerPlaceholderFor({ family = "whisper", displayName = "Alice" }), "Enter to send",
   "N7. whisper placeholder stands")
 
+-- ── B4-58: single-colon guild token + 9-char session:: prefix ───────────────
+do
+  local rtColon = makeRt()
+  rtColon.getGuildInfo = function() return "Dawn:Keepers" end
+  eq(Actions.ThreadReadOnly(rtColon, "group::guild::dawn:keepers"), false,
+    "B4-58. single colon inside guild token is preserved verbatim (writable)")
+  eq(Actions.ThreadReadOnly(rtColon, "group::guild::dawn::keepers"), true,
+    "B4-58. double colon does not match single-colon guild name")
+  eq(Actions.ThreadReadOnly(rtColon, "group::party::session::abc123"), true,
+    "B4-58. session:: prefix (9 chars) marks party fallback read-only")
+  eq(Actions.ThreadReadOnly(rtColon, "group::raid::session::xyz789"), true,
+    "B4-58. session:: prefix (9 chars) marks raid fallback read-only")
+end
+
+-- ── B4-59: Mention escapes |A...|a and |K...|k ──────────────────────────────
+do
+  local Mention = W.Mention
+  check(Mention.Matches("check |Aatlas:Tester:16:16|a ok", "Tester") == false,
+    "B4-59. |A...|a atlas escape does not false-mention the player")
+  check(Mention.Matches("hi |Kbn:Tester|k friend", "Tester") == false,
+    "B4-59. |K...|k Battle.net escape does not false-mention the player")
+  check(Mention.Matches("|Aatlas:icon:16:16|a hey Tester", "Tester") == true,
+    "B4-59. plain name after |A...|a still triggers a mention")
+  check(Mention.Matches("|Kbn:other|k hey Tester", "Tester") == true,
+    "B4-59. plain name after |K...|k still triggers a mention")
+end
+
+-- ── B4-61 (legs 5 & 8): unique channel notice IDs + GroupKey(family, nil) ───
+do
+  local rtN = makeRt()
+  rtN.isChannelTracked = function() return true end
+  rtN.now = function() return 1234567 end
+  Ingest.Dispatch(rtN, "CHAT_MSG_CHANNEL_NOTICE", "Mira joined Trade - City.", "Mira", "", "Trade - City", "", "", 0, "Trade - City")
+  Ingest.Dispatch(rtN, "CHAT_MSG_CHANNEL_NOTICE", "Orin joined Trade - City.", "Orin", "", "Trade - City", "", "", 0, "Trade - City")
+  local chMsgs = rtN.store.threads["channel::trade - city"].messages
+  eq(#chMsgs, 2, "B4-61 leg 5. two channel notices at the same timestamp are both kept")
+  check(chMsgs[1].id ~= chMsgs[2].id,
+    "B4-61 leg 5. same-second channel notices have distinct ids (" .. tostring(chMsgs[1].id) .. " vs " .. tostring(chMsgs[2].id) .. ")")
+  eq(W.Identity.GroupKey("guild", nil), nil,
+    "B4-61 leg 8. Identity.GroupKey returns nil when token is nil")
+  eq(W.Identity.GroupKey("guild", ""), nil,
+    "B4-61 leg 8. Identity.GroupKey returns nil when token is empty")
+end
+
 print(("-- whispers_groups_channels_spec: %d checks, %d failed"):format(checks, failed))
 io.stdout:flush()
 if failed > 0 then

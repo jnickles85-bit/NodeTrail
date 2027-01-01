@@ -1030,6 +1030,7 @@ function Store.AppendIncoming(state, key, message, isActive)
     end
     if counts then
       conversation.unreadCount = (conversation.unreadCount or 0) + 1
+      message.unreadCounted = true
     end
     if message.mention then
       conversation.hasUnreadMention = true
@@ -1084,6 +1085,7 @@ function Store.InsertIncomingChronological(state, key, message, isActive)
     end
     if counts then
       conversation.unreadCount = (conversation.unreadCount or 0) + 1
+      message.unreadCounted = true
     end
     if message.mention then
       conversation.hasUnreadMention = true
@@ -1131,6 +1133,13 @@ function Store.MarkRead(state, key)
   conversation.unreadCount = 0
   conversation.unreadActivityCount = 0
   conversation.hasUnreadMention = nil
+  if type(conversation.messages) == "table" then
+    for _, message in ipairs(conversation.messages) do
+      if type(message) == "table" and message.unreadCounted then
+        message.unreadCounted = nil
+      end
+    end
+  end
   return conversation
 end
 
@@ -1337,41 +1346,70 @@ local MERGED_STATE_FIELDS = {
 -- chat line id that restarts every UI session, so the same id in two threads
 -- is usually two different lines. Two records are the same line only when
 -- they describe the same event.
-local function sameStoredLine(existing, message)
-  if type(existing) ~= "table" or type(message) ~= "table" then
-    return false
+local function typedIdentityPart(value)
+  if value == nil then
+    return "n"
   end
-  if existing.id ~= message.id or existing.direction ~= message.direction
-    or existing.kind ~= message.kind or existing.text ~= message.text then
-    return false
-  end
-  if tostring(existing.sentAt) ~= tostring(message.sentAt)
-    or tostring(existing.lineID) ~= tostring(message.lineID) then
-    return false
-  end
-  if existing.wireId ~= nil and message.wireId ~= nil and existing.wireId ~= message.wireId then
-    return false
-  end
-  return true
+  local s = tostring(value)
+  return string.sub(type(value), 1, 1) .. #s .. ":" .. s
 end
 
-local function targetHasSameLine(target, message)
-  for _, existing in ipairs(target.messages or {}) do
-    if sameStoredLine(existing, message) then
-      return true
-    end
+local function stringIdentityPart(value)
+  local s = tostring(value)
+  return #s .. ":" .. s
+end
+
+-- Exact hash key matching sameStoredLine's non-wireId fields:
+-- id, direction, kind, text (exact equality), tostring(sentAt), tostring(lineID).
+local function lineIdentityKey(message)
+  return typedIdentityPart(message.id)
+    .. typedIdentityPart(message.direction)
+    .. typedIdentityPart(message.kind)
+    .. typedIdentityPart(message.text)
+    .. stringIdentityPart(message.sentAt)
+    .. stringIdentityPart(message.lineID)
+end
+
+local function indexLine(byId, byIdentity, message)
+  if type(message) ~= "table" then
+    return
   end
-  return false
+  if message.id ~= nil then
+    byId[message.id] = true
+  end
+  local idKey = lineIdentityKey(message)
+  local entry = byIdentity[idKey]
+  if entry == nil then
+    entry = { hasNil = false, hasAny = false, wireIds = {} }
+    byIdentity[idKey] = entry
+  end
+  entry.hasAny = true
+  if message.wireId == nil then
+    entry.hasNil = true
+  else
+    entry.wireIds[message.wireId] = true
+  end
+end
+
+local function indexHasSameLine(byIdentity, message)
+  local entry = byIdentity[lineIdentityKey(message)]
+  if entry == nil then
+    return false
+  end
+  if entry.hasNil or message.wireId == nil then
+    return entry.hasAny
+  end
+  return entry.wireIds[message.wireId] == true
 end
 
 -- A colliding source line gets a fresh id so every line survives the merge
 -- and ids stay unique in the merged thread (`-merge`, `-merge2`, … — the same
 -- re-key shape Ingest.storePairedOutgoing uses for a reused line id).
-local function freshMergedId(target, baseId)
+local function freshMergedId(byId, baseId)
   local base = tostring(baseId)
   local candidate = base .. "-merge"
   local suffix = 1
-  while Store.HasMessageId(target, candidate) do
+  while byId[candidate] do
     suffix = suffix + 1
     candidate = base .. "-merge" .. tostring(suffix)
   end
@@ -1392,6 +1430,10 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
   if type(source) ~= "table" then
     return nil
   end
+  -- A non-table entry in the source is quarantined aside before retiring
+  -- fromKey or merging (W-01).
+  quarantineBadMessages(state, fromKey, source)
+
   local metadata = {}
   for _, field in ipairs(CONVERSATION_METADATA_FIELDS) do
     metadata[field] = source[field]
@@ -1403,9 +1445,18 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
       end
     end
   end
+
+  -- Retire source BEFORE EnsureConversation so the capacity check never sees
+  -- cap + 1 and cannot evict a third conversation or source itself.
+  if state.messageRetentionAt then
+    state.messageRetentionAt[fromKey] = nil
+  end
+  fromBucket[fromKey] = nil
+
   local target = bucketFor(state, toKey)[toKey]
+  local targetCreated = false
   if target == nil or not Store.IsUsableConversation(target) then
-    target = Store.EnsureConversation(state, toKey, metadata)
+    target, targetCreated = Store.EnsureConversation(state, toKey, metadata)
   elseif type(targetMetadata) == "table" then
     -- the canonical thread keeps its own identity; the merged thread (and its
     -- account) only fills what the record is missing
@@ -1441,40 +1492,79 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
     end
   end
 
-  -- A non-table entry in the source is quarantined aside before the merge (W-01).
-  quarantineBadMessages(state, fromKey, source)
-  -- Bundle A-1 (F1): dedupe on the line's real identity, never on the
-  -- per-session chat line id alone; a distinct source line whose id collides
-  -- with a target line is re-keyed, so every line survives and message ids
-  -- stay unique in the merged thread.
+  -- Bundle A-1 (F1) + B4-62 (W13): hash-index existing target lines by id and
+  -- by sameStoredLine identity (with wireId == nil wildcard semantics), append
+  -- surviving source lines, then perform a single stable sort tagged with
+  -- original order so equal (sentAt, lineID) entries preserve FIFO order.
   -- Bundle A-1 (F2): a line that relied on the source conversation's class
-  -- (its classTag was compacted off because it equalled the source's) carries
-  -- that class itself after the merge — the same uncompact rule
-  -- keepEarlierClass uses when a conversation's class changes — so a merged
-  -- character line renders in its own character's colour, not the target
-  -- thread's class.
+  -- carries that class itself after the merge when classes differ.
   local sourceClassTag = source.classTag
   local keepSourceClass = type(sourceClassTag) == "string" and sourceClassTag ~= ""
     and sourceClassTag ~= target.classTag
+  target.messages = type(target.messages) == "table" and target.messages or {}
+  local targetMessages = target.messages
+  local byId = {}
+  local byIdentity = {}
+  for _, existing in ipairs(targetMessages) do
+    indexLine(byId, byIdentity, existing)
+  end
+  local addedAny = false
   if type(source.messages) == "table" then
     for _, message in ipairs(source.messages) do
-      if type(message) == "table" and not targetHasSameLine(target, message) then
+      if type(message) == "table" and not indexHasSameLine(byIdentity, message) then
         if keepSourceClass and message.direction == "in" and message.kind == "user"
           and message.classTag == nil then
           message.classTag = sourceClassTag
         end
-        if Store.HasMessageId(target, message.id) then
-          message.id = freshMergedId(target, message.id)
+        if message.id ~= nil and byId[message.id] then
+          message.id = freshMergedId(byId, message.id)
         end
-        local insertAt = ChronologicalInsert.FindIndex(target.messages, message.sentAt, message.lineID)
-        table.insert(target.messages, insertAt, message)
+        indexLine(byId, byIdentity, message)
+        targetMessages[#targetMessages + 1] = message
+        addedAny = true
       end
     end
   end
-  if (tonumber(source.lastActivityAt) or 0) > (tonumber(target.lastActivityAt) or 0) then
+  if addedAny and #targetMessages > 1 then
+    local tagged = {}
+    for index, message in ipairs(targetMessages) do
+      local isTable = type(message) == "table"
+      tagged[index] = {
+        message = message,
+        sentAt = isTable and (tonumber(message.sentAt) or 0) or 0,
+        lineID = isTable and tonumber(message.lineID) or nil,
+        order = index,
+      }
+    end
+    table.sort(tagged, function(left, right)
+      if left.sentAt ~= right.sentAt then
+        return left.sentAt < right.sentAt
+      end
+      local leftLine = left.lineID or math.huge
+      local rightLine = right.lineID or math.huge
+      if leftLine ~= rightLine then
+        return leftLine < rightLine
+      end
+      return left.order < right.order
+    end)
+    for index, item in ipairs(tagged) do
+      targetMessages[index] = item.message
+    end
+  end
+
+  local sourceActivity = tonumber(source.lastActivityAt) or 0
+  local targetActivity = tonumber(target.lastActivityAt) or 0
+  if sourceActivity > targetActivity then
     target.lastPreview = source.lastPreview
     target.lastActivityAt = source.lastActivityAt
     target.lastActivityLineID = source.lastActivityLineID
+  elseif sourceActivity == targetActivity or targetCreated then
+    if target.lastPreview == nil and source.lastPreview ~= nil then
+      target.lastPreview = source.lastPreview
+    end
+    if target.lastActivityLineID == nil and source.lastActivityLineID ~= nil then
+      target.lastActivityLineID = source.lastActivityLineID
+    end
   end
   if (tonumber(source.lastIncomingAt) or 0) > (tonumber(target.lastIncomingAt) or 0) then
     target.lastIncomingSender = source.lastIncomingSender
@@ -1490,6 +1580,7 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
   if source.pinned then
     target.pinned = true
   end
+  trimMessagesWithNotice(state, target)
   -- Composer extras: an unsent draft follows the conversation into the
   -- merged thread (the target's own draft, if it has one, wins).
   if target.draft == nil and type(source.draft) == "string" and source.draft ~= "" then
@@ -1500,10 +1591,6 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
   end
   target.needsResolution = nil
 
-  if state.messageRetentionAt then
-    state.messageRetentionAt[fromKey] = nil
-  end
-  fromBucket[fromKey] = nil
   if type(state.onConversationRemoved) == "function" then
     state.onConversationRemoved(fromKey, source, StoreRetention.REASON_EXPLICIT)
   end

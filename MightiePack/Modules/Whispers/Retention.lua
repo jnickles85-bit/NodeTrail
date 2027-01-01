@@ -26,10 +26,20 @@ local function resolveNow(now)
     return now
   end
   if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
-  if type(_G.time) == "function" then
-    return _G.time()
+  local clock = rawget(_G, "time")
+  if type(clock) == "function" then
+    local ok, value = pcall(clock)
+    if ok and type(value) == "number" then
+      return value
+    end
   end
-  return os.time()
+  if type(os) == "table" and type(os.time) == "function" then
+    local ok, value = pcall(os.time)
+    if ok and type(value) == "number" then
+      return value
+    end
+  end
+  return 0
 end
 
 -- False when maxAge is not a number, or the timestamp/now is unknown,

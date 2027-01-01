@@ -542,9 +542,29 @@ pkg.SyncOptionsRows()
 check(retention.button:GetText() == "5 days", "S6: a hand-edited 5-day value reads 5 days")
 
 -- The engine refuses a nonsense days value; the page never sends one.
-check(W.SetRetentionDays(0) == nil and W.SetRetentionDays("abc") == nil,
-  "S6: a non-positive / non-numeric days value writes nothing")
+local nanDays = 0 / 0
+check(W.SetRetentionDays(0) == nil and W.SetRetentionDays("abc") == nil
+  and W.SetRetentionDays(nanDays) == nil and W.SetRetentionDays(math.huge) == nil
+  and W.SetRetentionDays(-math.huge) == nil,
+  "S6: a non-positive / non-numeric / NaN / non-finite days value writes nothing")
 check(settings.messageMaxAge == 5 * 86400, "S6: the refused write left the settings untouched")
+
+-- B4-60b: /mpw hide no-arg status reads W.ActiveSettings(rt), not accountState.settings directly.
+do
+  local savedRt = W.runtime
+  local savedActive = W.ActiveSettings
+  local savedPrint = pkg.Print
+  local lines = {}
+  pkg.Print = function(msg) lines[#lines + 1] = tostring(msg) end
+  W.runtime = { accountState = { settings = { hideFromDefaultChat = false } } }
+  W.ActiveSettings = function() return { hideFromDefaultChat = true } end
+  W.Slash("hide")
+  pkg.Print = savedPrint
+  W.ActiveSettings = savedActive
+  W.runtime = savedRt
+  check(#lines == 1 and lines[1]:find("currently on", 1, true) ~= nil,
+    "B4-60b: bare /mpw hide reports W.ActiveSettings(rt) state (" .. tostring(lines[1]) .. ")")
+end
 
 -- Bundle B: the storage caps ARE user settings now (W.SetCap, clamped,
 -- applied to the running store without a reload) — and the flag write

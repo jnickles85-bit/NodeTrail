@@ -832,6 +832,87 @@ do
   check(okMig == true, "N31-W1: MigrateConversation tolerates non-table source.messages")
 end
 
+-- ── B4-56 / B4-62: MigrateConversation guardrails + hash-index + stable sort ─
+do
+  -- 1. Brand-new target preserves lastPreview and lastActivityLineID.
+  local st1 = newStore()
+  Store.AppendIncoming(st1, "wow::WOW::mira", msg({ id = "m1", lineID = 77, sentAt = NOW - 10, text = "hello mira" }), false)
+  local migrated = Store.MigrateConversation(st1, "wow::WOW::mira", "bnet::BN::mira#1001",
+    { channel = "BN", battleTag = "Mira#1001", bnetAccountID = 1001 })
+  check(migrated ~= nil and migrated.lastPreview == "hello mira",
+    "B4-56: brand-new target preserves lastPreview (got " .. tostring(migrated and migrated.lastPreview) .. ")")
+  check(migrated ~= nil and migrated.lastActivityLineID == 77,
+    "B4-56: brand-new target preserves lastActivityLineID (got " .. tostring(migrated and migrated.lastActivityLineID) .. ")")
+
+  -- 2. At-cap migration does not evict a third conversation or double-fire onConversationRemoved.
+  local st2 = newStore({ maxConversations = 2 })
+  Store.AppendIncoming(st2, "wow::WOW::keep", msg({ id = "k1", lineID = 1, sentAt = NOW - 100, text = "keep me" }), false)
+  Store.AppendIncoming(st2, "wow::WOW::src", msg({ id = "s1", lineID = 2, sentAt = NOW - 50, text = "moving" }), false)
+  Store.MigrateConversation(st2, "wow::WOW::src", "bnet::BN::dst#2002", { channel = "BN", battleTag = "Dst#2002" })
+  check(Store.Find(st2, "wow::WOW::keep") ~= nil,
+    "B4-56: at-cap migration does not evict a third conversation")
+  check(Store.Find(st2, "wow::WOW::src") == nil, "B4-56: source retired")
+  check(#st2.removed == 1 and st2.removed[1].key == "wow::WOW::src",
+    "B4-56: onConversationRemoved fired exactly once for source (got " .. tostring(#st2.removed) .. ")")
+
+  -- 3. Post-merge trim respects maxMessagesPerConversation.
+  local st3 = newStore({ maxMessagesPerConversation = 3 })
+  Store.AppendIncoming(st3, "wow::WOW::a", msg({ id = "a1", lineID = 1, sentAt = NOW - 40, text = "1" }), true)
+  Store.AppendIncoming(st3, "wow::WOW::a", msg({ id = "a2", lineID = 2, sentAt = NOW - 30, text = "2" }), true)
+  Store.AppendIncoming(st3, "wow::WOW::b", msg({ id = "b1", lineID = 3, sentAt = NOW - 20, text = "3" }), true)
+  Store.AppendIncoming(st3, "wow::WOW::b", msg({ id = "b2", lineID = 4, sentAt = NOW - 10, text = "4" }), true)
+  local trimmed = Store.MigrateConversation(st3, "wow::WOW::a", "wow::WOW::b")
+  check(trimmed ~= nil and #trimmed.messages == 3,
+    "B4-56: post-merge trim enforces maxMessagesPerConversation (got " .. tostring(trimmed and #trimmed.messages) .. ")")
+  check(trimmed.messages[1].id == "a2" and trimmed.messages[3].id == "b2",
+    "B4-56: trim keeps the newest messages in order")
+
+  -- 4. wireId == nil wildcard dedupe + distinct wireId kept + equal-(sentAt, lineID) FIFO stability.
+  local st4 = newStore()
+  Store.AppendIncoming(st4, "wow::WOW::t", msg({ id = "w1", lineID = 10, sentAt = NOW, text = "same" }), true)
+  st4.conversations["wow::WOW::t"].messages[1].wireId = nil
+  st4.conversations["wow::WOW::s"] = {
+    conversationKey = "wow::WOW::s", channel = "WOW", displayName = "S", unreadCount = 0, unreadActivityCount = 0,
+    lastActivityAt = NOW,
+    messages = {
+      msg({ id = "w1", lineID = 10, sentAt = NOW, text = "same", wireId = "wire-A" }), -- wildcard matches target wireId=nil -> deduped
+      msg({ id = "eq1", lineID = 20, sentAt = NOW, text = "first-src" }),
+      msg({ id = "eq2", lineID = 20, sentAt = NOW, text = "second-src" }),
+      msg({ id = "eq3", lineID = 20, sentAt = NOW, text = "third-src" }),
+    },
+  }
+  Store.AppendIncoming(st4, "wow::WOW::t", msg({ id = "eq0", lineID = 20, sentAt = NOW, text = "target-first" }), true)
+  local merged4 = Store.MigrateConversation(st4, "wow::WOW::s", "wow::WOW::t")
+  check(#merged4.messages == 5,
+    "B4-62: wireId=nil wildcard deduped duplicate line and kept distinct lines (got " .. #merged4.messages .. ")")
+  check(merged4.messages[2].id == "eq0" and merged4.messages[3].id == "eq1"
+    and merged4.messages[4].id == "eq2" and merged4.messages[5].id == "eq3",
+    "B4-62: equal (sentAt, lineID) lines preserve exact FIFO order under stable sort")
+
+  -- Distinct non-nil wireIds with identical fields are NOT deduped.
+  local st5 = newStore()
+  Store.AppendIncoming(st5, "wow::WOW::t", msg({ id = "dw", lineID = 5, sentAt = NOW, text = "dup?", wireId = "wire-1" }), true)
+  Store.AppendIncoming(st5, "wow::WOW::s", msg({ id = "dw", lineID = 5, sentAt = NOW, text = "dup?", wireId = "wire-2" }), true)
+  local merged5 = Store.MigrateConversation(st5, "wow::WOW::s", "wow::WOW::t")
+  check(#merged5.messages == 2 and merged5.messages[2].id == "dw-merge",
+    "B4-62: distinct non-nil wireIds survive merge and re-key colliding id")
+end
+
+-- ── B4-61 (leg 7): Retention clock fallback returns 0 when os is absent ─────
+do
+  local Retention = W.Retention
+  local savedClockNow, savedTime, savedOs = pkg.ClockNow, _G.time, _G.os
+  pkg.ClockNow = nil
+  _G.time = nil
+  _G.os = nil
+  local ok, expired = pcall(Retention.IsExpired, 100, 60)
+  _G.os = savedOs
+  _G.time = savedTime
+  pkg.ClockNow = savedClockNow
+  check(ok == true and expired == false,
+    "B4-61: Retention.IsExpired falls back to 0 safely when ClockNow/time/os are absent")
+end
+
 if failed == 0 then
   print(("whispers_store_spec: ok (%d checks)"):format(checks))
 else

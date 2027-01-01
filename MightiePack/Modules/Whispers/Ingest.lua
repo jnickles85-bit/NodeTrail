@@ -229,13 +229,13 @@ function Ingest.BuildPayload(rt, eventName, ...)
     end
     local gameAccountInfo = type(accountInfo) == "table" and accountInfo.gameAccountInfo or nil
     local gameAccountID = Transport.SanitizeAccountID(gameAccountInfo and gameAccountInfo.gameAccountID)
-    local playerGuid = (type(gameAccountInfo) == "table" and gameAccountInfo.playerGuid) or guid
+    local playerGuid = withoutSecret((type(gameAccountInfo) == "table" and gameAccountInfo.playerGuid) or guid)
     local playerInfo = Transport.ResolvePlayerInfo(rt and rt.playerInfoByGUID, playerGuid)
     return {
       text = withoutSecret(text),
       playerName = withoutSecret(playerName),
       lineID = withoutSecret(lineID),
-      guid = withoutSecret(playerGuid),
+      guid = playerGuid,
       channel = "BN",
       bnetAccountID = bnetAccountID,
       gameAccountID = gameAccountID,
@@ -468,8 +468,11 @@ end
 -- C_BattleNet method first, the BNGetNumFriends global second). Returns nil
 -- when no friend-list surface exists.
 local function bnetFriendCount(bnetApi)
+  if type(bnetApi) ~= "table" or type(bnetApi.GetFriendAccountInfo) ~= "function" then
+    return nil
+  end
   local getNumFriends = nil
-  if type(bnetApi) == "table" and type(bnetApi.GetNumFriends) == "function" then
+  if type(bnetApi.GetNumFriends) == "function" then
     getNumFriends = bnetApi.GetNumFriends
   else
     local global = rawget(_G, "BNGetNumFriends")
@@ -477,7 +480,7 @@ local function bnetFriendCount(bnetApi)
       getNumFriends = global
     end
   end
-  if type(getNumFriends) ~= "function" or type(bnetApi.GetFriendAccountInfo) ~= "function" then
+  if type(getNumFriends) ~= "function" then
     return nil
   end
   local ok, count = pcall(getNumFriends)
@@ -1033,8 +1036,9 @@ function Ingest.HandleChannelLine(rt, eventName, payload)
   local sentAt = type(rt.now) == "function" and rt.now() or 0
   if eventName == "CHAT_MSG_CHANNEL_NOTICE" or eventName == "CHAT_MSG_CHANNEL_NOTICE_USER" then
     local text = type(payload.text) == "string" and payload.text ~= "" and payload.text or baseName
+    rt.channelNoticeSeq = (tonumber(rt.channelNoticeSeq) or 0) + 1
     local message = {
-      id = tostring(sentAt),
+      id = tostring(sentAt) .. "-n" .. tostring(rt.channelNoticeSeq),
       direction = "in",
       kind = "system",
       text = text,

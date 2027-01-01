@@ -1398,6 +1398,71 @@ do
       .. tostring(merged.wireId) .. " / " .. tostring(merged.text) .. ")")
 end
 
+-- ── B4-61 (legs 1, 2, 3) + B4-64 (RegisterAddonMessagePrefix = 0) ───────────
+do
+  -- Leg 1: Comm.Decode trims reaction sender field (fields[6]).
+  local decodedR = Comm.Decode("1|R|S|m1|thumbs|  Mira  ")
+  check(decodedR ~= nil and decodedR.type == "reaction" and decodedR.sender == "Mira",
+    "B4-61 leg 1: Comm.Decode trims sender field (got " .. tostring(decodedR and decodedR.sender) .. ")")
+
+  -- B4-64: RegisterAddonMessagePrefix returning numeric 0 counts as success.
+  local rtReg = {
+    chatApi = { RegisterAddonMessagePrefix = function() return 0 end },
+  }
+  check(Comm.RegisterPrefix(rtReg) == true and rtReg.commPrefixRegistered == true,
+    "B4-64: RegisterPrefix accepts numeric 0 success")
+
+  -- Leg 2: SendBattleNetPayload prefers rt.bnetApi over global C_BattleNet.
+  local rtBn, _ = seedRig()
+  local savedGlobalBn = _G.C_BattleNet
+  local rtCalls, globalCalls = 0, 0
+  _G.C_BattleNet = {
+    SendGameData = function() globalCalls = globalCalls + 1; return true end,
+  }
+  rtBn.bnetApi = {
+    SendGameData = function() rtCalls = rtCalls + 1; return 0 end,
+  }
+  check(Comm.SendBattleNetPayload(rtBn, 777, "1|T|1") == true,
+    "B4-61 leg 2: SendBattleNetPayload succeeds via rt.bnetApi")
+  check(rtCalls == 1 and globalCalls == 0,
+    "B4-61 leg 2: SendBattleNetPayload used rt.bnetApi instead of global C_BattleNet")
+  _G.C_BattleNet = savedGlobalBn
+
+  -- Leg 3: MergeReceivedParts only decrements unreadCount by counted merged parts.
+  local rtU, clockU = seedRig()
+  local keyU = "wow::WOW::mira"
+  -- Part 1 active (not counted), Part 2 inactive (counted), Part 3 active (not counted).
+  local p1 = { id = "u1", direction = "in", kind = "user", text = "one", sentAt = clockU.now, channel = "WOW", playerName = "Mira" }
+  local p2 = { id = "u2", direction = "in", kind = "user", text = "two", sentAt = clockU.now, channel = "WOW", playerName = "Mira" }
+  local p3 = { id = "u3", direction = "in", kind = "user", text = "three", sentAt = clockU.now, channel = "WOW", playerName = "Mira" }
+  W.Store.AppendIncoming(rtU.store, keyU, p1, true)
+  W.Store.AppendIncoming(rtU.store, keyU, p2, false)
+  W.Store.AppendIncoming(rtU.store, keyU, p3, true)
+  local convU = W.Store.Find(rtU.store, keyU)
+  check(convU.unreadCount == 1, "B4-61 leg 3 setup: only part 2 counted as unread (got " .. tostring(convU.unreadCount) .. ")")
+  check(p1.unreadCounted == nil and p2.unreadCounted == true and p3.unreadCounted == nil,
+    "B4-61 leg 3 setup: unreadCounted flag matches Store.AppendIncoming")
+  check(deliver(rtU, Comm.EncodeManifest("u-merge-1", { "one", "two", "three" }, "ss"), "Mira") == true,
+    "B4-61 leg 3: manifest merges 3 mixed-unread parts")
+  check(convU.unreadCount == 1,
+    "B4-61 leg 3: merging active+unread+active keeps unreadCount == 1 (got " .. tostring(convU.unreadCount) .. ")")
+
+  -- All 3 parts unread -> collapses to 1 unread merged message.
+  local rtU2, clockU2 = seedRig()
+  local keyU2 = "wow::WOW::orin"
+  local q1 = { id = "v1", direction = "in", kind = "user", text = "aa", sentAt = clockU2.now, channel = "WOW", playerName = "Orin" }
+  local q2 = { id = "v2", direction = "in", kind = "user", text = "bb", sentAt = clockU2.now, channel = "WOW", playerName = "Orin" }
+  local q3 = { id = "v3", direction = "in", kind = "user", text = "cc", sentAt = clockU2.now, channel = "WOW", playerName = "Orin" }
+  W.Store.AppendIncoming(rtU2.store, keyU2, q1, false)
+  W.Store.AppendIncoming(rtU2.store, keyU2, q2, false)
+  W.Store.AppendIncoming(rtU2.store, keyU2, q3, false)
+  local convU2 = W.Store.Find(rtU2.store, keyU2)
+  check(convU2.unreadCount == 3, "B4-61 leg 3 setup: 3 unread parts counted")
+  deliver(rtU2, Comm.EncodeManifest("u-merge-2", { "aa", "bb", "cc" }, "ss"), "Orin")
+  check(convU2.unreadCount == 1,
+    "B4-61 leg 3: merging 3 unread parts reduces unreadCount to 1 (got " .. tostring(convU2.unreadCount) .. ")")
+end
+
 if failed == 0 then
   print("whispers_comm_spec: ok (" .. checks .. " checks)")
 else
