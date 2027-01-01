@@ -366,6 +366,30 @@ do
     type(mockCA._freshTotalsDecorators) == "table" and mockCA._freshTotalsDecorators[1] == SC.ApplySlope)
 end
 
+-- B4-H-02: SC.Store forwards MP5 guard with TruthLayer's uppercase MP5 key.
+do
+  local savedTL = pkg.Models and pkg.Models.TruthLayer
+  local savedCharDB = rawget(_G, "MightiePackCharDB")
+  local savedCA = rawget(_G, "ChestAdvisorDB")
+  rawset(_G, "MightiePackCharDB", {})
+  rawset(_G, "ChestAdvisorDB", {})
+  local TL = loadModule("Modules/Models/TruthLayer.lua")
+  check("B4-H-02: TruthLayer loaded and wired on pkg.Models",
+    type(TL) == "table" and pkg.Models.TruthLayer == TL and type(TL.StoreMetric) == "function")
+  check("B4-H-02: SC.Store accepts slope with mp5 = 12",
+    SC.Store(0.0375, { level = 44, talents = "35/0/0", dSpirit = 13, mp5 = 12, source = "manual" }) == true)
+  local tlRec = TL.GetRecord("spiritSlope", 44, "35/0/0")
+  check("B4-H-02: forwarded TL record stores guards.MP5 == 12",
+    type(tlRec) == "table" and type(tlRec.guards) == "table" and tlRec.guards.MP5 == 12,
+    type(tlRec) == "table" and type(tlRec.guards) == "table" and tostring(tlRec.guards.MP5) or "missing record/guards")
+  check("B4-H-02: forwarded TL record does not set lowercase guards.mp5",
+    type(tlRec) == "table" and type(tlRec.guards) == "table" and tlRec.guards.mp5 == nil,
+    type(tlRec) == "table" and type(tlRec.guards) == "table" and tostring(tlRec.guards.mp5) or "missing record/guards")
+  pkg.Models.TruthLayer = savedTL
+  rawset(_G, "MightiePackCharDB", savedCharDB)
+  rawset(_G, "ChestAdvisorDB", savedCA)
+end
+
 if failures == 0 then
   print("spirit_cal_spec: ok")
 else

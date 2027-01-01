@@ -1357,7 +1357,7 @@ do
     local jAbove = T.judge({ Expertise = 2 }, {}, wspec("prot", "raid", 60), { level = 60, threat = s65 })
     local jMid   = T.judge({ Expertise = 1 }, {}, wspec("prot", "raid", 60), { level = 60, threat = s85 })
     check(type(jBelow) == "table" and type(jAbove) == "table" and type(jMid) == "table"
-      and jAbove.margin > 0 and jAbove.margin < jBelow.margin * 1.15,
+      and jAbove.margin > 0 and jAbove.margin < jBelow.margin * 0.75,
       "N/B4-09. Warrior +2 pp Expertise above 6.5 soft cap counts as ~1 pp effective")
   end
 end

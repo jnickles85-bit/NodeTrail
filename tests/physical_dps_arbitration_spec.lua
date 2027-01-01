@@ -400,6 +400,7 @@ do
 
   local hunterSp = { class = "HUNTER", weightsKey = "marksmanship", context = "raid", level = 60 }
   _G.UnitRangedAttackPower = function() return 1400, 0, 0 end -- AP/14 = 100
+  _G.GetRangedCritChance = function() return 25.0 end
   _G.UnitRangedDamage = function() return 2.5, 100, 150 end -- totalDps 50 <= 100
   P._cachedPhysical = nil
   local snapRngBad = P.ReadTotals(hunterSp)
@@ -408,6 +409,7 @@ do
   _G.UnitAttackPower = nil
   _G.UnitRangedAttackPower = nil
   _G.GetCritChance = nil
+  _G.GetRangedCritChance = nil
   _G.UnitAttackSpeed = nil
   _G.UnitDamage = nil
   _G.UnitRangedDamage = nil

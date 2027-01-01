@@ -1571,7 +1571,7 @@ do
   local bBelow = T.judge({ Expertise = 1 }, {}, bSpec60, { level = 60, threat = bSnap(5.5) })
   local bAbove = T.judge({ Expertise = 2 }, {}, bSpec60, { level = 60, threat = bSnap(6.5) })
   check(type(bBelow) == "table" and type(bAbove) == "table"
-    and bAbove.margin > 0 and bAbove.margin < bBelow.margin * 1.15,
+    and bAbove.margin > 0 and bAbove.margin < bBelow.margin * 0.75,
     "L6/B4-09. Bear +2 pp Expertise above 6.5 soft cap counts as ~1 pp effective")
 end
 
