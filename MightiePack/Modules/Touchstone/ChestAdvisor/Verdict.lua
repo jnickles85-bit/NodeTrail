@@ -5192,7 +5192,7 @@ local WEIGHTS_META_MAP = {
 			prot           = { key = "tank",  bridged = false }, -- Weights.lua:500 (SRC)
 			prot_defensive = { key = "tank",  bridged = false }, -- Weights.lua:500 (Prot posture variant)
 			prot_offensive = { key = "tank",  bridged = false }, -- Weights.lua:500 (Prot posture variant)
-			shockadin      = { key = "spell", bridged = true },  -- Ruling A1 (borrows PALADIN.spell / paladin-holy.dps)
+			shockadin      = { key = "melee", bridged = false }, -- ChestAdvisor.lua GEAR_SPECS.PALADIN (card t_42499400: role DAMAGER, orderWord melee -> PALADIN.melee); owner ruling Jan 1 (map follows resolver; no Weights ledger row)
 		},
 		SHAMAN = {
 			elemental   = { key = "spell",  bridged = false }, -- Weights.lua:501 (SRC)

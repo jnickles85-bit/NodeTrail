@@ -186,9 +186,17 @@ local function nonEmptyStr(v)
 end
 
 local function trimGearIncompleteWhy(why)
-  local cut = why:find(' ("', 1, true)
-  if cut ~= nil then
-    why = why:sub(1, cut - 1)
+  local _, endPlaced = why:find("could not be placed", 1, true)
+  local _, endPriced = why:find("could not be priced", 1, true)
+  local phraseEnd = endPlaced
+  if endPriced ~= nil and (phraseEnd == nil or endPriced < phraseEnd) then
+    phraseEnd = endPriced
+  end
+  if phraseEnd ~= nil then
+    local cut = why:find(" (", phraseEnd + 1, true)
+    if cut ~= nil then
+      why = why:sub(1, cut - 1)
+    end
   end
   if #why > 90 then
     why = why:sub(1, 87) .. "..."

@@ -3,7 +3,8 @@
 -- Pins Evidence PR 2 (feat/evidence-pr2):
 --   Part A1/A3 — Verdict.weightsFor second return `meta`:
 --     - leastCertain (DRUID.damager)
---     - spec-level bridged only (6 bridged specs + DRUID.damager; per-key bridged
+--     - spec-level bridged only (5 dynamic bridged specs + DRUID.damager = 6 total;
+--       Shockadin follows resolver -> PALADIN.melee, unbridged; per-key bridged
 --       SRC tables stay unflagged)
 --     - 5 self-declared placeholders (DRUID.melee/tank, SHAMAN.melee,
 --       HUNTER.melee/survival); WARRIOR.tank unflagged
@@ -29,7 +30,8 @@
 --       records slot 12's _judgeKey and renders slot 12's evidence
 --     - zero new fields on verdicts[link], ChestAdvisorDB.diag.rows, ChestAdvisorDB.log
 --   Part C — trinket-reason trim in VerdictEvidence.lua:
---     - long payload parenthetical dropped (clause kept)
+--     - phrase-anchored cut after "could not be placed" / "could not be priced"
+--       (exact live Roogug string + set-tier string keeping earlier "(2)")
 --     - short gearWhy byte-identical
 --     - long payload-free gearWhy capped to 87 + "..." (90 chars)
 --     - totals.gearIncompleteWhy untouched
@@ -99,14 +101,13 @@ do
   eq(meta.bridged, true, "A1: DRUID.damager bridged=true")
   eq(meta.f17Fallback, nil, "A3: DRUID balance canonical -> f17Fallback=nil")
 
-  -- All 6 spec-level bridged specs
+  -- All 5 dynamic spec-level bridged specs (plus DRUID.damager above = 6 total)
   local bridgedCases = {
     { "WARRIOR", "melee", "DAMAGER", "fury",          SF_W.WARRIOR.melee },
     { "HUNTER",  "melee", "DAMAGER", "beast_mastery", SF_W.HUNTER.melee },
     { "ROGUE",   "melee", "DAMAGER", "assassination", SF_W.ROGUE.melee },
     { "ROGUE",   "melee", "DAMAGER", "subtlety",      SF_W.ROGUE.melee },
     { "PRIEST",  "spell", "HEALER",  "disc",          SF_W.PRIEST.healer },
-    { "PALADIN", "spell", "HEALER",  "shockadin",     SF_W.PALADIN.spell },
   }
   for _, c in ipairs(bridgedCases) do
     local t, m = V.weightsFor(c[1], c[2], c[3], c[4])
@@ -114,6 +115,15 @@ do
     eq(m and m.bridged, true, "A1: bridged case " .. c[1] .. "." .. c[4] .. " sets bridged=true")
     eq(m and m.leastCertain, nil, "A1: bridged case " .. c[1] .. "." .. c[4] .. " not leastCertain")
     eq(m and m.f17Fallback, nil, "A3: bridged case " .. c[1] .. "." .. c[4] .. " canonical -> f17Fallback=nil")
+  end
+
+  -- B7-02: Shockadin follows resolver (ChestAdvisor GEAR_SPECS: PALADIN, melee, DAMAGER, weightsKey="shockadin")
+  do
+    local tShock, mShock = V.weightsFor("PALADIN", "melee", "DAMAGER", "shockadin")
+    eq(tShock, SF_W.PALADIN.melee, "A1/B7-02: Shockadin resolves PALADIN.melee")
+    eq(mShock and mShock.key, "melee", "A1/B7-02: Shockadin meta.key is melee")
+    eq(mShock and mShock.bridged, nil, "A1/B7-02: Shockadin not bridged")
+    eq(mShock and mShock.f17Fallback, nil, "A3/B7-02: Shockadin canonical -> f17Fallback=nil")
   end
 
   -- Per-key bridged SRC tables MUST NOT set bridged=true
@@ -269,10 +279,14 @@ do
   eq(tw2, nil, "A2: tankWeaponOrder returns no second meta value")
 end
 
--- ── Part C: trinket-reason trim in VerdictEvidence.lua ──────────────────────
+-- ── Part C: trinket-reason trim in VerdictEvidence.lua (B7-01) ──────────────
 do
-  local rawLong = 'the item in the trinket slot: the (1) Set tier of Stormrage could not be priced ("Use: Increases spell power by 130 for 20 sec.")'
-  local tot1 = { level = 60, gearComplete = false, gearIncompleteWhy = rawLong }
+  -- Exact live producer string recorded at Verdict.lua:2893 (no quotes around Use: payload)
+  local livePlaced = "the item in the trinket slot: a line on it could not be placed (Use: Raise the severed head of Roogug, Horrifying and Silencing all Swine within 15 yds for 5 sec. (5 |4Min:Min; Cooldown))"
+  local naiveCap = livePlaced:sub(1, 87) .. "..."
+  check(#livePlaced > 90 and naiveCap:find("(Use:", 1, true) ~= nil,
+    "C/B7-01: non-vacuity — livePlaced exceeds 90 chars and naive cap leaves (Use: payload")
+  local tot1 = { level = 60, gearComplete = false, gearIncompleteWhy = livePlaced }
   local ev1 = VE.Evaluate({
     verdict = "UPGRADE",
     detail = { casterAuthority = { context = "raid", weightsKey = "fire", level = 60, ignored = {}, stamp = Caster.STAMP } },
@@ -280,10 +294,25 @@ do
     totals = tot1,
     checkGuide = false,
   })
-  local gap1 = ev1.structuralGaps[1] and ev1.structuralGaps[1].text or ""
-  check(gap1:find("could not be priced", 1, true) ~= nil, "C: long payload keeps clause")
-  check(gap1:find("Use: Increases", 1, true) == nil, "C: long payload drops quoted body")
-  eq(tot1.gearIncompleteWhy, rawLong, "C: totals.gearIncompleteWhy untouched")
+  eq(ev1.structuralGaps[1] and ev1.structuralGaps[1].text,
+    "Worn gear read incomplete (the item in the trinket slot: a line on it could not be placed)",
+    "C/B7-01: live 'could not be placed' string trims cleanly at phrase-anchored ' ('")
+  eq(tot1.gearIncompleteWhy, livePlaced, "C: totals.gearIncompleteWhy untouched")
+
+  -- Set-tier 'could not be priced' form carries an earlier ' (' (the tier key) that must be kept
+  local liveSetPriced = "the item in the chest slot: the (2) Set tier of Stormrage could not be priced (Equip: Increases healing done by spells and effects by up to 44.)"
+  local totSet = { level = 60, gearComplete = false, gearIncompleteWhy = liveSetPriced }
+  local evSet = VE.Evaluate({
+    verdict = "UPGRADE",
+    detail = { casterAuthority = { context = "raid", weightsKey = "fire", level = 60, ignored = {}, stamp = Caster.STAMP } },
+    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0 },
+    totals = totSet,
+    checkGuide = false,
+  })
+  eq(evSet.structuralGaps[1] and evSet.structuralGaps[1].text,
+    "Worn gear read incomplete (the item in the chest slot: the (2) Set tier of Stormrage could not be priced)",
+    "C/B7-01: set-tier 'could not be priced' keeps earlier '(2)' and drops '(Equip: ...)'")
+  eq(totSet.gearIncompleteWhy, liveSetPriced, "C/B7-01: set-tier totals.gearIncompleteWhy untouched")
 
   local shortWhy = "slot 10 unreadable"
   local ev2 = VE.Evaluate({
@@ -674,6 +703,54 @@ do
   local joinedText = table.concat(joined, "\n")
   check(joinedText:find("cross-class bridge", 1, true) ~= nil,
     "B1: hover after pair fold renders slot 12 winner's evidence (got:\n" .. joinedText .. ")")
+
+  -- B7-03: mirror case — slot 11 WINS, slot 12 (the loser) is judged LAST
+  local ringCandM = "|cff1eff00|Hitem:9200:0:0:0:0:0:0:0|h[Mirror Cand Ring]|h|r"
+  local ring1M    = "|cff1eff00|Hitem:9201:0:0:0:0:0:0:0|h[Mirror Ring One]|h|r"
+  local ring2M    = "|cff1eff00|Hitem:9202:0:0:0:0:0:0:0|h[Mirror Ring Two]|h|r"
+  itemMeta[9200] = { name = "Mirror Cand Ring", loc = "INVTYPE_FINGER", subType = "Miscellaneous" }
+  itemMeta[9201] = { name = "Mirror Ring One", loc = "INVTYPE_FINGER", subType = "Miscellaneous" }
+  itemMeta[9202] = { name = "Mirror Ring Two", loc = "INVTYPE_FINGER", subType = "Miscellaneous" }
+  itemLinesMap[ringCandM] = { "Mirror Cand Ring", "Finger", "+15 Intellect" }
+  itemLinesMap[ring1M]    = { "Mirror Ring One", "Finger", "+5 Intellect" }  -- candidate BEATS ring1M (slot 11 WINS!)
+  itemLinesMap[ring2M]    = { "Mirror Ring Two", "Finger", "+20 Intellect" } -- candidate LOSES vs ring2M (judged LAST!)
+  bagItems[0] = { ringCandM }
+  wornItems[11] = ring1M
+  wornItems[12] = ring2M
+
+  ChestAdvisor._invalidateJudgements("pre-scan-mirror")
+  evalCalls = 0
+  ChestAdvisor.scan()
+  eq(evalCalls, 0, "B3/B7-03: mirror scan() never calls VE.Evaluate")
+
+  local rowM = ChestAdvisor.__verdicts[ringCandM]
+  check(type(rowM) == "table", "B7-03: mirror scan produced row for Mirror Cand Ring")
+  eq(rowM.wornLink, ring1M, "B7-03: ring1M (slot 11) won the mirror pair fold")
+  local jkM = ChestAdvisor._rowJudgeKey[rowM]
+  check(type(jkM) == "string" and jkM:find(ring1M, 1, true) ~= nil and jkM:find(ring2M, 1, true) == nil,
+    "B7-03: _rowJudgeKey[rowM] stores slot 11 winner's _judgeKey, not last-judged slot 12 (got " .. tostring(jkM) .. ")")
+
+  local jk2M = nil
+  for k, v in pairs(ChestAdvisor._verdictMemo) do
+    if k:find(ring2M, 1, true) and k:find(ringCandM, 1, true) then
+      jk2M = k
+      if type(v[3]) == "table" then
+        v[3].weightsMeta = nil
+        v[3].casterAuthority = { context = "raid", weightsKey = "fire", level = 60, ignored = {}, gearComplete = true, stamp = Caster2.STAMP }
+      end
+    elseif k == jkM and type(v[3]) == "table" then
+      v[3].weightsMeta = { leastCertain = true }
+    end
+  end
+  check(jk2M ~= nil and jk2M ~= jkM, "B7-03: distinct memo keys exist for slot 11 winner and slot 12 loser")
+  shift = true
+  local dWinM = hover(ringCandM)
+  shift = false
+  local joinedM = {}
+  for _, ld in ipairs(dWinM.lines) do joinedM[#joinedM + 1] = plain(ld.leftText) end
+  local joinedTextM = table.concat(joinedM, "\n")
+  check(joinedTextM:find("cross-class bridge", 1, true) ~= nil,
+    "B7-03: mirror hover renders slot 11 winner's evidence, not last-judged slot 12 (got:\n" .. joinedTextM .. ")")
 
   -- Zero new SavedVariables serialization across verdicts[link], diag.rows, and ChestAdvisorDB.log
   local forbidden = { weightsMeta = true, evidence = true, candStats = true, eqStats = true, _judgeKey = true, detail = true }
