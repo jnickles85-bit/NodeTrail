@@ -331,10 +331,12 @@ local PINNED = {
     dungeon = { moved = 7, un = 3, tn = 4, tu = 0, legacy = 5 },
     raid = { moved = 7, un = 3, tn = 4, tu = 0, legacy = 5 },
   },
+  -- Batch 4 PR 6 (B4-71 / C2-7 / PRI-06, Wowhead 2026-12-08): Crit > Spell/Shadow > Haste
+  -- shifts Shadow dungeon/raid from moved 7 / legacy 4 to moved 6 / legacy 3.
   ["shadow"] = {
     leveling = { moved = 10, un = 4, tn = 1, tu = 0, legacy = 1 },
-    dungeon = { moved = 7, un = 3, tn = 3, tu = 0, legacy = 4 },
-    raid = { moved = 7, un = 3, tn = 3, tu = 0, legacy = 4 },
+    dungeon = { moved = 6, un = 3, tn = 3, tu = 0, legacy = 3 },
+    raid = { moved = 6, un = 3, tn = 3, tu = 0, legacy = 3 },
   },
 }
 local ALL = { total = 0, answered = 0, fallback = 0, moved = 0 }

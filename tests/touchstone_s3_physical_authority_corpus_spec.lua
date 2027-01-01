@@ -371,10 +371,11 @@ local PINNED = {
     dungeon  = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
     raid     = { moved = 8, legacy = 1, tu = 2, un = 4, tn = 2 },
   },
+  -- Batch 4 PR 6 (B4-66 / Ruling 4): Survival dropped Expertise; transition mix shifted.
   survival = {
     leveling = { moved = 14, legacy = 1, tu = 2, un = 3, tn = 3, nu = 6 },
-    dungeon  = { moved = 14, legacy = 6, tu = 3, un = 5, tn = 6 },
-    raid     = { moved = 14, legacy = 6, tu = 3, un = 5, tn = 6 },
+    dungeon  = { moved = 14, legacy = 6, tu = 3, un = 4, tn = 6, nu = 1 },
+    raid     = { moved = 14, legacy = 6, tu = 3, un = 4, tn = 6, nu = 1 },
   },
 }
 local ALL = { total = 0, answered = 0, fallback = 0, moved = 0, legacy = 0 }

@@ -13,8 +13,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/warrior/arms/stat-priority-pve-dps",
       "author": "shoop",
       "reviewed_by": null,
-      "updated": "2026-11-04",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-13",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Arms Warrior Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Arms Warrior, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -72,7 +72,8 @@
         "Weapon Skill is discussed in the body (glancing-blow table) but is not in the numbered priority list.",
         "Impale raises ability crits to 220%. Crit Cap is mentioned as dynamic with Hit; it does not limit racial or ability crit.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 4 (Dec 31, 2026, B4-65 / W-05): re-captured 2026-12-13 page; live 7 items match Dec 13 owner-adopted order unchanged."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -85,8 +86,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/warrior/fury/stat-priority-pve-dps",
       "author": "Babyhoof",
       "reviewed_by": null,
-      "updated": "2026-10-29",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-19",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Fury Warrior Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Fury Warrior, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -144,7 +145,8 @@
         "Body: +5 Weapon Skill (305) reduces the hit cap from 8% to 6% and reduces glancing blows. No Expertise and no Haste on the numbered list.",
         "Fury talents raise ability crits to 220%. Stamina is last and is described as having no DPS benefit.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #1 'Weapon Skill until 305' and its 9% Hit cap are dropped: Forever's ability cap is 8% and the review keeps no weapon-skill tier on Fury. The page's own order was Weapon Skill > Hit 9% > Crit > Strength > Agility > Stamina."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #1 'Weapon Skill until 305' and its 9% Hit cap are dropped: Forever's ability cap is 8% and the review keeps no weapon-skill tier on Fury. The page's own order was Weapon Skill > Hit 9% > Crit > Strength > Agility > Stamina.",
+        "Batch 4 (Dec 31, 2026, B4-65 / C2-1, Ruling 2 — Option A): live 2026-12-19 page (Babyhoof) reads verbatim: 1. Weapon Skill until 305, 2. Hit Chance until 8%, 3. Expertise, 4. Critical Strike Chance, 5. Strength, 6. Agility, 7. Stamina. Noted deviation: Weapon Skill 305 at #1 and absent Haste/Attack Power/post-cap Hit are not adopted; Dec 13 owner-adopted order kept unchanged."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -158,7 +160,7 @@
       "author": "Riyani",
       "reviewed_by": null,
       "updated": "2026-11-21",
-      "fetched": "2026-11-29",
+      "fetched": "2026-12-31",
       "status": "captured",
       "crossCheck": "Cross-check 2026-12-14: Maxroll's Warrior Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Armor, Defense (until 440), Agility, Strength — a six-item summary with no Expertise, Parry, Dodge or Block Value; read and not adopted, because this pack follows Wowhead's full Defensive/Balanced/Offensive variants.",
       "heading": "Protection Warrior Stat Priority in WoW Forever — Defensive Priority",
@@ -247,7 +249,7 @@
       "author": "Riyani",
       "reviewed_by": null,
       "updated": "2026-11-21",
-      "fetched": "2026-11-29",
+      "fetched": "2026-12-31",
       "status": "captured",
       "crossCheck": "Cross-check 2026-12-14: Maxroll's Warrior Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Armor, Defense (until 440), Agility, Strength — a six-item summary with no Expertise, Parry, Dodge or Block Value; read and not adopted, because this pack follows Wowhead's full Defensive/Balanced/Offensive variants.",
       "heading": "Protection Warrior Stat Priority in WoW Forever — Balanced Priority",
@@ -336,7 +338,7 @@
       "author": "Riyani",
       "reviewed_by": null,
       "updated": "2026-11-21",
-      "fetched": "2026-11-29",
+      "fetched": "2026-12-31",
       "status": "captured",
       "crossCheck": "Cross-check 2026-12-14: Maxroll's Warrior Endgame guide (updated 2026-12-11) prints its own Protection priority — Hit Chance (until 8%), Stamina, Armor, Defense (until 440), Agility, Strength — a six-item summary with no Expertise, Parry, Dodge or Block Value; read and not adopted, because this pack follows Wowhead's full Defensive/Balanced/Offensive variants.",
       "heading": "Protection Warrior Stat Priority in WoW Forever — Offensive Priority",
@@ -875,8 +877,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/balance/stat-priority-pve-dps",
       "author": "DrWonder",
       "reviewed_by": null,
-      "updated": "2026-10-30",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-05",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Balance Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Balance Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -928,7 +930,8 @@
         "Body says casters have a 16% miss vs bosses, then 'once you collect 17% hit, your spells will never miss on targets 3 levels or more higher than you.'",
         "Vengeance raises spell crits to 200%.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Damage > Spell Penetration > Crit > Haste > Intellect > Spirit > Stamina; Arcane and Nature damage sat nowhere on it.",
-        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
+        "Batch 4 (Dec 31, 2026, B4-65 / D-04): re-captured 2026-12-05 page; matches verbatim with Spell Penetration stripped per Batch 2 Ruling 5."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -941,15 +944,15 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-dps",
       "author": "Lexolas",
       "reviewed_by": null,
-      "updated": "2026-10-29",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-04",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Feral Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Feral Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
+        "(owner-adopted) Weapon DPS — elevated to Tier 1 (B4-67 / D-10)",
         "2. 1% Hit Chance (8% cap)",
         "3. 1% Reduced Dodge/Parry Chance (6.5% cap)",
-        "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "6. Agility = Strength",
         "1. 1% Critical Strike Chance",
         "4. 1% Haste",
@@ -960,13 +963,13 @@
       ],
       "tiers": [
         [
+          "Weapon DPS"
+        ],
+        [
           "Hit Chance"
         ],
         [
           "Reduced Dodge/Parry Chance"
-        ],
-        [
-          "Weapon DPS"
         ],
         [
           "Agility",
@@ -979,8 +982,7 @@
           "Haste"
         ],
         [
-          "Attack Power",
-          "Feral AP"
+          "Attack Power"
         ],
         [
           "Intellect"
@@ -1002,7 +1004,8 @@
         "Agility and Strength are explicitly tied. Feral Druids get no Hit from talents, so all 8% comes from gear. Missed abilities do not spend full Energy.",
         "Body does not expand much on Expertise/Haste beyond the list.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 4 (Dec 31, 2026, B4-67 / C2-3 / D-10): elevated Weapon DPS to Tier 1 and stripped Feral AP from the Attack Power tier (Weights.lua DRUID.melee.FAP = 0)."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1015,8 +1018,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank",
       "author": "L0uki",
       "reviewed_by": null,
-      "updated": "2026-12-06",
-      "fetched": "2026-12-13",
+      "updated": "2026-12-31",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Defensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
@@ -1059,7 +1062,7 @@
       "caps": {
         "Defense": "440"
       },
-      "notes": "Fresh capture of the same page (updated 2026-12-06): the guide now prints a different Defensive order than the 2026-11-11 capture this record previously held. Prior verbatim: 1. Stamina | 2. Defense until 440 | 3. Armor | 4. Agility | 5. Avoidance | 6. Defense after 440 DEFECT (owner-adopted, ruling 2026-12-13): the page's tier 6 'Avoidance' is captured verbatim above, but a bear cannot parry, so this record ranks it as Dodge only. Nothing else in the captured order is altered. Wowhead's original verbatim is preserved in this record. OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
+      "notes": "Fresh capture of the same page (updated 2026-12-06): the guide now prints a different Defensive order than the 2026-11-11 capture this record previously held. Prior verbatim: 1. Stamina | 2. Defense until 440 | 3. Armor | 4. Agility | 5. Avoidance | 6. Defense after 440 DEFECT (owner-adopted, ruling 2026-12-13): the page's tier 6 'Avoidance' is captured verbatim above, but a bear cannot parry, so this record ranks it as Dodge only. Nothing else in the captured order is altered. Wowhead's original verbatim is preserved in this record. OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's. Batch 4 (Dec 31, 2026, B4-65 / D-04): re-captured 2026-12-31 page (L0uki); matches verbatim with owner-adopted Weapon DPS at #3.",
       "leveling_variant": "none",
       "change_since_2026_11_11": "Page date moved to 2026/11/26; the Defensive list is word-for-word the same as Nov 11 (only the Offensive list changed)."
     },
@@ -1071,22 +1074,25 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/feral/stat-priority-pve-tank",
       "author": "L0uki",
       "reviewed_by": null,
-      "updated": "2026-12-06",
-      "fetched": "2026-12-13",
+      "updated": "2026-12-31",
+      "fetched": "2026-12-31",
       "status": "captured",
       "heading": "Feral Druid Tank Stat Priority in WoW Forever — Offensive Priority",
       "intro": "With limited information at hand about level 60 content, definite stat priorities cannot be established. That said, the priorities listed below offer a safe, reliable starting point suited to a wide range of encounters and scenarios. The defensive priorities emphasize a druid's ability to build up a huge effective health pool, which is further embellished by reaching 440 defense, effectively preventing critical strikes. This gearing approach limits worst-case events while accepting slightly worse average-case performance. Similarly, the offensive priority seeks to limit misses, dodges, and parries before stacking straight damage: since many of our abilities carry a threat modifier, the raw value matters less---as long as the ability connects.",
       "verbatim": [
+        "(owner-adopted) Weapon DPS — elevated to Tier 1 (B4-67 / D-10)",
         "1. Expertise (Reduced Chance to be Dodged/Parried)",
         "2. Hit",
         "3. Crit",
         "4. Haste",
-        "5. Weapon DPS",
         "6. Strength",
         "7. Agility",
         "8. Feral Combat Skill"
       ],
       "tiers": [
+        [
+          "Weapon DPS"
+        ],
         [
           "Expertise"
         ],
@@ -1098,9 +1104,6 @@
         ],
         [
           "Haste"
-        ],
-        [
-          "Weapon DPS"
         ],
         [
           "Strength"
@@ -1117,7 +1120,7 @@
         "Expertise (soft)": "6.5% (dodge)",
         "Expertise (hard)": "14% (parry)"
       },
-      "notes": "Fresh capture of the same page (updated 2026-12-06): the guide now prints a different Offensive order than the 2026-11-11 capture this record previously held. Prior verbatim: 1. Reduced Chance to Be Dodged/Parried | 2. Hit | 3. Crit | 4. Haste | 5. Feral Combat Skill | 6. Weapon DPS | 7. Strength | 8. Agility",
+      "notes": "Fresh capture of the same page (updated 2026-12-06): the guide now prints a different Offensive order than the 2026-11-11 capture this record previously held. Prior verbatim: 1. Reduced Chance to Be Dodged/Parried | 2. Hit | 3. Crit | 4. Haste | 5. Feral Combat Skill | 6. Weapon DPS | 7. Strength | 8. Agility Batch 4 (Dec 31, 2026, B4-67 / C2-3 / D-10): elevated Weapon DPS to Tier 1 (2026-12-31 capture, L0uki).",
       "leveling_variant": "none",
       "change_since_2026_11_11": "Reduced Dodged/Parried is now #1 (was #2, Hit was #1); Crit now above Haste; 'Feral Combat Skill' added at #5; the duplicate trailing 'Strength' is gone (8 items, ends with Agility)."
     },
@@ -1129,35 +1132,27 @@
       "url": "https://www.wowhead.com/forever/guide/classes/druid/restoration/stat-priority-pve-healer",
       "author": "Frankensteak",
       "reviewed_by": null,
-      "updated": "2026-11-01",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-13",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Restoration Druid Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Restoration Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
-        "1. Spell Healing",
-        "4. Spirit",
-        "6. MP5",
-        "2. Critical Strike Chance",
-        "3. Spell Haste",
-        "5. Intellect",
-        "7. Stamina"
+        "1. Spirit",
+        "2. Healing Power",
+        "3. MP5",
+        "4. Intellect",
+        "5. Stamina"
       ],
       "tiers": [
-        [
-          "Spell Healing"
-        ],
         [
           "Spirit"
         ],
         [
+          "Healing Power"
+        ],
+        [
           "MP5"
-        ],
-        [
-          "Critical Strike Chance"
-        ],
-        [
-          "Spell Haste"
         ],
         [
           "Intellect"
@@ -1172,7 +1167,8 @@
       "notes": [
         "This Wowhead page has no separate leveling list. Author says the real job is balancing throughput vs mana, and this ranked list focuses on throughput first because consumables and cooldowns can cover mana. Do not ignore mana stats; a big mana gain for a small Spell Healing loss can still be an upgrade.",
         "HoTs are intended to crit in Forever. Reflection lets 50% of Spirit regen continue while casting. Living Spirit increases Spirit. Bloom is said to maths out to roughly 1 Spell Healing per point of Spirit if leveraged. 1 Spirit = 0.3 MP5 with Reflection.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 4 (Dec 31, 2026, B4-68 / C2-4 / D-05, Ruling 5 / B4-C7): adopted Maxroll 2026-12-30 5-stat list as-is: Spirit > Healing Power > MP5 > Intellect > Stamina (Crit and Haste DROPPED from ranked tiers, not parked below Stamina). Wowhead page date kept at 2026-12-13."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1186,7 +1182,7 @@
       "author": "Lucenia",
       "reviewed_by": null,
       "updated": "2026-11-22",
-      "fetched": "2026-11-29",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Elemental Shaman Stat Priority in WoW Forever",
       "intro": "Our end-game stat priority is roughly",
@@ -1235,7 +1231,8 @@
         "Item 9 is tagged '(Only while leveling)' on the endgame list.",
         "DEFECT (owner-adopted, ruling 2026-12-13): the list carried a vestigial 'Strength (Only while leveling)' tier, which is not an endgame stat for Elemental. It is removed and the remaining tiers renumbered. Nothing else in the captured order is altered.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
-        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
+        "Batch 4 (Dec 31, 2026, B4-65 / C2-1, Ruling 3 — Option A): 2026-12-31 re-capture saw the same 2026-11-22 date (Lucenia) with live order: Haste / Cast Speed > Hit Chance until 17% > Critical Strike Chance > Spell Piercing > Spell Damage > Nature Damage / Fire Damage > Intellect > Spirit > Strength (Only while leveling) > Stamina — silent edit or capture error, unresolved; Dec 13 owner-adopted order kept until next source sweep."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
       "change_since_2026_11_11": "Spell Piercing moved from #1 to #4; Haste now #1, Hit #2, Critical Strike Chance up from #5 to #3; Spell Damage down from #4 to #5."
@@ -1248,8 +1245,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/stat-priority-pve-dps",
       "author": "Yebb",
       "reviewed_by": null,
-      "updated": "2026-11-16",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-06",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Enhancement Shaman Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Enhancement Shaman, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1290,9 +1287,7 @@
           "Strength"
         ],
         [
-          "Spell Damage",
-          "Nature Damage",
-          "Fire Damage"
+          "Spell Damage"
         ],
         [
           "Agility"
@@ -1315,7 +1310,9 @@
       "notes": [
         "Body text still says 'especially Intelligence has a lot of scaling'; a reader comment by Ztormur says the page 'needs to be updated because of the changes made in November 2026. Strength should now be more valuable than Intellect' (comment undated in the capture).",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 4 (Dec 31, 2026, N-505-3): Spell Piercing — item #8 on the 2026-12-06 page, formerly #6 — removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
+        "Batch 4 (Dec 31, 2026, B4-75 / N-505-4): dropped Nature Damage and Fire Damage from the Spell Damage tier so tier 8 ranks Spell Damage alone."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Updated 2026-11-16 (after the Nov 10 hotfix). Crit moved from #8 to #3; Strength from #5 to #4, now above Intellect (#3 -> #5); Spell Damage fell from #4 to #9; Attack Power newly added at #10."
@@ -1328,26 +1325,23 @@
       "url": "https://www.wowhead.com/forever/guide/classes/shaman/restoration/stat-priority-pve-healer",
       "author": "Woah",
       "reviewed_by": null,
-      "updated": "2026-11-01",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-27",
+      "fetched": "2026-12-31",
       "status": "captured+owner-defect",
       "heading": "Restoration Shaman Stat Priority in WoW Forever",
       "intro": "Our end-game stat priority is roughly",
       "verbatim": [
         "1. Spell Healing",
-        "6. Mp5",
         "2. Critical Strike Chance",
         "3. Haste / Cast Speed",
         "4. Intellect",
         "5. Spirit",
-        "7. Stamina"
+        "6. Mp5",
+        "(owner-adopted) Stamina — dead last (Jeremy, Dec 13, 2026)"
       ],
       "tiers": [
         [
           "Spell Healing"
-        ],
-        [
-          "Mp5"
         ],
         [
           "Critical Strike Chance"
@@ -1363,6 +1357,9 @@
           "Spirit"
         ],
         [
+          "Mp5"
+        ],
+        [
           "Stamina"
         ]
       ],
@@ -1371,7 +1368,8 @@
         "Item 7 is tagged '(Only while leveling)'.",
         "The live page lists 7 items (read Nov 29 twice by Review, and again for this fix); the body text after item 7 starts with the stat explanations. Items 8-11 from an earlier capture (Hit Chance until 17%, Spell Piercing, Strength, Stamina) had no page evidence and were dropped.",
         "DEFECT (owner-adopted, ruling 2026-12-13): the list ended on a 'Spell Damage (Only while leveling)' tail, which is not an endgame stat, and ranked no Stamina at all. The tail is removed and Stamina stands dead last. Nothing else in the captured order is altered.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. This record also carries the Dec 13 defect fix (the leveling-only tail removed, Stamina added); the owner order here rearranges the same seven lines."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. This record also carries the Dec 13 defect fix (the leveling-only tail removed, Stamina added); the owner order here rearranges the same seven lines.",
+        "Batch 4 (Dec 31, 2026, B4-65 / C2-1 / SHM-08): adopted Wowhead 2026-12-27 order (Woah): Spell Healing > Critical Strike Chance > Haste / Cast Speed > Intellect > Spirit > Mp5 > Stamina. Items 7–10 on the 2026-12-27 page are tagged '(Only while leveling)' and are omitted from endgame tiers; Stamina remains dead last."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
       "change_since_2026_11_11": "Page date unchanged (2026/11/01). Still 7 items, same as the Nov 11 capture."
@@ -1497,16 +1495,16 @@
       "url": "https://www.wowhead.com/forever/guide/classes/priest/shadow/stat-priority-pve-dps",
       "author": "Jereico",
       "reviewed_by": null,
-      "updated": "2026-11-25",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-08",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Shadow Priest Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are ultimately going to be the most important for Shadow Priest, but also the general availability of specific stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 17%",
-        "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
-        "3. Spell Damage (Shadow Damage)",
         "2. Spell Critical Strike Chance",
+        "3. Spell Damage (Shadow Damage)",
+        "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
         "4. Intellect",
         "5. Spirit",
         "6. Stamina"
@@ -1516,14 +1514,14 @@
           "Hit Chance"
         ],
         [
-          "Haste"
+          "Spell Critical Strike Chance"
         ],
         [
           "Spell Damage",
           "Shadow Damage"
         ],
         [
-          "Spell Critical Strike Chance"
+          "Haste"
         ],
         [
           "Intellect"
@@ -1542,7 +1540,8 @@
         "This Wowhead page has no separate leveling list. No Haste or Spell Pierce on the list.",
         "Shadowform raises crits to 200%. Missing long-cooldown spells like Devouring Plague is called a substantial loss; missed spells still cost mana and cooldown.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Crit > Spell Damage (Shadow) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration.",
-        "OWNER RULING (Jeremy, Dec 22, 2026): Spell Penetration is named, not ranked. Its Dec 13, 2026 owner-adopted tier is retired: the Wowhead page does not rank it, the Caster model names it unmeasured and prices it nowhere, and the compiled tiers now name it in this record and in the profile caveat instead of ranking it. No price is invented for it."
+        "OWNER RULING (Jeremy, Dec 22, 2026): Spell Penetration is named, not ranked. Its Dec 13, 2026 owner-adopted tier is retired: the Wowhead page does not rank it, the Caster model names it unmeasured and prices it nowhere, and the compiled tiers now name it in this record and in the profile caveat instead of ranking it. No price is invented for it.",
+        "Batch 4 (Dec 31, 2026, B4-71 / C2-7 / PRI-06): adopted Wowhead 2026-12-08 order (Jereico): Hit Chance (17%) > Spell Critical Strike Chance > Spell Damage / Shadow Damage > Haste > Intellect > Spirit > Stamina. PR #401 Spell Penetration named-not-ranked caveat retained."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Page date moved to 2026/11/25 but the numbered list is word-for-word the same as Nov 11. Body changes, if any, were not diffed."
@@ -1555,8 +1554,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/mage/arcane/stat-priority-pve-dps",
       "author": "Foolipe",
       "reviewed_by": null,
-      "updated": "2026-11-17",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-05",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Arcane Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Arcane Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1599,7 +1598,8 @@
       "notes": [
         "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked Spell Damage with no Arcane damage at all, so an Arcane mage's own school went unranked. Tier 2 now bundles Arcane Damage with Spell Damage. Nothing else in the captured order is altered.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
-        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
+        "Batch 4 (Dec 31, 2026, B4-73 / C2-9 / M-01): re-captured 2026-12-05 page; Intellect stays #4 above Haste."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Order unchanged. Item 2 renamed from 'Spell Damage (+ Arcane Damage)' to 'Spell Damage'. Body now cites Precision 6% to all schools (Nov 11 capture cited Arcane Focus 5% + Precision 6% to Fire/Frost)."
@@ -1612,8 +1612,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/mage/fire/stat-priority-pve-dps",
       "author": "Foolipe",
       "reviewed_by": null,
-      "updated": "2026-11-03",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-05",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Fire Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Fire Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1621,8 +1621,8 @@
         "1. Hit Chance until 17%",
         "2. Spell Damage (+ Fire Damage)",
         "3. Critical Strike Chance",
-        "6. Intellect",
         "5. Haste",
+        "6. Intellect",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -1638,10 +1638,10 @@
           "Critical Strike Chance"
         ],
         [
-          "Intellect"
+          "Haste"
         ],
         [
-          "Haste"
+          "Intellect"
         ],
         [
           "Spirit"
@@ -1658,7 +1658,8 @@
         "Ignite turns 40% of a Fire crit into a DoT. Heating Up also needs crits. Author says you can risk being slightly under the Hit cap for more offensive stats.",
         "Likely to take Arcane Subtlety (15 Spell Piercing). Haste sources same as Arcane. Spell Piercing value at 60 still unconfirmed.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
-        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
+        "Batch 4 (Dec 31, 2026, B4-73 / C2-9 / M-01): swapped Haste above Intellect per Maxroll 2026-12-22."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1671,8 +1672,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/mage/frost/stat-priority-pve-dps",
       "author": "Porom",
       "reviewed_by": null,
-      "updated": "2026-10-29",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-15",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Frost Mage Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Frost Mage, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1680,8 +1681,8 @@
         "1. Hit Chance until 11-12% (you'll get 5-6 from talents)",
         "3. Spell Damage (+Frost and Arcane Damage)",
         "2. Critical Strike Chance",
-        "4. Intellect",
         "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
+        "4. Intellect",
         "5. Spirit",
         "6. Stamina"
       ],
@@ -1697,10 +1698,10 @@
           "Critical Strike Chance"
         ],
         [
-          "Intellect"
+          "Haste"
         ],
         [
-          "Haste"
+          "Intellect"
         ],
         [
           "Spirit"
@@ -1719,7 +1720,8 @@
         "Strength, Agility, and Attack Power are called useless.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit > Crit > Spell Damage (Frost and Arcane) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration.",
         "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
-        "Batch 3 (Dec 31, 2026, B3-18): Arcane Damage stripped from ranked tier 2 so Frost ranks Spell Damage and Frost Damage only; Wowhead verbatim line kept intact."
+        "Batch 3 (Dec 31, 2026, B3-18): Arcane Damage stripped from ranked tier 2 so Frost ranks Spell Damage and Frost Damage only; Wowhead verbatim line kept intact.",
+        "Batch 4 (Dec 31, 2026, B4-73 / C2-9 / M-01): swapped Haste above Intellect per Maxroll 2026-12-22."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1791,15 +1793,15 @@
       "url": "https://www.wowhead.com/forever/guide/classes/warlock/demonology/stat-priority-pve-dps",
       "author": "Zephan",
       "reviewed_by": null,
-      "updated": "2026-11-03",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-23",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Demonology Warlock Stat Priority in WoW: Forever",
       "intro": "The Beta was capped at level 30, so this order is a best estimate for level 60. It comes from stat weights in Warlock simulation tools for the top 2 Demonology raid builds: the Fire build with the Imp and Searing Pain, and the Shadow build with the Sayaad, Shadow Bolt and 5/5 Improved Shadow Bolt.",
       "verbatim": [
         "1. Spell Power / + Fire Damage or + Shadow Damage (matching your build)",
-        "2. Hit Chance (17% from gear, minus 1% per point in Suppression)",
         "3. Crit Chance",
+        "2. Hit Chance (17% from gear, minus 1% per point in Suppression)",
         "4. Haste",
         "6. Intellect",
         "(owner-adopted) Stamina — second to last, above Spirit, which stays dead last (Jeremy, Dec 13, 2026)",
@@ -1812,10 +1814,10 @@
           "Shadow Damage"
         ],
         [
-          "Hit Chance"
+          "Crit Chance"
         ],
         [
-          "Crit Chance"
+          "Hit Chance"
         ],
         [
           "Haste"
@@ -1838,7 +1840,8 @@
         "School-specific damage is nearly as good for the matching build and only about a fifth of Spell Power for the other build.",
         "Author-stated sim equivalences: 1% Hit ≈ 10 SP in both builds. Shadow: Crit ≈ Hit, 1% Haste ≈ 7 SP. Fire: 1% Crit ≈ 7 SP, 1% Haste ≈ 6 SP. Both builds take 5/5 Ruin. Haste does not speed the demon's casts.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Spell Power/Fire or Shadow > Hit > Crit > Haste > Spell Pierce > Intellect > Spirit; it ranked no Stamina.",
-        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json."
+        "Batch 2 (Dec 31, 2026, Ruling 5): Spell Penetration removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
+        "Batch 4 (Dec 31, 2026, B4-72 / C2-8): adopted Maxroll 2026-12-22 Crit > Hit order: Spell Power / Fire Damage / Shadow Damage > Crit Chance > Hit Chance > Haste > Intellect > Stamina > Spirit. Wowhead page date kept at 2026-12-23."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1914,8 +1917,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/rogue/assassination/stat-priority-pve-dps",
       "author": "warstry",
       "reviewed_by": null,
-      "updated": "2026-11-09",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-27",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Assassination Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Assassination Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -1980,7 +1983,8 @@
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
         "Assassination uniquely emphasizes Hit through the 17% poison cap because of heavy Poison damage, and values Crit more than the other Rogue specs due to Seal Fate.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
+        "Batch 4 (Dec 31, 2026, B4-65 / C2-1): re-captured 2026-12-27 page (warstry); live order matches existing order (with owner-adopted Weapon DPS)."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -1993,26 +1997,28 @@
       "url": "https://www.wowhead.com/forever/guide/classes/rogue/combat/stat-priority-pve-dps",
       "author": "warstry",
       "reviewed_by": "Simonize",
-      "updated": "2026-10-30",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-27",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Combat Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Combat Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 8% (Ability cap)",
+        "2. Expertise to 6.5%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "5. Agility",
         "6. Critical Strike Chance",
-        "2. Expertise to 6.5%",
+        "7. Haste Rating",
         "8. Strength",
         "9. Attack Power",
-        "7. Haste Rating",
-        "(owner-adopted) Hit Chance after 8% — white hits, toward the 27% auto-attack cap (Jeremy, Dec 13, 2026)",
         "10. Stamina"
       ],
       "tiers": [
         [
           "Hit Chance"
+        ],
+        [
+          "Expertise"
         ],
         [
           "Weapon DPS"
@@ -2024,19 +2030,13 @@
           "Critical Strike Chance"
         ],
         [
-          "Expertise"
+          "Haste Rating"
         ],
         [
           "Strength"
         ],
         [
           "Attack Power"
-        ],
-        [
-          "Haste Rating"
-        ],
-        [
-          "Hit Chance"
         ],
         [
           "Stamina"
@@ -2055,7 +2055,8 @@
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #3 'Weapon skill to 308' and #4 'Hit to 17% (Poison cap)' are dropped on Combat: the poison window is Assassination's, and the white-hit window replaces it at the tail. The page's own order was Hit 8% > Expertise > Weapon skill 308 > Hit 17% (poison) > Agility > Crit > Haste > Strength > Attack Power > Stamina."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #3 'Weapon skill to 308' and #4 'Hit to 17% (Poison cap)' are dropped on Combat: the poison window is Assassination's, and the white-hit window replaces it at the tail. The page's own order was Hit 8% > Expertise > Weapon skill 308 > Hit 17% (poison) > Agility > Crit > Haste > Strength > Attack Power > Stamina.",
+        "Batch 4 (Dec 31, 2026, B4-65 / C2-1, Ruling 1 — Option A): adopted Wowhead 2026-12-27 order (warstry): Hit Chance (8%) > Expertise (6.5%) > (owner-adopted) Weapon DPS > Agility > Critical Strike Chance > Haste Rating > Strength > Attack Power > Stamina. Weapon Skill 308 (#3) and Hit to 17% Poison cap (#4) remain DROPPED per Dec 13 owner adoption and Batch 3 C1-12."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -2068,26 +2069,28 @@
       "url": "https://www.wowhead.com/forever/guide/classes/rogue/subtlety/stat-priority-pve-dps",
       "author": "warstry",
       "reviewed_by": null,
-      "updated": "2026-10-30",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-27",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Subtlety Rogue Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Subtlety Rogue, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
       "verbatim": [
         "1. Hit Chance until 8% (Ability cap)",
+        "2. Expertise to 6.5%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "5. Agility",
         "6. Critical Strike Chance",
-        "2. Expertise to 6.5%",
+        "7. Haste Rating",
         "8. Strength",
         "9. Attack Power",
-        "7. Haste Rating",
-        "(owner-adopted) Hit Chance after 8% — white hits, toward the 27% auto-attack cap (Jeremy, Dec 13, 2026)",
         "10. Stamina"
       ],
       "tiers": [
         [
           "Hit Chance"
+        ],
+        [
+          "Expertise"
         ],
         [
           "Weapon DPS"
@@ -2099,19 +2102,13 @@
           "Critical Strike Chance"
         ],
         [
-          "Expertise"
+          "Haste Rating"
         ],
         [
           "Strength"
         ],
         [
           "Attack Power"
-        ],
-        [
-          "Haste Rating"
-        ],
-        [
-          "Hit Chance"
         ],
         [
           "Stamina"
@@ -2130,7 +2127,8 @@
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #3 'Weapon skill to 308' and #4 'Hit to 17% (Poison cap)' are dropped on Subtlety: the poison window is Assassination's, and the white-hit window replaces it at the tail. The page's own order was Hit 8% > Expertise > Weapon skill 308 > Hit 17% (poison) > Agility > Crit > Haste > Strength > Attack Power > Stamina."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #3 'Weapon skill to 308' and #4 'Hit to 17% (Poison cap)' are dropped on Subtlety: the poison window is Assassination's, and the white-hit window replaces it at the tail. The page's own order was Hit 8% > Expertise > Weapon skill 308 > Hit 17% (poison) > Agility > Crit > Haste > Strength > Attack Power > Stamina.",
+        "Batch 4 (Dec 31, 2026, B4-65 / C2-1, Ruling 1 — Option A): adopted Wowhead 2026-12-27 order (warstry): Hit Chance (8%) > Expertise (6.5%) > (owner-adopted) Weapon DPS > Agility > Critical Strike Chance > Haste Rating > Strength > Attack Power > Stamina. Weapon Skill 308 (#3) and Hit to 17% Poison cap (#4) remain DROPPED per Dec 13 owner adoption and Batch 3 C1-12."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
@@ -2143,8 +2141,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/hunter/beast-mastery/stat-priority-pve-dps",
       "author": "Docoda",
       "reviewed_by": "Neteyes",
-      "updated": "2026-11-20",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-13",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Beast Mastery Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Beast Mastery Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -2152,10 +2150,9 @@
         "1. % Hit Chance until 8%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "4. Agility",
-        "6. Attack Power / (Ranged) Attack Power",
+        "6. Attack Power / (Ranged) Attack Power / Intellect",
         "2. % Critical Strike Chance",
         "3. % Haste",
-        "5. Intellect",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -2171,16 +2168,14 @@
         ],
         [
           "Attack Power",
-          "Ranged Attack Power"
+          "Ranged Attack Power",
+          "Intellect"
         ],
         [
           "Critical Strike Chance"
         ],
         [
           "Haste"
-        ],
-        [
-          "Intellect"
         ],
         [
           "Spirit"
@@ -2196,7 +2191,8 @@
         "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
         "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked (Ranged) Attack Power only, so the generic Attack Power every sibling physical list carries was never counted. Tier 6 now bundles the two. Nothing else in the captured order is altered.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 4 (Dec 31, 2026, B4-66 / C2-2 / HUN-05 — Option A): Intellect lifted into the Attack Power / Ranged Attack Power bundled tier beside AP/RAP."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Hit cap changed from 9% to 8%; '% Haste' added at #3."
@@ -2209,8 +2205,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/hunter/marksmanship/stat-priority-pve-dps",
       "author": "Docoda",
       "reviewed_by": null,
-      "updated": "2026-11-20",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-17",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Marksmanship Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Marksmanship Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60. This list ranks every stat per 1% or 1 point, depending on how they show up on gear.",
@@ -2218,10 +2214,9 @@
         "1. % Hit Chance until 8%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "4. Agility",
-        "6. Attack Power / (Ranged) Attack Power",
+        "6. Attack Power / (Ranged) Attack Power / Intellect",
         "2. % Critical Strike Chance",
         "3. % Haste",
-        "5. Intellect",
         "7. Spirit",
         "8. Stamina"
       ],
@@ -2237,16 +2232,14 @@
         ],
         [
           "Attack Power",
-          "Ranged Attack Power"
+          "Ranged Attack Power",
+          "Intellect"
         ],
         [
           "Critical Strike Chance"
         ],
         [
           "Haste"
-        ],
-        [
-          "Intellect"
         ],
         [
           "Spirit"
@@ -2262,7 +2255,8 @@
         "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
         "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked (Ranged) Attack Power only, so the generic Attack Power every sibling physical list carries was never counted. Tier 6 now bundles the two. Nothing else in the captured order is altered.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 4 (Dec 31, 2026, B4-66 / C2-2 / HUN-05 — Option A): Intellect lifted into the Attack Power / Ranged Attack Power bundled tier beside AP/RAP."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "Hit cap changed from 9% to 8%; '% Haste' added at #3."
@@ -2275,8 +2269,8 @@
       "url": "https://www.wowhead.com/forever/guide/classes/hunter/survival/stat-priority-pve-dps",
       "author": "Docoda",
       "reviewed_by": "Neteyes",
-      "updated": "2026-11-20",
-      "fetched": "2026-11-29",
+      "updated": "2026-12-19",
+      "fetched": "2026-12-31",
       "status": "owner-adopted",
       "heading": "Survival Hunter Stat Priority in WoW Forever",
       "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Survival Hunter, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
@@ -2288,7 +2282,6 @@
         "2. % Critical Strike Chance",
         "3. % Haste",
         "5. Strength",
-        "(owner-adopted) Expertise until 6.5% — the dodge/parry cap (Jeremy, Dec 13, 2026)",
         "7. Intellect",
         "8. Spirit",
         "9. Stamina"
@@ -2316,9 +2309,6 @@
           "Strength"
         ],
         [
-          "Expertise"
-        ],
-        [
           "Intellect"
         ],
         [
@@ -2334,7 +2324,8 @@
       "notes": [
         "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's."
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "Batch 4 (Dec 31, 2026, B4-66 / C2-2 / HUN-05 & Ruling 4): dropped Expertise (live 2026-12-19 page no longer lists it). Intellect stays unlifted statically; Careful Aim conditional is recorded in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",
       "change_since_2026_11_11": "'% Haste' added at #3. Body hit cap is now 8% (Nov 11 capture: 9%)."

@@ -108,7 +108,7 @@ check(#V.WEIGHTS.SHAMAN.enhancement.tiers == 12,
 check(#V.WEIGHTS.SHAMAN.enhancement.dungeon.tiers == 12,
   "Enhancement dungeon has 12 tiers (got " .. tostring(#V.WEIGHTS.SHAMAN.enhancement.dungeon.tiers) .. ")")
 
--- ── 4. Addendum #2 & B3-505-1: per-context caveats across all 15 entries ───
+-- ── 4. Addendum #2 & B3-505-1 + B4-66: per-context caveats (16 entries) ───
 local wantHolyCaveat = "Maxroll (Dec 23, 2026) ranks Crit above Intellect and Healing Power; this ladder keeps Healing Power > Crit > Intellect."
 check(V.WEIGHTS.PALADIN.holy.caveat == wantHolyCaveat,
   "B3-505-1: PALADIN.holy raid keeps Maxroll endgame caveat")
@@ -119,6 +119,14 @@ check(V.WEIGHTS.PALADIN.holy.leveling.caveat == nil,
 check(V.profileCaveat(V.profileFor({ class = "PALADIN", weightsKey = "holy", context = "leveling", level = 40 })) == nil,
   "B3-505-1: PALADIN.holy profileCaveat(leveling) is nil")
 
+local wantSurvCaveat = "Careful Aim (when talented) converts Intellect into Attack Power, lifting Intellect alongside Strength and Attack Power in the live physical model; the static ladder keeps Intellect at its untalented rank."
+check(V.WEIGHTS.HUNTER.survival.caveat == wantSurvCaveat,
+  "B4-66: HUNTER.survival raid carries Careful Aim caveat")
+check(V.WEIGHTS.HUNTER.survival.dungeon.caveat == wantSurvCaveat,
+  "B4-66: HUNTER.survival dungeon carries Careful Aim caveat")
+check(V.WEIGHTS.HUNTER.survival.leveling.caveat == nil,
+  "B4-66: HUNTER.survival leveling caveat is nil")
+
 local caveatCount = 0
 local otherCount = 0
 for class, byKey in pairs(V.WEIGHTS) do
@@ -126,7 +134,7 @@ for class, byKey in pairs(V.WEIGHTS) do
     if pack.caveat ~= nil then
       caveatCount = caveatCount + 1
       local id = class .. "." .. key
-      if id ~= "PALADIN.holy" and id ~= "SHAMAN.enhancement" then
+      if id ~= "PALADIN.holy" and id ~= "SHAMAN.enhancement" and id ~= "HUNTER.survival" then
         otherCount = otherCount + 1
         for _, ctx in ipairs({ "raid", "dungeon", "leveling" }) do
           local lv = (ctx == "leveling") and 40 or 60
@@ -138,7 +146,7 @@ for class, byKey in pairs(V.WEIGHTS) do
     end
   end
 end
-check(caveatCount == 15, "all 15 caveat profiles are present (got " .. tostring(caveatCount) .. ")")
+check(caveatCount == 16, "all 16 caveat profiles are present (got " .. tostring(caveatCount) .. ")")
 check(otherCount == 13, "all 13 other caveat profiles are unchanged (got " .. tostring(otherCount) .. ")")
 
 -- Functional check: orderVerdict appends per-context caveat on raid, dungeon, and leveling

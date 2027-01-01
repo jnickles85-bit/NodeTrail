@@ -1330,17 +1330,11 @@ SF.Weights = {
 			HIT   = 0.6,   -- source key: hitRating 0.6
 			CRIT  = 0.8,   -- source key: critRating 0.8
 			AP    = 0.4,   -- source key: attackPower 0.4
-			-- DERIVED, not a second pack term: the pack has NO feralAttackPower
-			-- key, and for the one class that can read a feral-AP line the
-			-- question the term answers is the same one attackPower answers
-			-- ("how much damage does a point of attack power add?"). So the
-			-- cat prices FAP at the pack's own attackPower 0.4, and the
-			-- citation diff derives exactly that (weights_citation.js
-			-- `feralAttackPowerFrom`, quoted on this table's entry). Every
-			-- other table keeps FAP at 0 — a feral-only line is worth nothing
-			-- to a Warrior, Rogue or caster (DD-1's ruling), and the gate never
-			-- closes a pair on it (wordUnpriced).
-			FAP   = 0.4,   -- DERIVED: same pack term as AP (attackPower 0.4)
+			-- B4-67 / D-10 (Batch 4, Dec 31, 2026): Feral AP stripped from the
+			-- cat ladder and zeroed here; the FAP key stays in place for the
+			-- 28-key schema lock (models keep accepting FeralAttackPower
+			-- silently).
+			FAP   = 0,     -- B4-67 / D-10 strip (was 0.4; key kept for 28-key schema)
 			RAP   = 0,     -- absent from the pack (no ranged term)
 			MP5   = 0,     -- absent from the pack
 			HP5   = 0,     -- absent from the pack (a survival term)
@@ -1375,7 +1369,7 @@ SF.Weights = {
 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].dps. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].dps. B4-67 / D-10: FAP zeroed (was 0.4; key kept for 28-key schema). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
 			directional = { BARM = true, WDN = true },
 		},
 		-- presets['druid-feral'].survival — the FERAL BEAR (card t_6c3f414a,
@@ -1419,7 +1413,7 @@ SF.Weights = {
 			HIT   = 0.5,   -- DIRECTIONAL (D-07, Batch 2): bear threat hit
 			CRIT  = 0.3,   -- DIRECTIONAL (D-07, Batch 2): bear threat crit
 			AP    = 0.2,   -- DIRECTIONAL (D-07, Batch 2): bear threat attack power
-			FAP   = 0.2,   -- DIRECTIONAL (D-07, Batch 2): bear threat feral AP
+			FAP   = 0,     -- B4-67 / D-10 strip (was 0.2; key kept for 28-key schema)
 			RAP   = 0,     -- absent from the pack
 			MP5   = 0,     -- absent from the pack
 			HP5   = 0.3,   -- source key: hp5 0.3
@@ -1441,8 +1435,8 @@ SF.Weights = {
 			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
 			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
-			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].survival. DIRECTIONAL overrides (D-07, Batch 2): HIT 0.5, AP 0.2, FAP 0.2, CRIT 0.3. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
-			directional = { BARM = true, WDN = true, HIT = true, AP = true, FAP = true, CRIT = true },
+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].survival. DIRECTIONAL overrides (D-07, Batch 2): HIT 0.5, AP 0.2, CRIT 0.3. B4-67 / D-10: FAP zeroed (was 0.2; key kept for 28-key schema) and removed from directional. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
+			directional = { BARM = true, WDN = true, HIT = true, AP = true, CRIT = true },
 		},
 		-- presets['druid-resto'].dps — the spell order's spec (int>agi>sta).
 		-- WHY RESTO, when the app's DRUID default is druid-feral: its

@@ -307,10 +307,10 @@ do
   local vShadow = V.evaluate(sp21, sp20c2,
     { class = "PRIEST", weightsKey = "shadow", context = "raid", level = 60, playerSpellHitPercent = 17 },
     nil, "Chest", TOTALS_CASTER)
-  -- RE-PINNED (Jeremy, Dec 13, 2026): Shadow ranks the spell bundle above Crit, so
-  -- the same pair is a Trade-off there (measured).
-  check(vShadow == "TRADE_OFF",
-    "D. Shadow Priest +1 SP vs +2% Spell Crit is TRADE_OFF (spell bundle ranks above Crit; got " .. tostring(vShadow) .. ")")
+  -- RE-PINNED (Batch 4 PR 6, B4-71 / C2-7 / PRI-06): Shadow ranks Crit above
+  -- the spell bundle (Wowhead 2026-12-08), so +1 SP vs +2% Crit is NOT_UPGRADE.
+  check(vShadow == "NOT_UPGRADE",
+    "D. Shadow Priest +1 SP vs +2% Spell Crit is NOT_UPGRADE (Crit ranks above spell bundle; got " .. tostring(vShadow) .. ")")
 
   -- Hunter BM: +1% Crit vs +45 Agi fenced with totals
   local vHunt = V.evaluate(
@@ -500,12 +500,15 @@ do
     { class = "SHAMAN", weightsKey = "resto", context = "raid", level = 60 },
     nil, "Chest", hTot) == "NOT_UPGRADE",
     "H. Golden Healer v2: Resto Shaman +1 Healing vs +3% Crit => NOT_UPGRADE")
+  -- RE-PINNED (Batch 4 PR 6, B4-68 / C2-4 / D-05): Resto Druid uses Maxroll
+  -- 2026-12-30 5-stat list (Spirit > Healing Power > MP5 > Intellect > Stamina);
+  -- Crit is unranked, so +1 Healing vs +3% Crit is UPGRADE.
   check(V.evaluate(
     { "Heal1L", "Leather", "200 Armor", "Equip: Increases healing done by spells and effects by up to 21." },
     { "Crit3L", "Leather", "200 Armor", "Equip: Increases healing done by spells and effects by up to 20.", "Equip: Improves your chance to get a critical strike with spells by 3%." },
     { class = "DRUID", weightsKey = "resto", context = "raid", level = 60 },
-    nil, "Chest", hTot) == "NOT_UPGRADE",
-    "H. Golden Healer v2: Resto Druid +1 Healing vs +3% Crit => NOT_UPGRADE")
+    nil, "Chest", hTot) == "UPGRADE",
+    "H. Golden Healer v2: Resto Druid +1 Healing vs +3% Crit => UPGRADE (Crit unranked)")
   check(V.evaluate(
     { "Heal1C", "Cloth", "120 Armor", "Equip: Increases healing done by spells and effects by up to 21." },
     { "Crit3C", "Cloth", "120 Armor", "Equip: Increases healing done by spells and effects by up to 20.", "Equip: Improves your chance to get a critical strike with spells by 3%." },

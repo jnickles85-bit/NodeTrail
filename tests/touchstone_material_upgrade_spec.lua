@@ -81,9 +81,8 @@ check(type(profEnd) == "table" and profEnd.name == "Restoration" and profEnd.kin
     and profEnd.context == "dungeon",
   "the dungeon Resto druid profile is the healer Dungeon order-only list (Dec 13, 2026)")
 if type(profEnd) == "table" and type(profEnd.tiers) == "table" then
-  -- The owner healer order (Jeremy, Dec 13, 2026): Spirit and MP5 promoted above
-  -- crit and haste, Intellect below them, Stamina dead last.
-  local want = "Healing Power,Spirit,MP5,Crit,Haste,Intellect,Stamina"
+  -- Batch 4 PR 6 (B4-68 / C2-4 / D-05): Maxroll 2026-12-30 exact 5-stat list.
+  local want = "Spirit,Healing Power,MP5,Intellect,Stamina"
   check(tierNames(profEnd) == want,
     "Resto tiers include Intellect and not Armor (got " .. tierNames(profEnd) .. ")")
 end
@@ -148,17 +147,18 @@ check(v == "NOT_UPGRADE",
   "2a: leather vs leather, armor only, is not an Upgrade (got " .. tostring(v) .. ")")
 
 -- 2b. A genuine Trade-off on a worse material is still Not-an-upgrade.
--- Spirit (tier 4) vs Intellect (tier 5) is a real ranked trade.
-local TRADE_C = { "Cand", "Wrist  Cloth", "14 Armor", "+3 Spirit" }
+-- Healing Power (tier 2) vs Intellect (tier 4) is a real non-dominant ranked trade
+-- (Spirit is tier 1 dominant on Resto Druid after Batch 4 PR 6 / B4-68).
+local TRADE_C = { "Cand", "Wrist  Cloth", "14 Armor", "Equip: Increases healing done by spells and effects by up to 3." }
 local TRADE_E = { "Worn", "Wrist  Leather", "21 Armor", "+1 Intellect" }
 v, r = judge(TRADE_C, TRADE_E, RESTO_END)
 check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("cloth: you're wearing leather", 1, true),
-  "2b: a Spirit vs Intellect trade on cloth vs leather stays Not-an-upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+  "2b: a Healing Power vs Intellect trade on cloth vs leather stays Not-an-upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 
 -- 2c. The same trade, same material, stays a Trade-off (material rule silent).
-v, r, d = judge({ "Cand", "Wrist  Leather", "14 Armor", "+3 Spirit" },
+v, r, d = judge({ "Cand", "Wrist  Leather", "14 Armor", "Equip: Increases healing done by spells and effects by up to 3." },
   { "Worn", "Wrist  Leather", "21 Armor", "+1 Intellect" }, RESTO_END)
-check(v == "TRADE_OFF" and type(d) == "table" and d.tradeOffText == "+Spirit vs −Intellect",
+check(v == "TRADE_OFF" and type(d) == "table" and d.tradeOffText == "+Healing vs −Intellect",
   "2c: the same trade, both leather, stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 
 -- 2d. A first-tier loss on cloth vs leather is still a Downgrade.

@@ -83,12 +83,12 @@ do
   end
 end
 
--- 3. D-08 + audit B3: Bear fetched 2026-12-13; inert bottom Defense tier preserved
+-- 3. D-08 / Batch 4 PR 6 + audit B3: Bear fetched 2026-12-31; inert bottom Defense tier preserved
 do
   for _, key in ipairs({ "feral_bear", "feral_bear_offensive" }) do
     local p = V.WEIGHTS.DRUID[key]
-    check(p.fetched == "2026-12-13",
-      "D-08: DRUID." .. key .. " fetched == 2026-12-13 (got " .. tostring(p.fetched) .. ")")
+    check(p.fetched == "2026-12-31",
+      "Batch 4 PR 6: DRUID." .. key .. " fetched == 2026-12-31 (got " .. tostring(p.fetched) .. ")")
   end
   local bear = V.WEIGHTS.DRUID.feral_bear
   local tiers = bear.tiers or {}
@@ -185,7 +185,7 @@ do
   check(type(cav) == "string", "wowhead_profile_caveats.json readable")
   local count = 0
   for _ in cav:gmatch('"text"%s*:') do count = count + 1 end
-  check(count == 15, "Ruling 5: wowhead_profile_caveats.json carries 15 caveats (got " .. count .. ")")
+  check(count == 16, "Ruling 5 + B4-66: wowhead_profile_caveats.json carries 16 caveats (got " .. count .. ")")
   for _, k in ipairs({ "PALADIN.ret", "DRUID.balance", "SHAMAN.elemental", "MAGE.arcane", "MAGE.fire", "MAGE.frost",
       "WARLOCK.affliction", "WARLOCK.demonology", "WARLOCK.destruction", "PRIEST.shadow" }) do
     check(cav:find('"' .. k .. '"', 1, true) ~= nil, "Ruling 5: caveat present for " .. k)

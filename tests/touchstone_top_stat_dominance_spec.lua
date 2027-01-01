@@ -75,7 +75,7 @@ if type(V.profileDominance) == "function" then
   local CASES = {
     -- class, key, context, level, expected dominant stat set
     { "PALADIN", "holy", "dungeon", 60, "Healing" },
-    { "DRUID", "resto", "dungeon", 60, "Healing" },
+    { "DRUID", "resto", "dungeon", 60, "Spirit" },
     { "SHAMAN", "resto", "dungeon", 60, "Healing" },
     { "WARRIOR", "arms", "dungeon", 60, "WeaponDps" },    -- Hit + Expertise capped; Weapon DPS now sits above Crit (owner-adopted placement)
     { "WARRIOR", "fury", "dungeon", 60, "WeaponDps" },    -- Weapon Skill + Hit capped; same placement

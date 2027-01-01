@@ -81,9 +81,11 @@
 # reprice waits on a Disc source. COMMENT ONLY — no weights number
 # changes, and the build gates this section on a byte-identical corpus.
 # Behaviour entry: docs/touchstone-divergences.md §11.
+#
+# Batch 4 PR 6 (B4-67 / D-10): zero DRUID.melee.FAP (was 0.4) and DRUID.tank.FAP (was 0.2), keeping both keys for the 28-key schema lock; remove FAP from DRUID.tank.directional and update source notes.
 --- a/Weights.lua
 +++ b/Weights.lua
-@@ -13,11 +13,12 @@
+@@ -13,21 +13,31 @@
  --
  -- THE SHAPE (the card's shape, verbatim):
  --
@@ -97,12 +99,12 @@
  --       PARRY = <number>, WDN = <number>,
  --       FAP = <number>, SPOW = <number>,
  --       HEAL = <number>, SPHOLY = <number>, SPFIRE = <number>,
-@@ -25,10 +26,19 @@
+ --       SPFROST = <number>, SPSHADOW = <number>, SPNATURE = <number>,
  --       SPARCANE = <number>,
  --       directional = { <KEY> = true, ... },   -- OPTIONAL, card DD-0
  --       source = "<provenance>",
  --   }
- --
++--
 +--   A7(c) (card t_448207fc): the key list is 28. BARM (BonusArmor) sits
 +--            immediately after ARMOR and BLC (BlockChance) immediately after
 +--            BLOCK; no pre-existing key changes its position relative to
@@ -111,12 +113,11 @@
 +--            keys are DIRECTIONAL, and both words are held out of every
 +--            decision channel by Verdict.WEIGHT_SCHEMA_ONLY. BLOCK keeps its
 +--            name: it is the blockValue word.
-+--
+ --
  --   CLASS  — the uppercase class token, exactly the key Verdict.ORDERS uses.
  --   SPEC   — the role word the order table uses ("melee" | "spell"), or the
  --            CLIENT's own role literal lowercased ("tank" | "healer" |
  --            "damager"). The literal is the one vocabulary a class's THIRD
- --            spec needs: a Protection paladin's role on this client is TANK,
 @@ -116,12 +126,18 @@
  -- (BLOCK, AP, STR) and PALADIN.tank (HIT). Card DD-4 (t_721a287c) follows
  -- with PALADIN.melee (INT), SHAMAN.melee (INT, SPI) and HUNTER.melee (INT,
@@ -179,12 +180,13 @@
  --   prices them, 0 otherwise; see the HEALING AND SCHOOL POWER note.
  --
  -- ── HEALING AND SCHOOL POWER (card t_4e1e1b1d, DD-2) ────────────────────────
-@@ -277,10 +308,26 @@
+@@ -276,10 +307,26 @@
+ --          that can be defended. Review X1 ("add a HEAL word … each with its
  --          own weight"). Every other table carries 0, and its row says so.
  --          DECLARED: each of the four carries `directional = { HEAL = true }`
  --          and its `source` names the override, so the citation diff reports
  --          the key instead of pretending the pack gave the number.
- --
++--
 +--          COMBINED SPELL-LINE FIX (Dec 2026): the same four tables now
 +--          carry SPOW = 0, declared DIRECTIONAL in each table's set and
 +--          source. The combined sentence ("damage and healing ... by up
@@ -200,12 +202,11 @@
 +--          The damage and tank tables that price SPOW with HEAL 0 are
 +--          untouched: there the fold is the only reader, and it revives
 +--          the combined sentence's damage half at the pack price.
-+--
+ --
  --   SPHOLY — holy damage. 0 EVERYWHERE: no pack in the quote prices a holy
  --          damage term, and review X1 leaves the per-spec call open ("Ret
  --          Paladin … Disc/Holy Priest damage"). Card DD-4 owns that call; until
  --          it lands, a holy line reads as worth nothing rather than as an
- --          invented number.
 @@ -580,48 +627,50 @@
  -- label the validator looks for and the label the tables carry cannot drift.
  local MARKER = "UNVERIFIED — transferred from Classic Era level-60 raiding, NOT measured on this build"
@@ -841,7 +842,7 @@
  	-- ── DRUID ───────────────────────────────────────────────────────────────
  	DRUID = {
  		-- presets['druid-feral'].dps — the FERAL CAT (card t_6c3f414a, DD-3).
-@@ -1140,11 +1322,13 @@
+@@ -1140,25 +1322,21 @@
  			AGI   = 0.8,   -- source key: agility 0.8 (the brief said 0.75; the pack wins)
  			STA   = 0.4,   -- source key: stamina 0.4 (the brief said 0.3; the pack wins)
  			INT   = 0,     -- absent from the pack (a physical pack: no intellect term)
@@ -853,9 +854,28 @@
  			HIT   = 0.6,   -- source key: hitRating 0.6
  			CRIT  = 0.8,   -- source key: critRating 0.8
  			AP    = 0.4,   -- source key: attackPower 0.4
- 			-- DERIVED, not a second pack term: the pack has NO feralAttackPower
- 			-- key, and for the one class that can read a feral-AP line the
-@@ -1189,12 +1373,12 @@
+-			-- DERIVED, not a second pack term: the pack has NO feralAttackPower
+-			-- key, and for the one class that can read a feral-AP line the
+-			-- question the term answers is the same one attackPower answers
+-			-- ("how much damage does a point of attack power add?"). So the
+-			-- cat prices FAP at the pack's own attackPower 0.4, and the
+-			-- citation diff derives exactly that (weights_citation.js
+-			-- `feralAttackPowerFrom`, quoted on this table's entry). Every
+-			-- other table keeps FAP at 0 — a feral-only line is worth nothing
+-			-- to a Warrior, Rogue or caster (DD-1's ruling), and the gate never
+-			-- closes a pair on it (wordUnpriced).
+-			FAP   = 0.4,   -- DERIVED: same pack term as AP (attackPower 0.4)
++			-- B4-67 / D-10 (Batch 4, Dec 31, 2026): Feral AP stripped from the
++			-- cat ladder and zeroed here; the FAP key stays in place for the
++			-- 28-key schema lock (models keep accepting FeralAttackPower
++			-- silently).
++			FAP   = 0,     -- B4-67 / D-10 strip (was 0.4; key kept for 28-key schema)
+ 			RAP   = 0,     -- absent from the pack (no ranged term)
+ 			MP5   = 0,     -- absent from the pack
+ 			HP5   = 0,     -- absent from the pack (a survival term)
+ 			DEF   = 0,     -- absent from the pack (a survival term)
+ 			DODGE = 0,     -- absent from the pack (a survival term)
+@@ -1189,12 +1367,12 @@
  			SPFIRE   = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -863,14 +883,14 @@
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 -			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].dps.",
 -			directional = { WDN = true },
-+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].dps. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
++			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].dps. B4-67 / D-10: FAP zeroed (was 0.4; key kept for 28-key schema). A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
 +			directional = { BARM = true, WDN = true },
  		},
  		-- presets['druid-feral'].survival — the FERAL BEAR (card t_6c3f414a,
  		-- DD-3). Resolved only through the client's TANK literal; that literal
  		-- comes from the talent-spec read, not from shapeshift form, so on
  		-- today's client the bear path is not reachable in real play yet
-@@ -1227,21 +1411,17 @@
+@@ -1227,21 +1405,17 @@
  			AGI   = 0.6,   -- source key: agility 0.6
  			STA   = 1.0,   -- source key: stamina 1.0
  			INT   = 0,     -- absent from the pack
@@ -892,13 +912,13 @@
 +			HIT   = 0.5,   -- DIRECTIONAL (D-07, Batch 2): bear threat hit
 +			CRIT  = 0.3,   -- DIRECTIONAL (D-07, Batch 2): bear threat crit
 +			AP    = 0.2,   -- DIRECTIONAL (D-07, Batch 2): bear threat attack power
-+			FAP   = 0.2,   -- DIRECTIONAL (D-07, Batch 2): bear threat feral AP
++			FAP   = 0,     -- B4-67 / D-10 strip (was 0.2; key kept for 28-key schema)
  			RAP   = 0,     -- absent from the pack
  			MP5   = 0,     -- absent from the pack
  			HP5   = 0.3,   -- source key: hp5 0.3
  			DEF   = 0.6,   -- source key: defenseRating 0.6 (the card's bear DEF)
  			DODGE = 0.8,   -- source key: dodgeRating 0.8
-@@ -1259,12 +1439,12 @@
+@@ -1259,12 +1433,12 @@
  			SPFIRE   = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -906,14 +926,14 @@
  			SPARCANE = 0,     -- absent from the pack (card t_4e1e1b1d)
 -			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].survival.",
 -			directional = { WDN = true },
-+			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].survival. DIRECTIONAL overrides (D-07, Batch 2): HIT 0.5, AP 0.2, FAP 0.2, CRIT 0.3. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
-+			directional = { BARM = true, WDN = true, HIT = true, AP = true, FAP = true, CRIT = true },
++			source = MARKER .. ". Cite: statforge-app/src/lib/statWeights.ts presets['druid-feral'].survival. DIRECTIONAL overrides (D-07, Batch 2): HIT 0.5, AP 0.2, CRIT 0.3. B4-67 / D-10: FAP zeroed (was 0.2; key kept for 28-key schema) and removed from directional. A7(c): BARM mirrors ARMOR (one armour pool; no pack prices a bonusArmor term) and is DIRECTIONAL, not sourced.",
++			directional = { BARM = true, WDN = true, HIT = true, AP = true, CRIT = true },
  		},
  		-- presets['druid-resto'].dps — the spell order's spec (int>agi>sta).
  		-- WHY RESTO, when the app's DRUID default is druid-feral: its
  		-- tabSpecs.DRUID is ['druid-resto', 'druid-feral', 'druid-resto'] with
  		-- the comment "Balance -> caster weights", and this addon's druid
-@@ -1286,11 +1466,13 @@
+@@ -1286,11 +1460,13 @@
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0.7,   -- source key: intellect 0.7
  			SPI   = 0.8,   -- source key: spirit 0.8
@@ -927,7 +947,7 @@
  			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1306,13 +1488,13 @@
+@@ -1306,13 +1482,13 @@
  			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -944,7 +964,7 @@
  		-- the owner's one exception: "Leave Balance on the order fallback, or
  		-- bridge it from a caster DPS pack if one fits better than Resto").
  		--
-@@ -1360,11 +1542,13 @@
+@@ -1360,11 +1536,13 @@
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0.8,   -- source key: intellect 0.8
  			SPI   = 0.6,   -- source key: spirit 0.6
@@ -958,7 +978,7 @@
  			HIT   = 0.4,   -- source key: hitRating 0.4 (ONE word since card t_9d3273cb)
  			CRIT  = 0.5,   -- source key: critRating 0.5 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
-@@ -1379,15 +1563,15 @@
+@@ -1379,15 +1557,15 @@
  			HEAL    = 0,     -- 0: no pack prices a healing term (card t_4e1e1b1d; this is the DAMAGER key)
  			SPHOLY  = 0,     -- 0: no pack in the quote prices a holy damage term (card t_4e1e1b1d; DD-4 prices it per spec)
  			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -978,7 +998,7 @@
  	-- ── HUNTER ──────────────────────────────────────────────────────────────
  	HUNTER = {
  		-- presets['hunter-marksman'].dps — the class's ONLY pack, reachable from
-@@ -1454,22 +1638,24 @@
+@@ -1454,22 +1632,24 @@
  			-- It is still NOT a bridge: hunter-marksman.survival prices spirit at
  			-- 0.2 and armor remains the only bridge this file allows (review
  			-- section X4, hunter rows).
@@ -1005,7 +1025,7 @@
  			DODGE = 0,     -- absent from the pack (a survival term)
  			PARRY = 0,     -- absent from the pack (a survival term)
  			WDN   = 6.0,   -- source key: weaponDps 6.0
-@@ -1479,12 +1665,45 @@
+@@ -1479,12 +1659,45 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -1053,7 +1073,7 @@
  	-- ── ROGUE ───────────────────────────────────────────────────────────────
  	ROGUE = {
  		-- presets['rogue-combat'].dps — the class's ONLY pack (classSpecs lists
-@@ -1496,19 +1715,21 @@
+@@ -1496,19 +1709,21 @@
  		--
  		-- UNLIKE WARRIOR and HUNTER, this pack DOES price strength, so a Rogue's
  		-- Strength line is weighed rather than dropped. That is the pack's own
@@ -1077,7 +1097,7 @@
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
  			RAP   = 0,     -- absent from the pack (no ranged term for a melee spec)
  			MP5   = 0,     -- absent from the pack
-@@ -1523,40 +1744,83 @@
+@@ -1523,40 +1738,83 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -1172,7 +1192,7 @@
  			CRIT  = 0.4,   -- source key: critRating 0.4 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1572,13 +1836,13 @@
+@@ -1572,13 +1830,13 @@
  			SPFIRE  = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 0,     -- absent from the pack (card t_4e1e1b1d)
@@ -1189,7 +1209,7 @@
  	-- ── MAGE ────────────────────────────────────────────────────────────────
  	MAGE = {
  		-- presets['mage-frostfire'].dps — the class's ONLY pack (classSpecs
-@@ -1607,11 +1871,13 @@
+@@ -1607,11 +1865,13 @@
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0.8,   -- source key: intellect 0.8
  			SPI   = 0.4,   -- source key: spirit 0.4
@@ -1203,7 +1223,7 @@
  			CRIT  = 0.6,   -- source key: critRating 0.6 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1626,13 +1892,42 @@
+@@ -1626,13 +1886,42 @@
  			SPHOLY  = 0,     -- 0: no pack in the quote prices a holy damage term (card t_4e1e1b1d; DD-4 prices it per spec)
  			SPFIRE  = 1.0,   -- source key: spellDamageFire 1.0 (card t_4e1e1b1d)
  			SPFROST = 1.0,   -- source key: spellDamageFrost 1.0 (card t_4e1e1b1d)
@@ -1248,7 +1268,7 @@
  	-- ── WARLOCK ─────────────────────────────────────────────────────────────
  	WARLOCK = {
  		-- presets['warlock-destruction'].dps — the class's ONLY pack (classSpecs
-@@ -1653,11 +1948,13 @@
+@@ -1653,11 +1942,13 @@
  			STA   = 0.3,   -- source key: stamina 0.3
  			INT   = 0.7,   -- source key: intellect 0.7
  			SPI   = 0.3,   -- source key: spirit 0.3 (equal to stamina — see above)
@@ -1262,7 +1282,7 @@
  			CRIT  = 0.7,   -- source key: critRating 0.7 (ONE word since card t_9d3273cb)
  			AP    = 0,     -- absent from the pack
  			FAP   = 0,     -- 0: no pack in the quote prices a feral term (card t_3cdbb70a; DD-3 re-prices it)
-@@ -1674,11 +1971,41 @@
+@@ -1674,11 +1965,41 @@
  			SPFROST = 0,     -- absent from the pack (card t_4e1e1b1d)
  			SPSHADOW = 1.0,   -- source key: spellDamageShadow 1.0 (card t_4e1e1b1d)
  			SPNATURE = 0,     -- absent from the pack (card t_4e1e1b1d)

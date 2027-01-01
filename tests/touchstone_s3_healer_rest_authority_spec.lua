@@ -1057,7 +1057,8 @@ do
     local sDun, sLev = specFor(p, "dungeon"), specFor(p, "leveling")
     -- Wall vs Prophet
     local cv, cr = control(WALL_L, PROPHET_L, sDun, "Off Hand")
-    check(cv == "TRADE_OFF" and tostring(cr):find("decided by Healing Power [" .. tree .. " (talents)]", 1, true) ~= nil,
+    local dgWallDrv = (i == 2) and ("Spirit [" .. tree .. " (talents)]") or ("Healing Power [" .. tree .. " (talents)]")
+    check(cv == "TRADE_OFF" and tostring(cr):find("decided by " .. dgWallDrv, 1, true) ~= nil,
       "E. control " .. p.name .. " Wall vs Prophet dungeon: today's TRADE_OFF (got " .. fmt(cv, cr) .. ")")
     local av, ar, ad = evaluate(WALL_L, PROPHET_L, sDun, "Off Hand")
     check(av == "NOT_UPGRADE" and ar == row.dgClause,
@@ -1091,8 +1092,11 @@ do
     check(type(rad) == "table" and type(rad.healerAuthority) == "table" and rad.healerFallback == nil,
       "E. " .. p.name .. " Prophet vs Wall: d.healerAuthority present")
     if i == 1 then
-      check(rcv == "TRADE_OFF" and rcvL == "TRADE_OFF",
-        "E. control " .. p.name .. " Prophet vs Wall: today's TRADE_OFF both contexts (got "
+      -- Batch 4 PR 6 (SHM-08, Wowhead 2026-12-27): Resto Shaman ranks Intellect
+      -- above Spirit/MP5, so Prophet vs Wall dungeon is now UPGRADE by Intellect
+      -- (leveling stays TRADE_OFF).
+      check(rcv == "UPGRADE" and rcvL == "TRADE_OFF",
+        "E. control " .. p.name .. " Prophet vs Wall: UPGRADE dungeon / TRADE_OFF leveling (got "
           .. tostring(rcv) .. "/" .. tostring(rcvL) .. ")")
     else
       -- i == 3 (PRIEST holy) joins i == 4 (disc) on Intellect from

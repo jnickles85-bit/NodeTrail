@@ -246,7 +246,7 @@ do
   if type(lines) == "table" and #lines >= 2 then
     eq(lines[1].colour, "amber", "3. priority_stat headline colour is amber")
     eq(lines[2].colour, "grey", "3. priority_stat detail colour is grey")
-    eq(plain(lines[2].text), "tie-break: Belt of Arugal (wins on Healing Power, priority #1)",
+    eq(plain(lines[2].text), "tie-break: Belt of Arugal (wins on Healing Power, priority #2)",
       "3. priority_stat detail line exact text")
     assertCleanCopy("3. priority_stat detail", plain(lines[2].text))
   end
@@ -422,7 +422,7 @@ do
     candStats = { Healing = 18, Spirit = 3 },
     eqStats = { Healing = 12, Spirit = 8 },
     ignored = { "Spirit" },
-    spec = { class = "DRUID", weightsKey = "resto", role = "healer", level = 26, context = "dungeon" },
+    spec = { class = "SHAMAN", weightsKey = "resto", role = "healer", level = 26, context = "dungeon" },
   })
   local h2, d2 = UI.rowText({ verdict = "NOT_UPGRADE", tieBreak = prioCavTB })
   check(type(h2) == "string" and h2:sub(1, 5) == "lean:", "7. rowText priority_stat headline")
@@ -530,7 +530,7 @@ do
         "9. tie-broken row headline renders clean lean text (got: "
           .. tostring(rowWidget.reason:GetText()) .. ")")
       check(rowWidget.detail:IsShown()
-        and rowWidget.detail:GetText():find("tie-break: Belt of Arugal (wins on Healing Power, priority #1)", 1, true) ~= nil,
+        and rowWidget.detail:GetText():find("tie-break: Belt of Arugal (wins on Healing Power, priority #2)", 1, true) ~= nil,
         "9. tie-broken row detail shows priority_stat tie-break reason")
     end
   end

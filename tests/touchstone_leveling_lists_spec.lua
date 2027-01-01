@@ -42,13 +42,23 @@ for class, byKey in pairs(V.WEIGHTS) do
   for key, pack in pairs(byKey) do
     packs = packs + 1
     local id = class .. "." .. key
+    local RECAPTURED = {
+      HUNTER = { beast_mastery = true, marksmanship = true, survival = true },
+      WARRIOR = { arms = true, fury = true, prot = true, prot_defensive = true, prot_offensive = true },
+      MAGE = { arcane = true, fire = true, frost = true },
+      PRIEST = { shadow = true },
+      WARLOCK = { demonology = true },
+      DRUID = { balance = true, feral_cat = true, feral_bear = true, feral_bear_offensive = true, resto = true },
+      ROGUE = { assassination = true, combat = true, subtlety = true },
+      SHAMAN = { elemental = true, enhancement = true, resto = true },
+    }
     if class == "PALADIN" and key == "shockadin" then
       -- (card t_42499400) The Shockadin kit is hand-written outside the
       -- generated region and anchors on the Retribution pages; its record date
       -- is the dossier read (2026-12-22), not the 2026-11-29 Wowhead fetch.
       check(pack.fetched == "2026-12-22", id .. " endgame list records the dossier read 2026-12-22 (got " .. tostring(pack.fetched) .. ")")
-    elseif class == "DRUID" and (key == "feral_bear" or key == "feral_bear_offensive") then
-      check(pack.fetched == "2026-12-13", id .. " endgame list fetched 2026-12-13 (D-08; got " .. tostring(pack.fetched) .. ")")
+    elseif RECAPTURED[class] and RECAPTURED[class][key] then
+      check(pack.fetched == "2026-12-31", id .. " endgame list fetched 2026-12-31 (Batch 4 PR 6; got " .. tostring(pack.fetched) .. ")")
     else
       check(pack.fetched == "2026-11-29", id .. " endgame list fetched 2026-11-29 (got " .. tostring(pack.fetched) .. ")")
     end
@@ -237,13 +247,11 @@ do
   local rs = V.WEIGHTS.SHAMAN.resto or V.WEIGHTS.SHAMAN.restoration
   local rsNames = {}
   for _, t in ipairs(rs and rs.tiers or {}) do rsNames[#rsNames + 1] = t.name end
-  -- The page's 7th item was a leveling-only Spell Damage tail; the PR 2 defect fix
-  -- (ruling 2026-12-13) dropped it and ranks Stamina instead. The same-day
-  -- owner-adopted healer order (Jeremy, Dec 13, 2026) then set the ladder:
-  -- MP5 above Crit, Spirit above Intellect, Stamina dead last.
-  check(table.concat(rsNames, ",") == "Healing Power,MP5,Crit,Haste,Intellect,Spirit,Stamina",
-    "the Restoration Shaman endgame list is the owner healer order with Stamina in place of "
-      .. "the removed leveling-only tail (got " .. table.concat(rsNames, ",") .. ")")
+  -- Batch 4 PR 6 (B4-65 / C2-1 / SHM-08): adopted Wowhead 2026-12-27 order (Woah):
+  -- Healing Power > Crit > Haste > Intellect > Spirit > MP5 > Stamina.
+  check(table.concat(rsNames, ",") == "Healing Power,Crit,Haste,Intellect,Spirit,MP5,Stamina",
+    "the Restoration Shaman endgame list is the 2026-12-27 Wowhead order with Stamina dead last "
+      .. "(got " .. table.concat(rsNames, ",") .. ")")
 end
 local lock = V.WEIGHTS.WARLOCK.affliction.leveling
 local lockNames = {}

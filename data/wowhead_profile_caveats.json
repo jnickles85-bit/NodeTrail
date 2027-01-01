@@ -52,6 +52,11 @@
     "PALADIN.prot_offensive": {
       "text": "Maxroll (Dec 23, 2026) collapses Protection into a single priority list; this pack keeps three posture ladders (Defensive, Balanced, Offensive).",
       "source": "https://maxroll.gg/wow-forever/class-guides/paladin-endgame-guide"
+    },
+    "HUNTER.survival": {
+      "text": "Careful Aim (when talented) converts Intellect into Attack Power, lifting Intellect alongside Strength and Attack Power in the live physical model; the static ladder keeps Intellect at its untalented rank.",
+      "text_leveling": null,
+      "source": "https://www.wowhead.com/forever/guide/classes/hunter/survival/stat-priority-pve-dps"
     }
   }
 }
