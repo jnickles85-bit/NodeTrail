@@ -8,6 +8,16 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.49] - 2027-01-01
+
+### Added
+
+- **Touchstone \u2014 every verdict now shows how confident the pack is, and what the call rests on (PR #524).** The Proof Inspector gains an **EVIDENCE & CONFIDENCE** section: a plain confidence level (High / Medium / Low) with the reasons behind it \u2014 a sub-60 character judged on level-60 numbers, stats the model does not measure, gear it could not fully read, active buffs \u2014 plus the dated source behind the model or priority list used, and a flag when the guide order and the model disagree on a piece. Best Set proposals carry the same confidence as a one-line footer (hover it for the detail). The verdicts themselves are unchanged; the pack now shows its working.
+
+### Fixed
+
+- **Touchstone Best Set \u2014 the proposal summary can no longer paint below the window, and one more swap fits at smaller window sizes (PRs #524, #525).** On long proposals the gain, not-measured and enchant lines and the new confidence footer could spill past the panel's bottom edge; the summary block is now measured and the swap rows flex to fit it, with a "+N more upgrades" line covering the rest. A follow-up trim of the block's padding then recovered a swap row the safety margin was costing at smaller window sizes \u2014 at the default size a full proposal now shows four swaps instead of three, footer inside the border.
+
 ## [0.4.48] - 2027-01-01
 
 ### Fixed
