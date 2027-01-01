@@ -171,6 +171,32 @@ check(type(sideBd) == "table" and sideBd.bgFile == T.tex.solid,
     .. tostring(type(sideBd) == "table" and sideBd.bgFile or sideBd)
     .. ", expected the theme's solid texture " .. tostring(T.tex.solid) .. ")")
 
+-- ── B4-26 (A3): the BugReport copy popup also falls back to solid fill ───
+local createdPopupTextures = 0
+local origCreateFrame = CreateFrame
+CreateFrame = function(kind, name, parent, template)
+  local f = origCreateFrame(kind, name, parent, template)
+  if name == "MightiePackBugReportFrame" and type(f) == "table"
+    and type(f.CreateTexture) == "function" then
+    local origCT = f.CreateTexture
+    f.CreateTexture = function(...)
+      createdPopupTextures = createdPopupTextures + 1
+      return origCT(...)
+    end
+  end
+  return f
+end
+pkg.OpenBugReport()
+CreateFrame = origCreateFrame
+local brFrame = rawget(_G, "MightiePackBugReportFrame")
+check(type(brFrame) == "table", "B4-26: BugReport copy popup frame is created with Touchstone off")
+check(createdPopupTextures == 0,
+  "B4-26: BugReport copy popup draws zero slice textures from unclaimed asset path (got "
+    .. tostring(createdPopupTextures) .. ")")
+local brBd = type(brFrame) == "table" and brFrame.backdrop or nil
+check(type(brBd) == "table" and brBd.bgFile == T.tex.solid and brBd.edgeFile == T.tex.edge,
+  "B4-26: BugReport copy popup falls back to solid panel fill and edge backdrop")
+
 if failed == 0 then
   print("window_fill_module_off_spec: ok")
 else

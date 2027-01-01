@@ -62,6 +62,8 @@ check(tab._enableBtn._label and tab._enableBtn._label:GetText() == "Enable Calm 
 -- Clicking header button toggles Calm UI ON -> keeps button shown as 'Disable Calm UI'.
 tab._enableBtn:GetScript("OnClick")(tab._enableBtn)
 check(C.IsMasterEnabled() == true, "clicking header button enables Calm UI")
+check(pkg.modules and pkg.modules.CalmUI and pkg.modules.CalmUI.loaded == true,
+  "enabling via header button marks pkg.modules.CalmUI.loaded = true")
 check(tab._enableBtn:IsShown() == true, "header button remains visible when Calm UI is ON")
 check(tab._enableBtn._label and tab._enableBtn._label:GetText() == "Disable Calm UI",
   "header button reads 'Disable Calm UI' while CalmUI is ON")
@@ -69,8 +71,20 @@ check(tab._enableBtn._label and tab._enableBtn._label:GetText() == "Disable Calm
 -- Clicking header button again toggles Calm UI OFF -> 'Enable Calm UI'.
 tab._enableBtn:GetScript("OnClick")(tab._enableBtn)
 check(C.IsMasterEnabled() == false, "clicking header button again disables Calm UI")
+check(pkg.modules and pkg.modules.CalmUI and pkg.modules.CalmUI.loaded == false,
+  "disabling via header button marks pkg.modules.CalmUI.loaded = false")
 check(tab._enableBtn._label and tab._enableBtn._label:GetText() == "Enable Calm UI",
   "header button returns to 'Enable Calm UI' after disabling")
+
+-- Re-enabling through EnableModules flips loaded back to true cleanly.
+pkg.SetModuleEnabled("CalmUI", true)
+pkg.EnableModules()
+check(pkg.modules and pkg.modules.CalmUI and pkg.modules.CalmUI.loaded == true,
+  "EnableModules re-enables CalmUI after tab disable")
+-- Return to OFF state for subsequent checks expecting toggle parity.
+tab._enableBtn:GetScript("OnClick")(tab._enableBtn)
+check(pkg.modules and pkg.modules.CalmUI and pkg.modules.CalmUI.loaded == false,
+  "second disable via header button marks pkg.modules.CalmUI.loaded = false")
 
 -- Static hygiene pins (audit N-09): no hand-rolled makeButton or dead cb._mark branch.
 local fh = assert(io.open("MightiePack/Window/CalmUITab.lua", "r"))

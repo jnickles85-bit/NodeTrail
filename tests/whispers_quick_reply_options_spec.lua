@@ -355,6 +355,51 @@ do
   end
 end
 
+-- ── Q7 (B4-31 / A10): recessed plate before EditBox + focus edge swap ──────
+do
+  local T = pkg.Theme
+  local rr, rg, rb, ra = T.R("whisperRoseEdge")
+  local cr, cg, cb = T.R("cardLine")
+  local function sameRGB(c, r, g, b, a)
+    if type(c) ~= "table" then return false end
+    if a ~= nil and c[4] ~= a then return false end
+    return c[1] == r and c[2] == g and c[3] == b
+  end
+  for slot = 1, 10 do
+    local edit = rawget(_G, "MightiePackWhispersQuick" .. slot)
+    local row = type(edit) == "table" and edit:GetParent() or nil
+    check(type(edit) == "table" and type(row) == "table",
+      "Q7: slot " .. slot .. " has edit and parent row")
+    if type(edit) == "table" and type(row) == "table" then
+      local plate = edit:GetAllPoints()
+      local plateIdx, editIdx = nil, nil
+      for idx, kid in ipairs(row.children or {}) do
+        if kid == edit then editIdx = idx end
+        if kid == plate then plateIdx = idx end
+      end
+      check(type(plate) == "table" and plate ~= row and plate.backdrop ~= nil,
+        "Q7: slot " .. slot .. " carries a recessed plate (panelDeep/cardLine)")
+      check(plateIdx ~= nil and editIdx ~= nil and plateIdx < editIdx,
+        ("Q7: slot %d creates plate before EditBox so text/caret sit on top (plate=%s, edit=%s)")
+          :format(slot, tostring(plateIdx), tostring(editIdx)))
+      if type(plate) == "table" then
+        check(plate ~= row,
+          "Q7: slot " .. slot .. " anchors EditBox to its plate via SetAllPoints")
+        local gained = type(edit.scripts) == "table" and edit.scripts.OnEditFocusGained
+        local lost = type(edit.scripts) == "table" and edit.scripts.OnEditFocusLost
+        check(type(gained) == "function" and type(lost) == "function",
+          "Q7: slot " .. slot .. " hooks OnEditFocusGained and OnEditFocusLost")
+        if type(gained) == "function" then gained(edit) end
+        check(sameRGB(plate.backdropBorderColor, rr, rg, rb, ra),
+          "Q7: slot " .. slot .. " paints plate edge whisperRoseEdge on focus")
+        if type(lost) == "function" then lost(edit) end
+        check(sameRGB(plate.backdropBorderColor, cr, cg, cb, 1),
+          "Q7: slot " .. slot .. " restores plate edge cardLine on blur")
+      end
+    end
+  end
+end
+
 -- ── Q4: nil EditBox is a clean no-op, HasFocus only on a table ─────────────
 do
   local pkg2, counts2 = newWorld({ light = true, editBoxNil = true })

@@ -412,8 +412,19 @@ local function ensureCopyPopup(key, opts)
   local skinned = false
   local SFg = rawget(_G, "StatForge")
   local skinPieces = {}
-  if type(T) == "table" and type(T.AssetPath) == "function"
-    and type(frame.CreateTexture) == "function" then
+  local function claimedAssetPath(name)
+    if type(T) ~= "table" or type(T.AssetPath) ~= "function" then return nil end
+    local okP, path = pcall(T.AssetPath, name)
+    if not okP or type(path) ~= "string" or path == "" then return nil end
+    if type(pkg.assetRoot) ~= "string" or pkg.assetRoot == "" then
+      return nil
+    end
+    if path:sub(1, #pkg.assetRoot) ~= pkg.assetRoot then return nil end
+    return path
+  end
+  local fillPath = claimedAssetPath("panel-fill.tga")
+  local ringPath = claimedAssetPath("panel-edge.tga")
+  if fillPath and ringPath and type(frame.CreateTexture) == "function" then
     local okSkin = pcall(function()
       local T3, CORNER = 1 / 3, T.size.artCorner
       local function slice(host, layer, path, coords, point, relPoint,
@@ -428,8 +439,6 @@ local function ensureCopyPopup(key, opts)
         skinPieces[#skinPieces + 1] = t
         return t
       end
-      local fillPath = T.AssetPath("panel-fill.tga")
-      if not fillPath then error("panel-fill art did not resolve", 0) end
       local FR, FG, FB, FA = T.R("bg", (type(T.alpha) == "table" and T.alpha.popup) or POPUP_ALPHA_FALLBACK)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
       slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, FR, FG, FB, FA)
@@ -440,8 +449,6 @@ local function ensureCopyPopup(key, opts)
       slice(frame, "BACKGROUND", fillPath, { 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", 0, -CORNER, nil, nil, "BOTTOMLEFT", "BOTTOMLEFT", 0, CORNER, FR, FG, FB, FA):SetWidth(CORNER)
       slice(frame, "BACKGROUND", fillPath, { 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", 0, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, CORNER, FR, FG, FB, FA):SetWidth(CORNER)
       slice(frame, "BACKGROUND", fillPath, { T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", CORNER, -CORNER, nil, nil, "BOTTOMRIGHT", "BOTTOMRIGHT", -CORNER, CORNER, FR, FG, FB, FA)
-      local ringPath = T.AssetPath("panel-edge.tga")
-      if not ringPath then error("panel-edge art did not resolve", 0) end
       local RR, RG, RB = T.Craft("goldDim")
       slice(frame, "BORDER", ringPath, { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)
       slice(frame, "BORDER", ringPath, { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", 0, 0, CORNER, CORNER, nil, nil, nil, nil, RR, RG, RB, 1)

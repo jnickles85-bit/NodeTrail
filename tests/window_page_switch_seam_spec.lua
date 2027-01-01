@@ -170,6 +170,32 @@ check(mainOnHide == 0,
   "C: StatForgeMainFrame OnHide never fired across inner switches + ShowMain (fired "
   .. mainOnHide .. ")")
 
+-- ── E (B4-28 / A6): SelectPage switches _packPage BEFORE SelectTab runs ──
+do
+  local order = {}
+  local packPageAtSelectTab = nil
+  local origSelectPage = W.SelectPage
+  local origSelectTab = W.SelectTab
+  W.SelectPage = function(page)
+    order[#order + 1] = "page:" .. tostring(page)
+    return origSelectPage(page)
+  end
+  W.SelectTab = function(tab)
+    order[#order + 1] = "tab:" .. tostring(tab)
+    packPageAtSelectTab = W._packPage
+    return origSelectTab(tab)
+  end
+  W.SelectNav("radar")
+  W.SelectPage = origSelectPage
+  W.SelectTab = origSelectTab
+  check(order[1] == "page:radar" and order[2] == "tab:touchstone",
+    "E: W.SelectNav calls W.SelectPage before W.SelectTab (got "
+      .. table.concat(order, ", ") .. ")")
+  check(packPageAtSelectTab == "radar",
+    "E: W._packPage is already 'radar' when W.SelectTab runs (got "
+      .. tostring(packPageAtSelectTab) .. ")")
+end
+
 if failed > 0 then
   io.stderr:write("window_page_switch_seam_spec: " .. failed .. " failure(s)\n")
   os.exit(1)

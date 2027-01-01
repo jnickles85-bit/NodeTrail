@@ -1272,19 +1272,22 @@ function W.SelectNav(key)
   local e = W.NAV_BY_KEY[key]
   if not e then return false end
   if e.page then
-    W.SelectTab(e.tab)
+    local pageErr = nil
     if type(W.SelectPage) == "function" then
       local ok, err = pcall(W.SelectPage, e.page)
       if not ok then
         -- The page route is one of the wrappers the Dec 5 ruling names
         -- (S5-01): a throwing seam surfaces in dev builds and leaves
         -- its state where /mp status reads it, never vanishes.
-        W._renderError = tostring(err)
+        pageErr = tostring(err)
+        W._renderError = pageErr
         if type(pkg.ReportCaughtError) == "function" then
           pkg.ReportCaughtError("the page route", err)
         end
       end
     end
+    W.SelectTab(e.tab)
+    if pageErr ~= nil then W._renderError = pageErr end
     W.PaintNavAll()
     return true
   end

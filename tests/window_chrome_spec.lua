@@ -196,7 +196,10 @@ W.SelectTab("touchstone")
 
 -- Nothing in the chrome overlaps anything else in it. (Overlap is how a band
 -- and a strip become one grey smear in the client.)
-local chrome = { W.sidebar, W.hosts[W.TABS[1]], W.hosts[W.TABS[2]], W.hosts[W.TABS[3]] }
+local chrome = { W.sidebar }
+for _, tabId in ipairs(W.TABS) do
+  chrome[#chrome + 1] = W.hosts[tabId]
+end
 for i = 1, #chrome do
   for j = i + 1, #chrome do
     -- Two content hosts share the same rect by design: only one is visible at
@@ -208,9 +211,14 @@ for i = 1, #chrome do
     end
   end
 end
-local tabs = { W.tabButtons[W.TABS[1]], W.tabButtons[W.TABS[2]], W.tabButtons[W.TABS[3]] }
-check(not C.Overlaps(tabs[1], tabs[2]), "the first two tab buttons do not overlap")
-check(not C.Overlaps(tabs[2], tabs[3]), "the last two tab buttons do not overlap")
+local tabs = {}
+for _, tabId in ipairs(W.TABS) do
+  tabs[#tabs + 1] = W.tabButtons[tabId]
+end
+for i = 1, #tabs - 1 do
+  check(not C.Overlaps(tabs[i], tabs[i + 1]),
+    ("tab buttons %d and %d do not overlap"):format(i, i + 1))
+end
 
 -- ── 3. THE READOUT: the summary follows the advisor's list ───────────────
 check(W.statusText == nil and W.statusDot == nil,

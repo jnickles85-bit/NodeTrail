@@ -617,6 +617,8 @@ function TAB.Refresh(auditOverride)
     end
     if type(focusStrip) == "table" then call(focusStrip, "Hide") end
     scrollOffset = 0
+    maxScroll = 0
+    if type(scrollList) == "table" then scrollList:SetRange(0) end
     applyScroll()
     return false
   end

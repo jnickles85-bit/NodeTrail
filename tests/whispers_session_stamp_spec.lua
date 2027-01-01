@@ -484,6 +484,33 @@ do
   end
 end
 
+-- ── S6 (B4-30 / A9): pkg.ClockNow() never throws or returns nil without os ─
+do
+  local corePkg = {}
+  local chunk, err = loadfile(root .. "/MightiePack/Core.lua")
+  check(chunk ~= nil, "S6: load Core.lua: " .. tostring(err))
+  if chunk then
+    local okLoad, loadErr = pcall(chunk, "MightiePack", corePkg)
+    check(okLoad, "S6: run Core.lua: " .. tostring(loadErr))
+  end
+  local savedTime, savedOs = rawget(_G, "time"), rawget(_G, "os")
+  rawset(_G, "time", nil)
+  rawset(_G, "os", nil)
+  local okNil, valNil = pcall(corePkg.ClockNow)
+  rawset(_G, "os", { time = function() error("clock boom") end })
+  local okErr, valErr = pcall(corePkg.ClockNow)
+  rawset(_G, "os", { time = function() return "not-a-number" end })
+  local okStr, valStr = pcall(corePkg.ClockNow)
+  rawset(_G, "time", savedTime)
+  rawset(_G, "os", savedOs)
+  check(okNil and valNil == 0,
+    "S6: pkg.ClockNow() with nil time and nil os returns 0 (got " .. tostring(valNil) .. ")")
+  check(okErr and valErr == 0,
+    "S6: pkg.ClockNow() with throwing os.time returns 0 (got " .. tostring(valErr) .. ")")
+  check(okStr and valStr == 0,
+    "S6: pkg.ClockNow() with non-number os.time returns 0 (got " .. tostring(valStr) .. ")")
+end
+
 _G.ChatFrameUtil = nil
 
 if failed == 0 then

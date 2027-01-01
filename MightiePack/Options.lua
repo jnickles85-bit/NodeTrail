@@ -1148,15 +1148,44 @@ local function buildWhispersSection()
         if type(lbl) == "table" then
           call(lbl, "SetPoint", "LEFT", row, "LEFT", 0, 0)
         end
+        local qrBg = nil
+        if type(T.EditBox) == "function" and type(T.Panel) == "function" then
+          qrBg = T.Panel(row, { bg = "panelDeep", edge = "cardLine" })
+          if type(qrBg) == "table" then
+            call(qrBg, "SetSize", 300, T.space.lg)
+            call(qrBg, "SetPoint", "LEFT", row, "LEFT", 120, 0)
+          end
+        end
         local edit = (type(T.EditBox) == "function") and T.EditBox(row, { name = "MightiePackWhispersQuick" .. slot }) or nil
         if type(edit) == "table" then
           whispersQuickEdits[slot] = edit
           call(edit, "SetMultiLine", false)
           call(edit, "SetHeight", T.space.lg)
           call(edit, "SetWidth", 300)
-          call(edit, "SetPoint", "LEFT", row, "LEFT", 120, 0)
+          if type(qrBg) == "table" then
+            call(edit, "SetAllPoints", qrBg)
+          else
+            call(edit, "SetPoint", "LEFT", row, "LEFT", 120, 0)
+          end
+          call(edit, "SetTextInsets", T.size.editInset, T.size.editInset, 0, 0)
+          local prevFocusGained = type(edit.GetScript) == "function" and edit:GetScript("OnEditFocusGained") or nil
+          local prevFocusLost = type(edit.GetScript) == "function" and edit:GetScript("OnEditFocusLost") or nil
+          call(edit, "SetScript", "OnEditFocusGained", function(self, ...)
+            if type(qrBg) == "table" and type(T.R) == "function" then
+              local er, eg, eb, ea = T.R("whisperRoseEdge")
+              call(qrBg, "SetBackdropBorderColor", er, eg, eb, ea)
+            end
+            if type(prevFocusGained) == "function" then return prevFocusGained(self, ...) end
+          end)
+          call(edit, "SetScript", "OnEditFocusLost", function(self, ...)
+            if type(qrBg) == "table" and type(T.R) == "function" then
+              local er, eg, eb = T.R("cardLine")
+              call(qrBg, "SetBackdropBorderColor", er, eg, eb, 1)
+            end
+            if type(prevFocusLost) == "function" then prevFocusLost(self, ...) end
+            commitQuickReplies()
+          end)
           call(edit, "SetScript", "OnEnterPressed", function() commitQuickReplies() end)
-          call(edit, "SetScript", "OnEditFocusLost", function() commitQuickReplies() end)
         end
         local up = (type(T.Button) == "function") and T.Button(row, "^", { font = "small", name = "MightiePackWhispersQuickUp" .. slot }) or nil
         if type(up) == "table" then

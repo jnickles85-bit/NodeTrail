@@ -40,7 +40,12 @@ function pkg.ClockNow()
     local ok, value = pcall(clock)
     if ok and type(value) == "number" then return value end
   end
-  return os.time()
+  local osTbl = rawget(_G, "os")
+  if type(osTbl) == "table" and type(osTbl.time) == "function" then
+    local ok, value = pcall(osTbl.time)
+    if ok and type(value) == "number" then return value end
+  end
+  return 0
 end
 
 -- Guarded frame creation for this file's two loader frames (audit round 2,

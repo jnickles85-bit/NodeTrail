@@ -139,12 +139,8 @@ if type(w.rows) == "table" and type(w.rows[1]) == "table" then
 end
 
 -- ── Leg 3: the seam — child height == sum of measured row heights ────
--- The width restatement lands beside SetHeight, after the stacking
--- pass, so the stack measured at the old width settles on the NEXT
--- render — the seam is pinned on that settled render, the state the
--- column is in from then on.
-check(TAB.Render() == true, "the tab renders again (the measured stack settles)")
-
+-- The width restatement runs BEFORE the stacking pass, so the stack
+-- settles on the FIRST post-layout render — no second render needed.
 local function measuredAdvance(fs)
   if type(fs) ~= "table" then return ROW_H end
   local ok, h = pcall(fs.GetStringHeight, fs)

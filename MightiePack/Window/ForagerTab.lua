@@ -1110,6 +1110,21 @@ function TAB.Render()
     end
   end
 
+  -- The child's width was measured once at build, when the panel
+  -- may not have been laid out yet and the host read 0 — restate it
+  -- from the host BEFORE the stacking pass, whenever the host has a
+  -- real width, so wrapped line heights settle on the first render.
+  -- A host still reading 0 leaves the built width alone.
+  if type(w.answerContent) == "table" then
+    local widthHost = type(w.answerHost) == "table" and w.answerHost or w.answerScroll
+    local okW, hw = call(widthHost, "GetWidth")
+    if okW and type(hw) == "number" and hw > 0 then
+      -- Less the cue's gutter, on the same terms as the build above.
+      if hw > T.size.scrollCueGutter then hw = hw - T.size.scrollCueGutter end
+      call(w.answerContent, "SetWidth", hw)
+    end
+  end
+
   -- The stacking pass: each slot hangs where the slots above it ended.
   -- A plain line advances by its measured height (lineAdvance), and so
   -- does a zone button (audit round 2, V-C) — the button's label is
@@ -1137,18 +1152,6 @@ function TAB.Render()
   -- position back into range (a shorter answer after a long one).
   if type(w.answerContent) == "table" then
     call(w.answerContent, "SetHeight", yOff)
-    -- The child's width was measured once at build, when the panel
-    -- may not have been laid out yet and the host read 0 — restate it
-    -- from the host on every render, whenever the host has a real
-    -- width, so the child tracks the panel it scrolls inside. A host
-    -- still reading 0 leaves the built width alone.
-    local widthHost = type(w.answerHost) == "table" and w.answerHost or w.answerScroll
-    local okW, hw = call(widthHost, "GetWidth")
-    if okW and type(hw) == "number" and hw > 0 then
-      -- Less the cue's gutter, on the same terms as the build above.
-      if hw > T.size.scrollCueGutter then hw = hw - T.size.scrollCueGutter end
-      call(w.answerContent, "SetWidth", hw)
-    end
   end
   local viewH = 0
   if type(w.answerScroll) == "table"

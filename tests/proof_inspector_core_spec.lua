@@ -930,6 +930,47 @@ do
   check(inspectPairCalls == 1 and pSecretHover == pHover,
     "InspectHovered rejects secret link without calling _inspectPair")
 
+  -- B4-34 (R1): verify safeIsSecret runs BEFORE any equality/find on r2 or r1.
+  do
+    local secretSentinel = setmetatable({}, {
+      __eq = function() error("secret equality invoked") end,
+    })
+    local secretR1 = "|Hitem:5998|h[SecretR1]|h"
+    SECRET_VALUES[secretSentinel] = true
+    SECRET_VALUES[secretR1] = true
+    local checked = {}
+    local origIsSecret = _G.issecretvalue
+    _G.issecretvalue = function(v)
+      checked[#checked + 1] = v
+      return SECRET_VALUES[v] == true
+    end
+    GameTooltip = {
+      GetItem = function() return secretR1, secretSentinel end,
+    }
+    local okSecret, pSecretSentinel = pcall(PI.InspectHovered)
+    _G.issecretvalue = origIsSecret
+    check(okSecret and inspectPairCalls == 1 and pSecretSentinel == pHover,
+      "R1: InspectHovered rejects throwing-on-equality secret sentinel without calling _inspectPair")
+    check(checked[1] == secretSentinel and checked[2] == secretR1,
+      "R1: InspectHovered checks issecretvalue on r2 then r1 before string/equality checks")
+  end
+  do
+    local piFile = io.open(PI_PATH, "r")
+    local piSrc = piFile and piFile:read("*a") or ""
+    if piFile then piFile:close() end
+    local ihStart = piSrc:find("function PI.InspectHovered()", 1, true) or 1
+    local ihEnd = piSrc:find("function PI.InspectCursor()", ihStart, true) or #piSrc
+    local ihBody = piSrc:sub(ihStart, ihEnd)
+    local r2Sec = ihBody:find("not safeIsSecret(r2)", 1, true)
+    local r2Eq  = ihBody:find('r2 ~= ""', 1, true)
+    local r1Sec = ihBody:find("not safeIsSecret(r1)", 1, true)
+    local r1Eq  = ihBody:find('r1 ~= ""', 1, true)
+    check(r2Sec ~= nil and r2Eq ~= nil and r2Sec < r2Eq,
+      "R1: InspectHovered guards r2 with safeIsSecret before r2 ~= ''")
+    check(r1Sec ~= nil and r1Eq ~= nil and r1Sec < r1Eq,
+      "R1: InspectHovered guards r1 with safeIsSecret before r1 ~= ''")
+  end
+
   local cleared = 0
   ClearCursor = function() cleared = cleared + 1 end
   GetCursorInfo = function() return "item", 5901, armorCand end
@@ -1001,6 +1042,87 @@ do
     and proof.historicalNote:find("Re%-inspected against current gear") ~= nil
     and proof.historicalNote:find("Not an upgrade", 1, true) ~= nil,
     "Review Focus #5: historicalNote populated with logged verdict (" .. tostring(proof.historicalNote) .. ")")
+end
+
+-- ── 11. B4-35 (F-09) intentional divergence & B4-36 (F-18) SIDEGRADE/driving ─
+do
+  local spec = {
+    class = "WARRIOR", weightsKey = "fury", level = 60,
+    context = "dungeon", role = "melee", clientRole = "DAMAGER",
+    name = "Fury", classDisplay = "Warrior",
+    playerHitPercent = 4.0, playerExpertisePercent = 2.0,
+    _traitsSnapshot = true,
+  }
+  local totals = {
+    level = 60,
+    physical = {
+      attackPower = 900, weaponDps = 65, weaponSpeed = 2.4,
+      crit = 20, hit = 4, expertise = 2, haste = 0, level = 60,
+    },
+  }
+  -- B4-35 (F-09, B4-C3): ProofInspector intentionally renders in-band neutral
+  -- outcomes as "Sidegrade" while ChestAdvisor keeps "Not an upgrade".
+  local neuSnap = {
+    link = "|Hitem:6010|h[Neutral Band]|h", name = "Neutral Band",
+    slot = 5, slotWord = "chest",
+    candStats = { Strength = 10 }, eqStats = { Strength = 10 },
+    isWeapon = false, spec = spec, totals = totals,
+    verdict = "NOT_UPGRADE",
+    reason = "Within uncertainty band",
+    detail = {
+      authorityKind = "physical",
+      physicalAuthority = {
+        state = "neu",
+        margin = 0.001,
+        band = 0.004,
+        bandSource = "calibrated",
+        confidence = "model",
+        driving = "melee_dps",
+      },
+    },
+  }
+  local neuProof = PI.BuildProof(neuSnap)
+  check(neuProof.verdictWord == "Sidegrade",
+    "B4-35 (F-09): ProofInspector intentionally reports neutral NOT_UPGRADE as 'Sidegrade' (got "
+      .. tostring(neuProof.verdictWord) .. ")")
+  check(neuProof.driving == "melee_dps",
+    "B4-36 (F-18): ProofInspector preserves single-track auth.driving ('melee_dps', got "
+      .. tostring(neuProof.driving) .. ")")
+
+  -- B4-36 (F-18): Arbitration SIDEGRADE parity + driving field propagation.
+  local arbSpec = {
+    class = "PALADIN", weightsKey = "holy", level = 60,
+    context = "dungeon", role = "healer", clientRole = "HEALER",
+    name = "Holy", classDisplay = "Paladin",
+  }
+  local arbSidegrade = PI.BuildProof({
+    link = "|Hitem:6011|h[Even Mace]|h", name = "Even Mace",
+    slot = 16, slotWord = "main hand",
+    candStats = { Healing = 10 }, eqStats = { Healing = 10 },
+    isWeapon = true, spec = arbSpec, totals = totals,
+    verdict = "TRADE_OFF",
+    reason = "Within symmetric band",
+    detail = {
+      arbitration = {
+        state = "SIDEGRADE",
+        margin = 0.002,
+        band = 0.005,
+        bandSource = "calibrated",
+        confidence = "model",
+        driving = "healing_power",
+      },
+    },
+  })
+  check(arbSidegrade.verdictWord == "Sidegrade",
+    "B4-36 (F-18): Arbitration SIDEGRADE renders verdictWord == 'Sidegrade' (got "
+      .. tostring(arbSidegrade.verdictWord) .. ")")
+  check(arbSidegrade.driving == "healing_power",
+    "B4-36 (F-18): Arbitration proof preserves auth.driving ('healing_power', got "
+      .. tostring(arbSidegrade.driving) .. ")")
+  check(arbSidegrade.gate ~= nil
+    and approx(arbSidegrade.gate.lossFloor, -0.01, 1e-9)
+    and approx(arbSidegrade.gate.gainFloor, 0.01, 1e-9),
+    "B4-36 (F-18): Arbitration symmetric_1pct gate uses -0.01 / +0.01 inclusive band")
 end
 
 print(("proof_inspector_core_spec: %d check(s), %d failed"):format(checks, failed))

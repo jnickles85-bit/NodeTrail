@@ -89,7 +89,7 @@ local function checkWindow(path, lines, idx)
       .. idx .. ")")
 end
 
--- ═══ A: the 13 known consumers delegate, with fail-closed fallbacks ═══
+-- ═══ A: the 14 known consumers delegate, with fail-closed fallbacks ═══
 local CONSUMERS = {
   "Window/HearthTab.lua",
   "Modules/GearRadar/Core.lua",
@@ -104,6 +104,7 @@ local CONSUMERS = {
   "Modules/Models/Healer.lua",
   "Modules/Models/SpiritCal.lua",
   "Modules/Models/StatFocus.lua",
+  "Modules/Window/BestSetView.lua",
 }
 local DELEGATE = 'if type(pkg.InCombat) == "function" then return pkg.InCombat() end'
 
@@ -155,6 +156,6 @@ if failed > 0 then
   io.stderr:write(tostring(failed) .. " check(s) failed\n")
   os.exit(1)
 end
-io.write("PASS: all 13 pack-owned combat reads delegate to pkg.InCombat "
+io.write("PASS: all 14 pack-owned combat reads delegate to pkg.InCombat "
   .. "with fail-closed fallbacks, and no shipped pack-owned file outside "
   .. "Core.lua carries a fail-open lockdown read.\n")
