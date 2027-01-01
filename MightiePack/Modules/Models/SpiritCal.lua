@@ -451,7 +451,7 @@ function SC.Store(slope, meta)
         base = num(meta.base) and meta.base or nil,
         casting = num(meta.casting) and meta.casting or nil,
         mp5 = num(meta.mp5) and meta.mp5 or nil,
-        guards = num(meta.mp5) and { mp5 = meta.mp5 } or nil,
+        guards = num(meta.mp5) and { MP5 = meta.mp5 } or nil,
         _fromSpiritCal = true,
       })
     end

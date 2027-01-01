@@ -1082,12 +1082,14 @@ local function extractTankFrontier(states)
     end
 
     -- Check remaining states in the |a.M_surv - b.M_surv| <= eps band whose
-    -- exact M_surv differs from b.M_surv by a nonzero amount <= eps.
+    -- exact M_surv differs from b.M_surv by a nonzero amount <= eps, or that
+    -- sit later in the sorted order (j > i) with equal M_surv and M_threat
+    -- within eps (where a better tie-breaker can still dominate b).
     if not dominated then
       for j = lo, hi do
         if j ~= i then
           local a = order[j]
-          if a.M_surv ~= b.M_surv then
+          if a.M_surv ~= b.M_surv or j > i then
             if a.M_threat >= b.M_threat - eps then
               local gtSurv = a.M_surv > b.M_surv + eps
               local gtThreat = a.M_threat > b.M_threat + eps

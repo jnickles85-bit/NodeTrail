@@ -1112,6 +1112,60 @@ do
     })
     check(resTank.status == "proposal" and #refFrontier(items) > 0,
       "B4-13: tank FindBestSet beam runs cleanly with O(N log N) frontier sweep")
+
+    -- Direct regression test against the shipped extractTankFrontier body for
+    -- equal-M_surv epsilon-cluster pairs where a later state (j > i) dominates
+    -- via swapCount/swapKey tie-breaker.
+    local bsFile = assert(io.open(root .. "/MightiePack/Modules/Models/BestSet.lua", "r"))
+    local bsSrc = bsFile:read("*a")
+    bsFile:close()
+    local fnSrc = bsSrc:match("(local function extractTankFrontier%(states%).-\nend)\n\nlocal function selectTankBeam")
+    check(type(fnSrc) == "string", "B4-13: extracted shipped extractTankFrontier source")
+    local chunk = fnSrc and assert(loadstring(fnSrc .. "\nreturn extractTankFrontier"))
+    local shippedFrontier = chunk and chunk()
+    local function keysOf(list)
+      local k = {}
+      for _, st in ipairs(list) do k[#k + 1] = st.swapKey end
+      table.sort(k)
+      return table.concat(k, ",")
+    end
+    local repro1 = {
+      { M_surv = 1.0, M_threat = 1.0 + 5e-13, swapCount = 5, swapKey = "b" },
+      { M_surv = 1.0, M_threat = 1.0,         swapCount = 1, swapKey = "a" },
+    }
+    local f1 = shippedFrontier(repro1)
+    eq(keysOf(f1), keysOf(refFrontier(repro1)), "B4-13 repro1: matches O(N^2) reference")
+    eq(keysOf(f1), "a", "B4-13 repro1: later state 'a' dominates 'b' via swapCount/swapKey")
+
+    local repro2 = {
+      { M_surv = 1.0, M_threat = 1.0 + 8e-13, swapCount = 5, swapKey = "c" },
+      { M_surv = 1.0, M_threat = 1.0 + 4e-13, swapCount = 3, swapKey = "b" },
+      { M_surv = 1.0, M_threat = 1.0,         swapCount = 1, swapKey = "a" },
+    }
+    local f2 = shippedFrontier(repro2)
+    eq(keysOf(f2), keysOf(refFrontier(repro2)), "B4-13 repro2: matches O(N^2) reference")
+    eq(keysOf(f2), "a", "B4-13 repro2: later state 'a' dominates 'b' and 'c' via swapCount/swapKey")
+
+    -- Randomized epsilon-cluster equivalence check (500 trials).
+    local clusterDiffs = 0
+    for _ = 1, 500 do
+      local trial = {}
+      local m = 2 + math.floor(rnd() * 10)
+      for k = 1, m do
+        local sOff = (math.floor(rnd() * 5) - 2) * 4e-13
+        local tOff = (math.floor(rnd() * 5) - 2) * 4e-13
+        trial[k] = {
+          M_surv = 1.0 + sOff,
+          M_threat = 1.0 + tOff,
+          swapCount = math.floor(rnd() * 6),
+          swapKey = string.char(96 + k),
+        }
+      end
+      if keysOf(shippedFrontier(trial)) ~= keysOf(refFrontier(trial)) then
+        clusterDiffs = clusterDiffs + 1
+      end
+    end
+    eq(clusterDiffs, 0, "B4-13: 500 randomized epsilon-cluster trials match O(N^2) reference")
   end
 end
 
