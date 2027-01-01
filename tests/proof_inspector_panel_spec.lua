@@ -736,6 +736,21 @@ do
     "evidence section placed at st.sections[4] after Context Strip")
   check(st.sections[3] ~= nil and st.sections[3].label:GetText() == "WOULD CONTEXT CHANGE IT?",
     "st.sections[3] remains Context Strip")
+
+  -- N1: with an EMPTY context strip, the evidence section takes the
+  -- strip's place at st.sections[3] — its index is positional, not 4.
+  geomProof.contextStrip = {}
+  Panel.Show(geomProof)
+  local evSection3 = st.sections[3]
+  check(evSection3 ~= nil and evSection3.label:GetText() == "EVIDENCE & CONFIDENCE",
+    "evidence section sits at st.sections[3] when the Context Strip is empty")
+  check(st.sections[4] == nil or not C.Drawn(st.sections[4].frame),
+    "no fourth section is drawn when the Context Strip is empty")
+  geomProof.contextStrip = {
+    { key = "leveling", label = "Leveling", margin = -0.100, band = 0.004, verdictWord = "Not an upgrade", flipped = true },
+    { key = "dungeon",  label = "Dungeon",  margin = 0.021,  band = 0.004, verdictWord = "Upgrade",        flipped = false },
+    { key = "raid",     label = "Raid",     margin = 0.025,  band = 0.004, verdictWord = "Upgrade",        flipped = false },
+  }
 end
 
 if failed == 0 then

@@ -1397,8 +1397,9 @@ local function renderBody(proof, bodyTop)
       y = y + TILE_H + T.space.sm
     end
 
-    -- Section 4: EVIDENCE & CONFIDENCE (placed AFTER Context Strip so
-    -- st.sections[1..3] indices stay invariant).
+    -- EVIDENCE & CONFIDENCE: appended after the Context Strip when the
+    -- strip renders; when the strip is empty this section takes the
+    -- strip's place — its index is positional, not fixed at 4.
     local ev = type(proof.evidence) == "table" and proof.evidence or nil
     if ev ~= nil and not ev.isRefusal and safeStr(ev.tier) then
       addSection("EVIDENCE & CONFIDENCE")
