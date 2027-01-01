@@ -228,6 +228,7 @@ MightiePack/Modules/Models/Threat.lua
 MightiePack/Modules/Models/TieBreak.lua
 MightiePack/Modules/Models/TooltipPhrasing.lua
 MightiePack/Modules/Models/TruthLayer.lua
+MightiePack/Modules/Models/VerdictEvidence.lua
 MightiePack/Modules/NodeSparkles/Core.lua
 MightiePack/Modules/OffSpec/Core.lua
 MightiePack/Modules/OnTheGrind/Core.lua

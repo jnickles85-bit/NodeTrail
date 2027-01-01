@@ -521,6 +521,11 @@ function HA.decide(cand, eq, spec, totals, slotWord, tieCtx)
     if okB and type(b) == "string" then bracket = b end
   end
 
+  local gearComplete = nil
+  if type(totals) == "table" and totals.gearComplete ~= nil then
+    gearComplete = totals.gearComplete
+  end
+
   local detail = {
     healerAuthority = {
       source = "healerAuthority",
@@ -546,6 +551,11 @@ function HA.decide(cand, eq, spec, totals, slotWord, tieCtx)
       byContext = j.byContext,
       flip = j.flip,
       stamp = Healer.STAMP,
+      traitMeta = (type(spec) == "table" and type(spec._traitMeta) == "table") and spec._traitMeta or nil,
+      gearComplete = gearComplete,
+      gearIncompleteWhy = (type(totals) == "table") and totals.gearIncompleteWhy or nil,
+      buffed = (j.buffed == true) or (type(totals) == "table" and totals.buffed == true) or nil,
+      truth = (type(totals) == "table" and type(totals.truth) == "table") and totals.truth or nil,
     },
   }
   if state == "neu" then

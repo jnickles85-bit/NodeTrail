@@ -46,6 +46,7 @@ local state = {
   ignoredText = nil,
   enchantNote = nil,
   weaponNote = nil,
+  confidenceText = nil,
   renderedRows = {},
 }
 
@@ -366,6 +367,34 @@ local function bindSwapRow(row, swap)
   }
 end
 
+-- Hide the confidence footer, dismissing its hover tooltip first — but
+-- only when the tooltip is actually owned by the footer frame, so a
+-- re-render never kills an unrelated tooltip the player is reading.
+local function hideConfidenceFrame(panel)
+  if type(panel) ~= "table" or type(panel.confidenceFrame) ~= "table" then return end
+  local gt = rawget(_G, "GameTooltip")
+  if type(gt) == "table" and type(gt.Hide) == "function" and type(gt.IsOwned) == "function" then
+    local ok, owned = pcall(gt.IsOwned, gt, panel.confidenceFrame)
+    if ok and owned then pcall(gt.Hide, gt) end
+  end
+  if type(panel.confidenceLabel) == "table" then panel.confidenceLabel:SetText("") end
+  panel.confidenceFrame.__evidence = nil
+  panel.confidenceFrame:Hide()
+end
+
+-- Height a summary note occupies at width w once wrapped. Falls back to a
+-- single line (14) when the label cannot be measured.
+local function measureNote(label, text, w)
+  if type(label) ~= "table" then return 14 end
+  if type(label.SetWidth) == "function" then label:SetWidth(w) end
+  if type(label.SetText) == "function" then label:SetText(text) end
+  if type(label.GetHeight) == "function" then
+    local ok, h = pcall(label.GetHeight, label)
+    if ok and type(h) == "number" and h > 0 then return h end
+  end
+  return 14
+end
+
 local function renderPanel(host)
   if type(host) ~= "table" then return end
   local panel = host.bestSetPanel
@@ -411,8 +440,44 @@ local function renderPanel(host)
     panel.message:Hide()
 
     local swaps = (type(res.swaps) == "table") and res.swaps or {}
+    -- The summary notes under the rows wrap to the panel width, so their
+    -- height varies; measure the block first and let the ROW count flex
+    -- so rows + "+N more" + notes + the confidence footer always stay
+    -- inside the panel instead of painting past its bottom edge.
+    local mGainTxt = (type(res.gainText) == "string" and res.gainText ~= "") and res.gainText or ""
+    local mIgnTxt = (type(res.ignoredText) == "string" and res.ignoredText ~= "") and res.ignoredText or nil
+    local mWeapTxt = (type(res.weaponNote) == "string" and res.weaponNote ~= "") and res.weaponNote or nil
+    local mEnchTxt = (type(res.enchantNote) == "string" and res.enchantNote ~= "")
+      and res.enchantNote or ENCHANT_NOTE_DEFAULT
+    local mConfTxt = (type(res.confidenceText) == "string" and res.confidenceText ~= "")
+      and res.confidenceText or nil
+    local mGainH = (mGainTxt ~= "") and (measureNote(panel.gainLabel, mGainTxt, w) + 4) or 0
+    local mIgnH = (mIgnTxt ~= nil) and (measureNote(panel.ignoredLabel, mIgnTxt, w) + 4) or 0
+    local mWeapH = (mWeapTxt ~= nil) and (measureNote(panel.weaponNoteLabel, mWeapTxt, w) + 4) or 0
+    local mEnchH = measureNote(panel.enchantLabel, mEnchTxt, w) + 4
+    local blockH = 6 + mGainH + mIgnH + mWeapH + mEnchH + ((mConfTxt ~= nil) and 16 or 0)
     -- R-10: cap what the panel draws; the rest is stated, not dropped.
     local shown = math.min(#swaps, MAX_SWAP_ROWS)
+    local panelH = nil
+    if type(panel.GetHeight) == "function" then
+      local okH, ph = pcall(panel.GetHeight, panel)
+      if okH and type(ph) == "number" and ph > 0 then panelH = ph end
+    end
+    if panelH ~= nil then
+      local headerH = -y
+      local function fitRows(moreH)
+        local avail = panelH - headerH - moreH - blockH - 6
+        return math.max(0, math.floor(avail / (ROW_H + ROW_GAP)))
+      end
+      local fit = fitRows((#swaps > shown) and 18 or 0)
+      if fit < shown then
+        shown = fit
+        if #swaps > shown then
+          local fit2 = fitRows(18)
+          if fit2 < shown then shown = fit2 end
+        end
+      end
+    end
     for i = 1, shown do
       local swap = swaps[i]
       if not panel.rows[i] then
@@ -455,7 +520,7 @@ local function renderPanel(host)
     panel.gainLabel:SetText(gainText)
     if gainText ~= "" then
       panel.gainLabel:Show()
-      y = y - 18
+      y = y - mGainH
     else
       panel.gainLabel:Hide()
     end
@@ -468,7 +533,7 @@ local function renderPanel(host)
       panel.ignoredLabel:SetWidth(w)
       panel.ignoredLabel:SetText(ignoredText)
       panel.ignoredLabel:Show()
-      y = y - 18
+      y = y - mIgnH
     else
       panel.ignoredLabel:SetText("")
       panel.ignoredLabel:Hide()
@@ -482,7 +547,7 @@ local function renderPanel(host)
       panel.weaponNoteLabel:SetWidth(w)
       panel.weaponNoteLabel:SetText(weaponNote)
       panel.weaponNoteLabel:Show()
-      y = y - 18
+      y = y - mWeapH
     else
       panel.weaponNoteLabel:SetText("")
       panel.weaponNoteLabel:Hide()
@@ -496,6 +561,30 @@ local function renderPanel(host)
     panel.enchantLabel:SetWidth(w)
     panel.enchantLabel:SetText(enchantNote)
     panel.enchantLabel:Show()
+    y = y - mEnchH
+
+    local confText = (type(res.confidenceText) == "string" and res.confidenceText ~= "")
+      and res.confidenceText or nil
+    state.confidenceText = confText
+    if type(panel.confidenceFrame) == "table" then
+      if confText ~= nil then
+        local ev = type(res.evidence) == "table" and res.evidence or nil
+        local tok = (ev and ev.tier == "high" and "ledgerUpgrade")
+          or (ev and ev.tier == "low" and "danger")
+          or "ledgerMuted"
+        local cr, cg, cb, ca = tokenColor(tok)
+        panel.confidenceLabel:SetTextColor(cr, cg, cb, ca)
+        panel.confidenceFrame:ClearAllPoints()
+        panel.confidenceFrame:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, y)
+        panel.confidenceFrame:SetSize(w, 16)
+        panel.confidenceLabel:SetWidth(w)
+        panel.confidenceLabel:SetText(confText)
+        panel.confidenceFrame.__evidence = ev
+        panel.confidenceFrame:Show()
+      else
+        hideConfidenceFrame(panel)
+      end
+    end
   else
     for _, row in ipairs(panel.rows) do
       row:Hide()
@@ -510,8 +599,10 @@ local function renderPanel(host)
     panel.weaponNoteLabel:Hide()
     panel.enchantLabel:SetText("")
     panel.enchantLabel:Hide()
+    hideConfidenceFrame(panel)
     state.ignoredText = nil
     state.enchantNote = nil
+    state.confidenceText = nil
     state.weaponNote = (type(res) == "table" and type(res.weaponNote) == "string" and res.weaponNote ~= "") and res.weaponNote or nil
 
     local msg
@@ -605,6 +696,7 @@ function BSV.Close()
   state.open = false
   local host = state.host
   if type(host) == "table" and type(host.bestSetPanel) == "table" then
+    hideConfidenceFrame(host.bestSetPanel)
     host.bestSetPanel:Hide()
   end
   if type(SF.RefreshActiveTab) == "function" then
@@ -760,6 +852,47 @@ function BSV.build(host)
   enchantLabel:Hide()
   panel.enchantLabel = enchantLabel
 
+  local confidenceFrame = newFrame("Frame", nil, panel)
+  if type(confidenceFrame.EnableMouse) == "function" then
+    confidenceFrame:EnableMouse(true)
+  end
+  local confidenceLabel = SF.UI_CreateLabel(confidenceFrame, "", "GameFontNormalSmall")
+  confidenceLabel:SetPoint("TOPLEFT", confidenceFrame, "TOPLEFT", 0, 0)
+  confidenceLabel:SetJustifyH("LEFT")
+  confidenceLabel:SetTextColor(mr, mg, mb, ma)
+  if type(confidenceLabel.SetWordWrap) == "function" then
+    confidenceLabel:SetWordWrap(false)
+  end
+  confidenceFrame:SetScript("OnEnter", function(self)
+    local ev = self.__evidence
+    local VE = type(pkg) == "table" and type(pkg.Models) == "table" and pkg.Models.VerdictEvidence or nil
+    if type(ev) ~= "table" or type(VE) ~= "table" or type(VE.FormatBestSetHoverLines) ~= "function" then
+      return
+    end
+    local gt = rawget(_G, "GameTooltip")
+    if type(gt) ~= "table" then return end
+    local lines = VE.FormatBestSetHoverLines(ev)
+    if type(lines) ~= "table" or #lines == 0 then return end
+    gt:SetOwner(self, "ANCHOR_TOP")
+    local hr, hg, hb = tokenColor("ledgerText")
+    local br, bg, bb = tokenColor("ledgerMuted")
+    for i, line in ipairs(lines) do
+      if i == 1 then
+        gt:AddLine(line, hr, hg, hb)
+      else
+        gt:AddLine(line, br, bg, bb, true)
+      end
+    end
+    gt:Show()
+  end)
+  confidenceFrame:SetScript("OnLeave", function()
+    local gt = rawget(_G, "GameTooltip")
+    if type(gt) == "table" then gt:Hide() end
+  end)
+  confidenceFrame:Hide()
+  panel.confidenceFrame = confidenceFrame
+  panel.confidenceLabel = confidenceLabel
+
   -- R-10: the tail line for a proposal longer than the panel can draw. Small
   -- and muted, the same voice as the ignored/enchant notes above it.
   local moreLabel = SF.UI_CreateLabel(panel, "", "GameFontNormalSmall")
@@ -820,6 +953,7 @@ function BSV.State()
     combatReason = combat and COMBAT_REASON or nil,
     summaryText = state.summaryText,
     enchantNote = state.enchantNote,
+    confidenceText = state.confidenceText,
     ignoredText = state.ignoredText,
     weaponNote = state.weaponNote,
     staleText = state.stale and (state.staleText or STALE_DEFAULT) or nil,

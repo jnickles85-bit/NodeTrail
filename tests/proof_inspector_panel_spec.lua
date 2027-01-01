@@ -714,6 +714,43 @@ do
     "geometry: wornFS Drawn without switchSlotBtn")
   check(not C.Overlaps(f.itemNameFS, f.wornFS),
     "geometry: itemNameFS and wornFS do not overlap without switchSlotBtn")
+
+  -- EVIDENCE & CONFIDENCE section renders at st.sections[4] (AFTER Context Strip)
+  geomProof.dualSlots = { { slot = 11, slotWord = "finger" }, { slot = 12, slotWord = "finger" } }
+  geomProof.evidence = {
+    isRefusal = false,
+    tier = "medium",
+    tierLabel = "Medium",
+    source = "Caster DPS model (declared sheet)",
+    date = "2026-12-17",
+    stampNote = "formula-derived from a declared sheet",
+    guideSource = "Wowhead Fire guide",
+    guideDate = "2026-12-05",
+    reasons = { "Talents not scanned — assuming default template for Precision" },
+    traitStatus = { missingLabels = { "Precision" }, rankZero = {} },
+    disagreement = { summary = "Model says Upgrade; Wowhead Fire guide (2026-12-05) favors equipped on Crit", detail = "Why they differ: live model vs static order." },
+  }
+  Panel.Show(geomProof)
+  local evSection = st.sections[4]
+  check(evSection ~= nil and evSection.label:GetText() == "EVIDENCE & CONFIDENCE",
+    "evidence section placed at st.sections[4] after Context Strip")
+  check(st.sections[3] ~= nil and st.sections[3].label:GetText() == "WOULD CONTEXT CHANGE IT?",
+    "st.sections[3] remains Context Strip")
+
+  -- N1: with an EMPTY context strip, the evidence section takes the
+  -- strip's place at st.sections[3] — its index is positional, not 4.
+  geomProof.contextStrip = {}
+  Panel.Show(geomProof)
+  local evSection3 = st.sections[3]
+  check(evSection3 ~= nil and evSection3.label:GetText() == "EVIDENCE & CONFIDENCE",
+    "evidence section sits at st.sections[3] when the Context Strip is empty")
+  check(st.sections[4] == nil or not C.Drawn(st.sections[4].frame),
+    "no fourth section is drawn when the Context Strip is empty")
+  geomProof.contextStrip = {
+    { key = "leveling", label = "Leveling", margin = -0.100, band = 0.004, verdictWord = "Not an upgrade", flipped = true },
+    { key = "dungeon",  label = "Dungeon",  margin = 0.021,  band = 0.004, verdictWord = "Upgrade",        flipped = false },
+    { key = "raid",     label = "Raid",     margin = 0.025,  band = 0.004, verdictWord = "Upgrade",        flipped = false },
+  }
 end
 
 if failed == 0 then

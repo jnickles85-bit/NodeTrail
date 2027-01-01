@@ -1396,6 +1396,50 @@ local function renderBody(proof, bodyTop)
       end
       y = y + TILE_H + T.space.sm
     end
+
+    -- EVIDENCE & CONFIDENCE: appended after the Context Strip when the
+    -- strip renders; when the strip is empty this section takes the
+    -- strip's place — its index is positional, not fixed at 4.
+    local ev = type(proof.evidence) == "table" and proof.evidence or nil
+    if ev ~= nil and not ev.isRefusal and safeStr(ev.tier) then
+      addSection("EVIDENCE & CONFIDENCE")
+      local tierTok = (ev.tier == "high" and "ledgerUpgrade")
+        or (ev.tier == "low" and "danger")
+        or "ledgerTradeoff"
+      local tierText = "Confidence: " .. tostring(ev.tierLabel or ev.tier)
+      if type(ev.reasons) == "table" and #ev.reasons > 0 then
+        tierText = tierText .. " \226\128\148 " .. table.concat(ev.reasons, "; ")
+      elseif ev.tier == "high" then
+        tierText = tierText .. " \226\128\148 Calibrated model with scanned talents"
+      end
+      addLine(tierText, tierTok, "small", 0)
+      local srcLine = "Source: " .. tostring(ev.source or "Unknown")
+      if safeStr(ev.date) then srcLine = srcLine .. " (" .. ev.date .. ")" end
+      if safeStr(ev.stampNote) then srcLine = srcLine .. " \194\183 " .. ev.stampNote end
+      addLine(srcLine, "textMuted", "small", 0)
+      if safeStr(ev.guideSource) then
+        local gLine = "Guide: " .. ev.guideSource
+        if safeStr(ev.guideDate) then gLine = gLine .. " (" .. ev.guideDate .. ")" end
+        addLine(gLine, "textMuted", "small", 0)
+      end
+      if type(ev.traitStatus) == "table" then
+        local ts = ev.traitStatus
+        if type(ts.missingLabels) == "table" and #ts.missingLabels > 0 then
+          addLine("Talents missing (template assumed): " .. table.concat(ts.missingLabels, ", "), "warning", "small", 0)
+        elseif type(ts.rankZero) == "table" and #ts.rankZero > 0 then
+          addLine("Talents scanned at rank 0: " .. table.concat(ts.rankZero, ", "), "textMuted", "small", 0)
+        end
+      end
+      if type(ev.disagreement) == "table" and safeStr(ev.disagreement.summary) then
+        addLine("Guide note: " .. ev.disagreement.summary, "warning", "small", 0)
+        if safeStr(ev.disagreement.detail) then
+          addLine(ev.disagreement.detail, "textMuted", "small", T.space.sm)
+        end
+      elseif safeStr(ev.caveat) then
+        addLine("Note: " .. ev.caveat, "textMuted", "small", 0)
+      end
+      y = y + T.space.xs
+    end
   elseif proof.mode == "ORDER" then
     local ladder = type(proof.ladder) == "table" and proof.ladder or {}
     addSection("WHY PRIORITY LADDER RAN")
@@ -1430,6 +1474,26 @@ local function renderBody(proof, bodyTop)
     if type(proof.tieBreak) == "table" then
       y = y + T.space.xs
       renderTieBreakBlock(proof.tieBreak, addLine, T)
+    end
+    local ev = type(proof.evidence) == "table" and proof.evidence or nil
+    if ev ~= nil and not ev.isRefusal and safeStr(ev.tier) then
+      y = y + T.space.xs
+      addSection("EVIDENCE & CONFIDENCE")
+      local tierTok = (ev.tier == "high" and "ledgerUpgrade")
+        or (ev.tier == "low" and "danger")
+        or "ledgerTradeoff"
+      local tierText = "Confidence: " .. tostring(ev.tierLabel or ev.tier)
+      if type(ev.reasons) == "table" and #ev.reasons > 0 then
+        tierText = tierText .. " \226\128\148 " .. table.concat(ev.reasons, "; ")
+      end
+      addLine(tierText, tierTok, "small", 0)
+      local srcLine = "Source: " .. tostring(ev.source or "Unknown")
+      if safeStr(ev.date) then srcLine = srcLine .. " (" .. ev.date .. ")" end
+      addLine(srcLine, "textMuted", "small", 0)
+      if safeStr(ev.caveat) then
+        addLine("Note: " .. ev.caveat, "textMuted", "small", 0)
+      end
+      y = y + T.space.xs
     end
   else
     -- REFUSAL mode (UNKNOWN / BLOCKED)

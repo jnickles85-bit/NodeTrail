@@ -490,6 +490,11 @@ function CA.decide(cand, eq, spec, totals, slotWord, tieCtx)
     if okB and type(b) == "string" then bracket = b end
   end
 
+  local gearComplete = nil
+  if type(casterTotals) == "table" and casterTotals.gearComplete ~= nil then
+    gearComplete = casterTotals.gearComplete
+  end
+
   local detail = {
     casterAuthority = {
       source = "casterAuthority",
@@ -514,6 +519,11 @@ function CA.decide(cand, eq, spec, totals, slotWord, tieCtx)
       byContext = j.byContext,
       flip = j.flip,
       stamp = Caster.STAMP,
+      traitMeta = (type(spec) == "table" and type(spec._traitMeta) == "table") and spec._traitMeta or nil,
+      gearComplete = gearComplete,
+      gearIncompleteWhy = (type(casterTotals) == "table") and casterTotals.gearIncompleteWhy or nil,
+      buffed = (j.buffed == true) or (type(casterTotals) == "table" and casterTotals.buffed == true) or nil,
+      truth = (type(casterTotals) == "table" and type(casterTotals.truth) == "table") and casterTotals.truth or nil,
     },
   }
   if state == "neu" then

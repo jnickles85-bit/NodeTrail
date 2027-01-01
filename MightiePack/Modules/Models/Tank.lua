@@ -108,6 +108,30 @@ T.PERTURB = {
   soFBaseDelta    = 0.30, -- declared-reference rank base x 0.7..1.3 [D]
 }
 
+-- A5 three-state stamp: every constant on this sheet is DECLARED — nothing in
+-- the tank survivability model is measured on live characters; the character's
+-- own totals are inputs, not a calibration.
+T.STAMP = {
+  state = "formula-derived from a declared sheet",
+  verified = false,
+  unverified = true,
+  states = {
+    "measured on live characters",
+    "formula-derived from a declared sheet",
+    "unverified",
+  },
+  measuredCells = {},
+  declaredCells = {
+    "spec profiles (PALADIN/WARRIOR/DRUID)",
+    "contexts (leveling/dungeon/raid)",
+    "perturbations (armor/avoidance/block/levelScale)",
+    "rating units (Dodge/Parry/Block, HP per Stamina)",
+    "Seal of Fury absorb & Bear/Dire Bear multipliers",
+  },
+  source = "S2 tank design (2026-12-16): Tank.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
+  note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
+}
+
 -- ── Seal of Fury absorb (AM1, re-based 2026-12-19) ────────────────────────
 -- Paladin shield profiles, level >= minLevel only. Each landed seal swing
 -- grants an absorb shield of absorbRatio (100% [T]) of the seal's Holy damage

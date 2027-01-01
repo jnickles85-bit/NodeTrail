@@ -146,6 +146,34 @@ local function modelsTable()
   return nil
 end
 
+local function getVerdictEvidence()
+  local m = modelsTable()
+  if type(m) == "table" and type(m.VerdictEvidence) == "table" then
+    return m.VerdictEvidence
+  end
+  return nil
+end
+
+local function evaluateEvidence(snapshot, isShieldSwap)
+  local VE = getVerdictEvidence()
+  if VE == nil or type(VE.Evaluate) ~= "function" then return nil end
+  local d = type(snapshot) == "table" and type(snapshot.detail) == "table" and snapshot.detail or nil
+  local ok, ev = pcall(VE.Evaluate, {
+    verdict = type(snapshot) == "table" and snapshot.verdict or nil,
+    reason = type(snapshot) == "table" and snapshot.reason or nil,
+    detail = d,
+    spec = type(snapshot) == "table" and snapshot.spec or nil,
+    totals = type(snapshot) == "table" and snapshot.totals or nil,
+    candStats = type(snapshot) == "table" and snapshot.candStats or nil,
+    eqStats = type(snapshot) == "table" and snapshot.eqStats or nil,
+    slotWord = type(snapshot) == "table" and snapshot.slotWord or nil,
+    isWeapon = type(snapshot) == "table" and snapshot.isWeapon == true or false,
+    isShieldSwap = (isShieldSwap == true) or (d ~= nil and d.shieldGiveUp ~= nil),
+  })
+  if ok and type(ev) == "table" then return ev end
+  return nil
+end
+
 local function getTieBreak()
   local m = modelsTable()
   if type(m) == "table" and type(m.TieBreak) == "table" then return m.TieBreak end
@@ -320,6 +348,7 @@ local function baseProofTable(snapshot, opts, authority)
     band = nil,
     bandSource = nil,
     confidence = nil,
+    evidence = nil,
     driving = nil,
     gate = nil,
     bars = {},
@@ -1112,6 +1141,11 @@ local function buildOrderProof(snapshot, opts)
     losses = losses,
     rules = rules,
   }
+  local ev = evaluateEvidence(snapshot, d.shieldGiveUp ~= nil)
+  proof.evidence = ev
+  if ev ~= nil and ev.tier ~= nil then
+    proof.confidence = ev.tier
+  end
   return proof
 end
 
@@ -1250,6 +1284,10 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
     proof.unmeasured = collectUnmeasured(auth.ignored, totalDelta, candStats, eqStats, "tank")
     proof.calibration = buildCalibration(proof.bandSource, proof.confidence, snapshot.totals)
     proof.contextStrip = buildContextStrip(rawTrack.byContext, proof.margin, bandVal, "asymmetric_a2")
+    proof.evidence = evaluateEvidence(snapshot, detail.shieldGiveUp ~= nil)
+    if proof.evidence ~= nil and proof.evidence.tier ~= nil then
+      proof.confidence = proof.evidence.tier
+    end
 
     if type(proof.tieBreak) == "table" and snapshot.verdict == "NOT_UPGRADE" then
       proof.verdictWord = formatTieBreakHeadline(proof.tieBreak) or "Sidegrade"
@@ -1281,6 +1319,10 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
     proof.unmeasured = collectUnmeasured(detail.unverifiedIgnored, totalDelta, candStats, eqStats, "arbitration")
     proof.calibration = buildCalibration(proof.bandSource, proof.confidence, snapshot.totals)
     proof.contextStrip = buildContextStrip(auth.byContext, auth.margin, bandVal, "symmetric_1pct")
+    proof.evidence = evaluateEvidence(snapshot, detail.shieldGiveUp ~= nil)
+    if proof.evidence ~= nil and proof.evidence.tier ~= nil then
+      proof.confidence = proof.evidence.tier
+    end
 
     if type(proof.tieBreak) == "table" and snapshot.verdict == "NOT_UPGRADE" then
       proof.verdictWord = formatTieBreakHeadline(proof.tieBreak) or "Sidegrade"
@@ -1322,6 +1364,10 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
   proof.unmeasured = collectUnmeasured(auth.ignored, totalDelta, candStats, eqStats, authorityKind)
   proof.calibration = buildCalibration(proof.bandSource, proof.confidence, snapshot.totals)
   proof.contextStrip = buildContextStrip(auth.byContext, auth.margin, bandVal, "asymmetric_a2")
+  proof.evidence = evaluateEvidence(snapshot, detail.shieldGiveUp ~= nil)
+  if proof.evidence ~= nil and proof.evidence.tier ~= nil then
+    proof.confidence = proof.evidence.tier
+  end
 
   if type(proof.tieBreak) == "table" and snapshot.verdict == "NOT_UPGRADE" then
     proof.verdictWord = formatTieBreakHeadline(proof.tieBreak) or "Sidegrade"

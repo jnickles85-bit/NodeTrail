@@ -601,6 +601,11 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta, tieCtx)
     if okB and type(b) == "string" then bracket = b end
   end
 
+  local gearComplete = nil
+  if type(physTotals) == "table" and physTotals.gearComplete ~= nil then
+    gearComplete = physTotals.gearComplete
+  end
+
   local detail = {
     physicalAuthority = {
       source = "physicalAuthority",
@@ -627,6 +632,11 @@ function PA.decide(cand, eq, spec, totals, slotWord, weaponMeta, tieCtx)
       marginBreakdown = j.breakdown,
       instantStrike = j.instantStrike,
       stamp = Physical.STAMP,
+      traitMeta = (type(spec) == "table" and type(spec._traitMeta) == "table") and spec._traitMeta or nil,
+      gearComplete = gearComplete,
+      gearIncompleteWhy = (type(physTotals) == "table") and physTotals.gearIncompleteWhy or nil,
+      buffed = (j.buffed == true) or (type(physTotals) == "table" and physTotals.buffed == true) or nil,
+      truth = (type(physTotals) == "table" and type(physTotals.truth) == "table") and physTotals.truth or nil,
     },
   }
   if state == "neu" then

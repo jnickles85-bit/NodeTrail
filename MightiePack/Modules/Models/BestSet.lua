@@ -3477,6 +3477,19 @@ function BS.FindBestSet(input)
     res.eval = formatSingleEval(winEv)
     res.gainText = formatGainText(authority, winEv)
   end
+  local VE = type(pkg) == "table" and type(pkg.Models) == "table" and pkg.Models.VerdictEvidence or nil
+  if type(VE) == "table" and type(VE.EvaluateBestSet) == "function" then
+    local okE, ev = pcall(VE.EvaluateBestSet, res, spec, totals)
+    if okE and type(ev) == "table" then
+      res.evidence = ev
+      if type(VE.FormatBestSetFooter) == "function" then
+        local okF, footer = pcall(VE.FormatBestSetFooter, ev)
+        if okF and type(footer) == "string" and footer ~= "" then
+          res.confidenceText = footer
+        end
+      end
+    end
+  end
   return res
 end
 

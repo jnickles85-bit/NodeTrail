@@ -228,6 +228,16 @@ if host then
   check(host.columns:IsShown(), "1: normal UpgradesTab columns shown initially")
 end
 
+-- The topmost frame above the tab host (the main window), for resize cases.
+local function rootFrame()
+  local top = host
+  while type(top) == "table" and type(top.GetParent) == "function"
+    and type(top:GetParent()) == "table" and top:GetParent() ~= UIParent do
+    top = top:GetParent()
+  end
+  return top
+end
+
 -- ═══ 2. Combat guard (§8) ══════════════════════════════════════════════════
 COMBAT = true
 SF.RefreshActiveTab()
@@ -467,26 +477,33 @@ do
   flushTimers()
   local st9 = BSV.State()
   eq(st9.swapsCount, 9, "9: the proposal carries 9 swaps")
-  eq(#st9.rows, 6, "9: the panel renders 6 rows, not 9")
+  -- At this panel height the summary block leaves room for 5 rows; the
+  -- fit cap (case 16) draws 5 and states the rest rather than spilling.
+  eq(#st9.rows, 5, "9: the panel renders 5 rows at this height, not 9")
   local more = host.bestSetPanel.moreLabel
   check(type(more) == "table", "9: the panel carries a tail label")
   if more then
-    eq(more:GetText(), "+3 more upgrades", "9: the tail states the 3 hidden upgrades")
+    eq(more:GetText(), "+4 more upgrades", "9: the tail states the 4 hidden upgrades")
     check(more:IsShown(), "9: the tail line is shown")
   end
-  check(host.bestSetPanel.rows[7] == nil or not host.bestSetPanel.rows[7]:IsShown(),
-    "9: no seventh row frame is shown")
-  eq(st9.rows[6].name, "Ring 6", "9: the sixth rendered row is the sixth swap")
+  check(host.bestSetPanel.rows[6] == nil or not host.bestSetPanel.rows[6]:IsShown(),
+    "9: no sixth row frame is shown")
+  eq(st9.rows[5].name, "Ring 5", "9: the fifth rendered row is the fifth swap")
 
-  -- Exactly at the cap: six rows and no tail line.
+  -- Exactly at the cap, on a panel tall enough to hold it: six rows and
+  -- no tail line.
+  local root9 = rootFrame()
+  local root9W, root9H = C.Rect(root9).width, C.Rect(root9).height
+  if type(root9.SetSize) == "function" then root9:SetSize(root9W, 1000) end
   nextSearchResult = proposal(6)
   C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
   flushTimers()
-  eq(#BSV.State().rows, 6, "9: a 6-swap proposal renders all 6 rows")
+  eq(#BSV.State().rows, 6, "9: a 6-swap proposal renders all 6 rows on a tall panel")
   if more then
     check(not more:IsShown(), "9: no tail line at exactly the cap")
     eq(more:GetText(), "", "9: the tail line is blank at exactly the cap")
   end
+  if type(root9.SetSize) == "function" then root9:SetSize(root9W, root9H) end
 
   -- A shorter proposal hides the row frames the longer one created.
   nextSearchResult = proposal(2)
@@ -722,6 +739,88 @@ do
   pkg.InCombat = savedInCombat
   COMBAT = false
   BSV.OnCombatChanged()
+end
+
+-- 15 (PR 1 / Rev 4): 1-line confidence footer renders, updates BSV.State().confidenceText, and clears on non-proposal.
+do
+  local confFooter = "Confidence: Medium \194\183 Physical model (2026-12-17) \226\128\148 hover for details"
+  nextSearchResult = {
+    status = "proposal",
+    swaps = { {
+      equipSlot = 5, slotWord = "chest",
+      bag = 0, slot = 1, link = R_CAND, name = "Aldric's Vest", id = 9801,
+      wornLink = R_WEAK, wornName = "Torn Tunic", wornId = 9802,
+    } },
+    gainText = "physical DPS +3.0%",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Physical DPS model (declared sheet)", date = "2026-12-17", reasons = { "Level 55 scaling estimated" } },
+    confidenceText = confFooter,
+  }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(BSV.State().confidenceText, confFooter, "15: confidenceText published on proposal")
+  check(host.bestSetPanel.confidenceFrame ~= nil and host.bestSetPanel.confidenceFrame:IsShown(),
+    "15: confidenceFrame shown on proposal")
+  eq(host.bestSetPanel.confidenceLabel:GetText(), confFooter, "15: confidenceLabel displays 1-line footer")
+
+  -- Non-proposal clears confidence footer
+  nextSearchResult = { status = "about_even", reason = "Inside band." }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  eq(BSV.State().confidenceText, nil, "15: confidenceText cleared on about_even")
+  check(not host.bestSetPanel.confidenceFrame:IsShown(), "15: confidenceFrame hidden on about_even")
+end
+
+-- 16: the summary block + confidence footer stay INSIDE the panel — the
+-- row count flexes to the panel height instead of the stack painting
+-- past the panel's bottom edge (in-game smoke-test find, 2027-01-01).
+do
+  local swaps = {}
+  for i = 1, 9 do
+    swaps[i] = {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    }
+  end
+  nextSearchResult = {
+    status = "proposal", swaps = swaps,
+    gainText = "healing +35.3% (+17.0% to +44.2%)",
+    ignoredText = "Ignored (not measured): Armor, Stamina, Strength, Agility, Fire Resistance, Nature Resistance, Shadow Resistance, Weapon DPS, Weapon Speed",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Healer model (declared sheet)", date = "2026-12-16", reasons = {} },
+    confidenceText = "Confidence: Medium \194\183 Healer model (2026-12-16) \226\128\148 hover for details",
+  }
+  C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+  flushTimers()
+  local panel = host.bestSetPanel
+  local pR = C.Rect(panel)
+  local cR = C.Rect(panel.confidenceFrame)
+  check(panel.confidenceFrame:IsShown(), "16: confidence footer shown on the long proposal")
+  check(cR.bottom >= pR.bottom - 0.5,
+    ("16: confidence footer sits inside the panel (footer bottom %.1f, panel bottom %.1f)"):format(cR.bottom, pR.bottom))
+  local shownHere = #BSV.State().rows
+  check(shownHere >= 1 and shownHere <= 6, "16: rendered rows within the R-10 cap")
+
+  -- Shrink the window: the row count must flex down, never spill.
+  local root16 = rootFrame()
+  if type(root16.SetSize) == "function" and root16 ~= host then
+    local w0 = C.Rect(root16).width
+    root16:SetSize(w0 > 0 and w0 or 960, 470)
+    C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
+    flushTimers()
+    local pR2 = C.Rect(panel)
+    if pR2.height < pR.height - 20 then
+      local shownSmall = #BSV.State().rows
+      check(shownSmall < shownHere,
+        ("16: rows flex down on a short panel (%d -> %d)"):format(shownHere, shownSmall))
+      local cR2 = C.Rect(panel.confidenceFrame)
+      check(cR2.bottom >= pR2.bottom - 0.5,
+        ("16: footer still inside the short panel (footer bottom %.1f, panel bottom %.1f)"):format(cR2.bottom, pR2.bottom))
+      eq(panel.moreLabel:GetText(), ("+%d more upgrades"):format(9 - shownSmall),
+        "16: the tail restates the flexed row count")
+    end
+  end
 end
 
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
