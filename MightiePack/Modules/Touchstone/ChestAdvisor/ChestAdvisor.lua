@@ -342,17 +342,17 @@ local function totalsFingerprint(t)
 	if type(t) ~= "table" or type(t.stats) ~= "table" then return nil end
 	local fp = { stats = {} }
 	for k, v in pairs(t.stats) do
-		if type(v) ~= "number" then return nil end
+		if safeIsSecret(v) or type(v) ~= "number" then return nil end
 		fp.stats[k] = v
 	end
 	for _, k in ipairs(TOTALS_SCALARS) do
 		local v = t[k]
-		if v ~= nil and type(v) ~= "number" then return nil end
+		if v ~= nil and (safeIsSecret(v) or type(v) ~= "number") then return nil end
 		fp[k] = v
 	end
 	fp.buffed = t.buffed and true or false
 	fp.regenMeasured = t.regenMeasured and true or false
-	if t.gearComplete ~= nil and type(t.gearComplete) ~= "boolean" then return nil end
+	if t.gearComplete ~= nil and (safeIsSecret(t.gearComplete) or type(t.gearComplete) ~= "boolean") then return nil end
 	fp.gearComplete = t.gearComplete
 	if t.auras ~= nil then
 		if type(t.auras) ~= "table" then return nil end
@@ -369,7 +369,7 @@ local function totalsFingerprint(t)
 		if type(t.spell) ~= "table" then return nil end
 		for _, k in ipairs({ "id", "cost", "castTimeMs" }) do
 			local v = t.spell[k]
-			if v ~= nil and type(v) ~= "number" then return nil end
+			if v ~= nil and (safeIsSecret(v) or type(v) ~= "number") then return nil end
 			fp["spell_" .. k] = v
 		end
 	end
@@ -421,7 +421,12 @@ local function totalsProvablyUnchanged(why)
 	end
 	if type(ChestAdvisor._freshTotalsDecorators) == "table" then
 		for _, fn in ipairs(ChestAdvisor._freshTotalsDecorators) do
-			if type(fn) == "function" then pcall(fn, t) end
+			if type(fn) == "function" then
+				if not pcall(fn, t) then
+					totalsProof = nil
+					return false
+				end
+			end
 		end
 	end
 	local fresh = totalsFingerprint(t)

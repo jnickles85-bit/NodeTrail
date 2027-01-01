@@ -201,5 +201,70 @@ captureBase({ spiritSlopeCasting = 0.30 })
 check(unchangedAfter() == false,
   "3c. missing decorator drops spiritSlopeCasting and invalidates")
 
+-- ── 4. B4-H-07: throwing decorator & secret numeric/scalar screening ───────
+-- 4a. A throwing decorator fails closed even when undecorated base and fresh
+--     totals match, and clears totalsProof so a subsequent fallback read
+--     against totalsProof (no matching _totalsCache) also returns false.
+BUFFS = { "Inner Fire" }
+CA._freshTotalsDecorators = nil
+captureBase()
+check(unchangedAfter() == true, "4a0. establish matching totalsProof before throwing decorator")
+
+CA._freshTotalsDecorators = {
+  function() error("decorator boom") end,
+}
+check(unchangedAfter() == false,
+  "4a. throwing decorator returns false even when base and fresh totals match")
+
+-- Remove the throwing decorator with no matching _totalsCache: if totalsProof
+-- had not been cleared, this call would compare against the stale proof and
+-- return true instead of failing closed and rebuilding proof.
+CA._freshTotalsDecorators = nil
+CA._totalsCache = nil
+check(unchangedAfter() == false,
+  "4b. throwing decorator cleared totalsProof (fallback read returns false)")
+check(unchangedAfter() == true,
+  "4c. subsequent read after proof rebuild returns true")
+
+-- 4d-4e. Secret values in t.stats and TOTALS_SCALARS (spiritSlopeCasting)
+--        must cause totalsFingerprint to return nil and
+--        totalsProvablyUnchanged to return false, even when both base and
+--        fresh carry the same numeric sentinel.
+local SECRET_NUM = 1337.5
+local SECRET_EQ_TABLE = setmetatable({}, {
+  __eq = function() error("secret __eq must not be invoked") end,
+})
+local origIsSecret = issecretvalue
+issecretvalue = function(v)
+  if v == SECRET_NUM or v == SECRET_EQ_TABLE then return true end
+  return origIsSecret(v)
+end
+
+BUFFS = { "Inner Fire" }
+CA._freshTotalsDecorators = {
+  function(t) t.stats.Intellect = SECRET_NUM end,
+}
+captureBase(function(t) t.stats.Intellect = SECRET_NUM end)
+check(unchangedAfter() == false,
+  "4d. secret numeric value in t.stats fails closed")
+
+CA._freshTotalsDecorators = {
+  function(t) t.spiritSlopeCasting = SECRET_NUM end,
+}
+captureBase({ spiritSlopeCasting = SECRET_NUM })
+check(unchangedAfter() == false,
+  "4e. secret numeric value in TOTALS_SCALARS (spiritSlopeCasting) fails closed")
+
+CA._freshTotalsDecorators = {
+  function(t) t.spiritSlopeCasting = SECRET_EQ_TABLE end,
+}
+captureBase({ spiritSlopeCasting = SECRET_EQ_TABLE })
+local okEq, resEq = pcall(unchangedAfter)
+check(okEq and resEq == false,
+  "4f. secret table with throwing __eq in TOTALS_SCALARS fails closed without raising")
+
+CA._freshTotalsDecorators = nil
+issecretvalue = origIsSecret
+
 print(("touchstone_totals_fingerprint_spec: %d checks, %d failed"):format(checks, failed))
 if failed > 0 then os.exit(1) end
