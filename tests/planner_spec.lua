@@ -482,6 +482,7 @@ do
   check(PL.InProgressQuestScanAllowed() == true, "2. Passed probe unlocks in-progress quest scan")
 
   -- Now both 201 and 202 appear!
+  PL._dirty = true
   plan = PL.BuildPlan()
   saw201, saw202 = false, false
   for _, u in ipairs(plan.upgrades) do
@@ -623,6 +624,7 @@ do
 
   mockVerdicts[makeLink(103)] = { verdict = "UPGRADE", reason = "+3.5% DPS", itemID = 103, equipLoc = "INVTYPE_FINGER",
     rank = { tier = 2, primary = 3.5, secondary = 9 } }
+  PL._dirty = true
   plan = PL.BuildPlan()
   local sawWeakRing = false
   for _, u in ipairs(plan.upgrades) do if u.itemID == 306 then sawWeakRing = true end end
@@ -745,6 +747,7 @@ do
   -- 5b. Tank in dungeon context -> 435 target
   mockSpec.context = "dungeon"
   mockFocus.context = "dungeon"
+  PL._dirty = true
   plan = PL.BuildPlan()
   check(plan.milestone.text == "Def 425/435 (10 to cap)",
     "5b. Tank dungeon milestone text: " .. tostring(plan.milestone.text))
@@ -782,6 +785,7 @@ do
     totalSlots = 16, emptyCount = 1, wrongArmorCount = 1, outleveledCount = 1,
     slots = {},
   }
+  PL._dirty = true
   plan = PL.BuildPlan()
   check(plan.milestone.text == "Leveling \194\183 13/16 slots current",
     "5d. Leveling milestone text: " .. tostring(plan.milestone.text))
@@ -891,9 +895,62 @@ do
   }
   C_QuestLog.GetNumQuestLogEntries = function() return SECRET_SENTINEL end
   Verdict.playerDefenseSkill = function() return SECRET_SENTINEL end
+  PL._dirty = true
   local secPlan = PL.BuildPlan()
   check(type(secPlan) == "table" and #secPlan.upgrades == 0,
     "7. Secret API returns are screened cleanly without error")
+end
+
+-- ── B4-49: secret buyout not bid-only, INVTYPE_WEAPON cap 2, BuildPlan cache ──
+do
+  -- Secret buyout must NOT mislabel as bid-only (stub GetLastSnapshot so SECRET_SENTINEL reaches Planner)
+  mockVerdicts = {}
+  C_QuestLog.GetNumQuestLogEntries = function() return 0 end
+  local origGetSnap = AU.GetLastSnapshot
+  AU.GetLastSnapshot = function()
+    return {
+      scannedAt = mockTime - 30,
+      ageSeconds = 30,
+      judgeEpoch = 10,
+      specKey = "ret",
+      level = 60,
+      upgrades = {
+        { itemID = 390, link = makeLink(390), name = "Secret BO Blade", equipLoc = "INVTYPE_WEAPON",
+          verdict = "UPGRADE", reason = "+5.0% DPS", rank = { tier = 2, primary = 5.0, secondary = 10 },
+          buyout = SECRET_SENTINEL, bid = 50000 },
+      },
+    }
+  end
+  PL._dirty = true
+  local sboPlan = PL.BuildPlan()
+  AU.GetLastSnapshot = origGetSnap
+  local sboRow = sboPlan.upgrades[1]
+  check(sboRow ~= nil and sboRow.bidOnly == false
+    and type(sboRow.effortText) == "string" and sboRow.effortText:find("bid ", 1, true) == nil,
+    "B4-49: secret buyout is not mislabeled as bid-only (got " .. tostring(sboRow and sboRow.effortText) .. ")")
+
+  -- Dual-wieldable INVTYPE_WEAPON allows 2 distinct 1H weapons in Top-3
+  AU._setLastSnapshotForTest({
+    scannedAt = mockTime - 30,
+    judgeEpoch = 10,
+    specKey = "ret",
+    level = 60,
+    upgrades = {
+      { itemID = 391, link = makeLink(391), name = "Swift Blade A", equipLoc = "INVTYPE_WEAPON",
+        verdict = "UPGRADE", reason = "+5.0% DPS", rank = { tier = 2, primary = 5.0, secondary = 10 }, buyout = 50000 },
+      { itemID = 392, link = makeLink(392), name = "Swift Blade B", equipLoc = "INVTYPE_WEAPON",
+        verdict = "UPGRADE", reason = "+4.0% DPS", rank = { tier = 2, primary = 4.0, secondary = 8 }, buyout = 40000 },
+    },
+  })
+  local dwPlan = PL.BuildPlan({ maxRows = 3 })
+  check(#dwPlan.upgrades == 2 and dwPlan.rows[1].itemID == 391 and dwPlan.rows[2].itemID == 392,
+    "B4-49: two INVTYPE_WEAPON upgrades both fit in Top-3 (cap 2)")
+
+  -- BuildPlan returns cached plan out of combat when not dirty and maxRows matches
+  local cachedSame = PL.BuildPlan({ maxRows = 3 })
+  check(cachedSame == dwPlan, "B4-49: BuildPlan returns cached plan when not _dirty and maxRows matches")
+  local differentMax = PL.BuildPlan({ maxRows = 1 })
+  check(#differentMax.rows == 1, "B4-49: BuildPlan rebuilds when maxRows changes")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════

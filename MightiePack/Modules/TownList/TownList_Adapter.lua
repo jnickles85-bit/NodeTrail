@@ -68,24 +68,37 @@ end
 
 -- ── The trigger's live facts ────────────────────────────────────────────────
 
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
 --- IsResting() — a throwing or missing read answers "not resting" (no pop).
 function Adapter.Resting()
-  return callApi("IsResting") == true
+  local v = callApi("IsResting")
+  if safeIsSecret(v) then return false end
+  return v == true
 end
 
 --- The MAJOR zone the dismiss latch is keyed to (GetZoneText). Falls back to
 --- the real zone name when the major-zone read is absent or empty.
 function Adapter.Zone()
   local zone = callApi("GetZoneText")
-  if type(zone) ~= "string" or zone == "" then
+  if safeIsSecret(zone) or type(zone) ~= "string" or zone == "" then
     zone = callApi("GetRealZoneText")
   end
-  return type(zone) == "string" and zone or ""
+  if safeIsSecret(zone) or type(zone) ~= "string" then return "" end
+  return zone
 end
 
 --- UnitOnTaxi("player") — a missing read answers "not on a taxi".
 function Adapter.OnTaxi()
-  return callApi("UnitOnTaxi", "player") == true
+  local v = callApi("UnitOnTaxi", "player")
+  if safeIsSecret(v) then return false end
+  return v == true
 end
 
 --- The pack's one combat read (pkg.InCombat, fail-closed), with the raw client
@@ -116,7 +129,12 @@ function Adapter.Now()
   if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   local t = callApi("time")
   if type(t) == "number" then return t end
-  return os.time()
+  local osTbl = rawget(_G, "os")
+  if type(osTbl) == "table" and type(osTbl.time) == "function" then
+    local ok, v = pcall(osTbl.time)
+    if ok and type(v) == "number" then return v end
+  end
+  return 0
 end
 
 --- "Name-Realm" — the chars[] partition key (Engine.CharKey folds the parts).
@@ -164,15 +182,19 @@ end
 local function slotStack(modernInfo, legacyResults)
   local itemID, count, link
   if type(modernInfo) == "table" then
-    itemID = tonumber(modernInfo.itemID)
-    count = tonumber(modernInfo.stackCount)
-    if not count then count = tonumber(modernInfo.count) end
-    link = modernInfo.hyperlink
+    if safeIsSecret(modernInfo) then return nil end
+    local rawID = modernInfo.itemID
+    local rawCount = modernInfo.stackCount
+    if rawCount == nil then rawCount = modernInfo.count end
+    local rawLink = modernInfo.hyperlink
+    itemID = not safeIsSecret(rawID) and tonumber(rawID) or nil
+    count = not safeIsSecret(rawCount) and tonumber(rawCount) or nil
+    link = not safeIsSecret(rawLink) and rawLink or nil
   elseif type(legacyResults) == "table" then
     -- results[1] is pcall's ok; [2] texture, [3] count, [8] itemLink
-    count = tonumber(legacyResults[3])
-    link = legacyResults[8]
-    itemID = tonumber(legacyResults[12])
+    count = not safeIsSecret(legacyResults[3]) and tonumber(legacyResults[3]) or nil
+    link = not safeIsSecret(legacyResults[8]) and legacyResults[8] or nil
+    itemID = not safeIsSecret(legacyResults[12]) and tonumber(legacyResults[12]) or nil
   end
   if not itemID then itemID = linkItemID(link) end
   if not itemID then return nil end
@@ -188,7 +210,7 @@ local function bagSlots(bag)
   local fn = modern or (type(legacy) == "function" and legacy or nil)
   if type(fn) ~= "function" then return 0 end
   local ok, slots = pcall(fn, bag)
-  if not ok or type(slots) ~= "number" then return 0 end
+  if not ok or safeIsSecret(slots) or type(slots) ~= "number" then return 0 end
   return slots
 end
 
@@ -196,14 +218,15 @@ local function bagSlotInfo(bag, slot)
   local cc = api("C_Container")
   local modern = type(cc) == "table" and type(cc.GetContainerItemInfo) == "function"
     and cc.GetContainerItemInfo or nil
-  local legacy = api("GetContainerItemInfo")
-  local results
   if modern then
     local ok, info = pcall(modern, bag, slot)
-    if ok and type(info) == "table" then
-      return slotStack(info, nil)
+    if not ok or safeIsSecret(info) or type(info) ~= "table" then
+      return nil
     end
+    return slotStack(info, nil)
   end
+  local legacy = api("GetContainerItemInfo")
+  local results
   if type(legacy) == "function" then
     results = { pcall(legacy, bag, slot) }
     if results[1] ~= true then return nil end
@@ -211,12 +234,14 @@ local function bagSlotInfo(bag, slot)
     if stack and stack.itemID then return stack end
   end
   -- item id via the legacy one-value read, then the link
-  local id = tonumber(callApi("GetContainerItemID", bag, slot))
+  local rawID = callApi("GetContainerItemID", bag, slot)
+  local id = not safeIsSecret(rawID) and tonumber(rawID) or nil
   local link = callApi("GetContainerItemLink", bag, slot)
-  if not link and results then link = results[8] end
+  if safeIsSecret(link) then link = nil end
+  if not link and results and not safeIsSecret(results[8]) then link = results[8] end
   if not id then id = linkItemID(link) end
   if not id then return nil end
-  local count = results and tonumber(results[3]) or nil
+  local count = results and not safeIsSecret(results[3]) and tonumber(results[3]) or nil
   if not count or count < 0 then count = 1 end
   return { itemID = id, count = count, link = type(link) == "string" and link or nil }
 end
@@ -263,9 +288,12 @@ function Adapter.ItemInfo(itemID)
   local fn = itemInfoFn()
   if not itemID or type(fn) ~= "function" then return nil end
   local ok, name, link = pcall(fn, itemID)
-  if not ok then return nil end
+  if not ok or safeIsSecret(name) then return nil end
   if type(name) ~= "string" or name == "" then return nil end
-  return name, (type(link) == "string" and link ~= "" and link) or nil
+  if safeIsSecret(link) or type(link) ~= "string" or link == "" then
+    link = nil
+  end
+  return name, link
 end
 
 --- The icon path for an item id: C_Item.GetItemIconByID → GetItemIcon →
@@ -426,15 +454,23 @@ local function bagButtonSlot(button)
   if type(button) ~= "table" or type(button.GetParent) ~= "function" then return nil end
   local okP, parent = pcall(button.GetParent, button)
   if not okP or type(parent) ~= "table" then return nil end
-  if type(parent.GetName) ~= "function" or type(parent.GetID) ~= "function" then return nil end
+  if type(parent.GetName) ~= "function" then return nil end
   local okN, name = pcall(parent.GetName, parent)
-  if not okN or type(name) ~= "string" or not name:match("^ContainerFrame%d+$") then return nil end
-  local okB, bag = pcall(parent.GetID, parent)
-  bag = tonumber(okB and bag or nil)
+  if not okN or safeIsSecret(name) or type(name) ~= "string" then return nil end
+  local isCombined = name == "ContainerFrameCombinedBags"
+  if not name:match("^ContainerFrame%d+$") and not isCombined then return nil end
+  local bag
+  if isCombined and type(button.GetBagID) == "function" then
+    local okB, b = pcall(button.GetBagID, button)
+    bag = tonumber(okB and not safeIsSecret(b) and b or nil)
+  elseif type(parent.GetID) == "function" then
+    local okB, b = pcall(parent.GetID, parent)
+    bag = tonumber(okB and not safeIsSecret(b) and b or nil)
+  end
   if not bag or bag < 0 or bag > Adapter.BagCount() then return nil end
   if type(button.GetID) ~= "function" then return nil end
   local okS, slot = pcall(button.GetID, button)
-  slot = tonumber(okS and slot or nil)
+  slot = tonumber(okS and not safeIsSecret(slot) and slot or nil)
   if not slot then return nil end
   return bag, slot
 end

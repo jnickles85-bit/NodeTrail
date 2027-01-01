@@ -101,6 +101,29 @@ combat = false
 TD.OnCombatEnd()
 check(largeSize == 28, "OnCombatEnd flushes deferred AuraContainer sizing")
 
+-- B4-46 / B4-52: fail-closed fallback, skip StyleAuraCountdowns in combat, avoid re-styling cached cooldowns.
+do
+  local savedInCombat = pkg.InCombat
+  pkg.InCombat = nil
+  combat = true
+  check(TD.Apply() == "deferred", "B4-46: TargetDots.Apply defers in combat without pkg.InCombat")
+  check(TD.StyleAuraCountdowns() == false, "B4-52: StyleAuraCountdowns skips in combat")
+  _G.InCombatLockdown = function() error("lockdown boom") end
+  check(TD.Apply() == "deferred", "B4-46: TargetDots fails closed when InCombatLockdown throws")
+  _G.InCombatLockdown = function() return combat end
+  combat = false
+  pkg.InCombat = savedInCombat
+
+  local regionCalls = 0
+  local origGetRegions = mockAuraFrame.Cooldown.GetRegions
+  mockAuraFrame.Cooldown.GetRegions = function() regionCalls = regionCalls + 1 return mockCountdownFS end
+  TD.StyleAuraCountdowns()
+  check(regionCalls == 0, "B4-52: already-styled cooldown does not re-allocate GetRegions() table")
+  TD.StyleAuraCountdowns(true)
+  check(regionCalls == 1, "B4-52: forced font refresh re-styles cooldown regions")
+  mockAuraFrame.Cooldown.GetRegions = origGetRegions
+end
+
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_targetdots_spec: %d failure(s)\n", fails))
   os.exit(1)

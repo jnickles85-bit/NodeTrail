@@ -247,6 +247,40 @@ do
   _G.issecretvalue = nil
 end
 
+-- ── D. B4-48: NUM_BAG_SLOTS + XO.Enabled() gate on H.ReadXP ────────────
+do
+  local savedNumBags = rawget(_G, "NUM_BAG_SLOTS")
+  local savedCC = rawget(_G, "C_Container")
+  local askedBags = {}
+  rawset(_G, "NUM_BAG_SLOTS", 6)
+  rawset(_G, "C_Container", {
+    GetContainerNumSlots = function(bag) askedBags[#askedBags + 1] = bag return 10 end,
+    GetContainerNumFreeSlots = function() return 2 end,
+  })
+  local free, total = H.ReadBagSpace()
+  rawset(_G, "NUM_BAG_SLOTS", savedNumBags)
+  rawset(_G, "C_Container", savedCC)
+  check(total == 70 and free == 14 and #askedBags == 7,
+    ("B4-48: ReadBagSpace walks 0..NUM_BAG_SLOTS (got %d/%d, %d bags)"):format(free, total, #askedBags))
+
+  local savedXO = pkg.XpOverlay
+  pkg.XpOverlay = {
+    Enabled = function() return false end,
+    cache = { total = 5000, count = 3, upgrades = { { questID = 9 } } },
+  }
+  local xpOff = H.ReadXP()
+  check(xpOff.turnInXP == 0 and xpOff.turnInCount == 0 and #xpOff.upgrades == 0,
+    "B4-48: H.ReadXP ignores XO.cache when XO.Enabled() is false")
+  pkg.XpOverlay = {
+    Enabled = function() return true end,
+    cache = { total = 5000, count = 3, upgrades = { { questID = 9 } } },
+  }
+  local xpOn = H.ReadXP()
+  check(xpOn.turnInXP == 5000 and xpOn.turnInCount == 3 and #xpOn.upgrades == 1,
+    "B4-48: H.ReadXP reads XO.cache when XO.Enabled() is true")
+  pkg.XpOverlay = savedXO
+end
+
 if failed > 0 then
   io.stderr:write(tostring(failed) .. " of " .. tostring(checks) .. " check(s) failed\n")
   os.exit(1)

@@ -806,19 +806,19 @@ function BA.ComputeMissing()
         if type(gwe) == "function" then
           local ok, mh, _, _, _, oh = pcall(gwe)
           if ok then
-            hasMH = mh == true
-            hasOH = oh == true
+            if not isSecret(mh) then hasMH = mh == true end
+            if not isSecret(oh) then hasOH = oh == true end
           end
         end
         local mhEquipped = false
         if type(ginv) == "function" then
           local okM, mhId = pcall(ginv, "player", 16)
-          if okM and mhId ~= nil then mhEquipped = true end
+          if okM and not isSecret(mhId) and mhId ~= nil then mhEquipped = true end
         end
         local ohEquipped = false
         if type(ohFn) == "function" then
           local okO, ohW = pcall(ohFn)
-          if okO and ohW == true then ohEquipped = true end
+          if okO and not isSecret(ohW) and ohW == true then ohEquipped = true end
         end
         if mhEquipped and not hasMH then
           out[#out + 1] = {
@@ -848,13 +848,13 @@ function BA.ComputeMissing()
         local mhEquipped = false
         if type(ginv) == "function" then
           local okM, mhId = pcall(ginv, "player", 16)
-          if okM and mhId ~= nil then mhEquipped = true end
+          if okM and not isSecret(mhId) and mhId ~= nil then mhEquipped = true end
         end
         local gwe = rawget(_G, "GetWeaponEnchantInfo")
         local hasMH = false
         if type(gwe) == "function" then
           local ok, mh = pcall(gwe)
-          if ok and mh == true then hasMH = true end
+          if ok and not isSecret(mh) and mh == true then hasMH = true end
         end
         if mhEquipped and not hasMH then
           out[#out + 1] = {
@@ -1285,6 +1285,14 @@ local function scheduleRefresh()
   end
 end
 
+local function inCombatLockdown()
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, v = pcall(fn)
+  if not ok or v then return true end
+  return false
+end
+
 local function ensureEventFrame()
   if BA._evFrame then return BA._evFrame end
   local cf = rawget(_G, "CreateFrame")
@@ -1295,7 +1303,9 @@ local function ensureEventFrame()
     if not BA._enabled then
       -- N-06: an in-combat Disable defers bar:Hide() here so Blizzard's
       -- [combat] hide; show state driver cannot re-show stale pills on regen.
-      if BA._pendingHide and ev == "PLAYER_REGEN_ENABLED" and not inCombat() then
+      -- Check InCombatLockdown directly so UnitAffectingCombat lag on
+      -- PLAYER_REGEN_ENABLED cannot stall the pending hide.
+      if BA._pendingHide and ev == "PLAYER_REGEN_ENABLED" and not inCombatLockdown() then
         BA._pendingHide = false
         if BA._bar then call(BA._bar, "Hide") end
         if BA._evFrame then call(BA._evFrame, "UnregisterAllEvents") end
@@ -1303,7 +1313,7 @@ local function ensureEventFrame()
       return
     end
     if ev == "UNIT_SPELLCAST_SUCCEEDED" then
-      if arg1 == "player" and not isSecret(arg3) and type(arg3) == "number" then
+      if not isSecret(arg1) and arg1 == "player" and not isSecret(arg3) and type(arg3) == "number" then
         local name = resolveSpellNameAndIcon(arg3)
         if name then BA.RecordCast(name) end
       end
@@ -1315,14 +1325,14 @@ local function ensureEventFrame()
       return
     end
     if ev == "UNIT_AURA" then
-      if type(arg1) ~= "string" then return end
+      if isSecret(arg1) or type(arg1) ~= "string" then return end
       if arg1 == "player" or arg1:sub(1, 5) == "party" or arg1:sub(1, 4) == "raid" then
         scheduleRefresh()
       end
       return
     end
     if ev == "UNIT_INVENTORY_CHANGED" then
-      if arg1 == "player" then scheduleRefresh() end
+      if not isSecret(arg1) and arg1 == "player" then scheduleRefresh() end
       return
     end
     scheduleRefresh()

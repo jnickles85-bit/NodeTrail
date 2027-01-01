@@ -91,8 +91,11 @@ function H.ReadBagSpace()
   if type(numSlotsFn) ~= "function" or type(freeSlotsFn) ~= "function" then
     return 0, 0
   end
+  local rawBags = rawget(_G, "NUM_BAG_SLOTS")
+  local lastBag = (not safeIsSecret(rawBags) and num(rawBags) and rawBags >= 0)
+    and math.floor(rawBags) or 4
   local free, total = 0, 0
-  for bag = 0, 4 do
+  for bag = 0, lastBag do
     local okT, n = pcall(numSlotsFn, bag)
     local okF, f = pcall(freeSlotsFn, bag)
     if okT and not safeIsSecret(n) and num(n) and n > 0 then
@@ -217,7 +220,8 @@ function H.ReadXP()
 
   local turnInXP, turnInCount, upgrades = 0, 0, {}
   local XO = pkg.XpOverlay
-  if type(XO) == "table" and type(XO.cache) == "table" then
+  local xoEnabled = type(XO) == "table" and (type(XO.Enabled) ~= "function" or XO.Enabled() == true)
+  if xoEnabled and type(XO.cache) == "table" then
     if num(XO.cache.total) and XO.cache.total > 0 then turnInXP = math.floor(XO.cache.total) end
     if num(XO.cache.count) and XO.cache.count > 0 then turnInCount = math.floor(XO.cache.count) end
     if type(XO.cache.upgrades) == "table" then upgrades = XO.cache.upgrades end

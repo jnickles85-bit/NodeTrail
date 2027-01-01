@@ -99,9 +99,15 @@ Engine.KINDS = { oneoff = true, restock = true, note = true }
 local function clockNow()
   if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
   if type(_G.time) == "function" then
-    return _G.time()
+    local ok, value = pcall(_G.time)
+    if ok and type(value) == "number" then return value end
   end
-  return os.time()
+  local osTbl = rawget(_G, "os")
+  if type(osTbl) == "table" and type(osTbl.time) == "function" then
+    local ok, value = pcall(osTbl.time)
+    if ok and type(value) == "number" then return value end
+  end
+  return 0
 end
 
 -- ── Small helpers ───────────────────────────────────────────────────────────
@@ -164,7 +170,11 @@ function Engine.Ensure(db)
     return Engine.NewDB()
   end
   db.schemaVersion = Engine.SCHEMA_VERSION
-  db.nextId = tonumber(db.nextId) or 0
+  local rawNext = tonumber(db.nextId)
+  if not rawNext or rawNext ~= rawNext or rawNext == math.huge or rawNext == -math.huge or rawNext < 0 then
+    rawNext = 0
+  end
+  db.nextId = rawNext
   if type(db.account) ~= "table" then
     db.account = {}
   end
@@ -189,22 +199,34 @@ function Engine.Ensure(db)
   if type(db.chars) ~= "table" then
     db.chars = {}
   end
-  -- a damaged or hand-edited db must never hand out an id that is in use
+  -- a damaged or hand-edited db must never hand out an id that is in use,
+  -- and non-table entries are compacted out of every entries array
   local maxSeq = 0
-  local function keepHighest(rows)
-    for _, entry in ipairs(rows) do
-      if type(entry) == "table" and type(entry.id) == "string" then
-        local seq = tonumber(entry.id:match("(%d+)$"))
-        if seq and seq > maxSeq then
-          maxSeq = seq
+  local function compactAndKeepHighest(rows)
+    local write = 1
+    for i = 1, #rows do
+      local entry = rows[i]
+      if type(entry) == "table" then
+        if write ~= i then
+          rows[write] = entry
+        end
+        write = write + 1
+        if type(entry.id) == "string" then
+          local seq = tonumber(entry.id:match("(%d+)$"))
+          if seq and seq > maxSeq then
+            maxSeq = seq
+          end
         end
       end
     end
+    for i = write, #rows do
+      rows[i] = nil
+    end
   end
-  keepHighest(account.entries)
+  compactAndKeepHighest(account.entries)
   for _, store in pairs(db.chars) do
     if type(store) == "table" and type(store.entries) == "table" then
-      keepHighest(store.entries)
+      compactAndKeepHighest(store.entries)
     end
   end
   if maxSeq > db.nextId then
@@ -361,7 +383,7 @@ end
 --   charKey the current character (Engine.CharKey)
 --   parsed  Parse.Parse's result
 --   counts  Engine.BuildCounts output (for the already-satisfied latch)
---   now     clock (defaults to os.time())
+--   now     clock (defaults to pkg.ClockNow() / time() / os.time(), or 0)
 --
 -- Returns a result table (or nil, err):
 --   { action = "added" | "updated" | "unchanged",
@@ -435,7 +457,8 @@ function Engine.Add(db, charKey, parsed, counts, now)
   if existing then
     result = { action = "updated", entry = existing }
     local changed = false
-    local targetChanged = false
+    local oldTarget = tonumber(existing.target)
+    local targetRaised = false
     if existing.itemID == nil and itemID then
       existing.itemID = itemID
       changed = true
@@ -450,9 +473,9 @@ function Engine.Add(db, charKey, parsed, counts, now)
       changed = true
     end
     if existing.target ~= target then
+      targetRaised = oldTarget == nil or target > oldTarget
       existing.target = target
       changed = true
-      targetChanged = true
     end
     if kind == "oneoff" then
       local owned = Engine.Owned(existing, counts)
@@ -461,7 +484,7 @@ function Engine.Add(db, charKey, parsed, counts, now)
         -- owned re-arms a latched entry (a deliberate "I need 20 now").
         -- Re-adding the same target — or lowering it — never clears the latch:
         -- bags moving (or the same line typed twice) do not undo a done row.
-        if targetChanged and (tonumber(existing.target) or 1) > owned then
+        if targetRaised and target > owned then
           existing.done = false
           existing.doneAt = nil
           changed = true
@@ -606,10 +629,10 @@ function Engine.SetTarget(db, entryID, target, counts, now)
   if entry.kind == "oneoff" then
     local owned = Engine.Owned(entry, counts)
     if entry.done then
-      -- Mirror Add's `targetChanged` guard: only a target that changed to a
-      -- value above what is owned re-arms a latched row. Re-setting the same
-      -- target — or lowering it — never clears the latch.
-      if target ~= oldTarget and target > owned then
+      -- Only a target RAISED above both oldTarget and what is owned re-arms a
+      -- latched row. Re-setting the same target — or lowering it — never
+      -- clears the latch.
+      if (oldTarget == nil or target > oldTarget) and target > owned then
         entry.done = false
         entry.doneAt = nil
       end
@@ -852,11 +875,12 @@ function Trigger.Update(state, facts)
   local inCombat = facts.inCombat and true or false
   local cooldown = tonumber(facts.cooldown) or Trigger.UNRESTED_COOLDOWN
 
-  -- 1. zone change clears the dismiss latch
-  if zone ~= state.zone then
+  -- 1. zone change clears the dismiss latch (ignore transient empty zone)
+  if zone ~= "" and zone ~= state.zone then
     state.zone = zone
     state.dismissedZone = nil
   end
+  local activeZone = zone ~= "" and zone or state.zone
 
   -- 2. the long un-rested cooldown clears the latch too — checked before the
   --    un-rested timer is reset, so a long gap between two events (the player
@@ -876,7 +900,7 @@ function Trigger.Update(state, facts)
 
   -- 3. the pop conditions
   local eligible = resting and actionable > 0 and autoPopup and not inCombat
-    and not onTaxi and not reloading and state.dismissedZone ~= zone
+    and not onTaxi and not reloading and state.dismissedZone ~= activeZone
   local restedEdge = resting and not state.lastResting
   local loginWhileRested = facts.initialLogin and resting and not reloading
 

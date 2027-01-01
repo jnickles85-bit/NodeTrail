@@ -137,10 +137,11 @@ do
       return 1234, "Armor", "Plate", "INVTYPE_CHEST", "icon", SECRET_NUM, SECRET_NUM
     end,
     GetItemInfo = function()
-      -- after pcall's ok: 2 name, 3 link, 4 quality, 5 itemLevel, 6 reqLevel,
-      -- 7 itemType, 8 subtype, 10 equipLoc, 12 sellPrice, 13 classID, 14 subclassID
-      return 1234, SECRET_STR, SECRET_STR, SECRET_NUM, SECRET_NUM, SECRET_NUM,
-        "Armor", "Plate", nil, SECRET_STR, nil, SECRET_NUM, SECRET_NUM, SECRET_NUM
+      -- after pcall's ok: 1 name, 2 link, 3 quality, 4 itemLevel, 5 reqLevel,
+      -- 6 itemType, 7 subtype, 8 stackCount, 9 equipLoc, 10 icon, 11 sellPrice,
+      -- 12 classID, 13 subclassID
+      return SECRET_STR, SECRET_STR, SECRET_NUM, SECRET_NUM, SECRET_NUM,
+        "Armor", "Plate", nil, "INVTYPE_CHEST", nil, SECRET_NUM, SECRET_NUM, SECRET_NUM
     end,
   }
   local ok, facts = noThrow("B1 SRC.Item(1234) with secret fields",

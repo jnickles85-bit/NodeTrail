@@ -19,11 +19,17 @@ TD._hooked = false
 TD._eventFrame = nil
 
 local function inCombat()
-  if type(pkg.InCombat) == "function" then
-    return pkg.InCombat() == true
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) == "function" then
+    local ok, v = pcall(fn)
+    if not ok or v then return true end
   end
   return false
 end
+
+local styledCooldowns = setmetatable({}, { __mode = "k" })
+local styledFontStrings = setmetatable({}, { __mode = "k" })
 
 local function getContainer()
   local tf = rawget(_G, "TargetFrame")
@@ -35,24 +41,30 @@ local function getContainer()
   return nil
 end
 
-local function styleCooldown(cd)
+local function styleCooldown(cd, force)
   if type(cd) ~= "table" or type(cd.GetRegions) ~= "function" then return end
+  if not force and styledCooldowns[cd] then return end
   local F = C.Fonts
   if type(F) ~= "table" then return end
   local ok, regions = pcall(function() return { cd:GetRegions() } end)
   if not ok or type(regions) ~= "table" then return end
   for _, reg in ipairs(regions) do
     if type(reg) == "table" and type(reg.GetObjectType) == "function" then
-      local okT, ot = pcall(reg.GetObjectType, reg)
-      if okT and ot == "FontString" then
-        F.ApplyFontString(reg, "plates", 12)
+      if force or not styledFontStrings[reg] then
+        local okT, ot = pcall(reg.GetObjectType, reg)
+        if okT and ot == "FontString" then
+          F.ApplyFontString(reg, "plates", 12)
+          styledFontStrings[reg] = true
+        end
       end
     end
   end
+  styledCooldowns[cd] = true
 end
 
-function TD.StyleAuraCountdowns()
+function TD.StyleAuraCountdowns(force)
   if not C.IsSubEnabled("targetDots") or not C.IsSubEnabled("fonts") then return false end
+  if inCombat() then return false end
   local ac = getContainer()
   if not ac or type(ac.GetChildren) ~= "function" then return false end
   local ok, children = pcall(function() return { ac:GetChildren() } end)
@@ -61,7 +73,7 @@ function TD.StyleAuraCountdowns()
     if type(child) == "table" then
       local cd = child.Cooldown or child.cooldown
       if type(cd) == "table" then
-        styleCooldown(cd)
+        styleCooldown(cd, force)
       end
     end
   end
@@ -105,7 +117,7 @@ local function ensureHooks()
   if type(C.Fonts) == "table" and type(C.Fonts.RegisterRefreshCallback) == "function" then
     C.Fonts.RegisterRefreshCallback(function()
       if C.IsSubEnabled("targetDots") then
-        TD.StyleAuraCountdowns()
+        TD.StyleAuraCountdowns(true)
       end
     end)
   end

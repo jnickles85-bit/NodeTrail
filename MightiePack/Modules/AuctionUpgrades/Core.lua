@@ -975,11 +975,19 @@ function AU.EvaluateItemLink(link, itemID, equipLoc, ctx)
   local slotLabel = AU.SlotLabelForLoc(loc)
   local rank = AU.ExtractRank(verdict, reason, qrow, candIlvl, wornIlvl)
   local gainText = AU.FormatGainText(slotLabel, reason, qrow)
+  local slot = (qrow and not safeIsSecret(qrow.equipSlot) and num(qrow.equipSlot)) and qrow.equipSlot or nil
+  if slot == nil then
+    local slots = AU.EquipLocToSlots(loc)
+    if type(slots) == "table" and num(slots[1]) then
+      slot = slots[1]
+    end
+  end
 
   return {
     link = link,
     itemID = id,
     equipLoc = loc,
+    slot = slot,
     slotLabel = slotLabel,
     verdict = "UPGRADE",
     reason = reason,
@@ -1061,6 +1069,7 @@ local function cloneUpgradeRow(row)
     name = (not safeIsSecret(row.name) and type(row.name) == "string") and row.name or nil,
     icon = (not safeIsSecret(row.icon)) and row.icon or nil,
     equipLoc = (not safeIsSecret(row.equipLoc) and type(row.equipLoc) == "string") and row.equipLoc or nil,
+    slot = (not safeIsSecret(row.slot) and num(row.slot)) and row.slot or nil,
     slotLabel = (not safeIsSecret(row.slotLabel) and type(row.slotLabel) == "string") and row.slotLabel or nil,
     verdict = (not safeIsSecret(row.verdict) and type(row.verdict) == "string") and row.verdict or nil,
     reason = (not safeIsSecret(row.reason) and type(row.reason) == "string") and row.reason or nil,
@@ -1092,6 +1101,16 @@ local function cloneUpgradeRow(row)
   if type(row.itemKey) == "table" and not safeIsSecret(row.itemKey) then
     copy.itemKey = cloneTableShallow(row.itemKey)
   end
+  if copy.slot == nil and type(row.qrow) == "table" and not safeIsSecret(row.qrow)
+    and not safeIsSecret(row.qrow.equipSlot) and num(row.qrow.equipSlot) then
+    copy.slot = row.qrow.equipSlot
+  end
+  if copy.slot == nil and type(copy.equipLoc) == "string" then
+    local slots = AU.EquipLocToSlots(copy.equipLoc)
+    if type(slots) == "table" and num(slots[1]) then
+      copy.slot = slots[1]
+    end
+  end
   return copy
 end
 
@@ -1119,15 +1138,18 @@ local function captureSnapshot()
     level = currentPlayerLevel(),
     upgrades = cloneUpgradeList(scan.upgrades),
   }
+  if type(pkg.Planner) == "table" then pkg.Planner._dirty = true end
 end
 
 function AU.ClearLastSnapshot()
   lastSnapshot = nil
+  if type(pkg.Planner) == "table" then pkg.Planner._dirty = true end
 end
 
 function AU._setLastSnapshotForTest(snap)
   if snap == nil then
     lastSnapshot = nil
+    if type(pkg.Planner) == "table" then pkg.Planner._dirty = true end
     return
   end
   if type(snap) ~= "table" then return end
@@ -1139,6 +1161,7 @@ function AU._setLastSnapshotForTest(snap)
     level = num(snap.level) and snap.level or nil,
     upgrades = cloneUpgradeList(snap.upgrades),
   }
+  if type(pkg.Planner) == "table" then pkg.Planner._dirty = true end
 end
 
 function AU.GetLastSnapshot()
@@ -1902,15 +1925,17 @@ local function sendBrowsePass(gen, passIdx)
       itemClassFilters = pass.itemClassFilters,
       sorts = pass.sorts,
     })
-    if not ok and gen == scanGen and scan.phase == "browse" and scan.browsePassIdx == passIdx then
-      scan.browseHadFailure = true
-      advanceOrFinishBrowse(gen)
+    if not ok then
+      if gen == scanGen and scan.phase == "browse" and scan.browsePassIdx == passIdx then
+        scan.browseHadFailure = true
+        advanceOrFinishBrowse(gen)
+      end
+      return
+    end
+    if gen == scanGen and scan.phase == "browse" and scan.browsePassIdx == passIdx then
+      scheduleBrowseTimeout(gen, passIdx)
     end
   end)
-
-  if gen == scanGen and scan.phase == "browse" and scan.browsePassIdx == passIdx then
-    scheduleBrowseTimeout(gen, passIdx)
-  end
 end
 
 advanceOrFinishBrowse = function(gen)

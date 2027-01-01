@@ -473,6 +473,45 @@ local raised = add(f1b, CHAR_A, linkOf(2840, "Copper Bar") .. " 20", countsOf({ 
 check(raised.rearmed == true and addRearm.target == 20 and addRearm.done == false and addRearm.doneAt == nil,
   "E13: Add re-arms on a real target raise (control, unchanged)")
 
+-- B4-37: lowering a latched oneoff when owned < newTarget must NOT re-arm (both Add and SetTarget)
+local lowDb = Engine.NewDB()
+local lowEntry = add(lowDb, CHAR_A, linkOf(2840, "Copper Bar") .. " 10", countsOf({ 2840, 10 }), 9730).entry
+check(lowEntry.done == true and lowEntry.doneAt == 9730, "B4-37 setup: latched at 10")
+local lowAdd = add(lowDb, CHAR_A, linkOf(2840, "Copper Bar") .. " 6", countsOf({ 2840, 2 }), 9731)
+check(lowAdd.rearmed == nil and lowEntry.target == 6 and lowEntry.done == true and lowEntry.doneAt == 9730,
+  "B4-37: Add lowering target (owned < newTarget) does not re-arm a latched oneoff")
+Engine.SetTarget(lowDb, lowEntry.id, 4, countsOf({ 2840, 1 }), 9732)
+check(lowEntry.target == 4 and lowEntry.done == true and lowEntry.doneAt == 9730,
+  "B4-37: SetTarget lowering target (owned < newTarget) does not re-arm a latched oneoff")
+
+-- B4-39: Engine.Ensure rejects NaN / non-finite nextId and compacts non-table entries
+local corruptDb = {
+  nextId = 0 / 0,
+  account = { entries = { "bad", { id = "tl_7", kind = "note", text = "ok", done = false }, 42 } },
+  chars = { [CHAR_A] = { entries = { true, { id = "tl_12", kind = "note", text = "ch", done = false } } } },
+}
+Engine.Ensure(corruptDb)
+check(corruptDb.nextId == 12, "B4-39: NaN nextId resets to max surviving seq (got " .. tostring(corruptDb.nextId) .. ")")
+check(#corruptDb.account.entries == 1 and corruptDb.account.entries[1].id == "tl_7",
+  "B4-39: non-table entries compacted from account.entries")
+check(#corruptDb.chars[CHAR_A].entries == 1 and corruptDb.chars[CHAR_A].entries[1].id == "tl_12",
+  "B4-39: non-table entries compacted from chars[k].entries")
+local hugeDb = { nextId = math.huge, account = { entries = {} }, chars = {} }
+Engine.Ensure(hugeDb)
+check(hugeDb.nextId == 0, "B4-39: +huge nextId resets to 0")
+
+-- B4-38: engine clock fallback returns 0 when time and os are absent
+do
+  local savedTime, savedOs = rawget(_G, "time"), rawget(_G, "os")
+  rawset(_G, "time", nil)
+  rawset(_G, "os", nil)
+  local noClockDb = Engine.NewDB()
+  local r0 = Engine.Add(noClockDb, CHAR_A, { kind = "note", text = "clockless" }, {})
+  rawset(_G, "time", savedTime)
+  rawset(_G, "os", savedOs)
+  check(r0 and r0.entry.addedAt == 0, "B4-38: Engine clock fallback returns 0 without time/os")
+end
+
 local noteRow = add(tdb2, CHAR_A, "just a note", {}, 9705).entry
 local noteEdit, noteEditErr = Engine.SetTarget(tdb2, noteRow.id, 2, {}, 9706)
 check(noteEdit == nil and noteEditErr == "notes have no target", "E13: notes have no target")

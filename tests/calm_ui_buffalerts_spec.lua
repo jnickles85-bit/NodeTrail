@@ -780,6 +780,58 @@ do
   _G.GetSpellBookItemTexture = nil
 end
 
+-- ═══ B4-46: secret weapon/event reads + _pendingHide checks InCombatLockdown directly ═══
+do
+  state.inCombat = false
+  state.encounter = false
+  state.resting = false
+  state.inInstance = false
+  state.dead = false
+  state.taxi = false
+  state.classTok = "SHAMAN"
+  state.spellbook = { { id = 8232, name = "Windfury Weapon", icon = 136114 } }
+  state.auras = { player = {} }
+  C.SetSubEnabled("buffAlerts", true)
+  BA.ScanSpellbook()
+
+  local origGwe = _G.GetWeaponEnchantInfo
+  local origGinv = _G.GetInventoryItemID
+  local origOh = _G.OffhandHasWeapon
+  _G.GetWeaponEnchantInfo = function() return makeSecret("boolean"), 0, 0, 0, makeSecret("boolean") end
+  _G.GetInventoryItemID = function() return makeSecret("number") end
+  _G.OffhandHasWeapon = function() return makeSecret("boolean") end
+  local okW, missW = pcall(BA.ComputeMissing)
+  check(okW and #missW == 0, "B4-46: secret weapon enchant / inventory / offhand reads produce no error or false alert")
+  _G.GetWeaponEnchantInfo = origGwe
+  _G.GetInventoryItemID = origGinv
+  _G.OffhandHasWeapon = origOh
+
+  -- Secret arg1 on UNIT_AURA / UNIT_INVENTORY_CHANGED / UNIT_SPELLCAST_SUCCEEDED does not throw
+  local ev = BA._evFrame
+  check(pcall(ev.scripts.OnEvent, ev, "UNIT_AURA", makeSecret("string")),
+    "B4-46: secret arg1 on UNIT_AURA is screened safely")
+  check(pcall(ev.scripts.OnEvent, ev, "UNIT_INVENTORY_CHANGED", makeSecret("string")),
+    "B4-46: secret arg1 on UNIT_INVENTORY_CHANGED is screened safely")
+  check(pcall(ev.scripts.OnEvent, ev, "UNIT_SPELLCAST_SUCCEEDED", makeSecret("string"), nil, 8232),
+    "B4-46: secret arg1 on UNIT_SPELLCAST_SUCCEEDED is screened safely")
+
+  -- _pendingHide flushes on PLAYER_REGEN_ENABLED when InCombatLockdown()==false even if UnitAffectingCombat()==true
+  local origUac = _G.UnitAffectingCombat
+  local origLock = _G.InCombatLockdown
+  state.inCombat = true
+  BA.Disable()
+  check(BA._pendingHide == true, "B4-46 setup: _pendingHide set by in-combat Disable")
+  _G.InCombatLockdown = function() return false end
+  _G.UnitAffectingCombat = function() return true end
+  ev.scripts.OnEvent(ev, "PLAYER_REGEN_ENABLED")
+  check(BA._pendingHide == false and BA._bar:IsShown() == false,
+    "B4-46: _pendingHide flushes on PLAYER_REGEN_ENABLED when InCombatLockdown is false despite UnitAffectingCombat lag")
+  _G.UnitAffectingCombat = origUac
+  _G.InCombatLockdown = origLock
+  state.inCombat = false
+  C.SetSubEnabled("buffAlerts", false)
+end
+
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_buffalerts_spec: %d failure(s)\n", fails))
   os.exit(1)

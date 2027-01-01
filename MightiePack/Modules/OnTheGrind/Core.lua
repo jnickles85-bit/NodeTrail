@@ -61,8 +61,16 @@ O.BLACKLIST = {
 
 local function now()
   if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
-  if type(time) == "function" then return time() end
-  return os.time()
+  if type(time) == "function" then
+    local ok, value = pcall(time)
+    if ok and type(value) == "number" then return value end
+  end
+  local osTbl = rawget(_G, "os")
+  if type(osTbl) == "table" and type(osTbl.time) == "function" then
+    local ok, value = pcall(osTbl.time)
+    if ok and type(value) == "number" then return value end
+  end
+  return 0
 end
 
 local function say(msg)
@@ -144,7 +152,9 @@ function O.History()
   local h = OnTheGrindDB
   if type(h.dbVersion) ~= "number" then h.dbVersion = 1 end
   if type(h.sessions) ~= "table" then h.sessions = {} end
-  if type(h.nextSessionID) ~= "number" then
+  local nextID = h.nextSessionID
+  if type(nextID) ~= "number" or nextID ~= nextID
+    or nextID == math.huge or nextID == -math.huge or nextID < 1 then
     -- #486 note 6: rebuild past the SURVIVING records' ids, not from the
     -- array length — the history is capped from the front, so #sessions
     -- counts 200 while the survivors may carry ids in the thousands, and
@@ -152,7 +162,7 @@ function O.History()
     local maxID = 0
     for _, record in ipairs(h.sessions) do
       local rid = type(record) == "table" and tonumber(record.id) or nil
-      if rid ~= nil and rid > maxID then
+      if rid ~= nil and rid == rid and rid ~= math.huge and rid ~= -math.huge and rid > maxID then
         maxID = rid
       end
     end
@@ -197,10 +207,17 @@ local function currencyWords(globalName, fallback)
   local tmpl = rawget(_G, globalName)
   if type(tmpl) == "string" and tmpl ~= "" then
     local stripped = tmpl:gsub("%%d", "")
-    local sing, plur = stripped:match("|4([^:;]+):([^;]+);")
-    if sing then
-      addWord(sing)
-      addWord(plur)
+    local hasChoice = false
+    local singExpanded = stripped:gsub("|4([^:;]+):([^;]+);", function(s)
+      hasChoice = true
+      return s
+    end)
+    if hasChoice then
+      local plurExpanded = stripped:gsub("|4([^:;]+):([^;]+);", function(_, p)
+        return p
+      end)
+      addWord(singExpanded)
+      addWord(plurExpanded)
     else
       addWord(stripped)
     end
@@ -569,6 +586,7 @@ end
 
 local function copySession(s)
   return {
+    sessionID = s.sessionID,
     start = s.start,
     mapID = s.mapID,
     zoneName = s.zoneName,
@@ -621,10 +639,11 @@ local function writeCheckpoint(hist, player, cp)
 end
 
 --- Save the running session to OnTheGrindDB. A session with no loot and no
---- value is not saved (LAR's rule). Re-saving the same started session
---- updates its record in place (dedupe by startTime). This is the archive
---- path for an ENDED session: the live checkpoint is cleared with it, so a
---- session is never both live and history.
+--- value is not saved (LAR's rule). Re-saving the same session updates its
+--- record in place (dedupe by stable sessionID so two distinct sessions
+--- started in the same second never collide). This is the archive path for
+--- an ENDED session: the live checkpoint is cleared with it, so a session
+--- is never both live and history.
 function O.SaveSession()
   local s = O.current
   if not s then return nil end
@@ -636,14 +655,17 @@ function O.SaveSession()
   local startTime = s.start or endTime
 
   local existingIndex, existingRecord
-  for i, rec in ipairs(hist.sessions) do
-    if type(rec) == "table" and rec.startTime == startTime then
-      existingIndex, existingRecord = i, rec
-      break
+  if s.sessionID ~= nil then
+    for i, rec in ipairs(hist.sessions) do
+      if type(rec) == "table" and rec.id == s.sessionID then
+        existingIndex, existingRecord = i, rec
+        break
+      end
     end
   end
 
-  local id = existingRecord and existingRecord.id or (hist.nextSessionID or 1)
+  local id = existingRecord and existingRecord.id or (s.sessionID or hist.nextSessionID or 1)
+  s.sessionID = id
   -- Entries are copied, not shared: a later live reprice of the open session
   -- must never rewrite a saved history record's values.
   local lootCopy = copyLoot(loot)
@@ -674,7 +696,9 @@ function O.SaveSession()
     hist.sessions[existingIndex] = record
   else
     hist.sessions[#hist.sessions + 1] = record
-    hist.nextSessionID = id + 1
+    if id + 1 > (hist.nextSessionID or 1) then
+      hist.nextSessionID = id + 1
+    end
     -- M-04d: keep the newest O.MAX_SESSIONS records only; dropping the
     -- oldest never touches nextSessionID, so ids stay monotonic.
     -- #486 note 5: one-pass compaction — the table.remove(sessions, 1)

@@ -228,6 +228,19 @@ check(Trigger.Update(zon, facts({ zone = ZONE2, now = 6001 })) == "none",
   "T11: a zone change while open reports no change")
 check(zon.visible == true, "T11: the window stays open across the zone change")
 
+-- ── B4-43: transient empty zone does not clear dismissedZone ────────────────
+do
+  local tz = Trigger.New()
+  Trigger.Update(tz, facts({ zone = ZONE, now = 7000 }))
+  Trigger.Dismiss(tz, ZONE)
+  check(tz.dismissedZone == ZONE, "B4-43 setup: dismissed in Duskwood")
+  Trigger.Update(tz, facts({ zone = "", resting = false, now = 7001 }))
+  check(tz.zone == ZONE and tz.dismissedZone == ZONE,
+    "B4-43: transient empty zone preserves state.zone and state.dismissedZone")
+  check(Trigger.Update(tz, facts({ zone = "", resting = true, now = 7002 })) == "none",
+    "B4-43: transient empty zone does not bypass dismissedZone latch")
+end
+
 -- ── A state is plain serialisable data ──────────────────────────────────────
 local plain = Trigger.New()
 check(plain.visible == false and plain.lastResting == false, "T.0: New() starts hidden and un-rested")

@@ -452,6 +452,20 @@ check(line:find("entries=1 actionable=0", 1, true) ~= nil,
   "S2: the probe line counts entries and actionable rows (got " .. tostring(line) .. ")")
 check(pkg.TownListProbeLine == T.ProbeLine, "S2: pkg.TownListProbeLine is published for /mp status")
 
+-- ── B4-41: callWindow surfaces errors through pkg.ReportCaughtError ─────────
+do
+  local reported = nil
+  pkg.ReportCaughtError = function(where, err) reported = { where, tostring(err) } end
+  local origRefresh = T.Window.Refresh
+  T.Window.Refresh = function() error("boom-win") end
+  T.Redraw()
+  T.Window.Refresh = origRefresh
+  pkg.ReportCaughtError = nil
+  check(reported ~= nil and reported[1] == "TownList.Window.Refresh"
+    and reported[2]:find("boom-win", 1, true) ~= nil,
+    "B4-41: callWindow reports caught window errors via pkg.ReportCaughtError")
+end
+
 if failed == 0 then
   print("townlist_core_spec: ok (" .. checks .. " checks)")
 else

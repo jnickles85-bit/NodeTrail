@@ -507,6 +507,7 @@ function PL.ProbeQuestLogAPI()
   if type(cfg) == "table" then
     cfg.questProbe = probe
   end
+  PL._dirty = true
   return probe
 end
 
@@ -940,12 +941,13 @@ local function collectAHCandidates(ctx)
             reason = safeStr(row.reason) or "",
           }
         elseif verdict == "UPGRADE" then
-          local bo = (not safeIsSecret(row.buyout) and num(row.buyout) and row.buyout > 0)
+          local buyoutSecret = safeIsSecret(row.buyout)
+          local bo = (not buyoutSecret and num(row.buyout) and row.buyout > 0)
             and row.buyout or nil
           local bid = (not safeIsSecret(row.bid) and num(row.bid) and row.bid > 0 and row.bid)
             or (not safeIsSecret(row.minBid) and num(row.minBid) and row.minBid > 0 and row.minBid)
             or nil
-          local isBidOnly = (row.bidOnly == true) or (bo == nil and bid ~= nil)
+          local isBidOnly = (not buyoutSecret) and ((row.bidOnly == true) or (bo == nil and bid ~= nil))
           local rawPrice = (not safeIsSecret(row.price) and num(row.price) and row.price > 0)
             and row.price or nil
           local priceNum = bo or bid or rawPrice
@@ -1073,6 +1075,9 @@ local function slotFamilyFor(cand)
   end
   if loc == "INVTYPE_TRINKET" or (type(slots) == "table" and (slots[1] == 13 or slots[1] == 14)) then
     return "TRINKET", 2
+  end
+  if loc == "INVTYPE_WEAPON" or (type(slots) == "table" and slots[1] == 16 and slots[2] == 17) then
+    return "WEAPON_1H", 2
   end
   if type(slots) == "table" and num(slots[1]) then
     return "SLOT_" .. tostring(slots[1]), 1
@@ -1513,6 +1518,9 @@ function PL.BuildPlan(opts)
 
   local maxRows = (type(opts) == "table" and num(opts.maxRows) and opts.maxRows > 0)
     and math.floor(opts.maxRows) or 3
+  if not PL._dirty and type(PL._cachedPlan) == "table" and PL._cachedPlanMaxRows == maxRows then
+    return PL._cachedPlan
+  end
   local ctx = PL.BuildEvalContext() or {
     spec = nil, wornLinks = {}, wornIlvlBySlot = {}, radar = nil, focus = nil, truth = nil,
   }
@@ -1672,6 +1680,7 @@ function PL.BuildPlan(opts)
     inCombat = false,
   }
   PL._cachedPlan = plan
+  PL._cachedPlanMaxRows = maxRows
   PL._dirty = false
   return plan
 end

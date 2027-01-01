@@ -1459,9 +1459,21 @@ do
   AU.StartScan()
   check(#ahState.browseQueries == 0,
     "L. StartScan waits when IsThrottledMessageSystemReady() is false")
+  local timeoutBeforeReady = 0
+  for _, t in ipairs(timerQueue) do
+    if t.delay == AU.BROWSE_TIMEOUT_SEC then timeoutBeforeReady = timeoutBeforeReady + 1 end
+  end
+  check(timeoutBeforeReady == 0,
+    "B4-53: BROWSE_TIMEOUT_SEC is NOT scheduled before throttle clears and query fires")
   fireEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
   check(#ahState.browseQueries == 1,
     "L. AUCTION_HOUSE_THROTTLED_SYSTEM_READY resumes SendBrowseQuery")
+  local timeoutAfterReady = 0
+  for _, t in ipairs(timerQueue) do
+    if t.delay == AU.BROWSE_TIMEOUT_SEC then timeoutAfterReady = timeoutAfterReady + 1 end
+  end
+  check(timeoutAfterReady == 1,
+    "B4-53: BROWSE_TIMEOUT_SEC IS scheduled once SendBrowseQuery fires")
 
   -- Capture timers from first scan, cancel/restart, and ensure stale timers & events do nothing
   local savedJudge = ChestAdvisor._judgeQuestReward

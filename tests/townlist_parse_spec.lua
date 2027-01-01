@@ -237,6 +237,20 @@ check(startPos == 3, "Parse.ExtractLink: start position includes the colour code
 check(endPos == 3 + #RAW - 1, "Parse.ExtractLink: end position includes |r")
 check(Parse.ExtractLink("no link here") == nil, "Parse.ExtractLink: nil when there is no link")
 
+-- ── B4-43: Elixir 2 trailing qty, malformed link skip, |cn...: prefix ──────
+local elixir = parse("Elixir 2")
+check(elixir.kind == "oneoff" and elixir.name == "Elixir" and elixir.target == 2,
+  "B4-43: 'Elixir 2' parses as oneoff qty 2")
+local midElixir = parse("Elixir 2 Potion")
+check(midElixir.kind == "note", "B4-43: mid-text 'Elixir 2 Potion' stays a note")
+local malId, malName = Parse.ExtractLink("bad |Hitem:notanid|h[Oops]|h then " .. RAW)
+check(malId == 2589 and malName == "Linen Cloth",
+  "B4-43: ExtractLink skips malformed |Hitem: and finds next valid link")
+local namedColor = "|cnITEM_RARE_COLOR:|Hitem:2589:0:0:0|h[Linen Cloth]|h|r"
+local ncId, ncName, ncLink, ncStart = Parse.ExtractLink("x " .. namedColor .. " y")
+check(ncId == 2589 and ncName == "Linen Cloth" and ncLink == namedColor and ncStart == 3,
+  "B4-43: ExtractLink preserves |cn...: named color prefix")
+
 if failed == 0 then
   print(("townlist_parse_spec: ok (%d checks)"):format(checks))
 else

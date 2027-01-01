@@ -171,6 +171,33 @@ check(profsB.Mining == nil,
   "shape B: a skill line at rank 0 is not a profession the character has")
 check(countKeys(profsB) == 2, "shape B: headers and non-professions are filtered out")
 
+-- ── B4-42: secret slot / name / skill returns screened safely ──────────
+do
+  local realType = rawget(_G, "type")
+  local SECRET_NUM = setmetatable({}, { __tostring = function() return "secret-num" end })
+  local SECRET_STR = setmetatable({}, { __tostring = function() return "secret-str" end })
+  local proxies = { [SECRET_NUM] = "number", [SECRET_STR] = "string" }
+  rawset(_G, "issecretvalue", function(v) return proxies[v] ~= nil end)
+  rawset(_G, "type", function(v)
+    local k = proxies[v]
+    if k ~= nil then return k end
+    return realType(v)
+  end)
+  GetNumSkillLines, GetSkillLineInfo = nil, nil
+  GetProfessions = function() return SECRET_NUM, 3, 4, 5, nil, nil, nil end
+  GetProfessionInfo = function(slot)
+    if slot == 3 then return SECRET_STR, 0, 100, 300 end
+    if slot == 4 then return "Herbalism", 0, SECRET_NUM, 300 end
+    if slot == 5 then return "Mining", 0, 75, 300 end
+    return nil
+  end
+  local okSec, profsSec = pcall(FG.ReadProfessions)
+  rawset(_G, "type", realType)
+  rawset(_G, "issecretvalue", nil)
+  check(okSec and profsSec.Mining == 75 and profsSec.Herbalism == 0 and countKeys(profsSec) == 2,
+    "B4-42: secret slot/name/skill returns in readModernProfessions are screened safely")
+end
+
 if failed == 0 then
   print("forager_profession_read_spec: ok")
 else

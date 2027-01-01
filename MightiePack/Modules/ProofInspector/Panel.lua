@@ -100,6 +100,16 @@ local function safeStr(v)
   return not safeIsSecret(v) and type(v) == "string" and v ~= ""
 end
 
+local function inCombat()
+  if type(pkg) == "table" and type(pkg.InCombat) == "function" then return pkg.InCombat() end
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) == "function" then
+    local ok, v = pcall(fn)
+    if not ok or v then return true end
+  end
+  return false
+end
+
 local function call(obj, name, ...)
   local f = type(obj) == "table" and obj[name]
   if type(f) ~= "function" then return false end
@@ -661,7 +671,9 @@ local function ensureFrame()
     call(headerBar, "EnableMouse", true)
     call(headerBar, "RegisterForDrag", "LeftButton")
     call(headerBar, "SetScript", "OnDragStart", function()
-      call(frame, "StartMoving")
+      if not inCombat() then
+        call(frame, "StartMoving")
+      end
     end)
     call(headerBar, "SetScript", "OnDragStop", function()
       call(frame, "StopMovingOrSizing")

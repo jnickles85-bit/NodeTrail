@@ -537,15 +537,15 @@ local function scheduleRefresh(delay, clearOff)
   local myGen = refreshGen
   local ct = rawget(_G, "C_Timer")
   if type(ct) == "table" and type(ct.After) == "function" then
-    pcall(ct.After, delay or 0.05, function()
+    local ok = pcall(ct.After, delay or 0.05, function()
       if myGen ~= refreshGen then return end
       if clearOff then clearOffSpecCache() end
       LR.Refresh()
     end)
-  else
-    if clearOff then clearOffSpecCache() end
-    LR.Refresh()
+    if ok then return end
   end
+  if clearOff then clearOffSpecCache() end
+  LR.Refresh()
 end
 
 --- Hook GroupLootFrame1..N with HookScript (never SetScript). Safe to

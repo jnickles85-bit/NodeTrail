@@ -604,7 +604,8 @@ local function scanClassicTradeSkill()
             end
           end
 
-          local key = "item:" .. tostring(math.floor(outItemID))
+          local skillName = (safeStr(rawName) or name):lower():gsub("%s+", " ")
+          local key = ("item:%d:%s"):format(math.floor(outItemID), skillName)
           storeRecipe(recipes, key, {
             recipeID = nil,
             itemID = math.floor(outItemID),
@@ -750,7 +751,7 @@ end
 
 local BAR_TO_ORE = {
   ["Copper Bar"]            = "Copper Ore",
-  ["Bronze Bar"]            = "Copper Ore",
+  ["Bronze Bar"]            = { "Copper Ore", "Tin Ore" },
   ["Tin Bar"]               = "Tin Ore",
   ["Silver Bar"]            = "Silver Ore",
   ["Iron Bar"]              = "Iron Ore",
@@ -775,11 +776,18 @@ function CR.FindForagerMaterial(missing)
       if okDirect and type(ansDirect) == "table" and not safeIsSecret(ansDirect) then
         return matName
       end
-      local oreName = BAR_TO_ORE[matName]
-      if oreName then
-        local okOre, ansOre = pcall(fg.Answer, oreName)
+      local oreEntry = BAR_TO_ORE[matName]
+      if type(oreEntry) == "string" then
+        local okOre, ansOre = pcall(fg.Answer, oreEntry)
         if okOre and type(ansOre) == "table" and not safeIsSecret(ansOre) then
-          return oreName
+          return oreEntry
+        end
+      elseif type(oreEntry) == "table" then
+        for _, oreName in ipairs(oreEntry) do
+          local okOre, ansOre = pcall(fg.Answer, oreName)
+          if okOre and type(ansOre) == "table" and not safeIsSecret(ansOre) then
+            return oreName
+          end
         end
       end
     end
@@ -901,6 +909,14 @@ if type(pkg.Planner) == "table" and type(pkg.Planner.RegisterRoute) == "function
 end
 
 if type(pkg.WatchEvents) == "function" then
+  local listUpdatePending = false
+  local function runProfessionScan()
+    if inCombat() then return end
+    local count = CR.ScanOpenProfession()
+    if num(count) and count > 0 and type(pkg.Planner) == "table" then
+      pkg.Planner._dirty = true
+    end
+  end
   pkg.WatchEvents({
     events = {
       "TRADE_SKILL_SHOW",
@@ -909,12 +925,22 @@ if type(pkg.WatchEvents) == "function" then
     },
     onBoot = function(boot) CR._bootFrame = boot end,
     onArmed = function(evf) CR._eventFrame = evf end,
-    onEvent = function()
+    onEvent = function(_, ev)
       if inCombat() then return end
-      local count = CR.ScanOpenProfession()
-      if num(count) and count > 0 and type(pkg.Planner) == "table" then
-        pkg.Planner._dirty = true
+      if ev == "TRADE_SKILL_LIST_UPDATE" then
+        if listUpdatePending then return end
+        local ct = rawget(_G, "C_Timer")
+        if type(ct) == "table" and type(ct.After) == "function" then
+          listUpdatePending = true
+          local ok = pcall(ct.After, 0.2, function()
+            listUpdatePending = false
+            runProfessionScan()
+          end)
+          if ok then return end
+          listUpdatePending = false
+        end
       end
+      runProfessionScan()
     end,
   })
 end
