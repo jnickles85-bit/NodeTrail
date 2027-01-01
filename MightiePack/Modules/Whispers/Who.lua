@@ -320,16 +320,49 @@ local function cleanText(value)
 end
 
 -- ChatFrame filter API (nil-guarded: the harness may lack it).
+-- Prefer ChatFrameUtil over legacy ChatFrame_* globals and invoke via
+-- securecall (matching Filters.lua).
+local function secureCallBlizzard(fn, ...)
+  local securecall = rawget(_G, "securecall")
+  if type(securecall) == "function" then
+    return securecall(fn, ...)
+  end
+  return fn(...)
+end
+
 local function chatFilterApi(kind)
-  local fn = rawget(_G, "ChatFrame_" .. kind .. "MessageEventFilter")
+  local method = kind .. "MessageEventFilter"
+  local util = rawget(_G, "ChatFrameUtil")
+  if type(util) == "table" and type(util[method]) == "function" then
+    return util[method]
+  end
+  local fn = rawget(_G, "ChatFrame_" .. method)
   if type(fn) == "function" then
     return fn
   end
-  local util = rawget(_G, "ChatFrameUtil")
-  if type(util) == "table" and type(util[kind .. "MessageEventFilter"]) == "function" then
-    return util[kind .. "MessageEventFilter"]
-  end
   return nil
+end
+
+local function setOnUpdate(rt, active)
+  local frame = type(rt) == "table" and rt.whoFrame or nil
+  if type(frame) ~= "table" or type(frame.SetScript) ~= "function" then
+    return
+  end
+  if active then
+    if rt.whoOnUpdateActive == true then
+      return
+    end
+    rt.whoOnUpdateActive = true
+    pcall(frame.SetScript, frame, "OnUpdate", function()
+      pcall(Who.Tick, rt)
+    end)
+  else
+    if rt.whoOnUpdateActive ~= true then
+      return
+    end
+    rt.whoOnUpdateActive = nil
+    pcall(frame.SetScript, frame, "OnUpdate", nil)
+  end
 end
 
 -- Register the pending query's CHAT_MSG_SYSTEM filter. Returns whether a
@@ -339,6 +372,7 @@ function Who.AddChatFilter(rt)
     return false
   end
   if type(rt.whoChatFilterFn) == "function" then
+    setOnUpdate(rt, true)
     return true
   end
   local add = chatFilterApi("Add")
@@ -351,11 +385,12 @@ function Who.AddChatFilter(rt)
     end
     return Who.HandleChatSystemLine(rt, ...)
   end
-  local ok = pcall(add, "CHAT_MSG_SYSTEM", fn)
+  local ok = pcall(secureCallBlizzard, add, "CHAT_MSG_SYSTEM", fn)
   if not ok then
     return false
   end
   rt.whoChatFilterFn = fn
+  setOnUpdate(rt, true)
   return true
 end
 
@@ -370,7 +405,7 @@ function Who.RemoveChatFilter(rt)
   if remove == nil then
     return false
   end
-  pcall(remove, "CHAT_MSG_SYSTEM", fn)
+  pcall(secureCallBlizzard, remove, "CHAT_MSG_SYSTEM", fn)
   return true
 end
 
@@ -584,6 +619,7 @@ end
 local function completeChatAnswer(rt)
   local changed = finishChatQuery(rt)
   rt.whoChatDrained = true
+  setOnUpdate(rt, true)
   scheduleWhoRefresh(rt, changed)
   return true
 end
@@ -794,19 +830,25 @@ function Who.MaybeLookup(rt, key)
   if Who.IsBlocked(rt) then
     return false
   end
+  local prevAsked = rt.whoAsked[nameKey]
+  local prevLastSentAt = rt.whoLastSentAt
   rememberAsked(rt, nameKey, now)
   rt.whoLastSentAt = now
   rt.whoChatDrained = nil
   rt.whoInFlight = nameKey
   rt.whoInFlightAt = now
+  setOnUpdate(rt, true)
   local sent = sendWhoQuery(rt, name)
   if not sent then
+    rt.whoAsked[nameKey] = prevAsked
+    rt.whoLastSentAt = prevLastSentAt
     rt.whoInFlight = nil
     rt.whoInFlightAt = nil
     rt.whoInFlightBase = nil
     rt.whoResultSeen = nil
     rt.whoFound = nil
     Who.RemoveChatFilter(rt)
+    setOnUpdate(rt, false)
     return false
   end
   return true
@@ -1139,7 +1181,7 @@ function Who.HandleWhoListUpdate(rt)
       if type(rt.whoFound) ~= "table" then rt.whoFound = {} end
       rt.whoFound[pendingKey] = true
     end
-    if type(rt.store) == "table" then
+    if (pendingFound or not filterRegistered) and type(rt.store) == "table" then
       Store.ForEachConversation(rt.store, function(key, conversation)
         if type(conversation) == "table" and (conversation.channel or "WOW") == "WOW"
           and Who.NameKey(conversationName(conversation)) == pendingKey then
@@ -1158,6 +1200,9 @@ function Who.HandleWhoListUpdate(rt)
       rt.whoInFlightBase = nil
       rt.whoResultSeen = nil
       rt.whoFound = nil
+      if rt.whoChatDrained ~= true then
+        setOnUpdate(rt, false)
+      end
     end
   end
   return changed
@@ -1197,7 +1242,13 @@ function Who.Tick(rt)
     rt.whoFound = nil
     -- M-02: a query that never answered still drops its chat filter.
     Who.RemoveChatFilter(rt)
+    if rt.whoChatDrained ~= true then
+      setOnUpdate(rt, false)
+    end
     return true
+  end
+  if rt.whoInFlight == nil and rt.whoChatDrained ~= true then
+    setOnUpdate(rt, false)
   end
   return false
 end
@@ -1260,15 +1311,15 @@ function Who.CreateEventFrame(rt)
     pcall(frame.SetScript, frame, "OnEvent", function(_, event, ...)
       pcall(Who.HandleEvent, rt, event, ...)
     end)
-    -- N4: the pending-query timeout must not depend on the Whispers window
-    -- being shown (its OnUpdate only runs while visible). This module's own
-    -- event frame is always shown, so tick here as well: a query started
-    -- with the window closed still expires and drops its chat filter.
-    pcall(frame.SetScript, frame, "OnUpdate", function()
-      pcall(Who.Tick, rt)
-    end)
   end
   rt.whoFrame = frame
+  rt.whoOnUpdateActive = nil
+  -- N4: the pending-query timeout must not depend on the Whispers window
+  -- being shown. Install OnUpdate only while a query is in flight or a
+  -- post-answer drain is pending; Who.Tick clears it once idle.
+  if rt.whoInFlight ~= nil or rt.whoChatDrained == true then
+    setOnUpdate(rt, true)
+  end
   return frame
 end
 

@@ -121,11 +121,12 @@ function M.friendList(state)
         if type(row.zone) == "string" and row.zone ~= "" then
           zone = " - " .. row.zone
         end
-        emit(("[%s]: Level %s %s %s%s%s"):format(
-          tostring(row.fullName or row.name or "?"), tostring(row.level or 0),
+        local name = tostring(row.fullName or row.name or "?")
+        emit(("|Hplayer:%s|h[%s]|h: Level %s %s %s%s%s"):format(
+          name, name, tostring(row.level or 0),
           tostring(row.race or "?"), tostring(row.class or "?"), guild, zone))
       end
-      emit(tostring(#rows) .. (#rows == 1 and " player total" or " players total"))
+      emit(("%d |4player:players; total"):format(#rows))
     end
     return true
   end

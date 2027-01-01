@@ -480,6 +480,32 @@ do
   check(Moderation.MatchKeyword("selling newrule now", Moderation.Keywords(rtK2)) == "newrule",
     "m-03. a keyword added via SetKeywords blocks immediately")
   Moderation.SanitizeKeywords = origSanitize
+
+  -- B4-63: pre-lowered cache avoids per-match string.lower on cached keywords,
+  -- while raw arrays passed directly still match case-insensitively.
+  local origLower = string.lower
+  local lowerCalls = 0
+  string.lower = function(s)
+    lowerCalls = lowerCalls + 1
+    return origLower(s)
+  end
+  local cached = Moderation.Keywords(rtK2)
+  lowerCalls = 0
+  local hit = Moderation.MatchKeyword("NEWRULE offer", cached)
+  string.lower = origLower
+  check(hit == "newrule", "B4-63. cached keyword matches case-insensitively")
+  check(lowerCalls == 1, "B4-63. MatchKeyword only lowered the message text, not cached keywords (calls = " .. lowerCalls .. ")")
+  check(Moderation.MatchKeyword("hello WORLD", { "World" }) == "World",
+    "B4-63. MatchKeyword still handles raw uncached keyword arrays")
+
+  -- B4-60c: pruneBucket is per-rt so one runtime pruning does not suppress another.
+  local rtP1 = makeRt({ clock = 1000 })
+  local rtP2 = makeRt({ clock = 1000 })
+  rtP1.accountState.blocks = { ["WOW::mira"] = { expiresAt = 900 } }
+  rtP2.accountState.blocks = { ["WOW::orin"] = { expiresAt = 900 } }
+  check(Moderation.PruneBlocks(rtP1) == true, "B4-60c. first runtime prunes expired block")
+  check(Moderation.PruneBlocks(rtP2) == true, "B4-60c. second runtime in same bucket still prunes its own expired block")
+  check(Moderation.PruneBlocks(rtP1) == false, "B4-60c. same runtime stays throttled inside bucket")
 end
 
 -- ── B6: the contact menu's block rows ───────────────────────────────────────

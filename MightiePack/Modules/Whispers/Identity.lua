@@ -583,6 +583,9 @@ function Identity.GroupKey(family, token)
   if type(family) ~= "string" or family == "" then
     return nil
   end
+  if token == nil then
+    return nil
+  end
   local tokenText = type(token) == "string" and token or tostring(token)
   if tokenText == "" then
     return nil

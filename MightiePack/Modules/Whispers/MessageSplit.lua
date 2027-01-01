@@ -187,6 +187,7 @@ function MessageSplit.HasOversizePart(parts, partBytes)
   if type(parts) ~= "table" then
     return false
   end
+  partBytes = tonumber(partBytes) or 255
   for _, part in ipairs(parts) do
     if type(part) ~= "table" or type(part.text) ~= "string" or #part.text > partBytes then
       return true

@@ -310,11 +310,11 @@ end
 -- fields answer the same question for a player — how long a whisper is
 -- kept). "forever" is the module's own FOREVER_SECONDS.
 local function retentionSeconds(days)
-  if days == "forever" or days == math.huge then
+  if days == "forever" then
     return (W.Retention and W.Retention.FOREVER_SECONDS) or (100 * 365 * W.DAY_SECONDS)
   end
   days = tonumber(days)
-  if days == nil or days <= 0 then
+  if days == nil or days ~= days or days == math.huge or days == -math.huge or days <= 0 then
     return nil
   end
   return math.floor(days * W.DAY_SECONDS + 0.5)
@@ -390,10 +390,20 @@ end
 -- W.Enable down with it, so the whole module never enabled.
 local function defaultNow()
   if type(pkg.ClockNow) == "function" then return pkg.ClockNow() end
-  if type(_G.time) == "function" then
-    return _G.time()
+  local clock = rawget(_G, "time")
+  if type(clock) == "function" then
+    local ok, value = pcall(clock)
+    if ok and type(value) == "number" then
+      return value
+    end
   end
-  return os.time()
+  if type(os) == "table" and type(os.time) == "function" then
+    local ok, value = pcall(os.time)
+    if ok and type(value) == "number" then
+      return value
+    end
+  end
+  return 0
 end
 
 local function runtimeNow(rt)
@@ -1519,7 +1529,8 @@ function W.Slash(msg)
       W.SetHideFromDefaultChat(rt, arg == "on")
       pkg.Print("hide from default chat: " .. (arg == "on" and "on" or "off"))
     else
-      local state = rt.accountState.settings.hideFromDefaultChat == true and "on" or "off"
+      local settings = W.ActiveSettings(rt)
+      local state = type(settings) == "table" and settings.hideFromDefaultChat == true and "on" or "off"
       pkg.Print("/mpw hide <on|off> — hide whispers from the default chat (currently " .. state .. ")")
     end
     return

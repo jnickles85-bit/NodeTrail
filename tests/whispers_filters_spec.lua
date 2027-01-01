@@ -222,6 +222,46 @@ check(printedComm, "the help lists the /mpw comm diagnostic")
 Filters.Unregister()
 W.runtime = nil
 
+-- ── B4-60d: IsAvailable requires Add AND Remove; Unregister checks Remove ───
+do
+  local savedUtil = _G.ChatFrameUtil
+  local savedLegacyAdd = _G.ChatFrame_AddMessageEventFilter
+  local savedLegacyRemove = _G.ChatFrame_RemoveMessageEventFilter
+  _G.ChatFrame_AddMessageEventFilter = nil
+  _G.ChatFrame_RemoveMessageEventFilter = nil
+
+  _G.ChatFrameUtil = { AddMessageEventFilter = function() end }
+  check(Filters.IsAvailable() == false,
+    "B4-60d: IsAvailable is false when RemoveMessageEventFilter is missing")
+
+  _G.ChatFrameUtil = { RemoveMessageEventFilter = function() end }
+  check(Filters.IsAvailable() == false,
+    "B4-60d: IsAvailable is false when AddMessageEventFilter is missing")
+
+  _G.ChatFrameUtil = {
+    AddMessageEventFilter = function() end,
+    RemoveMessageEventFilter = function() end,
+  }
+  check(Filters.IsAvailable() == true,
+    "B4-60d: IsAvailable is true when both Add and Remove exist")
+
+  check(Filters.Register() == true and Filters.AreRegistered() == true,
+    "B4-60d: Register succeeds with both APIs")
+  _G.ChatFrameUtil = { AddMessageEventFilter = function() end }
+  check(Filters.Unregister() == false and Filters.AreRegistered() == true,
+    "B4-60d: Unregister returns false and stays registered when Remove fails")
+  _G.ChatFrameUtil = {
+    AddMessageEventFilter = function() end,
+    RemoveMessageEventFilter = function() end,
+  }
+  check(Filters.Unregister() == true and Filters.AreRegistered() == false,
+    "B4-60d: Unregister clears registered once Remove succeeds")
+
+  _G.ChatFrameUtil = savedUtil
+  _G.ChatFrame_AddMessageEventFilter = savedLegacyAdd
+  _G.ChatFrame_RemoveMessageEventFilter = savedLegacyRemove
+end
+
 if failed == 0 then
   print(("whispers_filters_spec: ok (%d checks)"):format(checks))
 else

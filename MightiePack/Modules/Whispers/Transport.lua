@@ -204,7 +204,7 @@ function Transport.SendBattleNetWhisper(api, bnetAccountID, text)
   if not ok then
     return false
   end
-  if result == false then
+  if result == false or (type(result) == "number" and result ~= 0) then
     return false
   end
   return true
@@ -223,8 +223,11 @@ local function resolveGetNumFriends(bnetApi)
 end
 
 local function numFriends(bnetApi)
+  if type(bnetApi) ~= "table" or type(bnetApi.GetFriendAccountInfo) ~= "function" then
+    return nil
+  end
   local getNumFriends = resolveGetNumFriends(bnetApi)
-  if type(getNumFriends) ~= "function" or type(bnetApi.GetFriendAccountInfo) ~= "function" then
+  if type(getNumFriends) ~= "function" then
     return nil
   end
   local ok, count = pcall(getNumFriends)
@@ -243,8 +246,9 @@ function Transport.ScanFriendList(bnetApi)
   end
   for index = 1, count do
     local ok, info = pcall(bnetApi.GetFriendAccountInfo, index)
-    if ok and type(info) == "table" and type(info.battleTag) == "string" then
-      byBattleTag[info.battleTag] = {
+    local battleTag = ok and type(info) == "table" and Transport.ResolvedBattleTag(info) or nil
+    if battleTag ~= nil then
+      byBattleTag[battleTag] = {
         bnetAccountID = Transport.SanitizeAccountID(info.bnetAccountID),
         friendIndex = index,
         accountInfo = info,
@@ -339,8 +343,8 @@ function Transport.ResolveFriendByBattleTag(bnetApi, battleTag, guid)
   if count ~= nil then
     for index = 1, count do
       local ok, info = pcall(bnetApi.GetFriendAccountInfo, index)
-      if ok and type(info) == "table" and type(info.battleTag) == "string"
-        and tagsEqual(info.battleTag, battleTag) then
+      local infoTag = ok and type(info) == "table" and Transport.ResolvedBattleTag(info) or nil
+      if infoTag ~= nil and tagsEqual(infoTag, battleTag) then
         accountInfo = info
         break
       end
@@ -351,7 +355,8 @@ function Transport.ResolveFriendByBattleTag(bnetApi, battleTag, guid)
   end
   if guid ~= nil and type(bnetApi.GetAccountInfoByGUID) == "function" then
     local ok2, info = pcall(bnetApi.GetAccountInfoByGUID, guid)
-    if ok2 and type(info) == "table" and info.battleTag ~= nil and tagsEqual(info.battleTag, battleTag) then
+    local infoTag = ok2 and type(info) == "table" and Transport.ResolvedBattleTag(info) or nil
+    if infoTag ~= nil and tagsEqual(infoTag, battleTag) then
       local gameInfo = info.gameAccountInfo
       if info.isOnline == true or (type(gameInfo) == "table" and (gameInfo.isOnline or gameInfo.characterName)) then
         return info

@@ -817,10 +817,10 @@ do
     guild = "Guild", zone = "Mulgore" } }
   state.deliverSystem = function(line) emitted[#emitted + 1] = line end
   h.fl.SendWho('n-"Zed"')
-  check(emitted[1] == "[Zed Zedson]: Level 20 Tauren Hunter <Guild> - Mulgore",
-    "P8. SendWho emits the probe-format guilded line (got " .. tostring(emitted[1]) .. ")")
-  check(emitted[2] == "1 player total",
-    "P8. SendWho emits the '1 player total' line (got " .. tostring(emitted[2]) .. ")")
+  check(emitted[1] == "|Hplayer:Zed Zedson|h[Zed Zedson]|h: Level 20 Tauren Hunter <Guild> - Mulgore",
+    "P8. SendWho emits the 1.60.1 raw guilded line (got " .. tostring(emitted[1]) .. ")")
+  check(emitted[2] == "1 |4player:players; total",
+    "P8. SendWho emits the '1 |4player:players; total' raw line (got " .. tostring(emitted[2]) .. ")")
 
   emitted = {}
   state.who = {
@@ -828,14 +828,107 @@ do
     { fullName = "Cid Dee", level = 2, race = "Undead", class = "Mage", zone = "Tirisfal Glades" },
   }
   h.fl.SendWho('n-"Ann"')
-  check(emitted[1] == "[Ann Lee]: Level 1 Orc Warrior - Durotar",
-    "P8. SendWho emits a guildless line (got " .. tostring(emitted[1]) .. ")")
-  check(emitted[2] == "[Cid Dee]: Level 2 Undead Mage - Tirisfal Glades",
-    "P8. SendWho emits the second result line (got " .. tostring(emitted[2]) .. ")")
-  check(emitted[3] == "2 players total",
-    "P8. SendWho emits the '2 players total' line (got " .. tostring(emitted[3]) .. ")")
+  check(emitted[1] == "|Hplayer:Ann Lee|h[Ann Lee]|h: Level 1 Orc Warrior - Durotar",
+    "P8. SendWho emits a raw guildless line (got " .. tostring(emitted[1]) .. ")")
+  check(emitted[2] == "|Hplayer:Cid Dee|h[Cid Dee]|h: Level 2 Undead Mage - Tirisfal Glades",
+    "P8. SendWho emits the second raw result line (got " .. tostring(emitted[2]) .. ")")
+  check(emitted[3] == "2 |4player:players; total",
+    "P8. SendWho emits the '2 |4player:players; total' raw line (got " .. tostring(emitted[3]) .. ")")
   state.deliverSystem = deliver
   state.who = {}
+end
+
+-- ── B4-54: no false "offline" while filterRegistered == true ────────────────
+do
+  local rt, key = fresh()
+  local conv = rt.store.conversations[key]
+  check(Who.MaybeLookup(rt, key) == true, "B4-54. MaybeLookup starts a query")
+  check(type(rt.whoChatFilterFn) == "function", "B4-54. chat filter is registered")
+  -- WHO_LIST_UPDATE fires empty BEFORE the chat result line arrives.
+  state.who = {}
+  state.whoCount = 0
+  Who.HandleEvent(rt, "WHO_LIST_UPDATE")
+  check(rt.presence[key] == nil,
+    "B4-54. empty WHO_LIST_UPDATE with filter registered does not record false offline")
+  check(rt.whoInFlight ~= nil, "B4-54. query stays in flight awaiting chat line")
+  -- Positive pendingFound STILL observes online immediately.
+  state.who = { { fullName = conv.displayName, level = 30, race = "Human", class = "Mage", zone = "Elwynn" } }
+  state.whoCount = 1
+  Who.HandleEvent(rt, "WHO_LIST_UPDATE")
+  check(rt.presence[key] ~= nil and rt.presence[key].online == true,
+    "B4-54. positive pendingFound still observes online while filter is registered")
+  state.who = {}
+  state.whoCount = nil
+end
+
+-- ── B4-55: rollback whoAsked and whoLastSentAt when sendWhoQuery fails ──────
+do
+  local rt, key = fresh()
+  local nameKey = Who.NameKey(rt.store.conversations[key].displayName)
+  rt.whoAsked = { [nameKey] = 100 }
+  rt.whoLastSentAt = 200
+  local savedSendWho = h.fl.SendWho
+  h.fl.SendWho = function() return false end
+  local okSend = Who.MaybeLookup(rt, key)
+  h.fl.SendWho = savedSendWho
+  check(okSend == false, "B4-55. MaybeLookup returns false when SendWho fails")
+  check(rt.whoAsked[nameKey] == 100,
+    "B4-55. whoAsked[nameKey] rolls back on SendWho failure (got " .. tostring(rt.whoAsked[nameKey]) .. ")")
+  check(rt.whoLastSentAt == 200,
+    "B4-55. whoLastSentAt rolls back on SendWho failure (got " .. tostring(rt.whoLastSentAt) .. ")")
+  check(rt.whoInFlight == nil, "B4-55. whoInFlight cleared on SendWho failure")
+end
+
+-- ── B4-63: dynamic OnUpdate + ChatFrameUtil via securecall ──────────────────
+do
+  local rt, key = fresh()
+  local savedCreateFrame = _G.CreateFrame
+  _G.CreateFrame = function()
+    local frame = { scripts = {}, registered = {} }
+    function frame:RegisterEvent(event) self.registered[event] = true end
+    function frame:SetScript(name, fn) self.scripts[name] = fn end
+    function frame:GetScript(name) return self.scripts[name] end
+    return frame
+  end
+  local frame = Who.CreateEventFrame(rt)
+  _G.CreateFrame = savedCreateFrame
+  check(frame:GetScript("OnUpdate") == nil,
+    "B4-63. CreateEventFrame leaves OnUpdate nil when idle")
+
+  check(Who.MaybeLookup(rt, key) == true, "B4-63. MaybeLookup arms query")
+  check(type(frame:GetScript("OnUpdate")) == "function",
+    "B4-63. MaybeLookup installs OnUpdate while query is in flight")
+  rt.now = function() return 1000000 + Who.WINDOW_SECONDS + 1 end
+  Who.Tick(rt)
+  check(frame:GetScript("OnUpdate") == nil,
+    "B4-63. Who.Tick clears OnUpdate once idle")
+
+  -- Prefer ChatFrameUtil over legacy ChatFrame_* and invoke via securecall.
+  local savedUtil = _G.ChatFrameUtil
+  local savedSecure = _G.securecall
+  local utilAdd, utilRemove, legacyCalled, secureUsed = 0, 0, 0, 0
+  _G.securecall = function(fn, ...)
+    secureUsed = secureUsed + 1
+    return fn(...)
+  end
+  _G.ChatFrameUtil = {
+    AddMessageEventFilter = function() utilAdd = utilAdd + 1 end,
+    RemoveMessageEventFilter = function() utilRemove = utilRemove + 1 end,
+  }
+  local savedLegacyAdd = _G.ChatFrame_AddMessageEventFilter
+  local savedLegacyRemove = _G.ChatFrame_RemoveMessageEventFilter
+  _G.ChatFrame_AddMessageEventFilter = function() legacyCalled = legacyCalled + 1 end
+  _G.ChatFrame_RemoveMessageEventFilter = function() legacyCalled = legacyCalled + 1 end
+  rt.whoInFlight = "zed"
+  check(Who.AddChatFilter(rt) == true, "B4-63. AddChatFilter succeeds via ChatFrameUtil")
+  check(Who.RemoveChatFilter(rt) == true, "B4-63. RemoveChatFilter succeeds via ChatFrameUtil")
+  check(utilAdd == 1 and utilRemove == 1 and legacyCalled == 0,
+    "B4-63. ChatFrameUtil is preferred over legacy ChatFrame_* globals")
+  check(secureUsed == 2, "B4-63. both Add and Remove went through securecall (got " .. secureUsed .. ")")
+  _G.ChatFrameUtil = savedUtil
+  _G.securecall = savedSecure
+  _G.ChatFrame_AddMessageEventFilter = savedLegacyAdd
+  _G.ChatFrame_RemoveMessageEventFilter = savedLegacyRemove
 end
 
 h.restore()

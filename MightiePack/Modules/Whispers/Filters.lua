@@ -64,6 +64,7 @@ end
 
 function Filters.IsAvailable()
   return resolveFilterFn("AddMessageEventFilter", "ChatFrame_AddMessageEventFilter") ~= nil
+    and resolveFilterFn("RemoveMessageEventFilter", "ChatFrame_RemoveMessageEventFilter") ~= nil
 end
 
 function Filters.Add(eventName, fn)
@@ -123,13 +124,16 @@ local function unregisterAll()
   if not registered then
     return false
   end
-  -- Unregister is idempotent: every Remove is attempted even if one is a
-  -- no-op on this client.
+  local allRemoved = true
   for _, eventName in ipairs(Filters.EVENTS) do
-    Filters.Remove(eventName, chatFilter)
+    if not Filters.Remove(eventName, chatFilter) then
+      allRemoved = false
+    end
   end
-  registered = false
-  return true
+  if allRemoved then
+    registered = false
+  end
+  return allRemoved
 end
 Filters.Register = registerAll
 Filters.Unregister = unregisterAll

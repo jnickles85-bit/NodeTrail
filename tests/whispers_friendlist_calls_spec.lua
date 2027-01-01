@@ -169,6 +169,33 @@ for _, name in ipairs({ "Actions.lua", "Who.lua", "Core.lua", "Window.lua" }) do
     "F6. " .. name .. " never passes the table to a friend-list method")
 end
 
+-- ── B4-64: combat lockdown fail-closed guards on Actions ────────────────────
+do
+  local savedCombat = _G.InCombatLockdown
+  local savedInviteUnit = _G.InviteUnit
+  local savedGuildInvite = _G.GuildInvite
+  local calls = 0
+  _G.InviteUnit = function() calls = calls + 1; return true end
+  _G.GuildInvite = function() calls = calls + 1; return true end
+
+  _G.InCombatLockdown = function() return true end
+  check(Actions.InviteToParty(rt, daveContact) == false, "B4-64. InviteToParty refuses in combat")
+  check(Actions.InviteToGuild(rt, daveContact) == false, "B4-64. InviteToGuild refuses in combat")
+  check(Actions.AddFriend(rt, daveContact) == false, "B4-64. AddFriend refuses in combat")
+  check(Actions.SetIgnored(rt, bobContact, true) == false, "B4-64. SetIgnored refuses in combat")
+  check(calls == 0, "B4-64. no protected client action fired in combat")
+
+  _G.InCombatLockdown = function() error("lockdown boom") end
+  check(Actions.InviteToParty(rt, daveContact) == false, "B4-64. InviteToParty fails closed when InCombatLockdown throws")
+  check(Actions.InviteToGuild(rt, daveContact) == false, "B4-64. InviteToGuild fails closed when InCombatLockdown throws")
+  check(Actions.AddFriend(rt, daveContact) == false, "B4-64. AddFriend fails closed when InCombatLockdown throws")
+  check(Actions.SetIgnored(rt, bobContact, true) == false, "B4-64. SetIgnored fails closed when InCombatLockdown throws")
+
+  _G.InCombatLockdown = savedCombat
+  _G.InviteUnit = savedInviteUnit
+  _G.GuildInvite = savedGuildInvite
+end
+
 h.restore()
 if failed == 0 then
   print("whispers_friendlist_calls_spec: ok (" .. checks .. " checks)")

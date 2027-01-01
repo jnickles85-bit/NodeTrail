@@ -561,6 +561,35 @@ local wsConv = Ingest.HandlePayload(rtEmptyText, "CHAT_MSG_WHISPER", { text = " 
 check(wsConv ~= nil and wsConv.messages[#wsConv.messages].text == "   ",
   "W-08: whitespace-only text is not dropped (the rule is no text at all)")
 
+-- ── B4-61 (leg 4): secret playerGuid scrubbed before ResolvePlayerInfo ──────
+do
+  local savedSecret = _G.issecretvalue
+  local secretGuid = { __secret = true }
+  _G.issecretvalue = function(v) return v == secretGuid end
+  local seenGuids = {}
+  local rtSec = H.NewRuntime(W, {
+    bnetApi = {
+      GetAccountInfoByID = function(id)
+        return {
+          bnetAccountID = id,
+          battleTag = "Mira#4321",
+          gameAccountInfo = { gameAccountID = 900, playerGuid = secretGuid, characterName = "Mira" },
+        }
+      end,
+    },
+    playerInfoByGUID = function(guid)
+      seenGuids[#seenGuids + 1] = guid
+      return nil
+    end,
+  })
+  local built = Ingest.BuildPayload(rtSec, "CHAT_MSG_BN_WHISPER",
+    "hi", "Mira", "Common", nil, nil, nil, 0, 0, "", 0, 301, "Player-1-99", 42)
+  _G.issecretvalue = savedSecret
+  check(built.guid == nil, "B4-61 leg 4: secret playerGuid is scrubbed on BN payload")
+  check(#seenGuids == 0,
+    "B4-61 leg 4: ResolvePlayerInfo never receives a secret playerGuid (calls = " .. #seenGuids .. ")")
+end
+
 if failed == 0 then
   print(("whispers_ingest_spec: ok (%d checks)"):format(checks))
 else

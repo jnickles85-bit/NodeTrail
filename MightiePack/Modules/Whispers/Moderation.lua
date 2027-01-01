@@ -98,7 +98,13 @@ local function nowOf(rt)
       return value
     end
   end
-  return os.time()
+  if type(os) == "table" and type(os.time) == "function" then
+    local ok, value = pcall(os.time)
+    if ok and type(value) == "number" then
+      return value
+    end
+  end
+  return 0
 end
 Moderation.Now = nowOf
 
@@ -172,7 +178,15 @@ end
 -- line: the cache is written by SetKeywords (the one writer AddKeyword /
 -- RemoveKeyword route through) and keyed on the settings table itself, so
 -- a new settings table never serves another table's rules.
-local keywordCache = { settings = nil, list = nil }
+local keywordCache = { settings = nil, list = nil, lowered = nil }
+
+local function lowerKeywords(list)
+  local lowered = {}
+  for index, keyword in ipairs(list or {}) do
+    lowered[index] = lowerText(keyword)
+  end
+  return lowered
+end
 
 function Moderation.Keywords(rt)
   local settings = settingsFor(rt)
@@ -185,6 +199,7 @@ function Moderation.Keywords(rt)
   local list = Moderation.SanitizeKeywords(settings.keywordFilters)
   keywordCache.settings = settings
   keywordCache.list = list
+  keywordCache.lowered = lowerKeywords(list)
   return list
 end
 
@@ -196,6 +211,7 @@ function Moderation.SetKeywords(list, rt)
   settings.keywordFilters = Moderation.SanitizeKeywords(list)
   keywordCache.settings = settings
   keywordCache.list = settings.keywordFilters
+  keywordCache.lowered = lowerKeywords(settings.keywordFilters)
   notifyChanged()
   return settings.keywordFilters
 end
@@ -239,7 +255,7 @@ end
 
 -- Plain substring, case-insensitive. Returns the rule that matched, or nil.
 -- No patterns and no regex: string.find with plain = true.
-function Moderation.MatchKeyword(text, keywords)
+function Moderation.MatchKeyword(text, keywords, loweredKeywords)
   if type(text) ~= "string" or text == "" then
     return nil
   end
@@ -247,8 +263,11 @@ function Moderation.MatchKeyword(text, keywords)
   if lowered == nil then
     return nil
   end
-  for _, keyword in ipairs(keywords or {}) do
-    local loweredKeyword = lowerText(keyword)
+  local list = keywords or {}
+  local preLowered = type(loweredKeywords) == "table" and loweredKeywords
+    or (list == keywordCache.list and keywordCache.lowered or nil)
+  for index, keyword in ipairs(list) do
+    local loweredKeyword = preLowered ~= nil and preLowered[index] or lowerText(keyword)
     if loweredKeyword ~= nil and string.find(lowered, loweredKeyword, 1, true) then
       return keyword
     end
@@ -327,7 +346,7 @@ function Moderation.ChannelRuleBlocks(rt, text)
   if Moderation.FightSuspended(rt) then
     return nil
   end
-  return Moderation.MatchKeyword(text, keywords)
+  return Moderation.MatchKeyword(text, keywords, keywordCache.lowered)
 end
 
 -- ── Block list ──────────────────────────────────────────────────────────────
@@ -401,7 +420,7 @@ end
 -- read after an expiry answers nil even inside a throttle window; only
 -- the bulk cleanup of other entries waits for the next bucket.
 Moderation.PRUNE_BUCKET_SECONDS = 30
-local pruneBucket = nil
+local fallbackPruneBucket = nil
 
 function Moderation.PruneBlocks(rt)
   local blocks = blocksBucket(rt, false)
@@ -410,10 +429,17 @@ function Moderation.PruneBlocks(rt)
   end
   local now = nowOf(rt)
   local bucket = math.floor(now / Moderation.PRUNE_BUCKET_SECONDS)
-  if bucket == pruneBucket then
-    return false
+  if type(rt) == "table" then
+    if bucket == rt.moderationPruneBucket then
+      return false
+    end
+    rt.moderationPruneBucket = bucket
+  else
+    if bucket == fallbackPruneBucket then
+      return false
+    end
+    fallbackPruneBucket = bucket
   end
-  pruneBucket = bucket
   local removed = false
   for key, record in pairs(blocks) do
     if type(record) ~= "table" then

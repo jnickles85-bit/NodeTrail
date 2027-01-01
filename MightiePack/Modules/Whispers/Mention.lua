@@ -101,6 +101,20 @@ local function escapeSegment(text, pos)
     end
     return string.sub(text, pos, close + 1), close + 2
   end
+  if c2 == "A" then
+    local close = string.find(text, "|a", pos + 2, true)
+    if close == nil then
+      return nil
+    end
+    return string.sub(text, pos, close + 1), close + 2
+  end
+  if c2 == "K" then
+    local close = string.find(text, "|k", pos + 2, true)
+    if close == nil then
+      return nil
+    end
+    return string.sub(text, pos, close + 1), close + 2
+  end
   return nil
 end
 
