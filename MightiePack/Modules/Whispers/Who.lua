@@ -266,7 +266,10 @@ function Who.CachedLine(rt, conversation, now)
   if type(entry.className) == "string" and entry.className ~= "" then
     line.className = entry.className
   end
-  if line.level == nil and line.raceName == nil and line.className == nil then
+  if type(entry.zone) == "string" and entry.zone ~= "" then
+    line.zone = entry.zone
+  end
+  if line.level == nil and line.raceName == nil and line.className == nil and line.zone == nil then
     return nil
   end
   return line
@@ -904,6 +907,20 @@ function Who.LastOnlineAt(rt, conversation, now)
     best = current
   end
   return best
+end
+
+-- Tri-state online check for presence dots on sidebar avatars: true, false,
+-- or nil when presence has not been observed yet.
+function Who.IsOnline(rt, conversation)
+  if type(rt) ~= "table" or type(conversation) ~= "table" then
+    return nil
+  end
+  local key = conversation.conversationKey
+  local state = type(rt.presence) == "table" and key ~= nil and rt.presence[key] or nil
+  if type(state) ~= "table" or type(state.online) ~= "boolean" then
+    return nil
+  end
+  return state.online
 end
 
 -- The header's presence text: "Online", "Offline – last online <duration>"

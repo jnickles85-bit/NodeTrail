@@ -197,6 +197,32 @@ T.pack = {
   -- The keyword EditBox's focused border: whisperRose at 65% — the alpha
   -- lives on the token (Options.lua reads it through T.R), not at the call.
   whisperRoseEdge = { craft = "whisperRose", alpha = 0.65 },
+  -- ── Whispers standalone shell design tokens ──────────────────────────────
+  -- Espresso-charcoal, burnished-gold, and whisperRose tokens for the
+  -- refactored standalone Whispers window, floating orb, and toast card.
+  -- Named separately from shared brand/main-window keys (whisperTextMuted,
+  -- bgSidebar) so StatForge.Colors.textMuted and Window.lua's walnut rail
+  -- are never shadowed.
+  bgCanvas             = { craft = "bgCanvas", alpha = 0.96 },
+  bgSidebar            = { craft = "bgSidebar" },
+  bgHeader             = { craft = "bgHeader" },
+  bgBubbleIn           = { craft = "bgBubbleIn" },
+  bgBubbleOut          = { craft = "bgBubbleOut" },
+  bgInput              = { craft = "bgInput" },
+  bgToast              = { craft = "bgToast", alpha = 0.94 },
+  borderFrame          = { craft = "borderFrame" },
+  borderSubtle         = { craft = "borderSubtle" },
+  borderFocus          = { craft = "borderFocus" },
+  borderBubbleOut      = { craft = "borderBubbleOut" },
+  goldActive           = { craft = "goldActive" },
+  goldEyebrow          = { craft = "goldEyebrow" },
+  whisperTextPrimary   = { craft = "whisperTextPrimary" },
+  whisperTextSecondary = { craft = "whisperTextSecondary" },
+  whisperTextMuted     = { craft = "whisperTextMuted" },
+  statusOnline         = { craft = "statusOnline" },
+  statusSeen           = { craft = "statusSeen" },
+  rowSelectedGrad      = { craft = "goldActive", alpha = 0.22 },
+  orbBg                = { craft = "bgToast", alpha = 1 },
   -- ── Whispers visual polish (Card B, Dec 27 2026) ─────────────────────────
   -- Neon's tonal-elevation set, Bruce-amended: every colour the restyled
   -- messenger hands the theme, as a token (W16 guards the call sites; the
@@ -384,7 +410,26 @@ T.craftPalette = {
   -- name wears the reference messenger's pink. The pack palette carried no
   -- pink, and a literal in Window.lua would be a second palette, so the one
   -- value is stated here and reached through T.R("whisperRose").
-  whisperRose  = { 0.949, 0.478, 0.663 },  -- #F27AA9  toast sender name
+  whisperRose  = { 0.851, 0.420, 0.541 },  -- #D96B8A  unread launcher ring & badge
+  -- Whispers standalone shell palette (espresso-charcoal + burnished gold):
+  bgCanvas             = { 0.078, 0.063, 0.055 },  -- #14100E  main chat viewport (alpha 0.96)
+  bgSidebar            = { 0.098, 0.078, 0.067 },  -- #191411  left contact list panel
+  bgHeader             = { 0.110, 0.086, 0.075 },  -- #1C1613  window chrome & contact header
+  bgBubbleIn           = { 0.122, 0.098, 0.086 },  -- #1F1916  incoming bubble (all senders)
+  bgBubbleOut          = { 0.169, 0.110, 0.133 },  -- #2B1C22  outgoing bubble (deepened whisperRose)
+  bgInput              = { 0.067, 0.051, 0.043 },  -- #110D0B  search & composer input well
+  bgToast              = { 0.086, 0.071, 0.063 },  -- #161210  floating toast card (alpha 0.94) & orb disc
+  borderFrame          = { 0.549, 0.427, 0.247 },  -- #8C6D3F  outer frame & toast border
+  borderSubtle         = { 0.227, 0.180, 0.141 },  -- #3A2E24  internal dividers, inputs, incoming bubbles
+  borderFocus          = { 0.784, 0.643, 0.365 },  -- #C8A45D  active focus ring
+  borderBubbleOut      = { 0.431, 0.267, 0.329 },  -- #6E4454  outgoing bubble rose-gold hairline
+  goldActive           = { 0.831, 0.686, 0.353 },  -- #D4AF5A  active tab, selection bar, send arrow
+  goldEyebrow          = { 0.659, 0.541, 0.322 },  -- #A88A52  title pill & utility icons
+  whisperTextPrimary   = { 0.929, 0.894, 0.835 },  -- #EDE4D5  message body & active labels
+  whisperTextSecondary = { 0.620, 0.565, 0.502 },  -- #9E9080  previews, sublines, notes
+  whisperTextMuted     = { 0.522, 0.471, 0.408 },  -- #857868  timestamps only (3.78-4.50:1)
+  statusOnline         = { 0.290, 0.871, 0.502 },  -- #4ADE80  online presence dot
+  statusSeen           = { 0.420, 0.686, 0.482 },  -- #6BAF7B  muted sage Seen label
   -- Whispers visual polish (Card B, Dec 27 2026) — Neon's tonal-elevation set
   -- as Bruce amended it against the pack. The messenger separates its surfaces
   -- by TONE, not by borders, so its dark room needs its own steps; every one is
@@ -1282,6 +1327,18 @@ T.whispersMedia = {
   -- search row — own art, 32x32 white RGB + alpha mask, drawn at 16px and
   -- tinted textSecondary -> textPrimary (Modules/Whispers/LICENSE_WHISPERS).
   pencil = "whisper-pencil.tga",
+  -- Standalone shell monochrome UI glyphs (white RGB + alpha mask, tinted
+  -- from Theme tokens; see Modules/Whispers/LICENSE_WHISPERS).
+  compose = "whisper-compose.tga",
+  roster = "whisper-roster.tga",
+  trash = "whisper-trash.tga",
+  gear = "whisper-gear.tga",
+  search = "whisper-search.tga",
+  link = "whisper-link.tga",
+  emoji = "whisper-emoji.tga",
+  send = "whisper-send.tga",
+  orbSpeech = "whisper-orb-speech.tga",
+  rivet = "whisper-rivet.tga",
 }
 
 --- Resolve a Whispers module media texture path.

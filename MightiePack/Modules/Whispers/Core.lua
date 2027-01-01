@@ -516,16 +516,12 @@ W.CHARACTER_DEFAULTS = {
     -- that filled them would read as the player's own saved state and the
     -- migration would never fire). contactsWidth / contactsCollapsed are gone
     -- — the rail's width is a constant now.
-    width = 641, height = 560,
+    width = 760, height = 520,
     minimized = false,
   },
-  -- P1b scope change (Jeremy's ruling, Dec 27 2026): the floating speech-bubble
-  -- button is pulled forward out of P2. §5's icon row carried the upstream
-  -- schema's CENTER/CENTER/0/0, which lands the button in the middle of the
-  -- player's screen on a fresh character; the approved reference art sits it at
-  -- the right screen edge, so the first-launch default is RIGHT/RIGHT/-40/0 and
-  -- a dragged position (saved on drag stop) always wins.
-  icon = { anchorPoint = "RIGHT", relativePoint = "RIGHT", x = -40, y = 0 },
+  -- Standalone floating launcher orb (40x40, draggable, position saved):
+  -- anchored bottom-right by default; a dragged position always wins.
+  icon = { anchorPoint = "BOTTOMRIGHT", relativePoint = "BOTTOMRIGHT", x = -24, y = 24 },
 }
 
 function W.FillCharacterDefaults(character)

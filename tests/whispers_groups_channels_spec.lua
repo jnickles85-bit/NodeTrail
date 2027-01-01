@@ -419,11 +419,11 @@ end
 
 local world = loadWorld()
 local Win, M = world.Win, world.Win.METRICS
-eq(Win.TabWidth(420), 122, "C9. tab width 122 at the 420 default column")
-eq(Win.TabWidth(360), 102, "C9. tab width 102 at the 360 floor")
-eq(Win.TabWidth(739), 228, "C9. tab width 228 at the 739 column cap")
-eq(M.TAB_BAR_HEIGHT, 32, "C9. tab band is 32px (Q6)")
-eq(Win.TabLeft(2, 420, 0), 12 + 122 + 4, "C9. second tab sits one width + gap in")
+eq(Win.TabWidth(220), 65, "C9. tab width 65 inside the 220px sidebar")
+eq(Win.TabWidth(180), 52, "C9. tab width 52 inside a 180px rail")
+eq(Win.TabWidth(260), 78, "C9. tab width 78 inside a 260px rail")
+eq(M.TAB_BAR_HEIGHT, 36, "C9. tab band is 36px at top of sidebar")
+eq(Win.TabLeft(2, 220), 8 + 65 + 4, "C9. second tab sits one width + gap in")
 eq(Win.ActiveTab(), "whispers", "C9. default active tab is whispers")
 
 -- Seed one record per family; BuildEntries shows only the active tab's.
@@ -552,7 +552,7 @@ eq(Win.ComposerPlaceholderFor({ family = "group", title = "Guild", guildName = "
   "Enter to send — Guild", "N7. guild placeholder is the chat type only")
 eq(Win.ComposerPlaceholderFor({ family = "group", title = "Officer", guildName = "Sunset Knights" }),
   "Enter to send — Officer", "N7. officer placeholder is the chat type only")
-eq(Win.ComposerPlaceholderFor({ family = "whisper", displayName = "Alice" }), "Enter to send",
+eq(Win.ComposerPlaceholderFor({ family = "whisper", displayName = "Alice" }), "Enter to send...",
   "N7. whisper placeholder stands")
 
 -- ── B4-58: single-colon guild token + 9-char session:: prefix ───────────────

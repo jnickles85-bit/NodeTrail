@@ -335,27 +335,6 @@ local function setText(fs, text)
 end
 
 -- ── Polish helpers (Card B, Dec 27 2026) ────────────────────────────────────
--- Neon's spec states ONE colour token at several alphas (the incoming border
--- at 0.85, the outgoing at 0.38, the unread wash at 0.08 …) and T.Fill /
--- T.FillBackdrop paint a token at its own stated alpha only. `dress` is the
--- one place a fill alpha and an edge alpha are stated together; its signature
--- mirrors T.Fill's — colour token, then opts with `edge` — so the W16 scan
--- reads every call site exactly the way it reads a T.FillBackdrop one.
---   opts: { edge = <token>, alpha = <fill alpha>, edgeAlpha = <edge alpha> }
-local function dress(frame, colourToken, opts)
-  if type(frame) ~= "table" then
-    return frame
-  end
-  opts = opts or {}
-  local edge = type(opts.edge) == "string" and opts.edge or nil
-  T.FillBackdrop(frame, colourToken, { edge = edge, alpha = opts.alpha })
-  if edge then
-    local er, eg, eb = T.R(edge)
-    call(frame, "SetBackdropBorderColor", er, eg, eb, opts.edgeAlpha or 1)
-  end
-  return frame
-end
-
 -- A rule from a token at a stated alpha: the 0.35 row hairline, the 2px
 -- selected bar, the well/composer hairline. T.Rule states the token's own
 -- alpha, so the alpha is applied on the texture it returns.
@@ -391,151 +370,144 @@ end
 -- button widths (New 48 / Pin 40 / Read 40 / Del 32 — they moved to the
 -- rail-row hover strip and the "..." menu; the row-strip widths are below).
 local M = {
-  -- Layout B geometry (§3.1).
-  COLUMN_WIDTH = 420,          -- the conversation column's default width
-  COLUMN_MIN_WIDTH = 360,      -- the column floor (was 339 = 640-300-1)
-  WINDOW_MAX_WIDTH = 960,      -- the adopted total-width cap (was 660)
-  RAIL_WIDTH = 220,            -- the open rail's width (fixed)
-  RAIL_DIVIDER = 1,            -- the rail/column hairline
-  WINDOW_DEFAULT_HEIGHT = 560, -- default, then capped to 85% of the screen
-  WINDOW_MIN_HEIGHT = 320,
+  -- Standalone Whispers shell geometry: 760x520 default (220 rail + 1 divider + 539 column),
+  -- 600x400 minimum (220 rail + 1 divider + 379 column).
+  COLUMN_WIDTH = 539,
+  COLUMN_MIN_WIDTH = 379,
+  WINDOW_MAX_WIDTH = 1200,
+  RAIL_WIDTH = 220,
+  RAIL_DIVIDER = 1,
+  WINDOW_DEFAULT_HEIGHT = 520,
+  WINDOW_MIN_HEIGHT = 400,
   WINDOW_MAX_HEIGHT_FRACTION = 0.85,
-  LAYOUT_VERSION = 2,          -- the saved-state marker (window.layoutVersion)
-  -- Header (§2.4.1) — layout B: toggle 24 | class icon 16 + name + 32 status
-  -- slot | 12px clearance | close x 24. (Parity Card 1, Dec 28 2026: the "..."
-  -- thread-menu button and the rail-row hover strip are GONE — the right-click
-  -- context menu replaced both.)
-  HEADER_TOGGLE_WIDTH = 24,
+  LAYOUT_VERSION = 3,
+  -- Top window bar (36px) & overlapping center title pill.
+  TOP_BAR_HEIGHT = 36,
+  TITLE_PILL_WIDTH = 156,
+  TITLE_PILL_HEIGHT = 26,
+  UTIL_BTN_SIZE = 20,
+  UTIL_ICON_SIZE = 16,
+  UTIL_GAP = 8,
+  UTIL_DIVIDER_HEIGHT = 16,
+  RIVET_SIZE = 10,
+  PILL_RIVET_SIZE = 8,
+  -- Right pane contact header (56px).
+  CONTACT_HEADER_HEIGHT = 56,
+  CONTACT_HEADER_PAD_X = 16,
+  CONTACT_AVATAR_SIZE = 36,
+  CONTACT_AVATAR_GAP = 12,
+  INVITE_BTN_WIDTH = 64,
+  INVITE_BTN_HEIGHT = 24,
+  HEADER_TOGGLE_WIDTH = 20,
   HEADER_CLOSE_CLEARANCE = 12,
   HEADER_ICON_SIZE = 16,
-  HEADER_TITLE_GAP = 8,
+  HEADER_TITLE_GAP = 12,
   HEADER_STATUS_SLOT = 32,
-  -- The comm channel's header words (Comm.lua): the badge sits 6px right of
-  -- the thread name; while "typing…" shows, the name's width cap gives up this
-  -- much so a long name never runs under the word.
   HEADER_BADGE_GAP = 6,
   HEADER_TYPING_RESERVE = 44,
   HEADER_RAIL_CAPTION = "Contacts",
-  -- Bundle A-2: the thread header's second line and the right-aligned note.
-  -- The header stays 32px: the name row rides up a little (TITLE_Y) and the
-  -- second line (level, race, class + presence) sits under it (SUB_Y), so the
-  -- two never collide with the name or the close x. The note is right-aligned
-  -- on the name row up to groupRight (the close x's clearance) and caps at 40%
-  -- of the thread row's width, hiding below 60px (the original's own rule).
-  HEADER_TITLE_Y = 5,
+  HEADER_TITLE_Y = 8,
   HEADER_SUB_Y = -9,
-  HEADER_NOTE_MAX_FRACTION = 0.4,
+  HEADER_NOTE_MAX_FRACTION = 0.35,
   HEADER_NOTE_MIN_WIDTH = 60,
   HEADER_NOTE_GAP = 12,
   HEADER_NOTE_LABEL = "Note:",
   HEADER_PRESENCE_GAP = 8,
-  -- The rail's search row + pencil.
-  SEARCH_PENCIL_SIZE = 24,
+  -- Search row (clean, magnifying glass left, optional clear x right).
+  SEARCH_PENCIL_SIZE = 20,
   SEARCH_PENCIL_GAP = 8,
+  SEARCH_ICON_SIZE = 14,
+  SEARCH_CLEAR_SIZE = 18,
+  SEARCH_TEXT_INSET_LEFT = 26,
+  SEARCH_TEXT_INSET_RIGHT = 22,
+  CHANNEL_PICK_BAND_HEIGHT = 32,
   -- The contact context menu (Parity Card 1): 160 wide, 24px rows, a 0.35 rule
   -- between sections — the kit's T.Dropdown, cursor-anchored.
   MENU_WIDTH = 160,
   MENU_ROW_HEIGHT = 24,
   MENU_RULE_ALPHA = 0.35,
-  -- The header glyphs are ASCII named constants (the pack's font carries no
-  -- guaranteed ellipsis or multiplication sign); the close stays the shipped x.
   GLYPH_RAIL_CLOSED = ">",
   GLYPH_RAIL_OPEN = "<",
-  GLYPH_CLOSE = "x",
-  -- Card 4 bottom tab band (Q6): 32px under the composer, inside the
-  -- conversation column; the rail keeps its full height beside it.
-  TAB_BAR_HEIGHT = 32,
+  GLYPH_CLOSE = "X",
+  -- Mode switcher at top of left sidebar (36px area).
+  TAB_BAR_HEIGHT = 36,
   TAB_HEIGHT = 24,
   TAB_INNER_GAP = 4,
-  TAB_PAD_X = 12,
+  TAB_PAD_X = 8,
   TAB_UNDERLINE = 2,
   TAB_LABEL_SIZE = 11,
-  TAB_PILL_SIZE = 16,
+  TAB_PILL_SIZE = 14,
   TAB_COUNT = 3,
-  GLYPH_CHANNELS_PICK = "+",
+  GLYPH_CHANNELS_PICK = "+ Channels",
   TAB_LABELS = { whispers = "Whispers", groups = "Groups", channels = "Channels" },
-  -- §2.1 rail caption per tab: the Whispers tab's rail is the contacts list,
-  -- so its caption is "Contacts", never the tab's own label "Whispers".
   RAIL_CAPTIONS = { whispers = "Contacts", groups = "Groups", channels = "Channels" },
   TAB_ORDER = { "whispers", "groups", "channels" },
-  TOP_BAR_HEIGHT = 32,
-  COMPOSER_HEIGHT = 48,
+  -- Composer bar (52px, full-width input with inline right icons).
+  COMPOSER_HEIGHT = 52,
   COMPOSER_PAD_X = 12,
   COMPOSER_PAD_Y = 8,
-  COMPOSER_EDIT_HEIGHT = 32,
-  -- The composer grows with its text up to COMPOSER_MAX_LINES visible lines,
-  -- COMPOSER_LINE_HEIGHT per extra line — 18 covers a 13px font's 1.35 line box
-  -- (17.55), so a full line always fits inside the grown box with room to
-  -- spare. Past the cap the height stays and the EditBox scrolls its own text.
+  COMPOSER_EDIT_HEIGHT = 36,
   COMPOSER_MAX_LINES = 3,
   COMPOSER_LINE_HEIGHT = 18,
-  -- Growth measuring: the text is measured this much narrower than the box so a
-  -- boundary line errs toward one more line, never one fewer; the fallback
-  -- counts glyphs at 8px each (wider than the box font's average advance).
   COMPOSER_MEASURE_SLACK = 8,
   COMPOSER_FALLBACK_CHAR = 8,
-  -- Bundle B: the composer emoji button (32 wide, box height) and its
-  -- grid palette above the footer: 8 columns of 28px cells, a 24px
-  -- header row and 8px padding on the pack's Carbon spacing.
-  EMOJI_BUTTON_WIDTH = 32,
+  COMPOSER_ICON_SIZE = 18,
+  COMPOSER_ICON_GLYPH = 16,
+  COMPOSER_ICON_GAP = 8,
+  COMPOSER_ICONS_PAD_RIGHT = 8,
+  COMPOSER_RIGHT_ICONS_RESERVE = 86,
+  -- Kept for emoji palette / layout helpers.
+  EMOJI_BUTTON_WIDTH = 18,
   EMOJI_CELL = 28,
   EMOJI_PAD = 8,
   EMOJI_HEADER_HEIGHT = 24,
   EMOJI_GLYPH_SIZE = 16,
-  -- Composer extras: the Quick-replies button (48 wide, box height, left of
-  -- the emoji button) and its cursor-anchored menu; the reaction line under
-  -- a bubble (4px gap, one 14px meta row, like the Seen line).
-  QUICK_BUTTON_WIDTH = 48,
+  QUICK_BUTTON_WIDTH = 18,
   QUICK_MENU_WIDTH = 220,
   REACTION_GAP = 4,
   REACTION_HEIGHT = 14,
-  CONTACT_SEARCH_HEIGHT = 32,
+  -- Sidebar search & contact rows (52px).
+  CONTACT_SEARCH_HEIGHT = 28,
   CONTACT_SEARCH_MARGIN = 8,
-  ROW_HEIGHT = 48,
-  ROW_PITCH = 48,
+  CONTACT_SEARCH_MARGIN_X = 12,
+  CONTACT_SEARCH_MARGIN_Y = 8,
+  ROW_HEIGHT = 52,
+  ROW_PITCH = 52,
   ROW_PAD_X = 12,
   ROW_PAD_Y = 8,
-  ROW_LINE_GAP = 2,
-  SEND_BUTTON_WIDTH = 56,
+  ROW_AVATAR_SIZE = 32,
+  ROW_AVATAR_GAP = 8,
+  ROW_DOT_SIZE = 8,
+  ROW_LINE_GAP = 3,
+  SEND_BUTTON_WIDTH = 18,
   SEND_BUTTON_GAP = 8,
-  GRIP_SIZE = 18,
+  GRIP_SIZE = 16,
   BADGE_WIDTH = 16,
   BADGE_HEIGHT = 16,
   HEADER_BUTTON_HEIGHT = 24,
   HEADER_BUTTON_GAP = 4,
   HEADER_PAD_X = 12,
-  HEADER_TITLE_SIZE = 13,
+  HEADER_TITLE_SIZE = 15,
   LABEL_SIZE = 11,
   BODY_SIZE = 12,
-  BUTTON_CLOSE_WIDTH = 24,
-  -- The new-target strip anchors in the column: width = columnWidth - 2 x
-  -- TRANSCRIPT_PAD, height TARGET_HEIGHT 32 (was 30 — the off-Carbon value the
-  -- Layout B pass fixes).
+  SMALL_META_SIZE = 10,
+  BUTTON_CLOSE_WIDTH = 22,
   TARGET_HEIGHT = 32,
-  -- The composer status line (W-01): the footer grows by this Carbon band under
-  -- the box while a refused send's status shows, and the well gives it up.
   STATUS_LINE_HEIGHT = 16,
-  -- Transcript bubbles (Jeremy's ruling: option B; Card B polish).
-  TRANSCRIPT_PAD = 12,
-  -- Item 2 (Dec 28 2026): the rounded plate's corner radius — the 8px third
-  -- of the whisper-bubble media mask (a 24x24 rounded rect), the Carbon step
-  -- between 4 and 12. Polish #2: the 1px rim is gone — the plate is ONE layer
-  -- at inset 0 (the full rounded silhouette); depth comes from the class wash.
-  BUBBLE_CORNER = 8,
+  -- Transcript thread (Carbon scale: 16px viewport insets, 4px/16px rhythm).
+  TRANSCRIPT_PAD = 16,
+  BUBBLE_CORNER = 4,
   BUBBLE_MAX_FRACTION = 0.72,
   BUBBLE_PAD_H = 12,
   BUBBLE_PAD_V = 8,
   BUBBLE_MIN_INNER = 24,
-  BUBBLE_GAP = 12,
+  BUBBLE_GAP = 16,
   BUBBLE_GAP_IN_GROUP = 4,
+  BUBBLE_AVATAR_SIZE = 24,
+  BUBBLE_AVATAR_GAP = 8,
+  BUBBLE_CLUSTER_INDENT = 32,
   META_HEIGHT = 14,
   META_GAP = 4,
-  -- W-06: the two pure gaps snapped to the Carbon scale (4 / 8 / 12 / 16 / 24
-  -- / 32 / 48). 8 rather than 4: 4 is the pack's step INSIDE one cluster (the
-  -- in-group bubble gap, the meta line's own META_GAP, the action button gap,
-  -- the header button gap), while META_PART_GAP separates two distinct meta
-  -- parts (sender name vs clock) and TOAST_GAP separates two floating things
-  -- (the toast card from the medallion) — the between-items step is 8.
   META_PART_GAP = 8,
   SEEN_HEIGHT = 14,
   SEEN_GAP = 4,
@@ -545,23 +517,22 @@ local M = {
   ACTION_RETRY_WIDTH = 46,
   ACTION_DISCARD_WIDTH = 58,
   TRANSCRIPT_SCROLL_STEP = 24,
-  -- Floating medallion + unread badge (P1b scope change; Card B medallion).
+  -- Floating launcher orb (40x40, draggable).
   ICON_SIZE = 40,
   ICON_RING = 2,
-  ICON_GLYPH = 26,
+  ICON_GLYPH = 22,
   ICON_BADGE_HEIGHT = 16,
-  ICON_BADGE_INSET = 4,
+  ICON_BADGE_INSET = 2,
   ICON_BADGE_MIN_WIDTH = 16,
   ICON_BADGE_RIM = 1,
-  -- The icon tooltip lists at most this many unread senders before summarising
-  -- the rest on one "+N more" line (#10).
   ICON_TOOLTIP_UNREAD_MAX = 4,
-  -- Toast preview (rides the alert gate; 280 wide per the target shot).
-  TOAST_WIDTH = 280,
-  TOAST_HEIGHT = 48,
+  -- Floating toast card (260px max width, anchored 8px above-left of orb).
+  TOAST_WIDTH = 260,
+  TOAST_HEIGHT = 104,
+  TOAST_MIN_HEIGHT = 96,
+  TOAST_PAD = 12,
   TOAST_AVATAR = 24,
   TOAST_CLOSE = 18,
-  -- W-06: 6 -> 8, the between-items Carbon step (see META_PART_GAP).
   TOAST_GAP = 8,
   TOAST_BAR = 2,
   TOAST_PAD_X = 12,
@@ -569,8 +540,8 @@ local M = {
   TOAST_SECONDS = 5,
   TOAST_FADE = 0.6,
 }
-M.SEARCH_TOTAL_HEIGHT = M.CONTACT_SEARCH_HEIGHT + M.CONTACT_SEARCH_MARGIN * 2
-M.SEND_RIGHT_INSET = M.GRIP_SIZE + 4
+M.SEARCH_TOTAL_HEIGHT = M.CONTACT_SEARCH_HEIGHT + M.CONTACT_SEARCH_MARGIN_Y * 2
+M.SEND_RIGHT_INSET = M.COMPOSER_PAD_X
 Win.METRICS = M
 
 local function isFiniteNumber(v)
@@ -648,9 +619,9 @@ end
 -- starts at the column's left edge (233).
 function Win.ThreadLeft(open)
   if open == false then
-    return M.HEADER_PAD_X + M.HEADER_TOGGLE_WIDTH + M.HEADER_BUTTON_GAP
+    return M.CONTACT_HEADER_PAD_X
   end
-  return M.RAIL_WIDTH + M.RAIL_DIVIDER + M.HEADER_PAD_X
+  return M.RAIL_WIDTH + M.RAIL_DIVIDER + M.CONTACT_HEADER_PAD_X
 end
 
 -- The window's right edge as the client reports it (nil when the host cannot
@@ -693,21 +664,26 @@ function Win.NormalizeWindowState(state, screenH)
   end
   local railOpen
   if version < M.LAYOUT_VERSION then
-    railOpen = state.contactsCollapsed ~= true
+    if version >= 2 then
+      railOpen = state.railOpen ~= false
+    else
+      railOpen = state.contactsCollapsed ~= true
+    end
     state.contactsWidth = nil
     state.contactsCollapsed = nil
     state.layoutVersion = M.LAYOUT_VERSION
     state.railOpen = railOpen
     state.width = Win.WindowDefaultWidth(railOpen)
+    state.height = math.min(M.WINDOW_DEFAULT_HEIGHT, maxH)
   else
     railOpen = state.railOpen ~= false
     state.railOpen = railOpen
     state.layoutVersion = M.LAYOUT_VERSION
     state.width = clampNumber(state.width, Win.WindowMinWidth(railOpen),
       M.WINDOW_MAX_WIDTH, Win.WindowDefaultWidth(railOpen))
+    state.height = clampNumber(state.height, M.WINDOW_MIN_HEIGHT, maxH,
+      math.min(M.WINDOW_DEFAULT_HEIGHT, maxH))
   end
-  state.height = clampNumber(state.height, M.WINDOW_MIN_HEIGHT, maxH,
-    math.min(M.WINDOW_DEFAULT_HEIGHT, maxH))
   if type(state.anchorPoint) ~= "string" then
     state.anchorPoint = "CENTER"
   end
@@ -783,11 +759,15 @@ function Win.CalculateLayout(state, width, height)
   -- is 48 - 16 = 32, each extra line adds COMPOSER_LINE_HEIGHT to both. The
   -- status band never grows the box — it sits under it.
   local composerEditHeight = M.COMPOSER_EDIT_HEIGHT + composerExtra
-  -- Card 4: the column's bottom tab band (32px) sits under the composer;
-  -- the well gives it up, the rail keeps its full height beside it.
-  local threadHeight = contentHeight - composerHeight - M.RAIL_DIVIDER - M.TAB_BAR_HEIGHT
+  local channelPickBand = state.channelPickShown == true and M.CHANNEL_PICK_BAND_HEIGHT or 0
+  -- Right pane splits into contact header (56px), divider (1px), transcript
+  -- thread, divider (1px), and composer bar (52px+) — mode tabs sit at the
+  -- top of the left sidebar instead of beneath the composer.
+  local threadHeight = contentHeight - M.CONTACT_HEADER_HEIGHT - M.RAIL_DIVIDER
+    - composerHeight - M.RAIL_DIVIDER
   if threadHeight < 0 then threadHeight = 0 end
-  local contactsListHeight = math.max(0, contactsHeight - M.SEARCH_TOTAL_HEIGHT)
+  local contactsListHeight = math.max(0,
+    contactsHeight - M.TAB_BAR_HEIGHT - M.RAIL_DIVIDER - M.SEARCH_TOTAL_HEIGHT - channelPickBand)
   return {
     width = w,
     height = h,
@@ -801,19 +781,18 @@ function Win.CalculateLayout(state, width, height)
     contactsHeight = contactsHeight,
     contentWidth = contentWidth,
     contentHeight = contentHeight,
+    contactHeaderHeight = M.CONTACT_HEADER_HEIGHT,
     composerHeight = composerHeight,
     composerLines = composerLines,
     composerEditHeight = composerEditHeight,
     composerStatusHeight = composerStatus,
     tabBarHeight = M.TAB_BAR_HEIGHT,
+    channelPickHeight = channelPickBand,
     readOnly = readOnly,
     threadHeight = threadHeight,
-    -- The transcript's own column: the conversation column minus the scroll
-    -- cue's gutter, so a right-hand bubble never sits under the cue.
     threadWidth = math.max(40, contentWidth - T.size.scrollCueGutter),
     searchTotalHeight = M.SEARCH_TOTAL_HEIGHT,
     contactsListHeight = contactsListHeight,
-    -- The rail's row width: the rail minus the scroll cue's gutter.
     railRowWidth = math.max(40, railWidth - T.size.scrollCueGutter),
   }
 end
@@ -936,7 +915,7 @@ Win.UNRESOLVED_MARKER = "?"
 -- (4.77:1) only while nothing is painted. Layout B: "+ New" is now the pencil
 -- in the rail's search row (behind the Contacts toggle).
 Win.EMPTY_TRANSCRIPT_TEXT =
-  "No whispers yet — open Contacts and use the pencil by Search to start one.  /mpw hide toggles whispers in your default chat."
+  "No whispers yet — click New Whisper in the top bar to start a chat.  /mpw hide toggles whispers in your default chat."
 
 -- Layout B §2.6(1): the rail's own empty state — one centred line in
 -- textSecondary 11px on the warm rail pane (6.36:1; textMeta would sit on the
@@ -984,18 +963,15 @@ end
 -- (a fresh character, or the thread vanished from under the selection) Enter
 -- is a no-op, so the placeholder reads "No chat selected" instead of
 -- promising a send that cannot happen. textMeta 11px on panelDeep.
-Win.COMPOSER_PLACEHOLDER = "Enter to send"
+Win.COMPOSER_PLACEHOLDER = "Enter to send..."
 Win.COMPOSER_PLACEHOLDER_NO_THREAD = "No chat selected"
 
 -- ── The class-colour rule (§5.2) ─────────────────────────────────────────────
 -- The header name is painted in the class colour ONLY when that class colour
--- clears 4.5:1 on the header base (the pack's warm panel, `windowBg`). Measured
--- on the client's RAID_CLASS_COLORS: Death Knight (#C41E3A 3.13), Shaman
--- (#0070DD 3.80) and Demon Hunter (#A330C9 3.34) fall under the floor and the
--- name falls back to the warm cream tier — the class icon still carries the
--- class. Evoker (#33937F 4.90) passes. One function so the rail row can adopt
--- the rule later (§8.1). Returns r, g, b or nil (→ the cream fallback).
-local CLASS_HEADER_BASE = "windowBg"
+-- clears 4.5:1 on the header base (bgHeader). Measured on the client's
+-- RAID_CLASS_COLORS: Death Knight, Shaman and Demon Hunter fall under the floor
+-- and fall back to whisperTextPrimary — the framed class icon carries the class.
+local CLASS_HEADER_BASE = "bgHeader"
 local CLASS_HEADER_FLOOR = 4.5
 
 local function luminance(r, g, b)
@@ -1038,24 +1014,23 @@ function Win.ClassWellColor(classTag)
     local tr, tg, tb = T.R("textPrimary")
     return tr, tg, tb
   end
-  local br, bg, bb = T.R("panelDeep")
+  local br, bg, bb = T.R("bgCanvas")
   if Win.ContrastRatio(r, g, b, br, bg, bb) < 4.5 then
-    local hr, hg, hb = T.R("hearthCream")
+    local hr, hg, hb = T.R("whisperTextPrimary")
     return hr, hg, hb
   end
   return r, g, b
 end
 
--- Card 4 tab geometry (§3): computed, never literal. 122 at the 420
--- default, 102 at the 360 floor, 228 at the 739 column cap.
-function Win.TabWidth(columnWidth)
-  local column = tonumber(columnWidth) or M.COLUMN_WIDTH
-  return math.floor((column - 2 * M.TAB_PAD_X - M.SEND_RIGHT_INSET - 2 * M.TAB_INNER_GAP) / M.TAB_COUNT)
+-- Sidebar mode switcher tab geometry: 3 inline tabs inside the 220px rail.
+function Win.TabWidth(railWidth)
+  local w = tonumber(railWidth) or M.RAIL_WIDTH
+  return math.floor((w - 2 * M.TAB_PAD_X - (M.TAB_COUNT - 1) * M.TAB_INNER_GAP) / M.TAB_COUNT)
 end
 
-function Win.TabLeft(index, columnWidth, columnLeft)
-  local left = tonumber(columnLeft) or 0
-  return left + M.TAB_PAD_X + (index - 1) * (Win.TabWidth(columnWidth) + M.TAB_INNER_GAP)
+function Win.TabLeft(index, railWidth)
+  local w = tonumber(railWidth) or M.RAIL_WIDTH
+  return M.TAB_PAD_X + (index - 1) * (Win.TabWidth(w) + M.TAB_INNER_GAP)
 end
 
 -- The active bottom tab ("whispers" | "groups" | "channels"), fill-only-nil
@@ -1621,6 +1596,25 @@ function Win.TranscriptRows(conversation, clashes)
         groupStart = isSystem or (not sameSender),
         message = message,
       }
+    end
+  end
+  -- Propagate the latest Seen receipt timestamp in each outgoing cluster onto
+  -- the cluster's first bubble so "Seen <Time> · You" renders right-aligned
+  -- above the first bubble of the outgoing cluster.
+  local clusterHead = nil
+  for _, row in ipairs(rows) do
+    if row.kind == "bubble" and row.direction == "out" then
+      if row.groupStart or clusterHead == nil then
+        clusterHead = row
+      end
+      if row.seenAt ~= nil then
+        local prevSeen = tonumber(clusterHead.clusterSeenAt) or 0
+        if row.seenAt >= prevSeen then
+          clusterHead.clusterSeenAt = row.seenAt
+        end
+      end
+    else
+      clusterHead = nil
     end
   end
   return rows
@@ -2536,12 +2530,12 @@ local function headerButton(parent, label, width, faces, onClick, height, tip)
   -- Transparent at rest (fill alpha 0), but the backdrop still carries its
   -- edge file: without one SetBackdropBorderColor has nothing to paint on and
   -- the hover border would never show in the client.
-  local btn = T.Fill(parent, "windowBg", { kind = "Button", edge = "cardLine", alpha = 0 })
+  local btn = T.Fill(parent, "bgHeader", { kind = "Button", edge = "borderSubtle", alpha = 0 })
   if type(btn) ~= "table" then
     return nil
   end
   call(btn, "SetSize", width, height or M.HEADER_BUTTON_HEIGHT)
-  local fs = T.Text(btn, "small", "textSecondary", label)
+  local fs = T.Text(btn, "small", "goldEyebrow", label)
   if type(fs) == "table" then
     sizeText(fs, M.LABEL_SIZE)
     call(fs, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
@@ -2555,8 +2549,6 @@ local function headerButton(parent, label, width, faces, onClick, height, tip)
   btn._hover = false
   btn._active = false
   btn._tip = type(tip) == "table" and tip or nil
-  -- The dropdown's open-state seam (T.Dropdown opts.face): the widget calls
-  -- this when its menu opens or closes, and the face takes its active face.
   btn.SetFaceActive = function(self, on)
     self._active = on == true
     paintHeaderButton(self)
@@ -2587,69 +2579,200 @@ local function headerButton(parent, label, width, faces, onClick, height, tip)
   return btn
 end
 
--- The faces the Whispers chrome wears, in the PACK's button language
--- (AMENDMENT A1, Dec 28 2026 — DESIGN.md's SecondaryButton hover / the main
--- window's tabHover plate / gold-on-the-primary). A ghost is transparent at
--- rest with no border and a warm leather plate (tabHover, leather @0.55) on
--- hover — on the warm shell a neutral rowHover plate would disappear.
---
--- W-02 (owner ruling: a word is text): any face whose label reads as a WORD —
--- "Pin"/"Unpin", "Del", the close x, "Send" — carries a text token that clears
--- 4.5:1 in every state. goldDim / dangerMuted / gold stay on the fills and
--- edges as decoration; gold is reserved for the primary (Send's ready edge).
-local GHOST_REST = { bg = "windowBg", bgAlpha = 0, edge = "cardLine", edgeAlpha = 0, label = "textSecondary" }
-local GHOST_HOVER = { bg = "tabHover", bgAlpha = 0.55, edge = "cardLine", edgeAlpha = 1, label = "textPrimary" }
+-- Monochrome icon button for the top utility bar and inline composer actions.
+local function paintUtilityIconButton(btn)
+  if type(btn) ~= "table" then
+    return
+  end
+  local glyphTok = btn._restColor or "goldEyebrow"
+  local bgAlpha = 0
+  local edgeAlpha = 0
+  if btn._active == true then
+    glyphTok = btn._activeColor or "goldActive"
+  end
+  if btn._hover == true then
+    glyphTok = btn._hoverColor or "whisperTextPrimary"
+    bgAlpha = 0.55
+    edgeAlpha = 0.7
+  end
+  if btn._showHoverBg == true then
+    local br, bg, bb = T.R("tabHover")
+    call(btn, "SetBackdropColor", br, bg, bb, bgAlpha)
+    local er, eg, eb = T.R("borderSubtle")
+    call(btn, "SetBackdropBorderColor", er, eg, eb, edgeAlpha)
+  end
+  if type(btn._glyph) == "table" then
+    local gr, gg, gb = T.R(glyphTok)
+    call(btn._glyph, "SetVertexColor", gr, gg, gb, 1)
+  end
+end
+
+local function utilityIconButton(parent, mediaName, hitSize, glyphSize, onClick, opts)
+  opts = opts or {}
+  local btn = T.Fill(parent, "bgHeader", { kind = "Button", edge = "borderSubtle", alpha = 0 })
+  if type(btn) ~= "table" then
+    return nil
+  end
+  call(btn, "SetSize", hitSize, hitSize)
+  local path = T.WhispersMediaPath(mediaName)
+  if type(path) == "string" and type(btn.CreateTexture) == "function" then
+    local okT, tex = pcall(btn.CreateTexture, btn, nil, "ARTWORK")
+    if okT and type(tex) == "table" then
+      call(tex, "SetTexture", path)
+      call(tex, "SetSize", glyphSize, glyphSize)
+      call(tex, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
+      call(tex, "SetDrawLayer", "ARTWORK", 0)
+      call(tex, "SetBlendMode", "BLEND")
+      btn._glyph = tex
+    end
+  end
+  btn._restColor = opts.restColor or "goldEyebrow"
+  btn._activeColor = opts.activeColor or "goldActive"
+  btn._hoverColor = opts.hoverColor or "whisperTextPrimary"
+  btn._showHoverBg = opts.showHoverBg ~= false
+  btn._tip = type(opts.tip) == "table" and opts.tip or nil
+  btn._hover = false
+  btn._active = false
+  btn.SetFaceActive = function(self, on)
+    self._active = on == true
+    paintUtilityIconButton(self)
+    return self._active
+  end
+  if type(onClick) == "function" then
+    call(btn, "SetScript", "OnClick", onClick)
+  end
+  call(btn, "SetScript", "OnEnter", function(self)
+    self._hover = true
+    paintUtilityIconButton(self)
+    if type(self._tip) == "table" and type(T.Tooltip) == "function" then
+      T.Tooltip(self, self._tip.title, self._tip.body)
+    end
+  end)
+  call(btn, "SetScript", "OnLeave", function(self)
+    self._hover = false
+    paintUtilityIconButton(self)
+    if type(self._tip) == "table" and type(T.HideTooltip) == "function" then
+      T.HideTooltip()
+    end
+  end)
+  call(btn, "SetScript", "OnHide", function(self)
+    self._hover = false
+    paintUtilityIconButton(self)
+  end)
+  paintUtilityIconButton(btn)
+  return btn
+end
+
+-- Place subtle chamfered rivet studs at the four corners of a frame.
+local function buildCornerRivets(host, size, offset)
+  if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
+    return nil
+  end
+  local path = T.WhispersMediaPath(T.whispersMedia.rivet)
+  if type(path) ~= "string" then
+    return nil
+  end
+  local r, g, b = T.R("borderFrame")
+  local off = offset or 2
+  local defs = {
+    { "TOPLEFT", off, -off },
+    { "TOPRIGHT", -off, -off },
+    { "BOTTOMLEFT", off, off },
+    { "BOTTOMRIGHT", -off, off },
+  }
+  local out = {}
+  for _, d in ipairs(defs) do
+    local ok, tex = pcall(host.CreateTexture, host, nil, "OVERLAY", nil, 3)
+    if ok and type(tex) == "table" then
+      call(tex, "SetTexture", path)
+      call(tex, "SetSize", size, size)
+      call(tex, "SetPoint", d[1], host, d[1], d[2], d[3])
+      call(tex, "SetVertexColor", r, g, b, 0.85)
+      out[#out + 1] = tex
+    end
+  end
+  return out
+end
+
+-- Helper to paint a framed 1-letter initial fallback when no class icon exists.
+local function setAvatarDisplay(box, iconTex, initialFs, classTag, displayName, isThread)
+  if type(box) ~= "table" then
+    return
+  end
+  local iconPath, iconLeft, iconRight, iconTop, iconBottom = T.ClassIcon(classTag)
+  if iconPath ~= nil and type(iconTex) == "table" then
+    call(iconTex, "SetTexture", iconPath)
+    call(iconTex, "SetTexCoord", iconLeft, iconRight, iconTop, iconBottom)
+    call(iconTex, "Show")
+    if type(initialFs) == "table" then
+      setText(initialFs, "")
+      call(initialFs, "Hide")
+    end
+  else
+    if type(iconTex) == "table" then
+      call(iconTex, "Hide")
+    end
+    if type(initialFs) == "table" then
+      local label = type(displayName) == "string" and displayName ~= "" and string.upper(string.sub(displayName, 1, 1)) or "?"
+      if isThread then
+        label = "#"
+      end
+      setText(initialFs, label)
+      call(initialFs, "Show")
+    end
+  end
+end
+
+local GHOST_REST = { bg = "bgHeader", bgAlpha = 0, edge = "borderSubtle", edgeAlpha = 0, label = "goldEyebrow" }
+local GHOST_HOVER = { bg = "tabHover", bgAlpha = 0.55, edge = "borderSubtle", edgeAlpha = 1, label = "whisperTextPrimary" }
 local BUTTON_FACES = {
   ghost = { rest = GHOST_REST, hover = GHOST_HOVER },
-  -- Del / the toast's x / the danger row: the danger hover — the danger wash +
-  -- edge, the word textPrimary. (The pinned-face gold pair retired with the
-  -- rail-row hover strip, Parity Card 1: the context menu's pin row flips its
-  -- label instead of wearing an active face.)
   danger = {
     rest = GHOST_REST,
-    hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "textPrimary" },
+    hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "whisperTextPrimary" },
   },
-  -- The close x (A1): a real pack button at rest — cardBg fill, cardLine edge,
-  -- the cream brand `text` label — that turns danger under the mouse. The
-  -- old bare transparent glyph is gone.
+  -- Single framed dark X close button in the top-right bar.
   close = {
-    rest = { bg = "cardBg", bgAlpha = 1, edge = "cardLine", edgeAlpha = 1, label = "text" },
-    hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "textPrimary" },
+    rest = { bg = "bgHeader", bgAlpha = 1, edge = "borderSubtle", edgeAlpha = 1, label = "whisperTextPrimary" },
+    hover = { bg = "dangerMuted", bgAlpha = 0.22, edge = "dangerMuted", edgeAlpha = 0.85, label = "whisperTextPrimary" },
   },
-  -- Send: idle = the pack's quiet secondary face (dark warm cardBg fill,
-  -- cardLine edge, cream text label); ready = the quiet primary — bubbleOut
-  -- fill with the GOLD tabUnder edge and the hearthCream cream label; hover
-  -- while ready = the goldDim @0.24 wash with the full gold edge. Gold is the
-  -- primary's, and only the primary's.
+  -- Send icon face (unused for boxed text, kept on BUTTON_FACES for contrast specs).
   send = {
-    rest = { bg = "cardBg", bgAlpha = 1, edge = "cardLine", edgeAlpha = 1, label = "text" },
-    active = { bg = "bubbleOut", bgAlpha = 1, edge = "tabUnder", edgeAlpha = 0.85, label = "hearthCream" },
-    activeHover = { bg = "goldDim", bgAlpha = 0.24, edge = "tabUnder", edgeAlpha = 1, label = "hearthCream" },
+    rest = { bg = "bgInput", bgAlpha = 0, edge = "borderSubtle", edgeAlpha = 0, label = "goldEyebrow" },
+    active = { bg = "bgInput", bgAlpha = 0, edge = "borderFocus", edgeAlpha = 0, label = "goldActive" },
+    activeHover = { bg = "bgInput", bgAlpha = 0, edge = "borderFocus", edgeAlpha = 0, label = "hearthCream" },
   },
 }
 
--- The faces are published on Win so the contrast spec can compute every
--- state's label-over-wash pair from the real table (W-02).
 Win.BUTTON_FACES = BUTTON_FACES
 
--- ── Rail rows (Card B) ──────────────────────────────────────────────────────
--- 48px tall, 12×8 padding, the name and the preview on ONE left x (both clear
--- the glyph column), the time top-right, the unread pill bottom-right. The
--- row's whole state lives in paintRailRow: resting transparent, hover
--- rowHover, selected rowSelected + the 2px goldDim bar, unread a whisperRose
--- @0.08 wash + the 2px whisperRose bar. A hairline (cardLine @0.35) splits
--- one resting row from the next.
-local RAIL_GLYPH_COLUMN = 20
-local RAIL_TIME_SLOT = 40
--- Item 3 (Dec 28 2026): the class icon column between the status glyph and
--- the name — 16px icon + a 4px Carbon gap, always reserved so the names of
--- rows with and without a class share one left edge (the glyph column is
--- reserved the same way). The icon itself only ever draws for a known class.
-local RAIL_CLASS_SIZE = 16
-local RAIL_CLASS_GAP = 4
-local RAIL_CLASS_COLUMN = RAIL_CLASS_SIZE + RAIL_CLASS_GAP
+-- ── Sidebar contact rows (52px height, 12px horizontal padding) ─────────────
+local function applySelectedGradient(tex, show)
+  if type(tex) ~= "table" then
+    return
+  end
+  if not show then
+    call(tex, "Hide")
+    return
+  end
+  local gr, gg, gb, ga = T.R("rowSelectedGrad")
+  local okGrad = false
+  if type(tex.SetGradient) == "function" and type(rawget(_G, "CreateColor")) == "function" then
+    local createColor = rawget(_G, "CreateColor")
+    local okC, c1, c2 = pcall(function()
+      return createColor(gr, gg, gb, ga), createColor(gr, gg, gb, 0)
+    end)
+    if okC and c1 ~= nil and c2 ~= nil then
+      call(tex, "SetColorTexture", gr, gg, gb, 1)
+      okGrad = call(tex, "SetGradient", "HORIZONTAL", c1, c2)
+    end
+  end
+  if not okGrad then
+    call(tex, "SetColorTexture", gr, gg, gb, ga)
+  end
+  call(tex, "Show")
+end
 
--- The unread pill: 16px tall, wider for a two- or three-character count.
 function Win.BadgePillWidth(text)
   local width = M.BADGE_WIDTH
   if type(text) == "string" and #text > 1 then
@@ -2665,30 +2788,25 @@ local function paintRailRow(row)
   local selected = row._selected == true
   local hovered = row._hover == true
   local unread = (tonumber(row._unreadCount) or 0) > 0
-  local fillTok, fillAlpha = "windowBg", 0
+  local fillTok, fillAlpha = "bgSidebar", 0
   if selected then
-    -- A1 (Dec 28 2026): the pack rail's treatment — the warm goldDim wash +
-    -- the 2px tabUnder gold tick, in place of the old plum-brown rowSelected
-    -- fill. textSecondary clears 5.56:1 on it (goldDim @0.15 over the pane).
-    fillTok, fillAlpha = "goldDim", 0.15
+    fillTok, fillAlpha = "bgSidebar", 0
   elseif hovered then
-    -- A1: the pack nav's hover plate (leather @0.55, the tabHover wash).
-    -- textSecondary clears 4.83:1 on it.
-    fillTok, fillAlpha = "tabHover", 0.55
+    fillTok, fillAlpha = "bgHeader", 0.75
   elseif unread then
-    -- The unread wash, re-run on the warm pane (A1 §2): 5.63:1 for the meta
-    -- words.
-    fillTok, fillAlpha = "whisperRose", 0.08
+    fillTok, fillAlpha = "whisperRose", 0.06
   end
   local fr, fg, fb = T.R(fillTok)
   call(row, "SetBackdropColor", fr, fg, fb, fillAlpha)
+  applySelectedGradient(row._selGrad, selected)
   if type(row._bar) == "table" then
     if selected then
-      -- The gold edge tick: the pack rail's 2px tabUnder gold bar.
-      local gr, gg, gb = T.R("tabUnder")
+      call(row._bar, "SetWidth", 3)
+      local gr, gg, gb = T.R("goldActive")
       call(row._bar, "SetColorTexture", gr, gg, gb, 1)
       call(row._bar, "Show")
     elseif unread then
+      call(row._bar, "SetWidth", 2)
       local rr, rg, rb = T.R("whisperRose")
       call(row._bar, "SetColorTexture", rr, rg, rb, 1)
       call(row._bar, "Show")
@@ -2698,103 +2816,118 @@ local function paintRailRow(row)
   end
 end
 
--- WhisperMessenger parity Card 1 (Dec 28 2026): the rail row's hover action
--- strip is GONE. A row hovers to its state wash and nothing else — every Pin /
--- Read / Del / game action lives on the right-click context menu (one menu,
--- one place, Del separated and confirmed).
 local function setRowHover(row, hovered)
   row._hover = hovered == true
   paintRailRow(row)
 end
 
 local function buildRow(parent, index, rowWidth)
-  local row = T.Fill(parent, "windowBg", { kind = "Button", alpha = 0 })
+  local row = T.Fill(parent, "bgSidebar", { kind = "Button", alpha = 0 })
   if type(row) ~= "table" then
     return nil
   end
   call(row, "SetSize", rowWidth, M.ROW_HEIGHT)
   call(row, "SetPoint", "TOPLEFT", parent, "TOPLEFT", 0, -(index - 1) * M.ROW_PITCH)
   call(row, "EnableMouse", true)
-  -- The state bar: 2px at the row's left edge (goldDim selected, rose unread).
-  local bar = T.Swatch(row, "goldDim", 2, M.ROW_HEIGHT)
+  -- Active horizontal left-to-right gradient wash (rowSelectedGrad -> 0).
+  local selGrad = nil
+  if type(row.CreateTexture) == "function" then
+    local okG, tex = pcall(row.CreateTexture, row, nil, "BACKGROUND", nil, 1)
+    if okG and type(tex) == "table" then
+      call(tex, "SetAllPoints", row)
+      call(tex, "Hide")
+      selGrad = tex
+    end
+  end
+  -- Solid 3px goldActive left bar when selected (2px whisperRose when unread).
+  local bar = T.Swatch(row, "goldActive", 3, M.ROW_HEIGHT)
   if type(bar) == "table" then
     call(bar, "SetPoint", "TOPLEFT", row, "TOPLEFT", 0, 0)
     call(bar, "Hide")
   end
-  -- The split: one cardLine @0.35 hairline along the row's foot.
-  local split = rule(row, "cardLine", 0.35)
+  -- Subtle bottom seam between contact rows.
+  local split = rule(row, "borderSubtle", 0.55)
   if type(split) == "table" then
     call(split, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
     call(split, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
   end
-  local glyph = T.Text(row, "small", "textSecondary", "")
-  if type(glyph) == "table" then
-    sizeText(glyph, M.LABEL_SIZE)
-    call(glyph, "SetPoint", "TOPLEFT", row, "TOPLEFT", M.ROW_PAD_X, -M.ROW_PAD_Y)
-    call(glyph, "SetJustifyH", "LEFT")
-  end
-  -- W-10: the needsResolution marker — a quiet 11px "?" at the row's
-  -- bottom-left (under the status glyph, clear of the class icon and the
-  -- name/preview column), painted in the textSecondary token. Hidden unless
-  -- the entry is a quarantine / unresolved thread.
-  local unresolved = T.Text(row, "small", "textSecondary", "")
-  if type(unresolved) == "table" then
-    sizeText(unresolved, M.LABEL_SIZE)
-    call(unresolved, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", M.ROW_PAD_X, M.ROW_PAD_Y)
-    call(unresolved, "SetJustifyH", "LEFT")
-    call(unresolved, "Hide")
-  end
-  -- Item 3 (Dec 28 2026): the contact's class icon beside the name — the
-  -- client's own class sheet at CLASS_ICON_TCOORDS[classTag] (T.ClassIcon),
-  -- 16px, in the class column between the status glyph and the name. No class
-  -- known (a Battle.net thread, a record from before classes were kept):
-  -- PaintRail hides it — no placeholder, no guessed class.
+  -- 32x32 framed class/portrait icon with bottom-right 8px presence dot.
+  local avatarBox = T.Panel(row, { bg = "bgInput", edge = "borderSubtle" })
   local classIcon = nil
-  if type(row.CreateTexture) == "function" then
-    local okI, tex = pcall(row.CreateTexture, row, nil, "ARTWORK")
-    if okI and type(tex) == "table" then
-      classIcon = tex
-      call(classIcon, "SetSize", RAIL_CLASS_SIZE, RAIL_CLASS_SIZE)
-      call(classIcon, "SetPoint", "TOPLEFT", row, "TOPLEFT",
-        M.ROW_PAD_X + RAIL_GLYPH_COLUMN, -M.ROW_PAD_Y)
-      call(classIcon, "Hide")
+  local avatarInitial = nil
+  local presenceDot = nil
+  if type(avatarBox) == "table" then
+    call(avatarBox, "SetSize", M.ROW_AVATAR_SIZE, M.ROW_AVATAR_SIZE)
+    call(avatarBox, "SetPoint", "LEFT", row, "LEFT", M.ROW_PAD_X, 0)
+    if type(avatarBox.CreateTexture) == "function" then
+      local okI, tex = pcall(avatarBox.CreateTexture, avatarBox, nil, "ARTWORK")
+      if okI and type(tex) == "table" then
+        classIcon = tex
+        call(classIcon, "SetPoint", "TOPLEFT", avatarBox, "TOPLEFT", 1, -1)
+        call(classIcon, "SetPoint", "BOTTOMRIGHT", avatarBox, "BOTTOMRIGHT", -1, 1)
+        call(classIcon, "Hide")
+      end
+    end
+    avatarInitial = T.Text(avatarBox, "small", "whisperTextSecondary", "")
+    if type(avatarInitial) == "table" then
+      sizeText(avatarInitial, M.BODY_SIZE)
+      call(avatarInitial, "SetPoint", "CENTER", avatarBox, "CENTER", 0, 0)
+      call(avatarInitial, "SetJustifyH", "CENTER")
+      call(avatarInitial, "Hide")
+    end
+    local dotPath = T.WhispersMediaPath(T.whispersMedia.disc)
+    if type(dotPath) == "string" and type(avatarBox.CreateTexture) == "function" then
+      local okD, dtex = pcall(avatarBox.CreateTexture, avatarBox, nil, "OVERLAY", nil, 2)
+      if okD and type(dtex) == "table" then
+        call(dtex, "SetTexture", dotPath)
+        call(dtex, "SetSize", M.ROW_DOT_SIZE, M.ROW_DOT_SIZE)
+        call(dtex, "SetPoint", "BOTTOMRIGHT", avatarBox, "BOTTOMRIGHT", 1, -1)
+        call(dtex, "Hide")
+        presenceDot = dtex
+      end
     end
   end
-  local name = T.Text(row, "body", "textPrimary", "")
+  local textLeft = M.ROW_PAD_X + M.ROW_AVATAR_SIZE + M.ROW_AVATAR_GAP
+  local timeSlot = 34
+  local name = T.Text(row, "body", "whisperTextPrimary", "")
   if type(name) == "table" then
     sizeText(name, M.BODY_SIZE)
-    call(name, "SetPoint", "TOPLEFT", row, "TOPLEFT",
-      M.ROW_PAD_X + RAIL_GLYPH_COLUMN + RAIL_CLASS_COLUMN, -M.ROW_PAD_Y)
+    call(name, "SetPoint", "TOPLEFT", row, "TOPLEFT", textLeft, -10)
     call(name, "SetJustifyH", "LEFT")
     call(name, "SetWordWrap", false)
-    call(name, "SetWidth", math.max(20,
-      rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_CLASS_COLUMN - RAIL_TIME_SLOT))
+    call(name, "SetWidth", math.max(20, rowWidth - textLeft - M.ROW_PAD_X - timeSlot))
   end
-  -- W-02: the rail's meta words (preview, clock, the PIN label) are text, not
-  -- accent trim — textSecondary clears 4.5:1 in every row state (rest 6.32,
-  -- hover 5.93, selected 5.74, unread wash 5.66); goldDim stays the selected
-  -- bar and whisperRose the unread bar / wash / count pill.
-  local stamp = T.Text(row, "small", "textSecondary", "")
+  local stamp = T.Text(row, "small", "whisperTextMuted", "")
   if type(stamp) == "table" then
     sizeText(stamp, M.LABEL_SIZE)
-    call(stamp, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -M.ROW_PAD_X, -M.ROW_PAD_Y)
+    call(stamp, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -M.ROW_PAD_X, -10)
     call(stamp, "SetJustifyH", "RIGHT")
   end
-  local preview = T.Text(row, "small", "textSecondary", "")
+  local preview = T.Text(row, "small", "whisperTextSecondary", "")
   if type(preview) == "table" then
     sizeText(preview, M.LABEL_SIZE)
-    -- Same left x as the name, by construction: it hangs off the name's
-    -- BOTTOMLEFT, never off the row's own edge (the P1b mismatched indent).
     call(preview, "SetPoint", "TOPLEFT", name, "BOTTOMLEFT", 0, -M.ROW_LINE_GAP)
     call(preview, "SetJustifyH", "LEFT")
     call(preview, "SetWordWrap", false)
-    call(preview, "SetWidth", math.max(20,
-      rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_CLASS_COLUMN))
+    call(preview, "SetWidth", math.max(20, rowWidth - textLeft - M.ROW_PAD_X))
   end
-  local pin = T.Text(row, "small", "textSecondary", "")
+  local glyph = T.Text(row, "small", "whisperTextMuted", "")
+  if type(glyph) == "table" then
+    sizeText(glyph, M.SMALL_META_SIZE)
+    call(glyph, "SetPoint", "TOPRIGHT", stamp, "TOPLEFT", -4, 0)
+    call(glyph, "SetJustifyH", "RIGHT")
+  end
+  local unresolved = T.Text(row, "small", "whisperTextSecondary", "")
+  if type(unresolved) == "table" then
+    sizeText(unresolved, M.LABEL_SIZE)
+    call(unresolved, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", 4, 4)
+    call(unresolved, "SetJustifyH", "LEFT")
+    call(unresolved, "Hide")
+  end
+  local pin = T.Text(row, "small", "goldEyebrow", "")
   if type(pin) == "table" then
-    sizeText(pin, M.LABEL_SIZE)
-    call(pin, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -(M.ROW_PAD_X + RAIL_TIME_SLOT), -M.ROW_PAD_Y)
+    sizeText(pin, M.SMALL_META_SIZE)
+    call(pin, "SetPoint", "TOPRIGHT", stamp, "TOPLEFT", -4, 0)
     call(pin, "SetJustifyH", "RIGHT")
   end
   local badge = T.Fill(row, "whisperRose", { kind = "Frame" })
@@ -2802,9 +2935,9 @@ local function buildRow(parent, index, rowWidth)
   if type(badge) == "table" then
     call(badge, "SetSize", M.BADGE_WIDTH, M.BADGE_HEIGHT)
     call(badge, "SetPoint", "BOTTOMRIGHT", row, "BOTTOMRIGHT", -M.ROW_PAD_X, M.ROW_PAD_Y)
-    badgeText = T.Text(badge, "small", "panelDeep", "")
+    badgeText = T.Text(badge, "small", "bgInput", "")
     if type(badgeText) == "table" then
-      sizeText(badgeText, M.LABEL_SIZE)
+      sizeText(badgeText, M.SMALL_META_SIZE)
       call(badgeText, "SetPoint", "CENTER", badge, "CENTER", 0, 0)
       call(badgeText, "SetJustifyH", "CENTER")
     end
@@ -2815,8 +2948,6 @@ local function buildRow(parent, index, rowWidth)
       Win.Select(self._key)
     end
   end)
-  -- Parity Card 1: right-click a rail contact → the contact context menu (the
-  -- one menu, cursor-anchored). Left-click still selects.
   call(row, "SetScript", "OnMouseDown", function(self, button)
     if button == "RightButton" and type(self._key) == "string" then
       Win.OpenContextMenu(self._key, "rail")
@@ -2824,8 +2955,6 @@ local function buildRow(parent, index, rowWidth)
   end)
   call(row, "SetScript", "OnEnter", function(self)
     setRowHover(self, true)
-    -- Bundle A-2: a nicknamed contact's row shows the nickname; the real name
-    -- stays reachable on hover.
     if type(self._realName) == "string" and type(T.Tooltip) == "function" then
       T.Tooltip(self, self._realName)
     end
@@ -2836,6 +2965,10 @@ local function buildRow(parent, index, rowWidth)
       T.HideTooltip()
     end
   end)
+  row._selGrad = selGrad
+  row._avatarBox = avatarBox
+  row._avatarInitial = avatarInitial
+  row._presenceDot = presenceDot
   row._glyph = glyph
   row._unresolved = unresolved
   row._classIcon = classIcon
@@ -2892,10 +3025,8 @@ end
 -- the left padding and Send and carries the EditBox's own text insets.
 local function composerInnerWidth(layout)
   local contentWidth = tonumber(layout and layout.contentWidth) or 0
-  local boxWidth = contentWidth - M.COMPOSER_PAD_X
-    - (M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.EMOJI_BUTTON_WIDTH + M.QUICK_BUTTON_WIDTH
-      + 3 * M.SEND_BUTTON_GAP)
-  local inner = boxWidth - 2 * T.size.editInset
+  local boxWidth = contentWidth - M.COMPOSER_PAD_X * 2
+  local inner = boxWidth - M.COMPOSER_RIGHT_ICONS_RESERVE - T.size.editInset
   if inner < 1 then inner = 1 end
   return inner
 end
@@ -3007,27 +3138,38 @@ local function refreshComposerChrome()
   local send = W.sendBtn
   if type(send) == "table" then
     send._active = filled
-    paintHeaderButton(send)
+    if type(send._glyph) == "table" then
+      paintUtilityIconButton(send)
+    else
+      paintHeaderButton(send)
+    end
   end
   return filled
 end
 
--- The rail's "Search chats" placeholder shows only while its box is empty.
+-- The rail's "Search chats..." placeholder and optional clear x.
 local function refreshSearchPlaceholder()
-  local ph = W.searchPlaceholder
-  if type(ph) ~= "table" then
-    return
-  end
   local box = W.searchBox
   local text = ""
   if type(box) == "table" then
     local ok, value = call(box, "GetText")
     text = (ok and type(value) == "string") and value or ""
   end
-  if text == "" then
-    call(ph, "Show")
-  else
-    call(ph, "Hide")
+  local ph = W.searchPlaceholder
+  if type(ph) == "table" then
+    if text == "" then
+      call(ph, "Show")
+    else
+      call(ph, "Hide")
+    end
+  end
+  local clearBtn = W.searchClearBtn
+  if type(clearBtn) == "table" then
+    if text == "" then
+      call(clearBtn, "Hide")
+    else
+      call(clearBtn, "Show")
+    end
   end
 end
 
@@ -3616,7 +3758,7 @@ end
 -- slot, left of the close x)? The frame's own right-click opens the context
 -- menu only there — the header's buttons keep their own mouse.
 function Win.IsOverHeaderThread(cx, cy)
-  local header = W.header
+  local header = W.contactHeader or W.header
   local hl = W.headerLayout
   if type(hl) ~= "table" or type(header) ~= "table" then
     return false
@@ -3640,7 +3782,7 @@ function Win.IsOverHeaderThread(cx, cy)
     return false
   end
   local x = cx - left
-  return x >= hl.threadLeft and x <= hl.groupRight
+  return x >= (hl.contactAvatarLeft or 0) and x <= (hl.groupRight or 0)
 end
 
 -- The window frame's own right-click: the thread-header name opens the same
@@ -3921,525 +4063,542 @@ function Win.CloseMessageMenu()
   W._messageMenuWireId = nil
 end
 
-local function ensureFrame()
-  if type(W.frame) == "table" then
-    return W.frame
+local function attachDragHandlers(handle, target)
+  if type(handle) ~= "table" or type(target) ~= "table" then
+    return
   end
-  local parent = rawget(_G, "UIParent")
-  -- The frame keeps the pack's own field (windowBg, the deep wood) with the
-  -- quiet 1px cardLine edge — the old hairline edge was one of the gold
-  -- wireframes the polish pass takes off (tonal elevation, not borders).
-  local f = T.Fill(parent, "windowBg", { name = "MightiePackWhispers", kind = "Frame", edge = "cardLine" })
-  if type(f) ~= "table" then
-    return nil
-  end
-  W.frame = f
-
-  local state = activeState() or {}
-  local defaults = (type(W.CHARACTER_DEFAULTS) == "table" and W.CHARACTER_DEFAULTS.window) or {}
-  -- The backstop for any path that reaches the frame without Enable step 3a
-  -- (a harness's freshWorld calls FillCharacterDefaults directly): the same
-  -- pure migration runs again, idempotently, before the frame is sized — and
-  -- CalculateLayout's own clamps are the third layer (§2.5).
-  state = Win.NormalizeWindowState(state)
-  local width = clampNumber(state.width, Win.WindowMinWidth(state.railOpen ~= false),
-    M.WINDOW_MAX_WIDTH, tonumber(defaults.width) or Win.WindowDefaultWidth(true))
-  local maxH = Win.MaxHeight()
-  local height = clampNumber(state.height, M.WINDOW_MIN_HEIGHT, maxH,
-    tonumber(defaults.height) or math.min(M.WINDOW_DEFAULT_HEIGHT, maxH))
-  call(f, "SetSize", width, height)
-  local anchorPoint = type(state.anchorPoint) == "string" and state.anchorPoint or "CENTER"
-  local relativePoint = type(state.relativePoint) == "string" and state.relativePoint or anchorPoint
-  call(f, "SetPoint", anchorPoint, parent, relativePoint, tonumber(state.x) or 0, tonumber(state.y) or 0)
-  -- Defect 2 (Dec 28 2026): the frame is a NAMED, movable frame created before
-  -- PLAYER_LOGIN, so without this the client's own layout cache restores the
-  -- frame's cached anchor + W/H at PLAYER_LOGIN (MightiePackWhispers …
-  -- W: 900 H: 560, the old two-pane size) over the size we set — the window
-  -- then renders wider than the column + rail it lays out. Not user-placed: our
-  -- saved table (MightiePackWhisperCharDB.window) is the only geometry source.
-  call(f, "SetUserPlaced", false)
-  call(f, "SetClampedToScreen", true)
-  call(f, "SetResizable", true)
-  -- The window stays resizable, its bounds tracking the rail (§2.5): width
-  -- [windowMinWidth(railOpen), 960], height [320, 85% of the screen].
-  Win.ApplyResizeBounds()
-  call(f, "SetMovable", true)
-  call(f, "EnableMouse", true)
-  call(f, "RegisterForDrag", "LeftButton")
-  call(f, "SetScript", "OnDragStart", function(self)
-    -- Bundle B: a locked window position refuses the drag outright.
+  call(handle, "RegisterForDrag", "LeftButton")
+  call(handle, "SetScript", "OnDragStart", function()
     if Win.SettingOn("lockWindowPosition", false) then
       return
     end
-    -- Bundle B: dim while the window is being moved (restored on stop).
     if Win.SettingOn("dimWhenMoving", false) then
-      call(self, "SetAlpha", 0.7)
+      call(target, "SetAlpha", 0.7)
     end
-    call(self, "StartMoving")
+    call(target, "StartMoving")
   end)
-  call(f, "SetScript", "OnDragStop", function(self)
-    call(self, "StopMovingOrSizing")
-    call(self, "SetAlpha", 1)
-    -- StartMoving flags the frame user-placed (the client's layout cache would
-    -- then own its geometry); clear it again so our saved table stays the only
-    -- source (Defect 2).
-    call(self, "SetUserPlaced", false)
+  call(handle, "SetScript", "OnDragStop", function()
+    call(target, "StopMovingOrSizing")
+    call(target, "SetAlpha", 1)
+    call(target, "SetUserPlaced", false)
     Win.SaveGeometry()
   end)
-  call(f, "SetScript", "OnSizeChanged", function()
-    Win.Relayout()
-    -- A resize re-wraps every bubble: mark dirty and let the next frame's
-    -- OnUpdate paint (never rebuild inside OnSizeChanged).
-    Win.RequestRefresh("window")
-  end)
-  call(f, "SetScript", "OnUpdate", function()
-    Win.Flush()
-    -- The comm channel's "typing…" word and its presence badge are both on a
-    -- TTL: repaint once when a signal / a presence expires, so the word or the
-    -- "(Uses MP)" badge leaves the screen even when nothing else dirties.
-    Win.UpdateTypingExpiry()
-    Win.UpdatePresenceExpiry()
-    -- Bundle A-2: the /who lookup window and the cached second line's TTL.
-    Win.UpdateWhoExpiry()
-  end)
-  call(f, "SetScript", "OnShow", function()
-    setPropagate(f, true)
-  end)
-  call(f, "SetScript", "OnHide", function()
-    Win.ClearComposerFocus()
-    Win.CloseContextMenu()
-  end)
-  -- Right-click on the thread-header name → the same contact context menu
-  -- (Parity Card 1). The header's buttons own their own rects; this fires only
-  -- where the mouse fell through to the frame (the name cluster).
-  call(f, "SetScript", "OnMouseDown", function(_, button)
+end
+
+local function openWhispersSettings()
+  local mainWin = type(pkg) == "table" and pkg.Window or nil
+  if type(mainWin) == "table" and type(mainWin.Open) == "function" then
+    local ok = pcall(mainWin.Open, "settings")
+    if ok then
+      return true
+    end
+  end
+  if type(pkg) == "table" and type(pkg.Print) == "function" then
+    pkg.Print("Open MightiePack Settings (/mp) and choose Pack Settings > Whispers.")
+  end
+  return false
+end
+
+local function focusRosterSidebar()
+  if not Win.RailOpen() then
+    Win.SetRailOpen(true, "roster")
+  end
+  if Win.ActiveTab() ~= "whispers" then
+    Win.SelectTab("whispers")
+  elseif type(W.searchBox) == "table" and not combatBlocksPropagation() then
+    call(W.searchBox, "SetFocus")
+  end
+end
+
+local function buildTitlePill(f)
+  local okLvl, baseLvl = call(f, "GetFrameLevel")
+  local topLvl = (okLvl and type(baseLvl) == "number") and baseLvl or 10
+  local pill = T.Fill(f, "bgHeader", { kind = "Frame", edge = "borderFrame" })
+  if type(pill) ~= "table" then
+    return nil
+  end
+  call(pill, "SetSize", M.TITLE_PILL_WIDTH, M.TITLE_PILL_HEIGHT)
+  call(pill, "SetPoint", "CENTER", f, "TOP", 0, 2)
+  call(pill, "SetFrameLevel", topLvl + 24)
+  local rivetPath = T.WhispersMediaPath(T.whispersMedia.rivet)
+  if type(rivetPath) == "string" and type(pill.CreateTexture) == "function" then
+    local rr, rg, rb = T.R("borderFrame")
+    for _, side in ipairs({ { "LEFT", 6 }, { "RIGHT", -6 } }) do
+      local okR, rtex = pcall(pill.CreateTexture, pill, nil, "OVERLAY", nil, 2)
+      if okR and type(rtex) == "table" then
+        call(rtex, "SetTexture", rivetPath)
+        call(rtex, "SetSize", M.PILL_RIVET_SIZE, M.PILL_RIVET_SIZE)
+        call(rtex, "SetPoint", side[1], pill, side[1], side[2], 0)
+        call(rtex, "SetVertexColor", rr, rg, rb, 0.9)
+      end
+    end
+  end
+  local pfs = T.Text(pill, "heading", "goldEyebrow", "Whispers")
+  if type(pfs) == "table" then
+    sizeText(pfs, 14)
+    if type(T.HeadingFont) == "function" then
+      T.HeadingFont(pfs)
+    end
+    call(pfs, "SetPoint", "CENTER", pill, "CENTER", 0, 0)
+    call(pfs, "SetJustifyH", "CENTER")
+    if type(T.TextShadow) == "function" then
+      T.TextShadow(pfs, true)
+    end
+    pill.label = pfs
+  end
+  W.titlePill = pill
+  return pill
+end
+
+local function buildTopBar(f)
+  local header = T.Fill(f, "bgHeader", { kind = "Frame" })
+  W.header = header
+  W.topBar = header
+  if type(header) ~= "table" then
+    return nil
+  end
+  call(header, "EnableMouse", true)
+  attachDragHandlers(header, f)
+
+  -- Left utility cluster (12px inset, 8px gap): New Whisper, Contacts/Roster,
+  -- Clear Thread, subtle vertical divider, sidebar collapse '<' toggle.
+  local x = M.HEADER_PAD_X
+  W.composeBtn = utilityIconButton(header, T.whispersMedia.compose,
+    M.UTIL_BTN_SIZE, M.UTIL_ICON_SIZE, function() Win.ToggleNewTarget() end,
+    { tip = { title = "New Whisper", body = "Start a whisper with someone not in the list." } })
+  if type(W.composeBtn) == "table" then
+    call(W.composeBtn, "SetPoint", "LEFT", header, "LEFT", x, 0)
+    x = x + M.UTIL_BTN_SIZE + M.UTIL_GAP
+  end
+  W.rosterBtn = utilityIconButton(header, T.whispersMedia.roster,
+    M.UTIL_BTN_SIZE, M.UTIL_ICON_SIZE, focusRosterSidebar,
+    { tip = { title = "Contacts / Roster", body = "Show the contacts list and filter chats." } })
+  if type(W.rosterBtn) == "table" then
+    call(W.rosterBtn, "SetPoint", "LEFT", header, "LEFT", x, 0)
+    x = x + M.UTIL_BTN_SIZE + M.UTIL_GAP
+  end
+  W.clearBtn = utilityIconButton(header, T.whispersMedia.trash,
+    M.UTIL_BTN_SIZE, M.UTIL_ICON_SIZE, function() Win.ConfirmDeleteActive() end,
+    { tip = { title = "Clear Thread", body = "Delete the currently selected conversation." } })
+  if type(W.clearBtn) == "table" then
+    call(W.clearBtn, "SetPoint", "LEFT", header, "LEFT", x, 0)
+    x = x + M.UTIL_BTN_SIZE + 6
+  end
+  local utilDiv = T.Swatch(header, "borderSubtle", 1, M.UTIL_DIVIDER_HEIGHT)
+  if type(utilDiv) == "table" then
+    call(utilDiv, "SetPoint", "LEFT", header, "LEFT", x, 0)
+    W.utilDivider = utilDiv
+    x = x + 1 + 6
+  end
+  W.railToggle = headerButton(header, M.GLYPH_RAIL_OPEN, M.HEADER_TOGGLE_WIDTH,
+    BUTTON_FACES.ghost, function() Win.ToggleRail("toggle") end, M.UTIL_BTN_SIZE,
+    { title = M.HEADER_RAIL_CAPTION, body = "Collapse or expand the contacts sidebar. Tab does it while typing." })
+  if type(W.railToggle) == "table" then
+    call(W.railToggle, "SetPoint", "LEFT", header, "LEFT", x, 0)
+    local rim = T.Fill(W.railToggle, "bgInput", { kind = "Frame" })
+    local pill = T.Fill(W.railToggle, "whisperRose", { kind = "Frame" })
+    if type(rim) == "table" and type(pill) == "table" then
+      local rimWidth = M.ICON_BADGE_MIN_WIDTH + M.ICON_BADGE_RIM * 2
+      call(rim, "SetSize", rimWidth, M.ICON_BADGE_HEIGHT + M.ICON_BADGE_RIM * 2)
+      call(rim, "SetPoint", "TOPRIGHT", W.railToggle, "TOPRIGHT",
+        -(M.ICON_BADGE_INSET - M.ICON_BADGE_RIM), -(M.ICON_BADGE_INSET - M.ICON_BADGE_RIM))
+      call(pill, "SetSize", M.ICON_BADGE_MIN_WIDTH, M.ICON_BADGE_HEIGHT)
+      call(pill, "SetPoint", "TOPRIGHT", W.railToggle, "TOPRIGHT",
+        -M.ICON_BADGE_INSET, -M.ICON_BADGE_INSET)
+      local pillText = T.Text(pill, "small", "bgInput", "")
+      if type(pillText) == "table" then
+        sizeText(pillText, M.SMALL_META_SIZE)
+        call(pillText, "SetPoint", "CENTER", pill, "CENTER", 0, 0)
+        call(pillText, "SetJustifyH", "CENTER")
+      end
+      call(rim, "Hide")
+      call(pill, "Hide")
+      W.togglePillRim = rim
+      W.togglePill = pill
+      W.togglePillText = pillText
+    end
+  end
+
+  -- Right utility cluster (12px inset, 8px gap): Settings gear + SINGLE framed X close button.
+  W.closeBtn = headerButton(header, M.GLYPH_CLOSE, M.BUTTON_CLOSE_WIDTH, BUTTON_FACES.close,
+    function() Win.Hide() end, M.BUTTON_CLOSE_WIDTH,
+    { title = "Close", body = "Close the Whispers window. /mpw opens it again." })
+  if type(W.closeBtn) == "table" then
+    call(W.closeBtn, "SetPoint", "RIGHT", header, "RIGHT", -M.HEADER_PAD_X, 0)
+  end
+  W.settingsBtn = utilityIconButton(header, T.whispersMedia.gear,
+    M.UTIL_BTN_SIZE, M.UTIL_ICON_SIZE, openWhispersSettings,
+    { tip = { title = "Whispers Settings", body = "Open MightiePack Settings for Whispers." } })
+  if type(W.settingsBtn) == "table" then
+    call(W.settingsBtn, "SetPoint", "RIGHT", header, "RIGHT",
+      -(M.HEADER_PAD_X + M.BUTTON_CLOSE_WIDTH + M.UTIL_GAP), 0)
+  end
+
+  local headerRule = rule(header, "borderSubtle", 1)
+  W.headerRule = headerRule
+  if type(headerRule) == "table" then
+    call(headerRule, "SetPoint", "BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
+    call(headerRule, "SetPoint", "BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
+  end
+  return header
+end
+
+local function buildContactHeader(f)
+  local ch = T.Fill(f, "bgHeader", { kind = "Frame" })
+  W.contactHeader = ch
+  if type(ch) ~= "table" then
+    return nil
+  end
+  call(ch, "EnableMouse", true)
+  call(ch, "SetScript", "OnMouseDown", function(_, button)
     if button == "RightButton" then
       Win.HandleWindowRightClick()
     end
   end)
-  call(f, "SetScript", "OnKeyDown", onKeyDown)
-  call(f, "EnableKeyboard", true)
-  setPropagate(f, true)
 
-  -- ── Shell (Layout B + AMENDMENT A1) ───────────────────────────────────────
-  -- The surfaces take the pack's own warm panel brown (windowBg = craft woodDeep,
-  -- the same depth as the old `panel` and a much warmer hue); the transcript
-  -- well stays dark (panelDeep — the class washes and readability depend on it).
-  --
-  -- Header 32px, left to right: the rail toggle (24x24 GhostButton, ">" closed /
-  -- "<" open, unread pill at its top-right while the rail is closed), the rail
-  -- caption "Contacts" (11px textSecondary) while the rail is open, then the
-  -- thread cluster — class icon 16 + the thread name on the pack's heading face
-  -- + the presence glyph in its reserved 32px slot — and the right cluster: the
-  -- "..." thread menu, 12px clearance, the close x (a pack button, danger hover).
-  local header = T.Fill(f, "windowBg", { kind = "Frame" })
-  W.header = header
-  if type(header) == "table" then
-    local headerInsetY = -math.floor((M.TOP_BAR_HEIGHT - M.HEADER_BUTTON_HEIGHT) / 2)
-    W.railToggle = headerButton(header, M.GLYPH_RAIL_CLOSED, M.HEADER_TOGGLE_WIDTH,
-      BUTTON_FACES.ghost, function() Win.ToggleRail("toggle") end, M.HEADER_BUTTON_HEIGHT,
-      { title = M.HEADER_RAIL_CAPTION, body = "Show the contacts rail. Tab does it while you are typing." })
-    if type(W.railToggle) == "table" then
-      call(W.railToggle, "SetPoint", "LEFT", header, "LEFT", M.HEADER_PAD_X, 0)
-    end
-    -- The toggle's unread pill: the medallion badge's exact recipe — 16px tall,
-    -- whisperRose fill, panelDeep text, a 1px panelDeep knockout rim, at the
-    -- button's top-right (-4, -4), hidden at zero, 99+ cap. It shows while the
-    -- rail is closed and counts Win.UnreadTotal() — the same number, the same
-    -- function, as the medallion badge.
-    if type(W.railToggle) == "table" then
-      local rim = T.Fill(W.railToggle, "panelDeep", { kind = "Frame" })
-      local pill = T.Fill(W.railToggle, "whisperRose", { kind = "Frame" })
-      if type(rim) == "table" and type(pill) == "table" then
-        local rimWidth = M.ICON_BADGE_MIN_WIDTH + M.ICON_BADGE_RIM * 2
-        call(rim, "SetSize", rimWidth, M.ICON_BADGE_HEIGHT + M.ICON_BADGE_RIM * 2)
-        call(rim, "SetPoint", "TOPRIGHT", W.railToggle, "TOPRIGHT",
-          -(M.ICON_BADGE_INSET - M.ICON_BADGE_RIM), -(M.ICON_BADGE_INSET - M.ICON_BADGE_RIM))
-        call(pill, "SetSize", M.ICON_BADGE_MIN_WIDTH, M.ICON_BADGE_HEIGHT)
-        call(pill, "SetPoint", "TOPRIGHT", W.railToggle, "TOPRIGHT",
-          -M.ICON_BADGE_INSET, -M.ICON_BADGE_INSET)
-        local pillText = T.Text(pill, "small", "panelDeep", "")
-        if type(pillText) == "table" then
-          sizeText(pillText, M.LABEL_SIZE)
-          call(pillText, "SetPoint", "CENTER", pill, "CENTER", 0, 0)
-          call(pillText, "SetJustifyH", "CENTER")
-        end
-        call(rim, "Hide")
-        call(pill, "Hide")
-        W.togglePillRim = rim
-        W.togglePill = pill
-        W.togglePillText = pillText
-      end
-    end
-    -- The rail's own caption — only while the drawer is open (the header's own
-    -- caption cell; the toggle does not move when the rail toggles).
-    W.railCaption = T.Text(header, "small", "textSecondary", M.HEADER_RAIL_CAPTION)
-    if type(W.railCaption) == "table" then
-      sizeText(W.railCaption, M.LABEL_SIZE)
-      call(W.railCaption, "SetPoint", "LEFT", header, "LEFT",
-        M.HEADER_PAD_X + M.HEADER_TOGGLE_WIDTH + M.HEADER_TITLE_GAP, 0)
-      call(W.railCaption, "SetJustifyH", "LEFT")
-      call(W.railCaption, "Hide")
-    end
-    -- The thread's class icon: the client's own class sheet at its
-    -- CLASS_ICON_TCOORDS cell, 16px, no tint. Hidden when the class is unknown
-    -- (a Battle.net thread, a record from before classes were kept) — no
-    -- placeholder, never a guessed class.
-    local headerIcon = nil
-    if type(header.CreateTexture) == "function" then
-      local okI, tex = pcall(header.CreateTexture, header, nil, "ARTWORK")
+  -- 36x36 framed class avatar on the left (16px inset).
+  local avatarBox = T.Panel(ch, { bg = "bgInput", edge = "borderSubtle" })
+  W.headerAvatarBox = avatarBox
+  if type(avatarBox) == "table" then
+    call(avatarBox, "SetSize", M.CONTACT_AVATAR_SIZE, M.CONTACT_AVATAR_SIZE)
+    call(avatarBox, "SetPoint", "LEFT", ch, "LEFT", M.CONTACT_HEADER_PAD_X, 0)
+    if type(avatarBox.CreateTexture) == "function" then
+      local okI, tex = pcall(avatarBox.CreateTexture, avatarBox, nil, "ARTWORK")
       if okI and type(tex) == "table" then
-        headerIcon = tex
-        call(headerIcon, "SetSize", M.HEADER_ICON_SIZE, M.HEADER_ICON_SIZE)
-        call(headerIcon, "Hide")
+        call(tex, "SetPoint", "TOPLEFT", avatarBox, "TOPLEFT", 1, -1)
+        call(tex, "SetPoint", "BOTTOMRIGHT", avatarBox, "BOTTOMRIGHT", -1, 1)
+        call(tex, "Hide")
+        W.headerClassIcon = tex
       end
     end
-    W.headerClassIcon = headerIcon
-    -- The thread name (or "Whispers" when no thread is selected) — the pack's
-    -- heading face on the warm cream tier (A1), class-coloured while the class
-    -- colour clears the floor (§5.2). Painted by Win.PaintHeaderThread.
-    W.title = T.Text(header, "heading", "accent", "Whispers")
-    if type(W.title) == "table" then
-      sizeText(W.title, M.HEADER_TITLE_SIZE)
-      if type(T.HeadingFont) == "function" then
-        T.HeadingFont(W.title)
+    local initFs = T.Text(avatarBox, "body", "whisperTextSecondary", "")
+    if type(initFs) == "table" then
+      sizeText(initFs, M.HEADER_TITLE_SIZE)
+      call(initFs, "SetPoint", "CENTER", avatarBox, "CENTER", 0, 0)
+      call(initFs, "SetJustifyH", "CENTER")
+      call(initFs, "Hide")
+      W.headerAvatarInitial = initFs
+    end
+    call(avatarBox, "Hide")
+  end
+
+  -- Contact name in class color (warm serif).
+  W.title = T.Text(ch, "heading", "whisperTextPrimary", "Whispers")
+  if type(W.title) == "table" then
+    sizeText(W.title, M.HEADER_TITLE_SIZE)
+    if type(T.HeadingFont) == "function" then
+      T.HeadingFont(W.title)
+    end
+    call(W.title, "SetJustifyH", "LEFT")
+    call(W.title, "SetWordWrap", false)
+  end
+
+  -- Second line metadata (Level 60 Dwarf Paladin · Offline · Last online 57m).
+  W.headerSub = T.Text(ch, "small", "whisperTextSecondary", "")
+  if type(W.headerSub) == "table" then
+    sizeText(W.headerSub, M.LABEL_SIZE)
+    call(W.headerSub, "SetJustifyH", "LEFT")
+    call(W.headerSub, "SetWordWrap", false)
+    call(W.headerSub, "Hide")
+  end
+
+  -- Hidden stub references retained for compatibility (no (Uses MP)/(Invite) text badges).
+  W.headerStatus = T.Text(ch, "small", "whisperTextSecondary", "")
+  if type(W.headerStatus) == "table" then
+    sizeText(W.headerStatus, M.LABEL_SIZE)
+    call(W.headerStatus, "Hide")
+  end
+  W.headerBadge = nil
+  W.headerTyping = T.Text(ch, "small", "statusSeen", "")
+  if type(W.headerTyping) == "table" then
+    sizeText(W.headerTyping, M.LABEL_SIZE)
+    call(W.headerTyping, "Hide")
+  end
+
+  -- Right block: compact dark Invite button matching MightiePack Home's Refresh button,
+  -- plus friend note (hidden when empty) 12px to its left.
+  W.inviteBtn = T.Button(ch, "Invite", {
+    font = "small",
+    bg = "bgHeader",
+    bgHover = "cardBgHover",
+    edge = "borderSubtle",
+    edgeHover = "borderFocus",
+    textColor = "whisperTextPrimary",
+    textHover = "goldActive",
+    onClick = function()
+      local key = Win.ActiveKey()
+      if key ~= nil and type(W.Actions) == "table" and type(W.Actions.SelectGame) == "function" then
+        W.Actions.SelectGame(W.rt, key, "invite_party")
       end
-      call(W.title, "SetJustifyH", "LEFT")
-      call(W.title, "SetWordWrap", false)
-      call(W.title, "SetHeight", M.TOP_BAR_HEIGHT)
-      call(W.title, "SetPoint", "LEFT", header, "LEFT", Win.ThreadLeft(false), 0)
+    end,
+    onEnter = function(self)
+      if type(T.Tooltip) == "function" then
+        T.Tooltip(self, "Invite to Party", "Invite this contact to your party.")
+      end
+    end,
+    onLeave = function()
+      if type(T.HideTooltip) == "function" then
+        T.HideTooltip()
+      end
+    end,
+  })
+  if type(W.inviteBtn) == "table" then
+    call(W.inviteBtn, "SetSize", M.INVITE_BTN_WIDTH, M.INVITE_BTN_HEIGHT)
+    call(W.inviteBtn, "SetPoint", "RIGHT", ch, "RIGHT", -M.CONTACT_HEADER_PAD_X, 0)
+    call(W.inviteBtn, "Hide")
+  end
+
+  W.headerNote = T.Text(ch, "small", "whisperTextSecondary", "")
+  if type(W.headerNote) == "table" then
+    sizeText(W.headerNote, M.LABEL_SIZE)
+    call(W.headerNote, "SetJustifyH", "RIGHT")
+    call(W.headerNote, "SetWordWrap", false)
+    call(W.headerNote, "Hide")
+  end
+
+  local chRule = rule(ch, "borderSubtle", 1)
+  W.contactHeaderRule = chRule
+  if type(chRule) == "table" then
+    call(chRule, "SetPoint", "BOTTOMLEFT", ch, "BOTTOMLEFT", 0, 0)
+    call(chRule, "SetPoint", "BOTTOMRIGHT", ch, "BOTTOMRIGHT", 0, 0)
+  end
+  return ch
+end
+
+local function buildSidebar(f)
+  local contacts = T.Fill(f, "bgSidebar", { kind = "Frame" })
+  W.contactsPane = contacts
+  if type(contacts) ~= "table" then
+    return nil
+  end
+
+  -- Mode Switcher at top of left sidebar (36px area): Whispers / Groups / Channels.
+  W.tabBar = T.Fill(contacts, "bgSidebar", { kind = "Frame", alpha = 0 })
+  W.tabs = {}
+  if type(W.tabBar) == "table" then
+    local tabRule = rule(W.tabBar, "borderSubtle", 1)
+    if type(tabRule) == "table" then
+      call(tabRule, "SetPoint", "BOTTOMLEFT", W.tabBar, "BOTTOMLEFT", 0, 0)
+      call(tabRule, "SetPoint", "BOTTOMRIGHT", W.tabBar, "BOTTOMRIGHT", 0, 0)
     end
-    -- The presence glyph (AFK / DND / off) in its reserved 32px slot — where
-    -- the parked /who level/zone block will go. Empty when the record carries
-    -- no status.
-    W.headerStatus = T.Text(header, "small", "textSecondary", "")
-    if type(W.headerStatus) == "table" then
-      sizeText(W.headerStatus, M.LABEL_SIZE)
-      call(W.headerStatus, "SetJustifyH", "LEFT")
-      call(W.headerStatus, "SetPoint", "LEFT", header, "LEFT", 0, 0)
-      call(W.headerStatus, "SetWordWrap", false)
-    end
-    -- The comm channel's two words (Comm.lua, whisper-parity foundation):
-    --   W.headerBadge  — "(Uses MP)" (accent) when the contact's client answered
-    --                    the hello handshake, "(Invite)" (textSecondary) when it
-    --                    did not. Sits right of the thread name, 6px.
-    --   W.headerTyping — "typing…" (statusGreen, right-aligned in the presence
-    --                    slot's right edge) while the peer's client says so.
-    -- Text only, pack tokens only — no new textures, no literals.
-    W.headerBadge = T.Text(header, "small", "textSecondary", "")
-    if type(W.headerBadge) == "table" then
-      sizeText(W.headerBadge, M.LABEL_SIZE)
-      call(W.headerBadge, "SetJustifyH", "LEFT")
-      call(W.headerBadge, "SetWordWrap", false)
-      call(W.headerBadge, "Hide")
-    end
-    W.headerTyping = T.Text(header, "small", "statusGreen", "")
-    if type(W.headerTyping) == "table" then
-      sizeText(W.headerTyping, M.LABEL_SIZE)
-      call(W.headerTyping, "SetJustifyH", "RIGHT")
-      call(W.headerTyping, "SetWordWrap", false)
-      call(W.headerTyping, "SetPoint", "RIGHT", W.headerStatus or header, "RIGHT", 0, 0)
-      call(W.headerTyping, "Hide")
-    end
-    -- Bundle A-2: the header's second line (level, race, class + presence) and
-    -- the right-aligned contact note. The name row rides up a little
-    -- (HEADER_TITLE_Y) so the second line sits under it (HEADER_SUB_Y) — the
-    -- two never collide with the name or the close x. Both are hidden while
-    -- they have nothing true to say.
-    W.headerSub = T.Text(header, "small", "textSecondary", "")
-    if type(W.headerSub) == "table" then
-      sizeText(W.headerSub, M.LABEL_SIZE)
-      call(W.headerSub, "SetJustifyH", "LEFT")
-      call(W.headerSub, "SetWordWrap", false)
-      call(W.headerSub, "Hide")
-    end
-    W.headerNote = T.Text(header, "small", "textPrimary", "")
-    if type(W.headerNote) == "table" then
-      sizeText(W.headerNote, M.LABEL_SIZE)
-      call(W.headerNote, "SetJustifyH", "RIGHT")
-      call(W.headerNote, "SetWordWrap", false)
-      call(W.headerNote, "Hide")
-    end
-    -- Right cluster: the close x (12px clearance to its left is kept — the
-    -- "..." thread-menu button is GONE, Parity Card 1: the right-click context
-    -- menu replaced it).
-    W.closeBtn = headerButton(header, M.GLYPH_CLOSE, M.BUTTON_CLOSE_WIDTH, BUTTON_FACES.close,
-      function() Win.Hide() end, M.HEADER_BUTTON_HEIGHT,
-      { title = "Close", body = "Close the Whispers window. /mpw opens it again." })
-    if type(W.closeBtn) == "table" then
-      call(W.closeBtn, "SetPoint", "TOPRIGHT", header, "TOPRIGHT", -M.HEADER_PAD_X, headerInsetY)
-    end
-    -- The contact context menu (Parity Card 1): the kit's own T.Dropdown in
-    -- cursor-anchored mode (opts.cursor + closeOnOutsideClick + alignLeft) —
-    -- no face button, one pooled menu, Escape closes and consumes the press, a
-    -- click elsewhere closes, one open menu at a time. Parented to the window
-    -- frame so it hides with the window.
-    W.contextMenu = T.Dropdown(f, {
-      cursor = true,
-      closeOnOutsideClick = true,
-      width = M.MENU_WIDTH,
-      alignLeft = true,
-      getOptions = function() return Win.ContextMenuOptions(W._contextMenuKey) end,
-      onSelect = function(entry) return Win.ContextMenuSelect(entry, W._contextMenuKey) end,
-    })
-    -- Composer extras: the per-message menu (right-click a bubble). Same
-    -- kit, same close rules; its own pooled instance, one at a time.
-    W.messageMenu = T.Dropdown(f, {
-      cursor = true,
-      closeOnOutsideClick = true,
-      width = M.MENU_WIDTH,
-      alignLeft = true,
-      getOptions = function() return Win.MessageMenuOptions(W._messageMenuKey, W._messageMenuId) end,
-      onSelect = function(entry) return Win.MessageMenuSelect(entry, W._messageMenuKey, W._messageMenuId, W._messageMenuWireId) end,
-    })
-    local headerRule = rule(header, "cardLine", 1)
-    W.headerRule = headerRule
-    if type(headerRule) == "table" then
-      call(headerRule, "SetPoint", "BOTTOMLEFT", header, "BOTTOMLEFT", 0, 0)
-      call(headerRule, "SetPoint", "BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 0)
+  end
+  for index, tab in ipairs(M.TAB_ORDER) do
+    local btn = T.Fill(W.tabBar, "bgHeader", { kind = "Button", edge = "borderSubtle" })
+    if type(btn) == "table" then
+      local tabLabel = T.Text(btn, "small", "whisperTextSecondary", M.TAB_LABELS[tab])
+      if type(tabLabel) == "table" then
+        sizeText(tabLabel, M.TAB_LABEL_SIZE)
+        call(tabLabel, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
+        call(tabLabel, "SetJustifyH", "CENTER")
+        call(tabLabel, "SetWordWrap", false)
+        call(btn, "SetFontString", tabLabel)
+        btn._label = tabLabel
+      end
+      call(btn, "SetText", M.TAB_LABELS[tab])
+      local pill = T.Text(btn, "small", "whisperRose", "")
+      if type(pill) == "table" then
+        sizeText(pill, M.SMALL_META_SIZE)
+        call(pill, "SetJustifyH", "RIGHT")
+        call(pill, "SetWordWrap", false)
+        call(pill, "Hide")
+      end
+      local underline = nil
+      if type(btn.CreateTexture) == "function" then
+        local okU, under = pcall(btn.CreateTexture, btn, nil, "OVERLAY")
+        if okU and type(under) == "table" then
+          call(under, "SetHeight", M.TAB_UNDERLINE)
+          call(under, "SetPoint", "BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
+          call(under, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
+          local ur, ug, ub = T.R("goldActive")
+          call(under, "SetColorTexture", ur, ug, ub, 1)
+          call(under, "Hide")
+          underline = under
+        end
+      end
+      W.tabs[tab] = { button = btn, label = tabLabel, pill = pill, underline = underline, index = index }
+      call(btn, "SetScript", "OnClick", function() Win.SelectTab(tab) end)
     end
   end
 
-  -- Contacts rail (the drawer): the pack's warm panel (windowBg). The search
-  -- field is a recessed panelDeep box with a cardLine border that turns rose on
-  -- focus, ending SEARCH_PENCIL_GAP + SEARCH_PENCIL_SIZE + CONTACT_SEARCH_MARGIN
-  -- short of the rail's right edge for the pencil ("+ New", demoted to a ghost
-  -- icon). The placeholder is our own FontString (text-only search).
-  local contacts = T.Fill(f, "windowBg", { kind = "Frame" })
-  W.contactsPane = contacts
-  if type(contacts) == "table" then
-    local searchBg = T.Panel(contacts, { bg = "panelDeep", edge = "cardLine" })
-    W.searchBg = searchBg
-    W.searchPlaceholder = T.Text(searchBg, "small", "textMeta", "Search chats")
+  -- Clean Search Bar (28px, 12px h-margin, 8px v-margin): magnifying glass left,
+  -- optional clear x right only when text is entered. No duplicate New Whisper icon!
+  local searchBg = T.Panel(contacts, { bg = "bgInput", edge = "borderSubtle" })
+  W.searchBg = searchBg
+  if type(searchBg) == "table" then
+    local searchPath = T.WhispersMediaPath(T.whispersMedia.search)
+    if type(searchPath) == "string" and type(searchBg.CreateTexture) == "function" then
+      local okS, stex = pcall(searchBg.CreateTexture, searchBg, nil, "ARTWORK")
+      if okS and type(stex) == "table" then
+        call(stex, "SetTexture", searchPath)
+        call(stex, "SetSize", M.SEARCH_ICON_SIZE, M.SEARCH_ICON_SIZE)
+        call(stex, "SetPoint", "LEFT", searchBg, "LEFT", 8, 0)
+        local sr, sg, sb = T.R("whisperTextMuted")
+        call(stex, "SetVertexColor", sr, sg, sb, 1)
+        W.searchIcon = stex
+      end
+    end
+    W.searchPlaceholder = T.Text(searchBg, "small", "whisperTextSecondary", "Search chats...")
     if type(W.searchPlaceholder) == "table" then
       sizeText(W.searchPlaceholder, M.LABEL_SIZE)
-      call(W.searchPlaceholder, "SetPoint", "LEFT", searchBg, "LEFT", T.size.editInset, 0)
+      call(W.searchPlaceholder, "SetPoint", "LEFT", searchBg, "LEFT", M.SEARCH_TEXT_INSET_LEFT, 0)
       call(W.searchPlaceholder, "SetJustifyH", "LEFT")
     end
-    local search = T.EditBox(contacts, {
-      name = "MightiePackWhispersSearch",
-      onEscape = function() Win.ClearSearch() end,
-    })
-    W.searchBox = search
-    if type(search) == "table" then
-      call(search, "SetMultiLine", false)
-      call(search, "SetMaxBytes", 120)
-      call(search, "SetTextInsets", T.size.editInset, T.size.editInset, T.size.editInset, T.size.editInset)
-      if type(searchBg) == "table" then
-        call(search, "SetAllPoints", searchBg)
+    local clearBtn = T.Fill(searchBg, "bgInput", { kind = "Button", alpha = 0 })
+    if type(clearBtn) == "table" then
+      call(clearBtn, "SetSize", M.SEARCH_CLEAR_SIZE, M.SEARCH_CLEAR_SIZE)
+      call(clearBtn, "SetPoint", "RIGHT", searchBg, "RIGHT", -4, 0)
+      local cfs = T.Text(clearBtn, "small", "whisperTextMuted", "x")
+      if type(cfs) == "table" then
+        sizeText(cfs, M.LABEL_SIZE)
+        call(cfs, "SetPoint", "CENTER", clearBtn, "CENTER", 0, 0)
+        call(cfs, "SetJustifyH", "CENTER")
+        clearBtn._label = cfs
       end
-      call(search, "SetScript", "OnEditFocusGained", function()
-        -- Card t_a024985e: focused = keys consumed (never propagated).
-        consumeEditKeyboard(search)
-        if type(searchBg) == "table" then
-          local er, eg, eb = T.R("whisperRose")
-          call(searchBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
+      call(clearBtn, "SetScript", "OnClick", function() Win.ClearSearch() end)
+      call(clearBtn, "SetScript", "OnEnter", function()
+        if type(clearBtn._label) == "table" then
+          local r, g, b = T.R("whisperTextPrimary")
+          call(clearBtn._label, "SetTextColor", r, g, b, 1)
         end
       end)
-      call(search, "SetScript", "OnEditFocusLost", function()
-        -- Re-assert the consumed flag: it is never put back to propagating.
-        consumeEditKeyboard(search)
-        if type(searchBg) == "table" then
-          local er, eg, eb = T.R("cardLine")
-          call(searchBg, "SetBackdropBorderColor", er, eg, eb, 1)
+      call(clearBtn, "SetScript", "OnLeave", function()
+        if type(clearBtn._label) == "table" then
+          local r, g, b = T.R("whisperTextMuted")
+          call(clearBtn._label, "SetTextColor", r, g, b, 1)
         end
       end)
-      call(search, "SetScript", "OnTextChanged", function(self)
-        refreshSearchPlaceholder()
-        if W._searchBusy == true then
-          return
-        end
-        local ok, value = call(self, "GetText")
-        Win.SetSearch((ok and type(value) == "string") and value or "")
-      end)
-      -- Tab toggles the rail ONLY while a Whispers EditBox holds focus (§2.2),
-      -- and every key it receives is consumed (card t_a024985e: no propagation).
+      call(clearBtn, "Hide")
+      W.searchClearBtn = clearBtn
+    end
+  end
+  local search = T.EditBox(contacts, {
+    name = "MightiePackWhispersSearch",
+    onEscape = function() Win.ClearSearch() end,
+  })
+  W.searchBox = search
+  if type(search) == "table" then
+    call(search, "SetMultiLine", false)
+    call(search, "SetMaxBytes", 120)
+    call(search, "SetTextInsets", M.SEARCH_TEXT_INSET_LEFT, M.SEARCH_TEXT_INSET_RIGHT, 2, 2)
+    if type(searchBg) == "table" then
+      call(search, "SetAllPoints", searchBg)
+    end
+    call(search, "SetScript", "OnEditFocusGained", function()
       consumeEditKeyboard(search)
-      call(search, "SetScript", "OnKeyDown", onEditKeyDown)
-    end
-    -- The pencil: 24x24 GhostButton at the search row's right end, the module's
-    -- own whisper-pencil.tga mask drawn at 16px, textSecondary -> textPrimary,
-    -- the pack's warm hover plate (tabHover). Click = Win.ToggleNewTarget.
-    local pencil = T.Fill(contacts, "windowBg", { kind = "Button", edge = "cardLine", alpha = 0 })
-    if type(pencil) == "table" then
-      call(pencil, "SetSize", M.SEARCH_PENCIL_SIZE, M.SEARCH_PENCIL_SIZE)
-      local pencilGlyph = nil
-      local pencilPath = T.WhispersMediaPath(T.whispersMedia.pencil)
-      if type(pencilPath) == "string" and type(pencil.CreateTexture) == "function" then
-        local okT, tex = pcall(pencil.CreateTexture, pencil, nil, "ARTWORK")
-        if okT and type(tex) == "table" then
-          call(tex, "SetTexture", pencilPath)
-          call(tex, "SetSize", M.HEADER_ICON_SIZE, M.HEADER_ICON_SIZE)
-          call(tex, "SetPoint", "CENTER", pencil, "CENTER", 0, 0)
-          call(tex, "SetDrawLayer", "ARTWORK", 0)
-          call(tex, "SetBlendMode", "BLEND")
-          local gr, gg, gb = T.R("textSecondary")
-          call(tex, "SetVertexColor", gr, gg, gb, 1)
-          pencilGlyph = tex
-        end
+      if type(searchBg) == "table" then
+        local er, eg, eb = T.R("borderFocus")
+        call(searchBg, "SetBackdropBorderColor", er, eg, eb, 1)
       end
-      W.searchPencil = pencil
-      W.searchPencilGlyph = pencilGlyph
-      call(pencil, "SetScript", "OnClick", function() Win.ToggleNewTarget() end)
-      call(pencil, "SetScript", "OnEnter", function(self)
-        self._hover = true
-        local br, bg, bb = T.R("tabHover")
-        call(self, "SetBackdropColor", br, bg, bb, 0.55)
-        local er, eg, eb = T.R("cardLine")
-        call(self, "SetBackdropBorderColor", er, eg, eb, 1)
-        if type(pencilGlyph) == "table" then
-          local r, g, b = T.R("textPrimary")
-          call(pencilGlyph, "SetVertexColor", r, g, b, 1)
-        end
-        if type(T.Tooltip) == "function" then
-          T.Tooltip(self, "New whisper", "Start a whisper with someone not in the list.")
-        end
-      end)
-      call(pencil, "SetScript", "OnLeave", function(self)
-        self._hover = false
-        local br, bg, bb = T.R("windowBg")
-        call(self, "SetBackdropColor", br, bg, bb, 0)
-        local er, eg, eb = T.R("cardLine")
-        call(self, "SetBackdropBorderColor", er, eg, eb, 0)
-        if type(pencilGlyph) == "table" then
-          local r, g, b = T.R("textSecondary")
-          call(pencilGlyph, "SetVertexColor", r, g, b, 1)
-        end
-        if type(T.HideTooltip) == "function" then
-          T.HideTooltip()
-        end
-      end)
-    end
-    local list = T.ScrollList(contacts, { step = M.ROW_HEIGHT })
-    W.railList = list
-    W.railRows = {}
-    -- Card 4: the Channels tab's "+" — a rail-row-style plain Button with the
-    -- ASCII glyph, opening the joined-channel checklist. Hidden on the
-    -- Whispers / Groups tabs (Win.Relayout shows/hides it).
-    local channelPick = T.Button(contacts, M.GLYPH_CHANNELS_PICK, { font = "small" })
-    W.channelPick = channelPick
-    if type(channelPick) == "table" then
-      call(channelPick, "Hide")
-      -- The checklist is a second cursor-anchored T.Dropdown (the kit's menu,
-      -- cursor + outside-click close), opened from the "+" at the mouse.
-      W.channelMenu = T.Dropdown(f, {
-        cursor = true,
-        closeOnOutsideClick = true,
-        width = M.MENU_WIDTH,
-        alignLeft = true,
-        getOptions = function()
-          return Win.ChannelChecklistOptions()
-        end,
-        onSelect = function(entry)
-          if type(entry) == "table" and type(entry.value) == "string"
-            and entry.disabled ~= true and entry.value ~= "none" then
-            return Win.ToggleChannelTrack(entry.value, not entry.checked)
-          end
-          return false
-        end,
-      })
-      call(channelPick, "SetScript", "OnClick", function()
-        if type(W.channelMenu) == "table" and type(W.channelMenu.OpenAt) == "function" then
-          W.channelMenu:OpenAt()
-        end
-      end)
-      call(channelPick, "SetScript", "OnEnter", function(self)
-        if type(T.Tooltip) == "function" then
-          T.Tooltip(self, "Channels", "Choose which joined channels to track.")
-        end
-      end)
-      call(channelPick, "SetScript", "OnLeave", function()
-        if type(T.HideTooltip) == "function" then
-          T.HideTooltip()
-        end
-      end)
-    end
-    -- Layout B §2.6(1): the rail's empty state — one centred line in
-    -- textSecondary 11px while the rail has zero rows to paint (a fresh
-    -- character opens the drawer with no conversations; a search can empty
-    -- the list too). Win.PaintRail is the one place that knows the entry
-    -- count and shows/hides it; Win.Relayout centres it in the list area, and
-    -- the level lift keeps it above the scroll list's cue.
-    local railEmpty = T.Text(contacts, "small", "textSecondary", Win.EMPTY_RAIL_TEXT)
-    W.railEmpty = railEmpty
-    if type(railEmpty) == "table" then
-      sizeText(railEmpty, M.LABEL_SIZE)
-      call(railEmpty, "SetJustifyH", "CENTER")
-      call(railEmpty, "SetWordWrap", false)
-      if type(list) == "table" and type(list.frame) == "table" then
-        local okL, listLevel = call(list.frame, "GetFrameLevel")
-        if okL and type(listLevel) == "number" then
-          call(railEmpty, "SetFrameLevel", listLevel + 6)
-        end
+    end)
+    call(search, "SetScript", "OnEditFocusLost", function()
+      consumeEditKeyboard(search)
+      if type(searchBg) == "table" then
+        local er, eg, eb = T.R("borderSubtle")
+        call(searchBg, "SetBackdropBorderColor", er, eg, eb, 1)
       end
-      call(railEmpty, "Hide")
-    end
+    end)
+    call(search, "SetScript", "OnTextChanged", function(self)
+      refreshSearchPlaceholder()
+      if W._searchBusy == true then
+        return
+      end
+      local ok, value = call(self, "GetText")
+      Win.SetSearch((ok and type(value) == "string") and value or "")
+    end)
+    consumeEditKeyboard(search)
+    call(search, "SetScript", "OnKeyDown", onEditKeyDown)
+  end
+  W.searchPencil = nil
+  W.searchPencilGlyph = nil
+
+  -- Channels tab picker button (below search bar, shown ONLY on Channels tab).
+  local channelPick = T.Button(contacts, M.GLYPH_CHANNELS_PICK, {
+    font = "small",
+    bg = "bgHeader",
+    bgHover = "cardBgHover",
+    edge = "borderSubtle",
+    edgeHover = "borderFocus",
+    textColor = "whisperTextSecondary",
+    textHover = "goldActive",
+  })
+  W.channelPick = channelPick
+  if type(channelPick) == "table" then
+    call(channelPick, "Hide")
+    W.channelMenu = T.Dropdown(f, {
+      cursor = true,
+      closeOnOutsideClick = true,
+      width = M.MENU_WIDTH,
+      alignLeft = true,
+      getOptions = function()
+        return Win.ChannelChecklistOptions()
+      end,
+      onSelect = function(entry)
+        if type(entry) == "table" and type(entry.value) == "string"
+          and entry.disabled ~= true and entry.value ~= "none" then
+          return Win.ToggleChannelTrack(entry.value, not entry.checked)
+        end
+        return false
+      end,
+    })
+    call(channelPick, "SetScript", "OnClick", function()
+      if type(W.channelMenu) == "table" and type(W.channelMenu.OpenAt) == "function" then
+        W.channelMenu:OpenAt()
+      end
+    end)
+    call(channelPick, "SetScript", "OnEnter", function(self)
+      if type(T.Tooltip) == "function" then
+        T.Tooltip(self, "Channels", "Choose which joined channels to track.")
+      end
+    end)
+    call(channelPick, "SetScript", "OnLeave", function()
+      if type(T.HideTooltip) == "function" then
+        T.HideTooltip()
+      end
+    end)
   end
 
-  -- The rail/column hairline (RAIL_DIVIDER 1) — a hairline, not a handle: the
-  -- drawer has two states, never a width, so the drag and its hysteresis are
-  -- gone.
-  local divider = T.Fill(f, "windowBg", { kind = "Frame", alpha = 0 })
-  W.divider = divider
-  if type(divider) == "table" then
-    W.dividerLine = rule(divider, "cardLine", 1, 1)
-    if type(W.dividerLine) == "table" then
-      call(W.dividerLine, "SetPoint", "TOP", divider, "TOP", 0, 0)
-      call(W.dividerLine, "SetPoint", "BOTTOM", divider, "BOTTOM", 0, 0)
-    end
-  end
+  local list = T.ScrollList(contacts, { step = M.ROW_HEIGHT })
+  W.railList = list
+  W.railRows = {}
 
-  -- The transcript pane: the deep well (panelDeep) — a scrolling column of chat
-  -- bubbles (Jeremy's ruling, option B). T.ScrollList owns the wheel and the
-  -- cue; the rows are pooled frames laid out by Win.PaintTranscript.
-  W.transcriptPane = T.Fill(f, "panelDeep", { kind = "Frame" })
-  local transcriptList = T.ScrollList(W.transcriptPane, { step = M.TRANSCRIPT_SCROLL_STEP })
-  W.transcriptList = transcriptList
-  W.transcriptRows = {}
-  if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
-    call(transcriptList.frame, "SetClipsChildren", true)
-  end
-  -- W-04: the empty state. Its own host frame above the pooled rows (which
-  -- ride list.frame + 2 / + 3, see NEW_TARGET_LEVEL_CLEARANCE), centred in the
-  -- well while nothing is painted.
-  local emptyHost = T.NewFrame("Frame", nil, W.transcriptPane)
-  W.emptyHost = emptyHost
-  if type(emptyHost) == "table" then
-    W.emptyState = T.Text(emptyHost, "small", "textMeta", Win.EMPTY_TRANSCRIPT_TEXT)
-    if type(W.emptyState) == "table" then
-      sizeText(W.emptyState, M.LABEL_SIZE)
-      call(W.emptyState, "SetPoint", "CENTER", emptyHost, "CENTER", 0, 0)
-      call(W.emptyState, "SetJustifyH", "CENTER")
-      call(W.emptyState, "SetWordWrap", true)
-      call(W.emptyState, "Hide")
+  local railEmpty = T.Text(contacts, "small", "whisperTextSecondary", Win.EMPTY_RAIL_TEXT)
+  W.railEmpty = railEmpty
+  if type(railEmpty) == "table" then
+    sizeText(railEmpty, M.LABEL_SIZE)
+    call(railEmpty, "SetJustifyH", "CENTER")
+    call(railEmpty, "SetWordWrap", true)
+    call(railEmpty, "SetWidth", M.RAIL_WIDTH - 24)
+    if type(list) == "table" and type(list.frame) == "table" then
+      local okL, listLevel = call(list.frame, "GetFrameLevel")
+      if okL and type(listLevel) == "number" then
+        call(railEmpty, "SetFrameLevel", listLevel + 6)
+      end
     end
+    call(railEmpty, "Hide")
   end
+  return contacts
+end
 
-  -- Composer footer: a band of the pack's warm panel (windowBg) with a
-  -- cardLine hairline along its top (well/composer), padding 8×12. The box is
-  -- 32px on panelDeep with a cardLine border (rose on focus) and its own "Enter
-  -- to send" placeholder; Send is the same 32px tall and 56 wide.
-  local footer = T.Fill(f, "windowBg", { kind = "Frame" })
+local function buildComposer(f)
+  local footer = T.Fill(f, "bgHeader", { kind = "Frame" })
   W.composerFooter = footer
-  local footerRule = rule(footer, "cardLine", 1, 1)
+  local footerRule = rule(footer, "borderSubtle", 1, 1)
   W.composerRule = footerRule
   if type(footerRule) == "table" then
     call(footerRule, "SetPoint", "TOPLEFT", footer, "TOPLEFT", 0, 0)
     call(footerRule, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", 0, 0)
   end
-  local composerBg = T.Panel(footer, { bg = "panelDeep", edge = "cardLine" })
+  local composerBg = T.Panel(footer, { bg = "bgInput", edge = "borderSubtle" })
   W.composerBg = composerBg
   if type(composerBg) == "table" then
-    W.composerPlaceholder = T.Text(composerBg, "small", "textMeta", Win.COMPOSER_PLACEHOLDER)
+    W.composerPlaceholder = T.Text(composerBg, "small", "whisperTextSecondary", Win.COMPOSER_PLACEHOLDER)
     if type(W.composerPlaceholder) == "table" then
       sizeText(W.composerPlaceholder, M.LABEL_SIZE)
-      -- The same inset the EditBox's own text carries, so the placeholder and
-      -- the first typed character sit on one x.
-      call(W.composerPlaceholder, "SetPoint", "LEFT", composerBg, "LEFT", T.size.editInset, 0)
+      call(W.composerPlaceholder, "SetPoint", "LEFT", composerBg, "LEFT", 10, 0)
       call(W.composerPlaceholder, "SetJustifyH", "LEFT")
     end
   end
-  local composer = T.EditBox(footer, {
+  local composer = T.EditBox(composerBg or footer, {
     name = "MightiePackWhispersComposer",
     onEscape = function() end,
   })
@@ -4448,37 +4607,30 @@ local function ensureFrame()
     call(composer, "SetMaxBytes", TextLimits.LONG_INPUT_MAX_BYTES)
     call(composer, "SetScript", "OnTextChanged", onComposerTextChanged)
     call(composer, "SetScript", "OnEnterPressed", onComposerEnter)
-    -- Tab toggles the rail while the composer holds text focus (§2.2), and
-    -- every key the box receives is consumed (card t_a024985e: a composer that
-    -- propagated its keys cast spells — digits typed AND fired the action bar).
     consumeEditKeyboard(composer)
     call(composer, "SetScript", "OnKeyDown", onEditKeyDown)
     if type(composerBg) == "table" then
-      call(composer, "SetAllPoints", composerBg)
+      call(composer, "ClearAllPoints")
+      call(composer, "SetPoint", "TOPLEFT", composerBg, "TOPLEFT", 4, -2)
+      call(composer, "SetPoint", "BOTTOMRIGHT", composerBg, "BOTTOMRIGHT", -M.COMPOSER_RIGHT_ICONS_RESERVE, 2)
     end
     call(composer, "SetScript", "OnEditFocusGained", function()
-      -- Focused = keys consumed (never propagated).
       consumeEditKeyboard(composer)
       if type(composerBg) == "table" then
-        local er, eg, eb = T.R("whisperRose")
-        call(composerBg, "SetBackdropBorderColor", er, eg, eb, 0.65)
+        local er, eg, eb = T.R("borderFocus")
+        call(composerBg, "SetBackdropBorderColor", er, eg, eb, 1)
       end
     end)
     call(composer, "SetScript", "OnEditFocusLost", function()
-      -- Re-assert the consumed flag: it is never put back to propagating.
       consumeEditKeyboard(composer)
-      -- Losing focus ends the typing signal on the comm channel.
       commCall("StopTyping", W.rt)
       if type(composerBg) == "table" then
-        local er, eg, eb = T.R("cardLine")
+        local er, eg, eb = T.R("borderSubtle")
         call(composerBg, "SetBackdropBorderColor", er, eg, eb, 1)
       end
     end)
   end
-  -- The composer's measure: a hidden FontString carrying the box's own font
-  -- (the font the kit gave the EditBox when the client reports one, else the
-  -- kit's edit font). Win.ComposerLineCount asks it for the wrapped height of
-  -- the box's text — the client's own text metrics, never a fixed guess.
+
   local measure = T.Label(footer, "small", "")
   W.composerMeasure = measure
   if type(measure) == "table" then
@@ -4495,16 +4647,34 @@ local function ensureFrame()
       sizeText(measure, T.size.editFont)
     end
   end
-  W.sendBtn = headerButton(footer, "Send", M.SEND_BUTTON_WIDTH, BUTTON_FACES.send,
-    function() Win.SendComposer() end, M.COMPOSER_EDIT_HEIGHT)
 
-  -- Bundle B: the emoji button, 32 wide between the box and Send. Its
-  -- OnMouseDown snapshots the caret BEFORE the click can steal focus,
-  -- so an insert lands where the player was typing, not at the end.
-  W.emojiBtn = headerButton(footer, ":)", M.EMOJI_BUTTON_WIDTH, BUTTON_FACES.ghost,
-    function() Win.ToggleEmojiPalette() end, M.COMPOSER_EDIT_HEIGHT,
-    { title = "Emoji", body = "Insert a heart, hand, face or symbol into your message, at the cursor." })
+  -- Trailing inside-right icon group inside composerBg: Link/Quick, Emoji, Send arrow.
+  local iconHost = composerBg or footer
+  local iconLvl = 10
+  if type(composer) == "table" then
+    local okL, lvl = call(composer, "GetFrameLevel")
+    if okL and type(lvl) == "number" then
+      iconLvl = lvl + 2
+    end
+  end
+
+  W.sendBtn = utilityIconButton(iconHost, T.whispersMedia.send,
+    M.COMPOSER_ICON_SIZE, M.COMPOSER_ICON_GLYPH, function() Win.SendComposer() end,
+    { restColor = "goldEyebrow", activeColor = "goldActive", hoverColor = "hearthCream",
+      showHoverBg = false, tip = { title = "Send", body = "Send message (Enter)." } })
+  if type(W.sendBtn) == "table" then
+    call(W.sendBtn, "SetFrameLevel", iconLvl)
+    call(W.sendBtn, "SetPoint", "RIGHT", iconHost, "RIGHT", -M.COMPOSER_ICONS_PAD_RIGHT, 0)
+  end
+
+  W.emojiBtn = utilityIconButton(iconHost, T.whispersMedia.emoji,
+    M.COMPOSER_ICON_SIZE, M.COMPOSER_ICON_GLYPH, function() Win.ToggleEmojiPalette() end,
+    { restColor = "goldEyebrow", hoverColor = "whisperTextPrimary",
+      showHoverBg = false, tip = { title = "Emoji", body = "Insert an emoji at the cursor." } })
   if type(W.emojiBtn) == "table" then
+    call(W.emojiBtn, "SetFrameLevel", iconLvl)
+    call(W.emojiBtn, "SetPoint", "RIGHT", iconHost, "RIGHT",
+      -(M.COMPOSER_ICONS_PAD_RIGHT + M.COMPOSER_ICON_SIZE + M.COMPOSER_ICON_GAP), 0)
     call(W.emojiBtn, "SetScript", "OnMouseDown", function()
       local edit = W.composer
       if type(edit) ~= "table" then return end
@@ -4515,12 +4685,17 @@ local function ensureFrame()
     end)
   end
 
-  -- Composer extras: Quick replies — the saved lines (Settings, up to 10)
-  -- in a cursor-anchored menu between the box and the emoji button. A
-  -- pick replaces the composer text and sends through the normal path.
-  W.quickBtn = headerButton(footer, "Quick", M.QUICK_BUTTON_WIDTH, BUTTON_FACES.ghost,
-    function() Win.ToggleQuickMenu() end, M.COMPOSER_EDIT_HEIGHT,
-    { title = "Quick replies", body = "Send one of your saved lines to this chat. Edit them in MightiePack Settings, under WHISPERS." })
+  W.quickBtn = utilityIconButton(iconHost, T.whispersMedia.link,
+    M.COMPOSER_ICON_SIZE, M.COMPOSER_ICON_GLYPH, function() Win.ToggleQuickMenu() end,
+    { restColor = "goldEyebrow", hoverColor = "whisperTextPrimary",
+      showHoverBg = false,
+      tip = { title = "Link / Quick Insert",
+        body = "Send a saved quick reply, or shift-click an item/spell link to insert it." } })
+  if type(W.quickBtn) == "table" then
+    call(W.quickBtn, "SetFrameLevel", iconLvl)
+    call(W.quickBtn, "SetPoint", "RIGHT", iconHost, "RIGHT",
+      -(M.COMPOSER_ICONS_PAD_RIGHT + (M.COMPOSER_ICON_SIZE + M.COMPOSER_ICON_GAP) * 2), 0)
+  end
   W.quickMenu = T.Dropdown(f, {
     cursor = true,
     closeOnOutsideClick = true,
@@ -4530,12 +4705,7 @@ local function ensureFrame()
     onSelect = function(entry) return Win.QuickReplySelect(entry) end,
   })
 
-  -- W-01: the send-status line under the composer. It sits in the footer's
-  -- own bottom band (the footer grows by STATUS_LINE_HEIGHT while it shows —
-  -- See Win.CalculateLayout / Win.Relayout) and reads in textPrimary: the
-  -- availability refusal is a sentence, and dangerMuted on `panel` measures
-  -- 4.36:1, under the word floor, so the red is not carried into the word.
-  W.sendStatusLine = T.Text(footer, "small", "textPrimary", "")
+  W.sendStatusLine = T.Text(footer, "small", "whisperTextPrimary", "")
   if type(W.sendStatusLine) == "table" then
     sizeText(W.sendStatusLine, M.LABEL_SIZE)
     call(W.sendStatusLine, "SetPoint", "BOTTOMLEFT", footer, "BOTTOMLEFT",
@@ -4544,46 +4714,133 @@ local function ensureFrame()
     call(W.sendStatusLine, "SetWordWrap", false)
     call(W.sendStatusLine, "Hide")
   end
+  return footer
+end
 
-  -- Card 4 (Q6): the bottom tab band — the conversation column's bottom
-  -- 32px under the composer (Win.Relayout lays it out). One plain Button
-  -- per tab, the label + a right-aligned unread pill, an accent underline
-  -- under the active tab. No art, no new constructor.
-  W.tabBar = T.Fill(f, "windowBg", { kind = "Frame", alpha = 0 })
-  W.tabs = {}
-  if type(W.tabBar) == "table" then
-    local tabRule = rule(W.tabBar, "cardLine", 1)
-    if type(tabRule) == "table" then
-      call(tabRule, "SetPoint", "TOPLEFT", W.tabBar, "TOPLEFT", 0, 0)
-      call(tabRule, "SetPoint", "TOPRIGHT", W.tabBar, "TOPRIGHT", 0, 0)
+local function ensureFrame()
+  if type(W.frame) == "table" then
+    return W.frame
+  end
+  local parent = rawget(_G, "UIParent")
+  -- Standalone frame: bgCanvas fill (alpha 0.96) + 1px borderFrame (#8C6D3F) outer stroke.
+  local f = T.Fill(parent, "bgCanvas", { name = "MightiePackWhispers", kind = "Frame", edge = "borderFrame" })
+  if type(f) ~= "table" then
+    return nil
+  end
+  W.frame = f
+  W.cornerRivets = buildCornerRivets(f, M.RIVET_SIZE, 2)
+
+  local state = activeState() or {}
+  local defaults = (type(W.CHARACTER_DEFAULTS) == "table" and W.CHARACTER_DEFAULTS.window) or {}
+  state = Win.NormalizeWindowState(state)
+  local width = clampNumber(state.width, Win.WindowMinWidth(state.railOpen ~= false),
+    M.WINDOW_MAX_WIDTH, tonumber(defaults.width) or Win.WindowDefaultWidth(true))
+  local maxH = Win.MaxHeight()
+  local height = clampNumber(state.height, M.WINDOW_MIN_HEIGHT, maxH,
+    tonumber(defaults.height) or math.min(M.WINDOW_DEFAULT_HEIGHT, maxH))
+  call(f, "SetSize", width, height)
+  local anchorPoint = type(state.anchorPoint) == "string" and state.anchorPoint or "CENTER"
+  local relativePoint = type(state.relativePoint) == "string" and state.relativePoint or anchorPoint
+  call(f, "SetPoint", anchorPoint, parent, relativePoint, tonumber(state.x) or 0, tonumber(state.y) or 0)
+  call(f, "SetUserPlaced", false)
+  call(f, "SetClampedToScreen", true)
+  call(f, "SetResizable", true)
+  Win.ApplyResizeBounds()
+  call(f, "SetMovable", true)
+  call(f, "EnableMouse", true)
+  attachDragHandlers(f, f)
+  call(f, "SetScript", "OnSizeChanged", function()
+    Win.Relayout()
+    Win.RequestRefresh("window")
+  end)
+  call(f, "SetScript", "OnUpdate", function()
+    Win.Flush()
+    Win.UpdateTypingExpiry()
+    Win.UpdatePresenceExpiry()
+    Win.UpdateWhoExpiry()
+  end)
+  call(f, "SetScript", "OnShow", function()
+    setPropagate(f, true)
+  end)
+  call(f, "SetScript", "OnHide", function()
+    Win.ClearComposerFocus()
+    Win.CloseContextMenu()
+  end)
+  call(f, "SetScript", "OnMouseDown", function(_, button)
+    if button == "RightButton" then
+      Win.HandleWindowRightClick()
+    end
+  end)
+  call(f, "SetScript", "OnKeyDown", onKeyDown)
+  call(f, "EnableKeyboard", true)
+  setPropagate(f, true)
+
+  -- Top window chrome (36px), overlapping title pill, and right-pane contact header (56px).
+  buildTopBar(f)
+  buildTitlePill(f)
+  buildContactHeader(f)
+
+  -- Context menus (cursor-anchored, shared kit).
+  W.contextMenu = T.Dropdown(f, {
+    cursor = true,
+    closeOnOutsideClick = true,
+    width = M.MENU_WIDTH,
+    alignLeft = true,
+    getOptions = function() return Win.ContextMenuOptions(W._contextMenuKey) end,
+    onSelect = function(entry) return Win.ContextMenuSelect(entry, W._contextMenuKey) end,
+  })
+  W.messageMenu = T.Dropdown(f, {
+    cursor = true,
+    closeOnOutsideClick = true,
+    width = M.MENU_WIDTH,
+    alignLeft = true,
+    getOptions = function() return Win.MessageMenuOptions(W._messageMenuKey, W._messageMenuId) end,
+    onSelect = function(entry) return Win.MessageMenuSelect(entry, W._messageMenuKey, W._messageMenuId, W._messageMenuWireId) end,
+  })
+
+  -- Left sidebar (220px): mode tabs, clean search bar, contact list.
+  buildSidebar(f)
+
+  -- Sidebar / right-pane 1px borderSubtle seam.
+  local divider = T.Fill(f, "bgCanvas", { kind = "Frame", alpha = 0 })
+  W.divider = divider
+  if type(divider) == "table" then
+    W.dividerLine = rule(divider, "borderSubtle", 1, 1)
+    if type(W.dividerLine) == "table" then
+      call(W.dividerLine, "SetPoint", "TOP", divider, "TOP", 0, 0)
+      call(W.dividerLine, "SetPoint", "BOTTOM", divider, "BOTTOM", 0, 0)
     end
   end
-  for index, tab in ipairs(M.TAB_ORDER) do
-    local btn = T.Button(W.tabBar, M.TAB_LABELS[tab], { font = "small" })
-    if type(btn) == "table" then
-      local tabLabel = btn._label
-      local pill = T.Text(btn, "small", "hearthCream", "")
-      W.tabs[tab] = { button = btn, label = tabLabel, pill = pill, index = index }
-      if type(pill) == "table" then
-        sizeText(pill, M.TAB_LABEL_SIZE)
-        call(pill, "SetJustifyH", "RIGHT")
-        call(pill, "SetWordWrap", false)
-      end
-      call(btn, "SetScript", "OnClick", function() Win.SelectTab(tab) end)
+
+  -- Right pane message thread viewport (bgCanvas).
+  W.transcriptPane = T.Fill(f, "bgCanvas", { kind = "Frame", alpha = 0 })
+  local transcriptList = T.ScrollList(W.transcriptPane, { step = M.TRANSCRIPT_SCROLL_STEP })
+  W.transcriptList = transcriptList
+  W.transcriptRows = {}
+  if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
+    call(transcriptList.frame, "SetClipsChildren", true)
+  end
+  local emptyHost = T.NewFrame("Frame", nil, W.transcriptPane)
+  W.emptyHost = emptyHost
+  if type(emptyHost) == "table" then
+    W.emptyState = T.Text(emptyHost, "small", "whisperTextSecondary", Win.EMPTY_TRANSCRIPT_TEXT)
+    if type(W.emptyState) == "table" then
+      sizeText(W.emptyState, M.LABEL_SIZE)
+      call(W.emptyState, "SetPoint", "CENTER", emptyHost, "CENTER", 0, 0)
+      call(W.emptyState, "SetJustifyH", "CENTER")
+      call(W.emptyState, "SetWordWrap", true)
+      call(W.emptyState, "Hide")
     end
   end
-  -- Resize grip (OnTheGrind's shape; polish #2, Item 2): a GHOST affordance.
-  -- The bare square outline read as a bug, so the grip is now only its corner
-  -- glyph — three diagonal ticks in the module's own whisper-grip mask —
-  -- hidden at rest and revealed on hover. The hit box stays GRIP_SIZE square
-  -- at the frame's bottom-right (SEND_RIGHT_INSET keeps Send clear of it);
-  -- drag sizes the frame; the release settles it and saves the geometry to
-  -- MightiePackWhisperCharDB.window.
-  local grip = T.Fill(f, "windowBg", { kind = "Button", alpha = 0 })
+
+  -- Right pane composer bar (52px, full-width input with inline right icons).
+  buildComposer(f)
+
+  -- Subtle bottom-right resize grip (hover-only ticks).
+  local grip = T.Fill(f, "bgHeader", { kind = "Button", alpha = 0 })
   W.grip = grip
   if type(grip) == "table" then
     call(grip, "EnableMouse", true)
-    local glyph = nil
     local glyphPath = T.WhispersMediaPath(T.whispersMedia.grip)
     if type(glyphPath) == "string" and type(grip.CreateTexture) == "function" then
       local ok, tex = pcall(grip.CreateTexture, grip, nil, "ARTWORK")
@@ -4592,13 +4849,12 @@ local function ensureFrame()
         call(tex, "SetAllPoints", grip)
         call(tex, "SetDrawLayer", "ARTWORK", 0)
         call(tex, "SetBlendMode", "BLEND")
-        local gr, gg, gb, ga = T.R("textMeta")
+        local gr, gg, gb, ga = T.R("whisperTextMuted")
         call(tex, "SetVertexColor", gr, gg, gb, ga)
         call(tex, "Hide")
-        glyph = tex
+        W.gripGlyph = tex
       end
     end
-    W.gripGlyph = glyph
     call(grip, "SetScript", "OnEnter", function()
       if type(W.gripGlyph) == "table" then
         call(W.gripGlyph, "Show")
@@ -4622,11 +4878,11 @@ local function ensureFrame()
     end)
   end
 
-  -- New-whisper target entry (A10), revealed by the "+ New" button.
-  local targetBg = T.Panel(f, { bg = "panelDeep", edge = "cardLine" })
+  -- New-whisper target entry (revealed by top-left New Whisper compose icon).
+  local targetBg = T.Panel(f, { bg = "bgInput", edge = "borderFocus" })
   W.newTargetBg = targetBg
   if type(targetBg) == "table" then
-    W.newTargetHint = T.Text(targetBg, "small", "textMeta", "Name or BattleTag")
+    W.newTargetHint = T.Text(targetBg, "small", "whisperTextSecondary", "Name or BattleTag")
     if type(W.newTargetHint) == "table" then
       sizeText(W.newTargetHint, M.LABEL_SIZE)
       call(W.newTargetHint, "SetPoint", "LEFT", targetBg, "LEFT", M.ROW_PAD_X, 0)
@@ -4659,8 +4915,6 @@ local function ensureFrame()
           Win.ToggleNewTarget(false)
         end
       end)
-      -- Tab toggles the rail while the target entry holds text focus (§2.2),
-      -- and every key it receives is consumed (card t_a024985e: no propagation).
       consumeEditKeyboard(entry)
       call(entry, "SetScript", "OnKeyDown", onEditKeyDown)
       call(entry, "SetScript", "OnEditFocusGained", function()
@@ -4675,7 +4929,6 @@ local function ensureFrame()
 
   W._dirty = false
   W._newTargetOpen = false
-  -- The rail filter's query (Win.SetSearch): empty = the full rail.
   W._search = type(W._search) == "string" and W._search or ""
   W._searchBusy = false
   refreshComposerChrome()
@@ -4740,25 +4993,18 @@ function Win.Relayout()
   local state = activeState() or {}
   local okW, frameWidth = call(f, "GetWidth")
   local okH, frameHeight = call(f, "GetHeight")
-  local width = (okW and type(frameWidth) == "number") and frameWidth or 641
-  local height = (okH and type(frameHeight) == "number") and frameHeight or 560
-  -- The composer's visible line count rides the CalculateLayout seam (state.
-  -- composerLines), never the saved state: only a copy of the fields the
-  -- layout reads goes in.
+  local width = (okW and type(frameWidth) == "number") and frameWidth or Win.WindowDefaultWidth(state.railOpen ~= false)
+  local height = (okH and type(frameHeight) == "number") and frameHeight or M.WINDOW_DEFAULT_HEIGHT
+  local channelPickShown = (state.railOpen ~= false) and Win.ActiveTab() == "channels"
   local layoutState = {
     railOpen = state.railOpen ~= false,
     composerLines = W.composerLines or 1,
-    -- W-01: the footer carries the status band while the active conversation
-    -- has a refused-send record to show. Bundle A-2: a read-only thread
-    -- (another character's history) shows its marker in the same band.
+    channelPickShown = channelPickShown,
     sendStatus = Win.SendStatus(Win.ActiveKey()) ~= nil,
     readOnly = Win.ActiveReadOnlyNotice() ~= nil,
   }
   layoutState.sendStatus = layoutState.sendStatus or layoutState.readOnly
   local layout = Win.CalculateLayout(layoutState, width, height)
-  -- A resize changes how the composer's text wraps: re-measure at the laid-out
-  -- width and redo the split when the visible line count changed. (The box
-  -- width does not depend on the composer height, so one extra pass settles it.)
   local lines = Win.ComposerVisibleLines(Win.ComposerLineCount(
     composerTextOf(W.composer), composerInnerWidth(layout)))
   if lines ~= layoutState.composerLines then
@@ -4766,11 +5012,6 @@ function Win.Relayout()
     layoutState.composerLines = lines
     layout = Win.CalculateLayout(layoutState, width, height)
   end
-  -- Layout B Defect 2 (Dec 28 2026): the frame's width is never trusted to
-  -- match the layout. Whatever put it elsewhere — the client's own layout cache
-  -- restoring a cached 900px size, an opposing anchor pair, a hand-edited save
-  -- — the frame is set to EXACTLY column + railPart and the layout recomputed,
-  -- so no empty panel can ever render right of the transcript.
   if Win.EnforceFrameWidth(f, layout.width) then
     local okW2, w2 = call(f, "GetWidth")
     width = (okW2 and type(w2) == "number") and w2 or layout.width
@@ -4778,69 +5019,52 @@ function Win.Relayout()
   end
   W.layout = layout
 
-  -- Header: the full width, 32px, on the frame's top edge. The thread cluster
-  -- hangs off the column's left edge (233 open / 40 closed); the right cluster
-  -- off the window's right edge; the name's width cap is the gap between them
-  -- minus the reserved 32px status slot (§2.4.1) — all computed, no literals.
+  -- Top window bar (36px, full window width).
   if type(W.header) == "table" then
     call(W.header, "ClearAllPoints")
     call(W.header, "SetPoint", "TOPLEFT", f, "TOPLEFT", 0, 0)
     call(W.header, "SetPoint", "TOPRIGHT", f, "TOPRIGHT", 0, 0)
     call(W.header, "SetHeight", M.TOP_BAR_HEIGHT)
   end
-  local groupRight = layout.width - M.HEADER_PAD_X - M.BUTTON_CLOSE_WIDTH
-    - M.HEADER_CLOSE_CLEARANCE
-  local threadLeft = Win.ThreadLeft(layout.railOpen)
-  local nameLeft = threadLeft + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP
-  local statusLeft = groupRight - M.HEADER_STATUS_SLOT
-  local nameWidth = math.max(40, groupRight - nameLeft - M.HEADER_TITLE_GAP - M.HEADER_STATUS_SLOT)
-  -- Bundle A-2: the header's second line runs under the name row from the
-  -- name's own left edge; the contact note sits right-aligned on the name row,
-  -- ending at the status slot's left edge (never under the AFK/DND glyph or
-  -- the close x), capped at 40% of the thread row (the original's rule).
-  local noteRight = statusLeft
+
+  -- Right-pane contact header (56px, below top window bar).
+  local ch = W.contactHeader
+  if type(ch) == "table" then
+    call(ch, "ClearAllPoints")
+    call(ch, "SetPoint", "TOPLEFT", f, "TOPLEFT", layout.railPart, -M.TOP_BAR_HEIGHT)
+    call(ch, "SetSize", layout.columnWidth, M.CONTACT_HEADER_HEIGHT)
+  end
+  local groupRight = layout.columnWidth - M.CONTACT_HEADER_PAD_X
+  local inviteReserve = M.INVITE_BTN_WIDTH + M.HEADER_NOTE_GAP
+  local nameLeft = M.CONTACT_HEADER_PAD_X + M.CONTACT_AVATAR_SIZE + M.CONTACT_AVATAR_GAP
+  local noteRight = groupRight - inviteReserve
   local noteWidth = math.max(0, math.floor((noteRight - nameLeft) * M.HEADER_NOTE_MAX_FRACTION))
-  local subWidth = math.max(40, noteRight - nameLeft)
+  local nameWidth = math.max(40, noteRight - nameLeft)
   W.headerLayout = {
-    threadLeft = threadLeft,
+    contactAvatarLeft = M.CONTACT_HEADER_PAD_X,
+    threadLeft = M.CONTACT_HEADER_PAD_X,
     nameLeft = nameLeft,
     nameWidth = nameWidth,
-    statusLeft = statusLeft,
+    statusLeft = noteRight,
     groupRight = groupRight,
     titleY = M.HEADER_TITLE_Y,
     subLeft = nameLeft,
-    subWidth = subWidth,
+    subWidth = math.max(40, noteRight - nameLeft),
     subY = M.HEADER_SUB_Y,
     noteRight = noteRight,
     noteWidth = noteWidth,
   }
-  if type(W.headerClassIcon) == "table" then
-    call(W.headerClassIcon, "ClearAllPoints")
-    call(W.headerClassIcon, "SetPoint", "LEFT", W.header, "LEFT", threadLeft, 0)
-  end
-  if type(W.railCaption) == "table" then
-    if layout.railOpen then
-      call(W.railCaption, "Show")
-    else
-      call(W.railCaption, "Hide")
-    end
-  end
-  if type(W.headerStatus) == "table" then
-    call(W.headerStatus, "ClearAllPoints")
-    call(W.headerStatus, "SetPoint", "LEFT", W.header, "LEFT", statusLeft, 0)
-    call(W.headerStatus, "SetWidth", M.HEADER_STATUS_SLOT)
-  end
-  if type(W.headerSub) == "table" then
-    call(W.headerSub, "ClearAllPoints")
-    call(W.headerSub, "SetPoint", "LEFT", W.header, "LEFT", nameLeft, M.HEADER_SUB_Y)
-    call(W.headerSub, "SetWidth", subWidth)
-  end
-  if type(W.headerNote) == "table" then
+  if type(W.headerNote) == "table" and type(ch) == "table" then
     call(W.headerNote, "ClearAllPoints")
-    call(W.headerNote, "SetPoint", "RIGHT", W.header, "RIGHT", -(layout.width - noteRight),
-      M.HEADER_TITLE_Y)
+    if type(W.inviteBtn) == "table" then
+      call(W.headerNote, "SetPoint", "RIGHT", W.inviteBtn, "LEFT", -M.HEADER_NOTE_GAP, 0)
+    else
+      call(W.headerNote, "SetPoint", "RIGHT", ch, "RIGHT", -M.CONTACT_HEADER_PAD_X, 0)
+    end
     call(W.headerNote, "SetWidth", math.max(1, noteWidth))
   end
+
+  -- Left sidebar (220px fixed width).
   local contacts = W.contactsPane
   if type(contacts) == "table" then
     call(contacts, "ClearAllPoints")
@@ -4852,78 +5076,54 @@ function Win.Relayout()
       call(contacts, "Hide")
     end
   end
-  local searchBg = W.searchBg
-  if type(searchBg) == "table" then
-    call(searchBg, "ClearAllPoints")
-    call(searchBg, "SetPoint", "TOPLEFT", contacts, "TOPLEFT",
-      M.CONTACT_SEARCH_MARGIN, -M.CONTACT_SEARCH_MARGIN)
-    -- The box ends SEARCH_PENCIL_GAP + SEARCH_PENCIL_SIZE short of the rail's
-    -- right margin — the pencil sits in that slot (box 172 wide in a 220 rail).
-    call(searchBg, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT",
-      -(M.CONTACT_SEARCH_MARGIN + M.SEARCH_PENCIL_GAP + M.SEARCH_PENCIL_SIZE),
-      -M.CONTACT_SEARCH_MARGIN)
-    call(searchBg, "SetHeight", M.CONTACT_SEARCH_HEIGHT)
-    if layout.railOpen then
-      call(searchBg, "Show")
-    else
-      call(searchBg, "Hide")
-    end
-  end
-  -- Card 4 (Q6): the tab band under the composer, in the column only.
-  if type(W.tabBar) == "table" then
-    -- Anchor at the column's own left edge (railPart is 0 when the rail
-    -- is closed): TabLeft already adds TAB_PAD_X, so anchoring at
-    -- HEADER_PAD_X double-padded the first tab by 24px.
-    local tabLeft = layout.railPart or 0
-    -- Card 4 (Q6): the tab band is the column's bottom 32px, UNDER the
-    -- composer and flush to the window's bottom edge; the composer footer
-    -- sits directly on top of it (see below) and the well ends at the
-    -- footer's top hairline. Spans the column's left edge to the window's
-    -- right edge; TabWidth keeps the third tab short of the grip.
+
+  -- Mode switcher (top 36px of left sidebar).
+  if type(W.tabBar) == "table" and type(contacts) == "table" then
     call(W.tabBar, "ClearAllPoints")
-    call(W.tabBar, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", tabLeft, 0)
-    call(W.tabBar, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    call(W.tabBar, "SetPoint", "TOPLEFT", contacts, "TOPLEFT", 0, 0)
+    call(W.tabBar, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT", 0, 0)
     call(W.tabBar, "SetHeight", M.TAB_BAR_HEIGHT)
-    call(W.tabBar, "Show")
+    if layout.railOpen then
+      call(W.tabBar, "Show")
+    else
+      call(W.tabBar, "Hide")
+    end
+    local tabW = Win.TabWidth(layout.contactsWidth > 0 and layout.contactsWidth or M.RAIL_WIDTH)
+    local tabY = math.floor((M.TAB_BAR_HEIGHT - M.TAB_HEIGHT) / 2)
     if type(W.tabs) == "table" then
       for _, entry in pairs(W.tabs) do
         if type(entry) == "table" and type(entry.button) == "table" then
           call(entry.button, "ClearAllPoints")
-          call(entry.button, "SetPoint", "BOTTOMLEFT", W.tabBar, "BOTTOMLEFT",
-            Win.TabLeft(entry.index, layout.columnWidth, 0), M.TAB_INNER_GAP)
-          call(entry.button, "SetSize", Win.TabWidth(layout.columnWidth), M.TAB_HEIGHT)
-          call(entry.button, "Show")
+          call(entry.button, "SetPoint", "TOPLEFT", W.tabBar, "TOPLEFT",
+            Win.TabLeft(entry.index, M.RAIL_WIDTH), -tabY)
+          call(entry.button, "SetSize", tabW, M.TAB_HEIGHT)
+          if layout.railOpen then
+            call(entry.button, "Show")
+          else
+            call(entry.button, "Hide")
+          end
           if type(entry.pill) == "table" then
             call(entry.pill, "ClearAllPoints")
-            call(entry.pill, "SetPoint", "RIGHT", entry.button, "RIGHT", -M.TAB_PAD_X, 0)
+            call(entry.pill, "SetPoint", "TOPRIGHT", entry.button, "TOPRIGHT", -2, 2)
             call(entry.pill, "SetWidth", M.TAB_PILL_SIZE * 2)
-          end
-          if entry.underline == nil and type(entry.button.CreateTexture) == "function" then
-            local okU, under = pcall(entry.button.CreateTexture, entry.button, nil, "OVERLAY")
-            if okU and type(under) == "table" then
-              call(under, "SetHeight", M.TAB_UNDERLINE)
-              call(under, "SetPoint", "BOTTOMLEFT", entry.button, "BOTTOMLEFT", 0, 0)
-              call(under, "SetPoint", "BOTTOMRIGHT", entry.button, "BOTTOMRIGHT", 0, 0)
-              local ur, ug, ub = T.R("accent")
-              call(under, "SetColorTexture", ur, ug, ub, 1)
-              entry.underline = under
-            end
           end
         end
       end
     end
   end
-  -- The Channels tab's "+" checklist picker in the search row's action slot
-  -- — the pencil's slot (TOPRIGHT -8, -12, 24px), not beside the search box.
-  if type(W.channelPick) == "table" then
-    if Win.ActiveTab() == "channels" and layout.railOpen then
-      call(W.channelPick, "ClearAllPoints")
-      call(W.channelPick, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT",
-        -M.CONTACT_SEARCH_MARGIN, -(M.CONTACT_SEARCH_MARGIN + T.space.xs))
-      call(W.channelPick, "SetSize", M.SEARCH_PENCIL_SIZE, M.SEARCH_PENCIL_SIZE)
-      call(W.channelPick, "Show")
+
+  -- Clean search bar (12px h-margin, 8px v-margin, 28px height).
+  local searchTop = M.TAB_BAR_HEIGHT + M.RAIL_DIVIDER + M.CONTACT_SEARCH_MARGIN_Y
+  local searchBg = W.searchBg
+  if type(searchBg) == "table" and type(contacts) == "table" then
+    call(searchBg, "ClearAllPoints")
+    call(searchBg, "SetPoint", "TOPLEFT", contacts, "TOPLEFT", M.CONTACT_SEARCH_MARGIN_X, -searchTop)
+    call(searchBg, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT", -M.CONTACT_SEARCH_MARGIN_X, -searchTop)
+    call(searchBg, "SetHeight", M.CONTACT_SEARCH_HEIGHT)
+    if layout.railOpen then
+      call(searchBg, "Show")
     else
-      call(W.channelPick, "Hide")
+      call(searchBg, "Hide")
     end
   end
   if type(W.searchBox) == "table" then
@@ -4933,24 +5133,26 @@ function Win.Relayout()
       call(W.searchBox, "Hide")
     end
   end
-  if type(W.searchPencil) == "table" then
-    local pencilOffsetX = -(M.CONTACT_SEARCH_MARGIN + 0)
-    local pencilOffsetY = -(M.CONTACT_SEARCH_MARGIN + T.space.xs)
-    call(W.searchPencil, "ClearAllPoints")
-    call(W.searchPencil, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT",
-      pencilOffsetX, pencilOffsetY)
-    -- §2.1 action slot: the pencil is the Whispers tab's; Groups and
-    -- Channels hide it (Channels shows "+" in the same slot instead).
-    if layout.railOpen and Win.ActiveTab() == "whispers" then
-      call(W.searchPencil, "Show")
+
+  -- Channels tab picker button sits cleanly below search bar (ONLY on Channels tab).
+  local listTop = M.TAB_BAR_HEIGHT + M.RAIL_DIVIDER + M.SEARCH_TOTAL_HEIGHT
+  if type(W.channelPick) == "table" and type(contacts) == "table" then
+    if channelPickShown then
+      call(W.channelPick, "ClearAllPoints")
+      call(W.channelPick, "SetPoint", "TOPLEFT", contacts, "TOPLEFT", M.CONTACT_SEARCH_MARGIN_X, -listTop)
+      call(W.channelPick, "SetPoint", "TOPRIGHT", contacts, "TOPRIGHT", -M.CONTACT_SEARCH_MARGIN_X, -listTop)
+      call(W.channelPick, "SetHeight", M.CHANNEL_PICK_BAND_HEIGHT - 8)
+      call(W.channelPick, "Show")
+      listTop = listTop + M.CHANNEL_PICK_BAND_HEIGHT
     else
-      call(W.searchPencil, "Hide")
+      call(W.channelPick, "Hide")
     end
   end
+
   local list = W.railList
-  if type(list) == "table" and type(list.frame) == "table" then
+  if type(list) == "table" and type(list.frame) == "table" and type(contacts) == "table" then
     call(list.frame, "ClearAllPoints")
-    call(list.frame, "SetPoint", "TOPLEFT", contacts, "TOPLEFT", 0, -M.SEARCH_TOTAL_HEIGHT)
+    call(list.frame, "SetPoint", "TOPLEFT", contacts, "TOPLEFT", 0, -listTop)
     call(list.frame, "SetSize", layout.contactsWidth, layout.contactsListHeight)
     if layout.railOpen then
       call(list.frame, "Show")
@@ -4958,15 +5160,14 @@ function Win.Relayout()
       call(list.frame, "Hide")
     end
   end
-  -- Layout B §2.6(1): the rail's empty line centres in the rail's list area —
-  -- below the search row and the pencil, over the (empty) list. PaintRail
-  -- decides whether it is shown (zero entries).
   local railEmpty = W.railEmpty
   if type(railEmpty) == "table" and type(contacts) == "table" then
     call(railEmpty, "ClearAllPoints")
     call(railEmpty, "SetPoint", "CENTER", contacts, "TOP", 0,
-      -(M.SEARCH_TOTAL_HEIGHT + layout.contactsListHeight / 2))
+      -(listTop + layout.contactsListHeight / 2))
   end
+
+  -- Sidebar / right-pane 1px divider.
   local divider = W.divider
   if type(divider) == "table" then
     call(divider, "ClearAllPoints")
@@ -4978,10 +5179,13 @@ function Win.Relayout()
       call(divider, "Hide")
     end
   end
+
+  -- Message thread viewport (bgCanvas).
+  local threadTop = M.TOP_BAR_HEIGHT + M.CONTACT_HEADER_HEIGHT + M.RAIL_DIVIDER
   local pane = W.transcriptPane
   if type(pane) == "table" then
     call(pane, "ClearAllPoints")
-    call(pane, "SetPoint", "TOPLEFT", f, "TOPLEFT", layout.railPart, -M.TOP_BAR_HEIGHT)
+    call(pane, "SetPoint", "TOPLEFT", f, "TOPLEFT", layout.railPart, -threadTop)
     call(pane, "SetSize", layout.columnWidth, layout.threadHeight)
   end
   local transcriptList = W.transcriptList
@@ -4990,7 +5194,6 @@ function Win.Relayout()
     call(transcriptList.frame, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
     call(transcriptList.frame, "SetSize", layout.columnWidth, layout.threadHeight)
   end
-  -- W-04: the empty state covers the same well, above every pooled row.
   if type(W.emptyHost) == "table" then
     call(W.emptyHost, "ClearAllPoints")
     call(W.emptyHost, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
@@ -4998,7 +5201,6 @@ function Win.Relayout()
     if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
       local okL, listLevel = call(transcriptList.frame, "GetFrameLevel")
       if okL and type(listLevel) == "number" then
-        -- Pooled rows ride list.frame + 2 (the bubble + 3): +4 clears them.
         call(W.emptyHost, "SetFrameLevel", listLevel + 4)
       end
     end
@@ -5006,53 +5208,26 @@ function Win.Relayout()
       call(W.emptyState, "SetWidth", math.max(40, layout.columnWidth - M.TRANSCRIPT_PAD * 2))
     end
   end
-  -- Composer footer: the conversation column's bottom band (one line 48 tall,
-  -- one COMPOSER_LINE_HEIGHT per extra visible line to the COMPOSER_MAX_LINES
-  -- cap); the well stops one hairline above it. Inside: the box at 8x12 padding
-  -- (32 tall at one line, grown with the footer), and Send the box's own
-  -- height, 56 wide, 4px clear of the grip — its top on the box's top.
+
+  -- Composer bar (52px, flush to window bottom, full-width input with inline icons).
   local footer = W.composerFooter
   if type(footer) == "table" then
     call(footer, "ClearAllPoints")
-    -- Directly above the tab band (Q6): no gap, no overlap.
-    call(footer, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", layout.railPart, M.TAB_BAR_HEIGHT)
-    call(footer, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, M.TAB_BAR_HEIGHT)
+    call(footer, "SetPoint", "BOTTOMLEFT", f, "BOTTOMLEFT", layout.railPart, 0)
+    call(footer, "SetPoint", "BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
     call(footer, "SetHeight", layout.composerHeight)
   end
   local composerBg = W.composerBg
   if type(composerBg) == "table" then
     call(composerBg, "ClearAllPoints")
     call(composerBg, "SetPoint", "TOPLEFT", footer, "TOPLEFT", M.COMPOSER_PAD_X, -M.COMPOSER_PAD_Y)
-    call(composerBg, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
-      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.EMOJI_BUTTON_WIDTH + M.QUICK_BUTTON_WIDTH
-        + 3 * M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
+    call(composerBg, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", -M.COMPOSER_PAD_X, -M.COMPOSER_PAD_Y)
     call(composerBg, "SetHeight", layout.composerEditHeight)
   end
-  if type(W.quickBtn) == "table" then
-    call(W.quickBtn, "ClearAllPoints")
-    call(W.quickBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
-      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.EMOJI_BUTTON_WIDTH + 2 * M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
-    call(W.quickBtn, "SetSize", M.QUICK_BUTTON_WIDTH, layout.composerEditHeight)
-  end
-  if type(W.emojiBtn) == "table" then
-    call(W.emojiBtn, "ClearAllPoints")
-    call(W.emojiBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT",
-      -(M.SEND_RIGHT_INSET + M.SEND_BUTTON_WIDTH + M.SEND_BUTTON_GAP), -M.COMPOSER_PAD_Y)
-    call(W.emojiBtn, "SetSize", M.EMOJI_BUTTON_WIDTH, layout.composerEditHeight)
-  end
-  if type(W.sendBtn) == "table" then
-    call(W.sendBtn, "ClearAllPoints")
-    call(W.sendBtn, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", -M.SEND_RIGHT_INSET, -M.COMPOSER_PAD_Y)
-    call(W.sendBtn, "SetSize", M.SEND_BUTTON_WIDTH, layout.composerEditHeight)
-  end
-  -- W-01: the status line runs the footer's width beside the box's margins.
   if type(W.sendStatusLine) == "table" then
-    call(W.sendStatusLine, "SetWidth", math.max(40, layout.columnWidth - M.COMPOSER_PAD_X * 2
-      - M.SEND_RIGHT_INSET - M.SEND_BUTTON_WIDTH - M.SEND_BUTTON_GAP))
+    call(W.sendStatusLine, "SetWidth", math.max(40, layout.columnWidth - M.COMPOSER_PAD_X * 2))
   end
-  -- Bundle A-2: another character's history is read-only — the composer is not
-  -- usable for that thread: the box (and the placeholder inside it) and Send
-  -- step aside while the footer's status band carries the read-only marker.
+
   local composerUsable = layout.readOnly ~= true
   if type(W.composerBg) == "table" then
     if composerUsable then call(W.composerBg, "Show") else call(W.composerBg, "Hide") end
@@ -5070,10 +5245,7 @@ function Win.Relayout()
     if composerUsable then call(W.emojiBtn, "Show") else call(W.emojiBtn, "Hide") end
   end
   if type(W.quickBtn) == "table" then
-    -- Composer extras (N3): no saved quick replies, no Quick button —
-    -- it no-ops at zero. Relayout repaints on every Refresh, so the
-    -- button appears/disappears with the saved list.
-    if composerUsable and #Win.QuickReplyOptions() > 0 then call(W.quickBtn, "Show") else call(W.quickBtn, "Hide") end
+    if composerUsable then call(W.quickBtn, "Show") else call(W.quickBtn, "Hide") end
   end
   if type(W.grip) == "table" then
     call(W.grip, "ClearAllPoints")
@@ -5081,11 +5253,8 @@ function Win.Relayout()
     call(W.grip, "SetSize", M.GRIP_SIZE, M.GRIP_SIZE)
   end
   if type(W.newTargetBg) == "table" and type(pane) == "table" then
-    -- The new-target strip is re-homed to the CONVERSATION COLUMN: centred on
-    -- the transcript pane's top edge with T.space.xs of air under the header,
-    -- columnWidth - 2 x TRANSCRIPT_PAD wide, TARGET_HEIGHT 32 tall.
     call(W.newTargetBg, "ClearAllPoints")
-    call(W.newTargetBg, "SetPoint", "TOP", pane, "TOP", 0, -T.space.xs)
+    call(W.newTargetBg, "SetPoint", "TOP", pane, "TOP", 0, -T.space.sm)
     call(W.newTargetBg, "SetSize", math.max(40, layout.columnWidth - M.TRANSCRIPT_PAD * 2),
       M.TARGET_HEIGHT)
   end
@@ -5127,22 +5296,14 @@ function Win.PaintRail(entries)
       call(row, "Show")
       setText(row._name, entry.displayName)
       if type(row._name) == "table" then
-        -- A1: the name's fallback (no class known) is the pack's warm cream
-        -- tier (hearthCream); a known class keeps its class colour (a recorded
-        -- below-floor delta for DK/SHM/DH, §8.1 — out of this card's diff).
         local r, g, b = T.ClassColor(entry.classTag)
         if r ~= nil then
           call(row._name, "SetTextColor", r, g, b, 1)
         else
-          local tr, tg, tb, ta = T.R("hearthCream")
+          local tr, tg, tb, ta = T.R("whisperTextPrimary")
           call(row._name, "SetTextColor", tr, tg, tb, ta)
         end
       end
-      -- The comm channel's typing line: while the contact's client says it is
-      -- typing, the row's preview line reads "typing…" in the pack's own
-      -- statusGreen (the Seen line's token) instead of the last-message
-      -- preview. It ends when the signal clears, the TTL expires or the send
-      -- lands — the row then paints its preview again.
       local typing = commTyping(rt, entry.key)
       if typing then
         setText(row._preview, commWord("TYPING_TEXT", "typing…"))
@@ -5150,29 +5311,34 @@ function Win.PaintRail(entries)
         setText(row._preview, entry.preview)
       end
       if type(row._preview) == "table" then
-        local pr, pg, pb = T.R(typing and "statusGreen" or "textSecondary")
+        local pr, pg, pb = T.R(typing and "statusSeen" or "whisperTextSecondary")
         call(row._preview, "SetTextColor", pr, pg, pb, 1)
       end
-      -- Item 3: the class icon beside the name. T.ClassIcon answers the sheet
-      -- and cell for a class the client's own table names; anything else
-      -- (Battle.net, no class kept, a garbage token) answers nil and the icon
-      -- stays hidden — no placeholder, never a guessed class.
-      if type(row._classIcon) == "table" then
-        local iconPath, iconLeft, iconRight, iconTop, iconBottom = T.ClassIcon(entry.classTag)
-        if iconPath ~= nil then
-          -- The sheet is the client's own coloured art: no tint, just the cell.
-          call(row._classIcon, "SetTexture", iconPath)
-          call(row._classIcon, "SetTexCoord", iconLeft, iconRight, iconTop, iconBottom)
-          call(row._classIcon, "Show")
+      -- 32x32 framed class/portrait icon with monogram fallback for non-class threads.
+      setAvatarDisplay(row._avatarBox, row._classIcon, row._avatarInitial,
+        entry.classTag, entry.displayName,
+        type(entry.conversation) == "table" and Win.ThreadTitle(entry.conversation) ~= nil)
+      -- 8px bottom-right presence dot (statusOnline when online; muted gray when offline).
+      if type(row._presenceDot) == "table" then
+        local isOnline = nil
+        if type(entry.conversation) == "table" and Win.ThreadTitle(entry.conversation) == nil then
+          isOnline = whoCall("IsOnline", rt, entry.conversation)
+        end
+        if isOnline == true then
+          local dr, dg, db = T.R("statusOnline")
+          call(row._presenceDot, "SetVertexColor", dr, dg, db, 1)
+          call(row._presenceDot, "Show")
+        elseif isOnline == false then
+          local dr, dg, db = T.R("whisperTextMuted")
+          call(row._presenceDot, "SetVertexColor", dr, dg, db, 0.85)
+          call(row._presenceDot, "Show")
         else
-          call(row._classIcon, "Hide")
+          call(row._presenceDot, "Hide")
         end
       end
       setText(row._time, Win.RelativeTime(entry.lastActivityAt, now))
       local glyphText = Win.GlyphText(entry.status)
       setText(row._glyph, glyphText or "")
-      -- W-10: the quarantine / unresolved marker shows only on a
-      -- needsResolution thread (a pooled row clears it otherwise).
       if type(row._unresolved) == "table" then
         if entry.needsResolution == true then
           setText(row._unresolved, Win.UNRESOLVED_MARKER)
@@ -5195,11 +5361,10 @@ function Win.PaintRail(entries)
           call(row._badge, "Hide")
         end
       end
-      -- The preview is one truncated line that clears the count pill.
       if type(row._preview) == "table" then
         local clear = pillWidth > 0 and (pillWidth + T.space.xs) or 0
         call(row._preview, "SetWidth", math.max(20,
-          rowWidth - M.ROW_PAD_X * 2 - RAIL_GLYPH_COLUMN - RAIL_CLASS_COLUMN - clear))
+          rowWidth - (M.ROW_PAD_X + M.ROW_AVATAR_SIZE + M.ROW_AVATAR_GAP) - M.ROW_PAD_X - clear))
       end
       row._unreadCount = tonumber(entry.unread) or 0
       row._selected = activeKey ~= nil and entry.key == activeKey
@@ -5259,120 +5424,21 @@ local function stringHeightOf(fs, fallback)
   return fallback or M.META_HEIGHT
 end
 
--- ── The rounded bubble plate (Item 2, Dec 28 2026; borderless, polish #2) ────
--- Jeremy's look ruling: rounded corners are the look, the square bubbles go.
--- This client cannot set a corner radius on a frame, and a backdrop's own
--- edgeFile tiling mangles a corner ring (the LogTab card-edge lesson), so the
--- plate is drawn the pack's way — NINE textures sliced from one module media
--- mask (whisper-bubble.tga: a 24x24 solid rounded rect whose 8px corner thirds
--- carry the arcs), on ONE layer:
---
---   fill    the full rounded silhouette at inset 0, tinted the bubble's fill
---
--- POLISH #2 (Dec 28 2026): the 1px rim layer is GONE — the bubble is
--- borderless (the gate's §1: depth from tonal fills, zero per-bubble strokes).
--- The fill is the speaker's class colour washed over the dark base
--- (Theme.ClassWash), or the neutral base when the class is unknown; a failed
--- line wears the dangerMuted wash instead. No stroke anywhere on the bubble.
---
--- The geometry rides the frame's own anchors (corners on the frame, straights
--- and centre between them), so a resized bubble needs no relayout, and the
--- nine textures are built once per pooled row. Every colour is a T.pack token
--- read through T.R at the call site; the text sits on the frame's OVERLAY
--- layer, above the plate (ARTWORK sublevel 0).
-local BUBBLE_SLICES = {
-  -- texcoords: the art's thirds. (kind, left, right, top, bottom)
-  { "tl", 0, 1 / 3, 0, 1 / 3 },
-  { "tr", 2 / 3, 1, 0, 1 / 3 },
-  { "bl", 0, 1 / 3, 2 / 3, 1 },
-  { "br", 2 / 3, 1, 2 / 3, 1 },
-  { "top", 1 / 3, 2 / 3, 0, 1 / 3 },
-  { "bottom", 1 / 3, 2 / 3, 2 / 3, 1 },
-  { "left", 0, 1 / 3, 1 / 3, 2 / 3 },
-  { "right", 2 / 3, 1, 1 / 3, 2 / 3 },
-  { "center", 1 / 3, 2 / 3, 1 / 3, 2 / 3 },
-}
-local BUBBLE_LAYERS = {
-  { key = "fill", inset = 0, sub = 0 },
-}
-
-local function buildBubblePlate(host)
-  if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
-    return nil
-  end
-  local path = T.WhispersMediaPath(T.whispersMedia.bubble)
-  if type(path) ~= "string" then
-    return nil
-  end
-  local corner = M.BUBBLE_CORNER
-  local plate = { corner = corner, fill = {} }
-  for _, layer in ipairs(BUBBLE_LAYERS) do
-    local inset = layer.inset
-    local pieces = plate[layer.key]
-    for _, slice in ipairs(BUBBLE_SLICES) do
-      local ok, tex = pcall(host.CreateTexture, host, nil, "ARTWORK", nil, layer.sub)
-      if not ok or type(tex) ~= "table" then
-        return nil
-      end
-      call(tex, "SetTexture", path)
-      call(tex, "SetTexCoord", slice[2], slice[3], slice[4], slice[5])
-      call(tex, "SetSize", corner, corner)
-      call(tex, "SetBlendMode", "BLEND")
-      call(tex, "SetDrawLayer", "ARTWORK", layer.sub)
-      pieces[slice[1]] = tex
-    end
-    local tl, tr, bl, br = pieces.tl, pieces.tr, pieces.bl, pieces.br
-    call(tl, "SetPoint", "TOPLEFT", host, "TOPLEFT", inset, -inset)
-    call(tr, "SetPoint", "TOPRIGHT", host, "TOPRIGHT", -inset, -inset)
-    call(bl, "SetPoint", "BOTTOMLEFT", host, "BOTTOMLEFT", inset, inset)
-    call(br, "SetPoint", "BOTTOMRIGHT", host, "BOTTOMRIGHT", -inset, inset)
-    call(pieces.top, "SetPoint", "TOPLEFT", tl, "TOPRIGHT", 0, 0)
-    call(pieces.top, "SetPoint", "BOTTOMRIGHT", tr, "BOTTOMLEFT", 0, 0)
-    call(pieces.bottom, "SetPoint", "BOTTOMLEFT", bl, "BOTTOMRIGHT", 0, 0)
-    call(pieces.bottom, "SetPoint", "TOPRIGHT", br, "TOPLEFT", 0, 0)
-    call(pieces.left, "SetPoint", "TOPLEFT", tl, "BOTTOMLEFT", 0, 0)
-    call(pieces.left, "SetPoint", "BOTTOMRIGHT", bl, "TOPRIGHT", 0, 0)
-    call(pieces.right, "SetPoint", "TOPRIGHT", tr, "BOTTOMRIGHT", 0, 0)
-    call(pieces.right, "SetPoint", "BOTTOMLEFT", br, "TOPLEFT", 0, 0)
-    call(pieces.center, "SetPoint", "TOPLEFT", tl, "BOTTOMRIGHT", 0, 0)
-    call(pieces.center, "SetPoint", "BOTTOMRIGHT", br, "TOPLEFT", 0, 0)
-  end
-  return plate
-end
-
--- Tint the plate's one layer with the bubble's fill colour (r, g, b at alpha 1).
-local function paintBubblePlate(plate, fillR, fillG, fillB, fillA)
-  if type(plate) ~= "table" then
-    return
-  end
-  for _, layer in ipairs(BUBBLE_LAYERS) do
-    local pieces = plate[layer.key] or {}
-    for _, slice in ipairs(BUBBLE_SLICES) do
-      local tex = pieces[slice[1]]
-      if type(tex) == "table" then
-        call(tex, "SetVertexColor", fillR, fillG, fillB, fillA)
-      end
-    end
-  end
-end
+-- Native BackdropTemplate bubbles replaced the 9-slice bubble plate.
 
 local function buildTranscriptRow(parent)
   local row = T.NewFrame("Frame", nil, parent)
   if type(row) ~= "table" then
     return nil
   end
-  -- The Seen read line: 11px statusGreen, right-aligned under the answered
-  -- outgoing bubble (Card B moved it below the bubble it marks).
-  row._seen = T.Text(row, "small", "statusGreen", "")
-  row._sender = T.Text(row, "small", "textPrimary", "")
-  -- Polish #2 (Item 3): the group header's TIME dims — textMeta at 45%
-  -- (T.pack.textTime). The sender name keeps full strength; the Seen line is
-  -- untouched (statusGreen, below the bubble).
-  row._time = T.Text(row, "small", "textTime", "")
-  row._system = T.Text(row, "small", "textMeta", "")
-  -- Composer extras: the reaction line under a bubble (glyph + sender per
-  -- reaction, like the Seen line below it).
-  row._reactions = T.Text(row, "small", "textSecondary", "")
+  -- Header line elements directly above the first bubble in a cluster:
+  --   Incoming: <SenderName> (class color)  <Timestamp> (whisperTextMuted)
+  --   Outgoing: Seen (statusSeen) <Timestamp> · You (whisperTextMuted)
+  row._seen = T.Text(row, "small", "statusSeen", "")
+  row._sender = T.Text(row, "small", "whisperTextPrimary", "")
+  row._time = T.Text(row, "small", "whisperTextMuted", "")
+  row._system = T.Text(row, "small", "whisperTextMuted", "")
+  row._reactions = T.Text(row, "small", "whisperTextSecondary", "")
   for _, key in ipairs({ "_seen", "_sender", "_time", "_system", "_reactions" }) do
     if type(row[key]) == "table" then
       sizeText(row[key], M.LABEL_SIZE)
@@ -5382,32 +5448,48 @@ local function buildTranscriptRow(parent)
     call(row._system, "SetJustifyH", "CENTER")
     call(row._system, "SetWordWrap", true)
   end
-  -- The bubble plate (Item 2, Dec 28 2026; borderless, polish #2): a plain
-  -- frame carrying the sliced rounded mask on one fill layer — tinted the
-  -- speaker's class wash at paint time (Theme.ClassWash: incoming the sender's
-  -- class at 0.20 over bubbleIn, outgoing the player's own class at 0.32 over
-  -- bubbleOut; no class ⇒ the neutral base; failed ⇒ the dangerMuted wash),
-  -- full silhouette, NO rim. The body is 12px textPrimary, on the frame's
-  -- OVERLAY layer above the plate.
-  local bubble = T.NewFrame("Frame", nil, row)
+
+  -- Inline 24x24 framed cluster avatar (first message row of each cluster only).
+  local avatarBox = T.Panel(row, { bg = "bgInput", edge = "borderSubtle" })
+  row._avatarBox = avatarBox
+  if type(avatarBox) == "table" then
+    call(avatarBox, "SetSize", M.BUBBLE_AVATAR_SIZE, M.BUBBLE_AVATAR_SIZE)
+    if type(avatarBox.CreateTexture) == "function" then
+      local okI, tex = pcall(avatarBox.CreateTexture, avatarBox, nil, "ARTWORK")
+      if okI and type(tex) == "table" then
+        call(tex, "SetPoint", "TOPLEFT", avatarBox, "TOPLEFT", 1, -1)
+        call(tex, "SetPoint", "BOTTOMRIGHT", avatarBox, "BOTTOMRIGHT", -1, 1)
+        call(tex, "Hide")
+        row._avatarIcon = tex
+      end
+    end
+    local initFs = T.Text(avatarBox, "small", "whisperTextSecondary", "")
+    if type(initFs) == "table" then
+      sizeText(initFs, M.SMALL_META_SIZE)
+      call(initFs, "SetPoint", "CENTER", avatarBox, "CENTER", 0, 0)
+      call(initFs, "SetJustifyH", "CENTER")
+      call(initFs, "Hide")
+      row._avatarInitial = initFs
+    end
+    call(avatarBox, "Hide")
+  end
+
+  -- Native WoW BackdropTemplate message bubble: neutral bgBubbleIn + borderSubtle
+  -- for all incoming senders; deepened whisperRose bgBubbleOut + borderBubbleOut
+  -- for outgoing ("You") bubbles. No class-tinted bubble fills.
+  local bubble = T.Fill(row, "bgBubbleIn", { kind = "Frame", edge = "borderSubtle" })
   row._bubble = bubble
-  row._bubblePlate = type(bubble) == "table" and buildBubblePlate(bubble) or nil
+  row._bubblePlate = nil
   if type(bubble) == "table" then
-    -- Composer extras: right-click a bubble -> the per-message menu
-    -- (Reply / Copy text / Reactions), whisper threads only. Plain mouse
-    -- only — no protected call, so it is combat-safe.
     call(bubble, "EnableMouse", true)
     call(bubble, "SetScript", "OnMouseDown", function(_, button)
       if button == "RightButton" then
         Win.OpenMessageMenu(row._conversationKey, row._messageId, nil, nil, row._wireId)
       end
     end)
-    -- Live item/spell links in the bubble text (A10): click opens via
-    -- SetItemRef, shift-click inserts into our own composer. Placed on the
-    -- bubble Frame (not the FontString) so the client dispatches link clicks.
     call(bubble, "SetHyperlinksEnabled", true)
     call(bubble, "SetScript", "OnHyperlinkClick", Win.OnHyperlinkClick)
-    local fs = T.Text(bubble, "body", "textPrimary", "")
+    local fs = T.Text(bubble, "body", "whisperTextPrimary", "")
     row._text = fs
     if type(fs) == "table" then
       sizeText(fs, M.BODY_SIZE)
@@ -5429,10 +5511,7 @@ local function buildTranscriptRow(parent)
   end
   row._retry = T.Button(row, "Retry", { font = "small", onClick = onActionClick })
   row._discard = T.Button(row, "Discard", { font = "small", onClick = onActionClick })
-  -- W-01 (Improvement #2): the "Not sent" caption beside the Retry / Discard
-  -- actions, in textPrimary (14.24:1 on the panelDeep well) — the dangerMuted
-  -- edge on the bubble is the decoration, the word is text.
-  row._notSent = T.Text(row, "small", "textPrimary", "")
+  row._notSent = T.Text(row, "small", "whisperTextPrimary", "")
   if type(row._notSent) == "table" then
     sizeText(row._notSent, M.LABEL_SIZE)
     call(row._notSent, "SetJustifyH", "LEFT")
@@ -5458,13 +5537,11 @@ local function buildTranscriptRow(parent)
 end
 
 -- Lays one message out inside its pooled row and returns the row's height.
--- Card B (burst grouping): the sender + time line paints on a burst's FIRST
--- bubble only, 4px above it — incoming "Name (class colour) + Time", outgoing
--- "Time + You", right-aligned. The bubble is the next thing down; the Seen
--- read line sits 4px UNDER the last read outgoing bubble, right-aligned in
--- statusGreen. The §11.6 delivery actions stay under the bubble.
+-- First message row of a cluster renders a 24x24 framed avatar and a single
+-- header line directly above the bubble; consecutive messages indent 32px.
 local function layoutBubbleRow(row, descriptor, columnWidth)
   local pad = M.TRANSCRIPT_PAD
+  local indent = pad + M.BUBBLE_CLUSTER_INDENT
   local outgoing = descriptor.direction == "out"
   local groupStart = descriptor.groupStart ~= false
   local y = 0
@@ -5473,48 +5550,91 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     call(row._system, "Hide")
   end
 
-  -- Sender + time line (a burst's first bubble only).
   if groupStart then
-    setText(row._sender, outgoing and "You" or (descriptor.sender or ""))
-    call(row._sender, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
     if outgoing then
-      call(row._sender, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
-      -- "You" wears the secondary grey, never a class colour.
-      local tr, tg, tb = T.R("textSecondary")
-      call(row._sender, "SetTextColor", tr, tg, tb, 1)
+      local seenStamp = descriptor.clusterSeenAt
+      local clockText = seenStamp ~= nil and Win.FormatClock(seenStamp) or (descriptor.time or "")
+      setText(row._sender, " \194\183 You")
+      call(row._sender, "SetJustifyH", "RIGHT")
+      call(row._sender, "ClearAllPoints")
+      call(row._sender, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -indent, -y)
+      local mr, mg, mb = T.R("whisperTextMuted")
+      call(row._sender, "SetTextColor", mr, mg, mb, 1)
+      call(row._sender, "Show")
+
+      setText(row._time, clockText)
+      call(row._time, "SetJustifyH", "RIGHT")
+      call(row._time, "ClearAllPoints")
+      call(row._time, "SetPoint", "TOPRIGHT", row._sender, "TOPLEFT", 0, 0)
+      call(row._time, "SetTextColor", mr, mg, mb, 1)
+      call(row._time, "Show")
+
+      if seenStamp ~= nil then
+        setText(row._seen, "Seen ")
+        call(row._seen, "SetJustifyH", "RIGHT")
+        call(row._seen, "ClearAllPoints")
+        call(row._seen, "SetPoint", "TOPRIGHT", row._time, "TOPLEFT", 0, 0)
+        local sr, sg, sb = T.R("statusSeen")
+        call(row._seen, "SetTextColor", sr, sg, sb, 1)
+        call(row._seen, "Show")
+      else
+        setText(row._seen, "")
+        call(row._seen, "Hide")
+      end
     else
-      call(row._sender, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
-      -- Card 4 (§5.2): class colour only when it clears 4.5:1 on panelDeep,
-      -- hearthCream below the floor, textPrimary when unknown.
+      setText(row._seen, "")
+      call(row._seen, "Hide")
+      setText(row._sender, descriptor.sender or "")
+      call(row._sender, "SetJustifyH", "LEFT")
+      call(row._sender, "ClearAllPoints")
+      call(row._sender, "SetPoint", "TOPLEFT", row, "TOPLEFT", indent, -y)
       local r, g, b = Win.ClassWellColor(descriptor.classTag)
       call(row._sender, "SetTextColor", r, g, b, 1)
-    end
-    call(row._sender, "Show")
-    setText(row._time, descriptor.time or "")
-    call(row._time, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
-    if outgoing then
-      call(row._time, "SetPoint", "TOPRIGHT", row._sender, "TOPLEFT", -M.META_PART_GAP, 0)
-    else
+      call(row._sender, "Show")
+
+      setText(row._time, descriptor.time or "")
+      call(row._time, "SetJustifyH", "LEFT")
+      call(row._time, "ClearAllPoints")
       call(row._time, "SetPoint", "TOPLEFT", row._sender, "TOPRIGHT", M.META_PART_GAP, 0)
+      local mr, mg, mb = T.R("whisperTextMuted")
+      call(row._time, "SetTextColor", mr, mg, mb, 1)
+      call(row._time, "Show")
     end
-    call(row._time, "Show")
     y = y + math.max(M.META_HEIGHT, math.ceil(stringHeightOf(row._sender, M.META_HEIGHT))) + M.META_GAP
   else
     setText(row._sender, "")
     call(row._sender, "Hide")
     setText(row._time, "")
     call(row._time, "Hide")
+    setText(row._seen, "")
+    call(row._seen, "Hide")
   end
 
-  -- The bubble: sized to its text, clamped to the column's share.
+  -- Inline 24x24 framed cluster avatar on first message row only.
+  if type(row._avatarBox) == "table" then
+    if groupStart then
+      call(row._avatarBox, "ClearAllPoints")
+      if outgoing then
+        call(row._avatarBox, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
+      else
+        call(row._avatarBox, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
+      end
+      local avatarClass = outgoing and descriptor.bubbleClassTag or descriptor.classTag
+      local avatarName = outgoing and (type(W.rt) == "table" and W.rt.localPlayerName or "You") or descriptor.sender
+      setAvatarDisplay(row._avatarBox, row._avatarIcon, row._avatarInitial, avatarClass, avatarName, false)
+      call(row._avatarBox, "Show")
+    else
+      call(row._avatarBox, "Hide")
+    end
+  end
+
+  -- Message bubble (native BackdropTemplate: neutral bgBubbleIn / rose-tinted bgBubbleOut).
   local bubble = row._bubble
   local textFs = row._text
   local text = tostring(descriptor.text or "")
-  -- Card 4 (Q4): a mention paints the matched word in accent — paint-time
-  -- only, the stored text is unchanged. Both Groups and Channels.
   if not outgoing and descriptor.mention == true and type(W.Mention) == "table"
     and type(W.Mention.HighlightText) == "function" and type(W.rt) == "table" then
-    local ar, ag, ab = T.R("accent")
+    local ar, ag, ab = T.R("goldActive")
     local function byte(v)
       return string.format("%02x", math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5))
     end
@@ -5523,50 +5643,47 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
   local bubbleHeight = 0
   if type(bubble) == "table" and type(textFs) == "table" then
     local side = outgoing and "out" or "in"
-    -- W-01 / polish #2: a failed line wears the dangerMuted WASH over its dark
-    -- base — tinted, not stroked (the rim is gone) — and the words ("Not sent —
-    -- <reason>") sit beside Retry / Discard, so it still reads clearly.
     local failed = descriptor.delivery == "failed"
-    local fillClassTag = descriptor.bubbleClassTag
-    local look = side .. (failed and ":failed" or "") .. ":" .. tostring(fillClassTag or "")
+    local look = side .. (failed and ":failed" or "")
     if row._bubbleSide ~= look then
       row._bubbleSide = look
-      -- Polish #2 (Item 1): the borderless, class-tinted bubble. One plate
-      -- layer, tinted the speaker's class colour washed over the dark base at
-      -- the direction's own alpha (Theme.ClassWash — incoming the sender's
-      -- class, outgoing the player's OWN class, deeper). No class known (a
-      -- Battle.net thread, a legacy record, a token the client does not name):
-      -- the neutral base fill. A failed line wears the dangerMuted wash.
-      local r, g, b
       if failed then
         local _, _, _, washA = T.R("bubbleWashFailed")
-        r, g, b = T.Wash(outgoing and "bubbleOut" or "bubbleIn", "dangerMuted", washA)
+        local r, g, b = T.Wash(outgoing and "bgBubbleOut" or "bgBubbleIn", "dangerMuted", washA)
+        call(bubble, "SetBackdropColor", r, g, b, 1)
+        local er, eg, eb, ea = T.R("dangerEdge")
+        call(bubble, "SetBackdropBorderColor", er, eg, eb, ea)
+      elseif outgoing then
+        local r, g, b, a = T.R("bgBubbleOut")
+        call(bubble, "SetBackdropColor", r, g, b, a)
+        local er, eg, eb, ea = T.R("borderBubbleOut")
+        call(bubble, "SetBackdropBorderColor", er, eg, eb, ea)
       else
-        r, g, b = T.ClassWash(outgoing and "bubbleWashOut" or "bubbleWashIn", fillClassTag)
+        local r, g, b, a = T.R("bgBubbleIn")
+        call(bubble, "SetBackdropColor", r, g, b, a)
+        local er, eg, eb, ea = T.R("borderSubtle")
+        call(bubble, "SetBackdropBorderColor", er, eg, eb, ea)
       end
-      paintBubblePlate(row._bubblePlate, r, g, b, 1)
     end
-    -- A pooled row is laid out fresh every paint. The client's GetStringWidth
-    -- lays the string out inside the width the FontString currently carries, so
-    -- a reused row still holding the previous line's SetWidth would measure a
-    -- longer new line against the old narrow bubble (and keep its narrow width).
-    -- Clear the width and turn word wrap off BEFORE measuring — one line, so
-    -- the string width is the natural width — then wrap and measure the height
-    -- at the bubble's own inner width.
     call(textFs, "SetWidth", 0)
     call(textFs, "SetWordWrap", false)
     setText(textFs, text)
     local textWidth = stringWidthOf(textFs, text)
     call(textFs, "SetWordWrap", true)
     local bubbleWidth, inner = Win.BubbleWidth(textWidth, columnWidth)
+    local maxAvail = math.max(M.BUBBLE_MIN_INNER + M.BUBBLE_PAD_H * 2, columnWidth - indent - pad)
+    if bubbleWidth > maxAvail then
+      bubbleWidth = maxAvail
+      inner = math.max(M.BUBBLE_MIN_INNER, bubbleWidth - M.BUBBLE_PAD_H * 2)
+    end
     call(textFs, "SetWidth", inner)
     local textHeight = math.max(1, math.ceil(stringHeightOf(textFs, M.META_HEIGHT)))
     bubbleHeight = textHeight + M.BUBBLE_PAD_V * 2
     call(bubble, "ClearAllPoints")
     if outgoing then
-      call(bubble, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
+      call(bubble, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -indent, -y)
     else
-      call(bubble, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
+      call(bubble, "SetPoint", "TOPLEFT", row, "TOPLEFT", indent, -y)
     end
     call(bubble, "SetSize", bubbleWidth, bubbleHeight)
     call(bubble, "Show")
@@ -5576,16 +5693,17 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
   end
   y = y + bubbleHeight
 
-  -- Composer extras: reactions ride directly under the bubble (glyph +
-  -- sender per reaction), aligned to the bubble's side.
+  -- Reactions directly under the bubble, aligned with the bubble's inner edge.
   local reactionsLine = reactionsText(descriptor.reactions)
   if type(row._reactions) == "table" then
     if reactionsLine ~= nil then
       setText(row._reactions, reactionsLine)
       call(row._reactions, "SetJustifyH", outgoing and "RIGHT" or "LEFT")
-      call(row._reactions, "SetWidth", math.max(40, columnWidth - pad * 2))
+      call(row._reactions, "SetWidth", math.max(40, columnWidth - indent - pad))
       y = y + M.REACTION_GAP
-      call(row._reactions, "SetPoint", outgoing and "TOPRIGHT" or "TOPLEFT", row, outgoing and "TOPRIGHT" or "TOPLEFT", outgoing and -pad or pad, -y)
+      call(row._reactions, "ClearAllPoints")
+      call(row._reactions, "SetPoint", outgoing and "TOPRIGHT" or "TOPLEFT", row,
+        outgoing and "TOPRIGHT" or "TOPLEFT", outgoing and -indent or indent, -y)
       call(row._reactions, "Show")
       y = y + math.max(M.REACTION_HEIGHT, math.ceil(stringHeightOf(row._reactions, M.REACTION_HEIGHT)))
     else
@@ -5594,29 +5712,7 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     end
   end
 
-  -- The Seen read line: 4px under the last read outgoing bubble, right-aligned
-  -- in 11px statusGreen. Bundle A-2: the line names the sending character —
-  -- "Seen 9:41 PM — You – Mightie" (the store is account-wide, so the Seen
-  -- line says which of the player's characters sent it); a line recorded
-  -- before characters were kept (no senderName) reads "Seen 9:41 PM".
-  if outgoing and descriptor.seenAt ~= nil then
-    local seenText = "Seen " .. Win.FormatClock(descriptor.seenAt)
-    if type(descriptor.senderName) == "string" and descriptor.senderName ~= "" then
-      seenText = seenText .. " — You – " .. descriptor.senderName
-    end
-    setText(row._seen, seenText)
-    call(row._seen, "SetJustifyH", "RIGHT")
-    call(row._seen, "SetWidth", math.max(40, columnWidth - pad * 2))
-    y = y + M.SEEN_GAP
-    call(row._seen, "SetPoint", "TOPRIGHT", row, "TOPRIGHT", -pad, -y)
-    call(row._seen, "Show")
-    y = y + math.max(M.SEEN_HEIGHT, math.ceil(stringHeightOf(row._seen, M.SEEN_HEIGHT)))
-  else
-    setText(row._seen, "")
-    call(row._seen, "Hide")
-  end
-
-  -- §11.6 actions under a failed / blocked line.
+  -- Delivery actions under a failed / blocked line (Seen is now above the cluster).
   local actions = descriptor.actions
   local wantRetry, wantDiscard = false, false
   if type(actions) == "table" then
@@ -5630,7 +5726,7 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
   end
   if wantRetry or wantDiscard then
     y = y + M.ACTION_GAP
-    local right = -pad
+    local right = -indent
     if type(row._discard) == "table" then
       if wantDiscard then
         call(row._discard, "ClearAllPoints")
@@ -5652,15 +5748,13 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
         call(row._retry, "Hide")
       end
     end
-    -- W-01: the "Not sent" caption rides the same line as the actions, at the
-    -- left margin, so a failed bubble says why in words beside its buttons.
     if type(row._notSent) == "table" then
       local caption = Win.NotSentText(descriptor)
       if caption ~= nil then
         setText(row._notSent, caption)
         call(row._notSent, "ClearAllPoints")
-        call(row._notSent, "SetPoint", "TOPLEFT", row, "TOPLEFT", pad, -y)
-        call(row._notSent, "SetWidth", math.max(40, columnWidth - pad * 2
+        call(row._notSent, "SetPoint", "TOPLEFT", row, "TOPLEFT", indent, -y)
+        call(row._notSent, "SetWidth", math.max(40, columnWidth - indent - pad
           - M.ACTION_RETRY_WIDTH - M.ACTION_DISCARD_WIDTH - T.space.xs * 2 - pad))
         call(row._notSent, "Show")
       else
@@ -5682,12 +5776,16 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     end
   end
 
+  if groupStart and y < M.BUBBLE_AVATAR_SIZE + M.META_HEIGHT + M.META_GAP then
+    y = M.BUBBLE_AVATAR_SIZE + M.META_HEIGHT + M.META_GAP
+  end
   return y
 end
 
 -- A system line (offline notice): one centred muted line, no bubble.
 local function layoutSystemRow(row, descriptor, columnWidth)
   local pad = M.TRANSCRIPT_PAD
+  if type(row._avatarBox) == "table" then call(row._avatarBox, "Hide") end
   if type(row._reactions) == "table" then call(row._reactions, "Hide") end
   if type(row._seen) == "table" then call(row._seen, "Hide") end
   if type(row._sender) == "table" then call(row._sender, "Hide") end
@@ -5961,32 +6059,27 @@ function Win.PaintTabs()
   for tab, entry in pairs(W.tabs) do
     if type(entry) == "table" and type(entry.button) == "table" then
       local isActive = tab == active
+      local br, bg, bb, ba = T.R("bgHeader")
+      call(entry.button, "SetBackdropColor", br, bg, bb, ba)
+      local er, eg, eb, ea = T.R(isActive and "borderFocus" or "borderSubtle")
+      call(entry.button, "SetBackdropBorderColor", er, eg, eb, ea)
       if type(entry.label) == "table" then
-        local r, g, b
-        if isActive then
-          r, g, b = T.R("accent")
-        else
-          r, g, b = T.R("textSecondary")
-        end
+        local r, g, b = T.R(isActive and "whisperTextPrimary" or "whisperTextSecondary")
         call(entry.label, "SetTextColor", r, g, b, 1)
       end
       local unread = Win.TabUnread(tab)
       if type(entry.pill) == "table" then
-        -- §2.1: the count pill shows on an inactive tab only — the active
-        -- tab's rows (and the toggle pill, rail closed) carry the counts.
         if unread > 0 and not isActive then
-          local cr, cg, cb = T.R("accent")
-          local hex = string.format("%02x%02x%02x",
-            math.floor((cr or 0) * 255 + 0.5), math.floor((cg or 0) * 255 + 0.5),
-            math.floor((cb or 0) * 255 + 0.5))
-          setText(entry.pill, "|cff" .. hex .. Win.BadgeText(unread) .. "|r")
+          local cr, cg, cb = T.R("whisperRose")
+          setText(entry.pill, colorEscape(cr, cg, cb) .. Win.BadgeText(unread) .. "|r")
           call(entry.pill, "Show")
         else
           call(entry.pill, "Hide")
         end
       end
-      -- Accent underline under the active tab only.
       if entry.underline ~= nil then
+        local ur, ug, ub = T.R("goldActive")
+        call(entry.underline, "SetColorTexture", ur, ug, ub, 1)
         call(entry.underline, isActive and "Show" or "Hide")
       end
     end
@@ -5998,8 +6091,7 @@ function Win.PaintHeaderThread()
   local layout = W.layout
   local hl = W.headerLayout or {}
   local railOpen = not (layout and layout.railOpen == false)
-  -- 1. The rail toggle: ">" closed, "<" open; the pill counts UnreadTotal() and
-  -- shows only while the rail is closed (open rail → the rows carry it).
+  -- 1. Sidebar collapse toggle (< open / > closed) and collapsed unread pill.
   if type(W.railToggle) == "table" then
     local glyph = railOpen and M.GLYPH_RAIL_OPEN or M.GLYPH_RAIL_CLOSED
     if type(W.railToggle._label) == "table" then
@@ -6008,18 +6100,10 @@ function Win.PaintHeaderThread()
     call(W.railToggle, "SetText", glyph)
     W.railToggle._tip = {
       title = M.HEADER_RAIL_CAPTION,
-      body = railOpen and "Hide the contacts rail. Tab does it while you are typing."
-        or "Show the contacts rail. Tab does it while you are typing.",
+      body = railOpen and "Hide the contacts sidebar. Tab does it while you are typing."
+        or "Show the contacts sidebar. Tab does it while you are typing.",
     }
     paintHeaderButton(W.railToggle)
-  end
-  if type(W.railCaption) == "table" then
-    -- §2.1: the caption is the tab's rail name — "Contacts" on Whispers,
-    -- never the tab label "Whispers".
-    setText(W.railCaption, M.RAIL_CAPTIONS[Win.ActiveTab()] or M.HEADER_RAIL_CAPTION)
-    if type(W.railCaption) == "table" then
-      sizeText(W.railCaption, M.LABEL_SIZE)
-    end
   end
   local pillText = (not railOpen) and Win.BadgeText(Win.UnreadTotal()) or nil
   if type(W.togglePill) == "table" then
@@ -6041,8 +6125,7 @@ function Win.PaintHeaderThread()
       end
     end
   end
-  -- 2. The thread cluster: class icon + name + presence glyph, or "Whispers"
-  -- when no thread is selected (no icon, no status).
+  -- 2. Right-pane contact header block (36x36 framed avatar, name, metadata subline).
   local key = Win.ActiveKey()
   local conversation, draft = nil, nil
   if key ~= nil and type(rt) == "table" and type(rt.store) == "table" then
@@ -6052,28 +6135,23 @@ function Win.PaintHeaderThread()
     end
   end
   local hasThread = key ~= nil and (type(conversation) == "table" or draft ~= nil)
-  local name, classTag, statusKind = "Whispers", nil, nil
+  local name, classTag = "Whispers", nil
   local realName, nickname = nil, nil
+  local isThread = false
   if hasThread then
     local clashes = Win.CollectClashingBattleTags(rt.store)
     local rawName
     if type(conversation) == "table" then
       local threadTitle = Win.ThreadTitle(conversation)
       if threadTitle ~= nil then
-        -- Card 4 thread: title only (no class icon, no person metadata).
+        isThread = true
         name = threadTitle
         realName = threadTitle
-        nickname = nil
-        classTag = nil
-        statusKind = nil
         rawName = threadTitle
       else
         rawName = conversation.displayName or conversation.contactDisplayName
           or conversation.battleTag or key
         classTag = conversation.classTag
-        statusKind = Win.StatusGlyph(conversation)
-        -- Bundle A-2: the nickname overrides the displayed name; the real name
-        -- stays reachable on the second line.
         name, realName, nickname = Win.ContactDisplayName(conversation, clashes)
       end
     else
@@ -6086,9 +6164,37 @@ function Win.PaintHeaderThread()
       name = Win.DisplayName(rawName, clashes)
     end
   end
-  -- Bundle A-2: the contact note (right-aligned on the name row). The note
-  -- shrinks the name's width cap so the two never collide; it hides below
-  -- HEADER_NOTE_MIN_WIDTH (the original's rule) rather than wrapping.
+
+  if type(W.headerAvatarBox) == "table" then
+    if hasThread and not isThread then
+      setAvatarDisplay(W.headerAvatarBox, W.headerClassIcon, W.headerAvatarInitial, classTag, name, false)
+      call(W.headerAvatarBox, "Show")
+    else
+      call(W.headerAvatarBox, "Hide")
+    end
+  end
+
+  -- Compact dark Invite button (matching Home's Refresh button); hidden on threads / empty.
+  if type(W.inviteBtn) == "table" then
+    if hasThread and not isThread then
+      call(W.inviteBtn, "Show")
+      local canInvite = false
+      if type(W.Actions) == "table" and type(W.Actions.ContactOf) == "function"
+        and type(W.Actions.InviteToPartyRule) == "function" then
+        local contact = W.Actions.ContactOf(rt, key)
+        canInvite = contact ~= nil and W.Actions.InviteToPartyRule(rt, contact) == true
+      end
+      if canInvite then
+        call(W.inviteBtn, "Enable")
+      else
+        call(W.inviteBtn, "Disable")
+      end
+    else
+      call(W.inviteBtn, "Hide")
+    end
+  end
+
+  -- Friend note (right-aligned next to Invite button, hidden when empty).
   local note = hasThread and type(conversation) == "table" and conversation.note or nil
   if type(note) == "string" then
     note = string.match(note, "^%s*(.-)%s*$")
@@ -6097,14 +6203,11 @@ function Win.PaintHeaderThread()
     note = nil
   end
   local noteShownWidth = 0
-  local titleCap = nil
   if type(W.headerNote) == "table" then
     local cap = tonumber(hl.noteWidth) or 0
-    if hasThread and note ~= nil and cap >= M.HEADER_NOTE_MIN_WIDTH then
+    if hasThread and not isThread and note ~= nil and cap >= M.HEADER_NOTE_MIN_WIDTH then
       noteShownWidth = cap
-      local ar, ag, ab = T.R("accent")
-      setText(W.headerNote,
-        colorEscape(ar, ag, ab) .. M.HEADER_NOTE_LABEL .. "|r " .. note)
+      setText(W.headerNote, M.HEADER_NOTE_LABEL .. " " .. note)
       call(W.headerNote, "SetWidth", noteShownWidth)
       call(W.headerNote, "Show")
     else
@@ -6112,34 +6215,85 @@ function Win.PaintHeaderThread()
       call(W.headerNote, "Hide")
     end
   end
-  if type(W.headerClassIcon) == "table" then
-    local iconPath, iconLeft, iconRight, iconTop, iconBottom = T.ClassIcon(classTag)
-    if iconPath ~= nil then
-      call(W.headerClassIcon, "SetTexture", iconPath)
-      call(W.headerClassIcon, "SetTexCoord", iconLeft, iconRight, iconTop, iconBottom)
-      call(W.headerClassIcon, "Show")
-    else
-      call(W.headerClassIcon, "Hide")
+
+  -- Second line metadata: "Level 60 Dwarf Paladin · Offline · Last online 57m"
+  -- (or "Online · <Zone>" when online).
+  local parts = {}
+  local typing = hasThread and commTyping(rt, key) or false
+  if hasThread and not isThread then
+    if nickname ~= nil and type(realName) == "string" and realName ~= "" then
+      parts[#parts + 1] = realName
+    end
+    local whoLine = type(conversation) == "table" and whoCall("CachedLine", rt, conversation) or nil
+    local descParts = {}
+    if type(whoLine) == "table" then
+      if Win.SettingOn("showPlayerLevels", true) and type(whoLine.level) == "number" then
+        descParts[#descParts + 1] = "Level " .. tostring(whoLine.level)
+      end
+      if type(whoLine.raceName) == "string" then
+        descParts[#descParts + 1] = whoLine.raceName
+      end
+      if type(whoLine.className) == "string" then
+        descParts[#descParts + 1] = whoLine.className
+      end
+    end
+    if #descParts > 0 then
+      parts[#parts + 1] = table.concat(descParts, " ")
+    end
+    local isOnline = nil
+    if type(conversation) == "table" then
+      isOnline = whoCall("IsOnline", rt, conversation)
+    end
+    if isOnline == true then
+      local gr, gg, gb = T.R("statusOnline")
+      parts[#parts + 1] = colorEscape(gr, gg, gb) .. "Online|r"
+      if type(whoLine) == "table" and type(whoLine.zone) == "string" and whoLine.zone ~= "" then
+        parts[#parts + 1] = whoLine.zone
+      end
+    elseif isOnline == false then
+      parts[#parts + 1] = "Offline"
+      local last = type(conversation) == "table" and whoCall("LastOnlineAt", rt, conversation) or nil
+      if type(last) == "number" and last > 0 then
+        local age = whoCall("AgeText", math.max(0, nowOf(rt) - last))
+        if type(age) == "string" and age ~= "" then
+          parts[#parts + 1] = "Last online " .. age
+        end
+      end
+    end
+    if typing then
+      local sr, sg, sb = T.R("statusSeen")
+      parts[#parts + 1] = colorEscape(sr, sg, sb) .. commWord("TYPING_TEXT", "typing…") .. "|r"
     end
   end
+  local hasSub = #parts > 0
+  if type(W.headerSub) == "table" then
+    local subLeft = (hasThread and not isThread) and (hl.nameLeft or (M.CONTACT_HEADER_PAD_X + M.CONTACT_AVATAR_SIZE + M.CONTACT_AVATAR_GAP))
+      or M.CONTACT_HEADER_PAD_X
+    call(W.headerSub, "ClearAllPoints")
+    call(W.headerSub, "SetPoint", "LEFT", W.contactHeader or W.header, "LEFT", subLeft, M.HEADER_SUB_Y)
+    call(W.headerSub, "SetWidth", math.max(40, (hl.subWidth or 240)))
+    if hasSub then
+      setText(W.headerSub, table.concat(parts, " \194\183 "))
+      call(W.headerSub, "Show")
+    else
+      setText(W.headerSub, "")
+      call(W.headerSub, "Hide")
+    end
+  end
+
   if type(W.title) == "table" then
     setText(W.title, name)
-    local threadLeft = hl.threadLeft or Win.ThreadLeft(railOpen)
-    local left = hasThread and (hl.nameLeft or (threadLeft + M.HEADER_ICON_SIZE + M.HEADER_TITLE_GAP))
-      or threadLeft
-    local titleY = type(hl.titleY) == "number" and hl.titleY or M.HEADER_TITLE_Y
+    local left = (hasThread and not isThread)
+      and (hl.nameLeft or (M.CONTACT_HEADER_PAD_X + M.CONTACT_AVATAR_SIZE + M.CONTACT_AVATAR_GAP))
+      or M.CONTACT_HEADER_PAD_X
+    local titleY = hasSub and M.HEADER_TITLE_Y or 0
     call(W.title, "ClearAllPoints")
-    call(W.title, "SetPoint", "LEFT", W.header, "LEFT", left, titleY)
-    if type(hl.nameWidth) == "number" then
-      local cap = math.max(40, hl.nameWidth)
-      if noteShownWidth > 0 and type(hl.noteRight) == "number" and type(hl.nameLeft) == "number" then
-        -- The note's left edge bounds the name (never under the note).
-        local noteLeft = hl.noteRight - noteShownWidth
-        cap = math.max(40, math.min(cap, noteLeft - hl.nameLeft - M.HEADER_NOTE_GAP))
-      end
-      titleCap = cap
-      call(W.title, "SetWidth", cap)
+    call(W.title, "SetPoint", "LEFT", W.contactHeader or W.header, "LEFT", left, titleY)
+    local cap = tonumber(hl.nameWidth) or 220
+    if noteShownWidth > 0 and type(hl.noteRight) == "number" then
+      cap = math.max(40, math.min(cap, hl.noteRight - noteShownWidth - left - M.HEADER_NOTE_GAP))
     end
+    call(W.title, "SetWidth", cap)
     local r, g, b
     if hasThread then
       r, g, b = Win.ClassHeaderColor(classTag)
@@ -6147,116 +6301,22 @@ function Win.PaintHeaderThread()
     if r ~= nil then
       call(W.title, "SetTextColor", r, g, b, 1)
     elseif hasThread then
-      local cr, cg, cb = T.R("hearthCream")
+      local cr, cg, cb = T.R("whisperTextPrimary")
       call(W.title, "SetTextColor", cr, cg, cb, 1)
     else
-      local ar, ag, ab = T.R("accent")
+      local ar, ag, ab = T.R("goldEyebrow")
       call(W.title, "SetTextColor", ar, ag, ab, 1)
     end
   end
-  -- 3. The comm channel's badge (Comm.lua): "(Uses MP)" for a contact whose
-  -- client answered the hello handshake and is still inside the presence TTL,
-  -- "(Invite)" for one that has not — the badge's other half. Hidden while no
-  -- thread is open. Both are pack tokens (accent / textSecondary).
-  local typing = hasThread and commTyping(rt, key) or false
-  local isThread = hasThread and type(conversation) == "table" and Win.ThreadTitle(conversation) ~= nil
-  if type(W.headerBadge) == "table" then
-    if hasThread and not isThread then
-      if commPeer(rt, key) then
-        setText(W.headerBadge, commWord("BADGE_PEER", "(Uses MP)"))
-        local ar, ag, ab = T.R("accent")
-        call(W.headerBadge, "SetTextColor", ar, ag, ab, 1)
-      else
-        setText(W.headerBadge, commWord("BADGE_INVITE", "(Invite)"))
-        local sr, sg, sb = T.R("textSecondary")
-        call(W.headerBadge, "SetTextColor", sr, sg, sb, 1)
-      end
-      call(W.headerBadge, "ClearAllPoints")
-      call(W.headerBadge, "SetPoint", "LEFT", W.title or W.header, "RIGHT",
-        M.HEADER_BADGE_GAP, 0)
-      call(W.headerBadge, "Show")
-    else
-      setText(W.headerBadge, "")
-      call(W.headerBadge, "Hide")
-    end
-  end
-  -- 4. The typing line: while the peer's client says it is typing the presence
-  -- slot reads "typing…" in statusGreen (right-aligned on the slot's right
-  -- edge) and the status glyph gives way to it; the title's width cap shrinks
-  -- by HEADER_TYPING_RESERVE so a long name never runs under the word.
-  local statusText = hasThread and (Win.GlyphText(statusKind) or "") or ""
-  if typing then
-    statusText = ""
-  end
+
+  -- Keep hidden typing/status refs synced without rendering (Uses MP)/(Invite) text badges.
   if type(W.headerStatus) == "table" then
-    setText(W.headerStatus, statusText)
+    setText(W.headerStatus, "")
+    call(W.headerStatus, "Hide")
   end
   if type(W.headerTyping) == "table" then
-    if typing then
-      setText(W.headerTyping, commWord("TYPING_TEXT", "typing…"))
-      call(W.headerTyping, "Show")
-    else
-      setText(W.headerTyping, "")
-      call(W.headerTyping, "Hide")
-    end
-  end
-  if type(W.title) == "table" and type(hl.nameWidth) == "number" and typing then
-    local baseCap = titleCap or hl.nameWidth
-    call(W.title, "SetWidth", math.max(40, baseCap - M.HEADER_TYPING_RESERVE))
-  end
-  -- 5. Bundle A-2: the header's second line — the real name while a nickname
-  -- is shown, then level / race / class from the fresh /who cache (the level in
-  -- its own difficulty colour, the original's treatment) and the presence word
-  -- ("Online" in statusGreen, "Offline – last online <duration>" otherwise).
-  -- Unknown stays unknown: a field the cache has no answer for is left out,
-  -- and with nothing known the line hides.
-  local parts = {}
-  if not isThread then
-    if hasThread and nickname ~= nil and type(realName) == "string" and realName ~= "" then
-      parts[#parts + 1] = realName
-    end
-    local whoLine = hasThread and type(conversation) == "table"
-      and whoCall("CachedLine", rt, conversation) or nil
-    if type(whoLine) == "table" then
-      -- Bundle B: showPlayerLevels (default ON) gates only the level
-      -- word; race and class still show when the toggle is off.
-      if Win.SettingOn("showPlayerLevels", true) and type(whoLine.level) == "number" then
-        local levelText = "Level " .. tostring(whoLine.level)
-        local lr, lg, lb = whoCall("LevelColor", whoLine.level)
-        if type(lr) == "number" then
-          parts[#parts + 1] = colorEscape(lr, lg, lb) .. levelText .. "|r"
-        else
-          parts[#parts + 1] = levelText
-        end
-      end
-      if type(whoLine.raceName) == "string" then
-        parts[#parts + 1] = whoLine.raceName
-      end
-      if type(whoLine.className) == "string" then
-        parts[#parts + 1] = whoLine.className
-      end
-    end
-    local presenceText = hasThread and type(conversation) == "table"
-      and whoCall("PresenceText", rt, conversation) or nil
-    if type(presenceText) == "string" and presenceText ~= "" then
-      local whoModule = W.Who
-      local onlineText = type(whoModule) == "table" and whoModule.ONLINE_TEXT or "Online"
-      if presenceText == onlineText then
-        local gr, gg, gb = T.R("statusGreen")
-        parts[#parts + 1] = colorEscape(gr, gg, gb) .. presenceText .. "|r"
-      else
-        parts[#parts + 1] = presenceText
-      end
-    end
-  end
-  if type(W.headerSub) == "table" then
-    if #parts > 0 then
-      setText(W.headerSub, table.concat(parts, "  -  "))
-      call(W.headerSub, "Show")
-    else
-      setText(W.headerSub, "")
-      call(W.headerSub, "Hide")
-    end
+    setText(W.headerTyping, typing and commWord("TYPING_TEXT", "typing…") or "")
+    call(W.headerTyping, "Hide")
   end
   return true
 end
@@ -7974,6 +8034,8 @@ end
 -- whisperRose @1.00 while hovered or while anything is unread; the badge is
 -- the total unread across conversations — 16px tall, whisperRose, one 1px
 -- panelDeep knockout rim, hidden at zero.
+-- Paints the floating launcher orb: 2px borderFrame ring when idle, 2px
+-- whisperRose ring when unread > 0 or hovered; compact unread badge top-right.
 function Win.UpdateIcon()
   local btn = W.icon
   if type(btn) ~= "table" then
@@ -8006,15 +8068,13 @@ function Win.UpdateIcon()
       local rr, rg, rb = T.R("whisperRose")
       call(W.iconRing, "SetVertexColor", rr, rg, rb, 1)
     else
-      local gr, gg, gb = T.R("goldDim")
-      call(W.iconRing, "SetVertexColor", gr, gg, gb, 0.85)
+      local gr, gg, gb = T.R("borderFrame")
+      call(W.iconRing, "SetVertexColor", gr, gg, gb, 1)
     end
   end
   return true
 end
 
--- One flat texture on the medallion: a T.whispersMedia mask, tinted from a
--- T.pack token. Returns nil where the host cannot make one (a headless stub).
 local function iconTexture(parent, name, size, colourToken, alpha)
   if type(parent) ~= "table" or type(parent.CreateTexture) ~= "function" then
     return nil
@@ -8036,6 +8096,46 @@ local function iconTexture(parent, name, size, colourToken, alpha)
   return tex
 end
 
+-- Orb right-click quick menu options (mute sounds, lock position, mark read, settings).
+function Win.OrbMenuOptions()
+  local muted = false
+  if type(W.EffectivePlaySoundOnWhisper) == "function" then
+    local settings = type(W.ActiveSettings) == "function" and W.ActiveSettings(W.rt) or nil
+    muted = not W.EffectivePlaySoundOnWhisper(settings)
+  end
+  local locked = Win.SettingOn("lockWindowPosition", false)
+  return {
+    { value = "toggle_mute", label = muted and "Unmute whisper sounds" or "Mute whisper sounds" },
+    { value = "toggle_lock", label = locked and "Unlock position" or "Lock position" },
+    { value = "mark_all_read", section = true, label = "Mark all as read" },
+    { value = "settings", label = "Whispers Settings" },
+  }
+end
+
+function Win.OrbMenuSelect(entry)
+  if type(entry) ~= "table" then
+    return false
+  end
+  if entry.value == "toggle_mute" then
+    if type(W.SetUserSetting) == "function" and type(W.EffectivePlaySoundOnWhisper) == "function" then
+      local settings = type(W.ActiveSettings) == "function" and W.ActiveSettings(W.rt) or nil
+      local currentlyOn = W.EffectivePlaySoundOnWhisper(settings)
+      W.SetUserSetting("playSoundOnWhisper", not currentlyOn)
+      return true
+    end
+  elseif entry.value == "toggle_lock" then
+    if type(W.SetUserSetting) == "function" then
+      W.SetUserSetting("lockWindowPosition", not Win.SettingOn("lockWindowPosition", false))
+      return true
+    end
+  elseif entry.value == "mark_all_read" then
+    return Win.MarkAllRead()
+  elseif entry.value == "settings" then
+    return openWhispersSettings()
+  end
+  return false
+end
+
 local function ensureIcon()
   if type(W.icon) == "table" then
     return W.icon
@@ -8044,9 +8144,7 @@ local function ensureIcon()
   if type(parent) ~= "table" then
     return nil
   end
-  -- The button itself is an invisible 40px hit box; the medallion is drawn on
-  -- it from the module's own masks (no square gold-plated button any more).
-  local btn = T.Fill(parent, "panelDeep", {
+  local btn = T.Fill(parent, "orbBg", {
     name = "MightiePackWhispersIcon", kind = "Button", alpha = 0,
   })
   if type(btn) ~= "table" then
@@ -8058,11 +8156,24 @@ local function ensureIcon()
   call(btn, "SetClampedToScreen", true)
   call(btn, "SetMovable", true)
   call(btn, "EnableMouse", true)
-  call(btn, "RegisterForClicks", "LeftButtonUp")
+  call(btn, "RegisterForClicks", "LeftButtonUp", "RightButtonUp")
   call(btn, "RegisterForDrag", "LeftButton")
   local anchorPoint, relativePoint, x, y = Win.IconAnchor()
   call(btn, "SetPoint", anchorPoint, parent, relativePoint, x, y)
+
+  W.orbMenu = T.Dropdown(parent, {
+    cursor = true,
+    closeOnOutsideClick = true,
+    width = 180,
+    alignLeft = true,
+    getOptions = function() return Win.OrbMenuOptions() end,
+    onSelect = function(entry) return Win.OrbMenuSelect(entry) end,
+  })
+
   call(btn, "SetScript", "OnDragStart", function(self)
+    if Win.SettingOn("lockWindowPosition", false) then
+      return
+    end
     call(self, "StartMoving")
   end)
   call(btn, "SetScript", "OnDragStop", function(self)
@@ -8070,6 +8181,12 @@ local function ensureIcon()
     Win.SaveIconGeometry()
   end)
   call(btn, "SetScript", "OnClick", function(_, mouseButton)
+    if mouseButton == "RightButton" then
+      if type(W.orbMenu) == "table" and type(W.orbMenu.OpenAt) == "function" then
+        W.orbMenu:OpenAt()
+      end
+      return
+    end
     if mouseButton ~= nil and mouseButton ~= "LeftButton" then
       return
     end
@@ -8092,27 +8209,23 @@ local function ensureIcon()
     end
   end)
 
-  -- The medallion: a 40px disc whose outer 2px read as the ring — the ring is
-  -- the disc at its rest colour and the face is the same mask at 38px in
-  -- panelDeep @0.94. Then the glyph: WhisperMessenger's two bubbles, back in
-  -- whisperRose and front in textPrimary (26px canvas holds the art's own
-  -- margin, so the visible glyph is the specced 20px).
-  local face = T.Fill(btn, "panelDeep", { kind = "Frame", alpha = 0 })
+  -- 40x40 circular orb: 2px ring (borderFrame idle / whisperRose unread) around
+  -- opaque orbBg (#161210) disc with centered cream/white speech-bubble glyph.
+  local face = T.Fill(btn, "orbBg", { kind = "Frame", alpha = 0 })
   W.iconFace = face
   if type(face) == "table" then
     call(face, "SetSize", M.ICON_SIZE, M.ICON_SIZE)
     call(face, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
   end
   local host = type(face) == "table" and face or btn
-  W.iconRing = iconTexture(host, T.whispersMedia.disc, M.ICON_SIZE, "goldDim", 0.85)
-  W.iconDisc = iconTexture(host, T.whispersMedia.disc, M.ICON_SIZE - M.ICON_RING * 2, "panelDeep", 0.94)
-  W.iconGlyphBack = iconTexture(host, T.whispersMedia.glyphBack, M.ICON_GLYPH, "whisperRose", 1)
-  W.iconGlyphFront = iconTexture(host, T.whispersMedia.glyphFront, M.ICON_GLYPH, "textPrimary", 1)
+  W.iconRing = iconTexture(host, T.whispersMedia.disc, M.ICON_SIZE, "borderFrame", 1)
+  W.iconDisc = iconTexture(host, T.whispersMedia.disc, M.ICON_SIZE - M.ICON_RING * 2, "orbBg", 1)
+  W.iconGlyphBack = nil
+  W.iconGlyphFront = iconTexture(host, T.whispersMedia.orbSpeech, M.ICON_GLYPH, "whisperTextPrimary", 1)
 
-  -- The badge: anchored TOPRIGHT (-4, -4), 16px tall, whisperRose, with the
-  -- 1px panelDeep knockout rim drawn by a slightly larger plate behind it.
+  -- Unread count badge anchored top-right of orb.
   local rimWidth = M.ICON_BADGE_MIN_WIDTH + M.ICON_BADGE_RIM * 2
-  local rim = T.Fill(btn, "panelDeep", { kind = "Frame" })
+  local rim = T.Fill(btn, "bgInput", { kind = "Frame" })
   local badge = T.Fill(btn, "whisperRose", { kind = "Frame" })
   if type(rim) == "table" and type(badge) == "table" then
     call(rim, "SetSize", rimWidth, M.ICON_BADGE_HEIGHT + M.ICON_BADGE_RIM * 2)
@@ -8121,9 +8234,9 @@ local function ensureIcon()
     call(badge, "SetSize", M.ICON_BADGE_MIN_WIDTH, M.ICON_BADGE_HEIGHT)
     call(badge, "SetPoint", "TOPRIGHT", btn, "TOPRIGHT",
       -M.ICON_BADGE_INSET, -M.ICON_BADGE_INSET)
-    local badgeText = T.Text(badge, "small", "panelDeep", "")
+    local badgeText = T.Text(badge, "small", "bgInput", "")
     if type(badgeText) == "table" then
-      sizeText(badgeText, M.LABEL_SIZE)
+      sizeText(badgeText, M.SMALL_META_SIZE)
       call(badgeText, "SetPoint", "CENTER", badge, "CENTER", 0, 0)
       call(badgeText, "SetJustifyH", "CENTER")
     end
@@ -8134,8 +8247,6 @@ local function ensureIcon()
     W.iconBadgeText = badgeText
   end
 
-  -- The icon's own flush: the window frame's OnUpdate never runs while the
-  -- window is hidden, and the badge has to keep up with unread arrivals then.
   call(btn, "SetScript", "OnUpdate", function()
     Win.Flush()
   end)
@@ -8143,11 +8254,7 @@ local function ensureIcon()
   return btn
 end
 
--- ── Toast preview (rides the alert gate) ────────────────────────────────────
--- Core.alertIncoming calls Win.Toast only when W.AlertIncoming fired, so the
--- per-conversation 2s throttle, the "no alert while the conversation is open"
--- rule and the A8 sound coupling are the alert's own. The toast adds the
--- combat-lockdown veto, the preview content and its own lifetime.
+-- ── Toast preview (260px max width, anchored 8px above-left of orb) ─────────
 local function ensureToast()
   if type(W.toast) == "table" then
     return W.toast
@@ -8156,76 +8263,87 @@ local function ensureToast()
   if type(parent) ~= "table" then
     return nil
   end
-  -- Card B: 280 wide, toastCard fill (the token's own 0.96 alpha), a 2px
-  -- whisperRose bar down the left edge, the sender at 12px rose over the
-  -- preview at 11px secondary, the × top-right. The border is cardLine at rest
-  -- and whisperRose @0.75 under the mouse (the target shot's hover).
-  local toast = T.Fill(parent, "toastCard", {
-    name = "MightiePackWhispersToast", kind = "Button", edge = "cardLine",
+  local toast = T.Fill(parent, "bgToast", {
+    name = "MightiePackWhispersToast", kind = "Button", edge = "borderFrame",
   })
   if type(toast) ~= "table" then
     return nil
   end
   W.toast = toast
-  local avatarSize = M.TOAST_AVATAR
-  local barInset = M.TOAST_BAR + M.TOAST_PAD_X
-  local textLeft = barInset + avatarSize + T.space.sm
-  local textWidth = math.max(60,
-    M.TOAST_WIDTH - textLeft - M.TOAST_CLOSE - M.TOAST_PAD_X - T.space.xs)
+  local pad = M.TOAST_PAD
+  local textWidth = M.TOAST_WIDTH - pad * 2
   call(toast, "SetSize", M.TOAST_WIDTH, M.TOAST_HEIGHT)
   call(toast, "SetFrameStrata", "MEDIUM")
+  call(toast, "SetClampedToScreen", true)
   call(toast, "EnableMouse", true)
   call(toast, "SetScript", "OnClick", function()
     Win.OpenToastConversation()
   end)
-  call(toast, "SetScript", "OnEnter", function()
-    dress(toast, "toastCard", { edge = "whisperRose", edgeAlpha = 0.75 })
+  call(toast, "SetScript", "OnEnter", function(self)
+    W._toastHovered = true
+    call(self, "SetAlpha", 1)
+    local er, eg, eb = T.R("borderFocus")
+    call(self, "SetBackdropBorderColor", er, eg, eb, 1)
   end)
-  call(toast, "SetScript", "OnLeave", function()
-    dress(toast, "toastCard", { edge = "cardLine", edgeAlpha = 1 })
+  call(toast, "SetScript", "OnLeave", function(self)
+    W._toastHovered = false
+    local er, eg, eb = T.R("borderFrame")
+    call(self, "SetBackdropBorderColor", er, eg, eb, 1)
   end)
 
-  W.toastBar = rule(toast, "whisperRose", 1)
-  if type(W.toastBar) == "table" then
-    call(W.toastBar, "SetWidth", M.TOAST_BAR)
-    call(W.toastBar, "SetPoint", "TOPLEFT", toast, "TOPLEFT", 0, 0)
-    call(W.toastBar, "SetPoint", "BOTTOMLEFT", toast, "BOTTOMLEFT", 0, 0)
-  end
+  W.toastBar = nil
+  W.toastAvatar = nil
+  W.toastAvatarText = nil
 
-  local avatar = T.Fill(toast, "panelDeep", { kind = "Frame", edge = "cardLine" })
-  W.toastAvatar = avatar
-  if type(avatar) == "table" then
-    call(avatar, "SetSize", avatarSize, avatarSize)
-    call(avatar, "SetPoint", "LEFT", toast, "LEFT", barInset, 0)
-    W.toastAvatarText = T.Text(avatar, "small", "textPrimary", "")
-    if type(W.toastAvatarText) == "table" then
-      sizeText(W.toastAvatarText, M.LABEL_SIZE)
-      call(W.toastAvatarText, "SetPoint", "CENTER", avatar, "CENTER", 0, 0)
-      call(W.toastAvatarText, "SetJustifyH", "CENTER")
+  -- Warm serif "Whispers" title in goldActive.
+  W.toastTitle = T.Text(toast, "heading", "goldActive", "Whispers")
+  if type(W.toastTitle) == "table" then
+    sizeText(W.toastTitle, 14)
+    if type(T.HeadingFont) == "function" then
+      T.HeadingFont(W.toastTitle)
     end
+    call(W.toastTitle, "SetPoint", "TOPLEFT", toast, "TOPLEFT", pad, -pad)
+    call(W.toastTitle, "SetJustifyH", "LEFT")
+    call(W.toastTitle, "SetWidth", textWidth - M.TOAST_CLOSE - 4)
   end
 
-  W.toastName = T.Text(toast, "small", "whisperRose", "")
+  -- Subtle dismiss X top-right.
+  W.toastClose = headerButton(toast, M.GLYPH_CLOSE, M.TOAST_CLOSE, BUTTON_FACES.danger,
+    function() Win.HideToast() end, M.TOAST_CLOSE)
+  if type(W.toastClose) == "table" then
+    call(W.toastClose, "SetPoint", "TOPRIGHT", toast, "TOPRIGHT", -6, -6)
+  end
+
+  -- Channel / sender line (e.g., "Guild — <Guild Name>: <Sender>").
+  W.toastName = T.Text(toast, "small", "whisperTextPrimary", "")
   if type(W.toastName) == "table" then
     sizeText(W.toastName, M.BODY_SIZE)
-    call(W.toastName, "SetPoint", "TOPLEFT", toast, "TOPLEFT", textLeft, -M.COMPOSER_PAD_Y)
+    call(W.toastName, "SetPoint", "TOPLEFT", W.toastTitle or toast, "BOTTOMLEFT", 0, -4)
     call(W.toastName, "SetJustifyH", "LEFT")
     call(W.toastName, "SetWordWrap", false)
     call(W.toastName, "SetWidth", textWidth)
   end
-  W.toastPreview = T.Text(toast, "small", "textSecondary", "")
+
+  -- 2-line clamped preview in whisperTextPrimary.
+  W.toastPreview = T.Text(toast, "small", "whisperTextPrimary", "")
   if type(W.toastPreview) == "table" then
     sizeText(W.toastPreview, M.LABEL_SIZE)
-    call(W.toastPreview, "SetPoint", "BOTTOMLEFT", toast, "BOTTOMLEFT", textLeft, M.COMPOSER_PAD_Y)
+    call(W.toastPreview, "SetPoint", "TOPLEFT", W.toastName or toast, "BOTTOMLEFT", 0, -2)
     call(W.toastPreview, "SetJustifyH", "LEFT")
-    call(W.toastPreview, "SetWordWrap", false)
+    call(W.toastPreview, "SetWordWrap", true)
+    call(W.toastPreview, "SetMaxLines", 2)
     call(W.toastPreview, "SetWidth", textWidth)
   end
 
-  W.toastClose = headerButton(toast, "x", M.TOAST_CLOSE, BUTTON_FACES.danger,
-    function() Win.HideToast() end, M.TOAST_CLOSE)
-  if type(W.toastClose) == "table" then
-    call(W.toastClose, "SetPoint", "TOPRIGHT", toast, "TOPRIGHT", -T.space.sm, -T.space.sm)
+  -- Footer hints (10px whisperTextSecondary).
+  W.toastFooter = T.Text(toast, "small", "whisperTextSecondary",
+    "Open/close: /mpw or CTRL-O\nShift-click: mark all as read")
+  if type(W.toastFooter) == "table" then
+    sizeText(W.toastFooter, M.SMALL_META_SIZE)
+    call(W.toastFooter, "SetPoint", "BOTTOMLEFT", toast, "BOTTOMLEFT", pad, pad)
+    call(W.toastFooter, "SetJustifyH", "LEFT")
+    call(W.toastFooter, "SetWordWrap", true)
+    call(W.toastFooter, "SetWidth", textWidth)
   end
 
   call(toast, "SetScript", "OnUpdate", function(_, elapsed)
@@ -8235,8 +8353,7 @@ local function ensureToast()
   return toast
 end
 
--- Beside the icon: to its left when the icon hugs a right edge (the reference),
--- otherwise to its right.
+-- Anchored 8px above-left of the launcher orb (flips cleanly if orb is on LEFT/TOP edge).
 function Win.PositionToast()
   local toast = W.toast
   if type(toast) ~= "table" then
@@ -8249,7 +8366,7 @@ function Win.PositionToast()
     if type(parent) ~= "table" then
       return false
     end
-    call(toast, "SetPoint", "RIGHT", parent, "RIGHT", -(M.ICON_SIZE + T.space.md), 0)
+    call(toast, "SetPoint", "BOTTOMRIGHT", parent, "BOTTOMRIGHT", -(M.ICON_SIZE + T.space.md), M.ICON_SIZE + T.space.md)
     return true
   end
   local point = nil
@@ -8257,17 +8374,20 @@ function Win.PositionToast()
   if okP then
     point = p
   end
-  if type(point) == "string" and string.find(point, "RIGHT", 1, true) ~= nil then
-    call(toast, "SetPoint", "RIGHT", icon, "LEFT", -M.TOAST_GAP, 0)
+  local onLeft = type(point) == "string" and string.find(point, "LEFT", 1, true) ~= nil
+  local onTop = type(point) == "string" and string.find(point, "TOP", 1, true) ~= nil
+  if onLeft and onTop then
+    call(toast, "SetPoint", "TOPLEFT", icon, "BOTTOMRIGHT", M.TOAST_GAP, -M.TOAST_GAP)
+  elseif onLeft then
+    call(toast, "SetPoint", "BOTTOMLEFT", icon, "TOPRIGHT", M.TOAST_GAP, M.TOAST_GAP)
+  elseif onTop then
+    call(toast, "SetPoint", "TOPRIGHT", icon, "BOTTOMLEFT", -M.TOAST_GAP, -M.TOAST_GAP)
   else
-    call(toast, "SetPoint", "LEFT", icon, "RIGHT", M.TOAST_GAP, 0)
+    call(toast, "SetPoint", "BOTTOMRIGHT", icon, "TOPLEFT", -M.TOAST_GAP, M.TOAST_GAP)
   end
   return true
 end
 
--- Shows the preview for one incoming whisper. Called only from
--- Core.alertIncoming (after the alert gate fired). Never in combat lockdown,
--- never while the conversation is open in the window.
 function Win.Toast(conversationKey, message, isActive)
   local rt = W.rt
   if type(rt) ~= "table" or type(message) ~= "table" then
@@ -8285,12 +8405,10 @@ function Win.Toast(conversationKey, message, isActive)
   if type(rt.isChatLocked) == "function" and rt.isChatLocked() then
     return false
   end
-  -- Card 4: a thread line reaches the toast only on a mention.
   if conversationKey ~= nil and Identity ~= nil and type(Identity.FamilyOfKey) == "function"
     and Identity.FamilyOfKey(conversationKey) ~= "whisper" and message.mention ~= true then
     return false
   end
-  -- Bundle A-2: a muted thread collects silently — no toast.
   if conversationKey ~= nil and type(rt.store) == "table"
     and Store.IsMuted ~= nil and Store.IsMuted(Store.Find(rt.store, conversationKey)) then
     return false
@@ -8308,46 +8426,28 @@ function Win.Toast(conversationKey, message, isActive)
       and (conversation.displayName or conversation.contactDisplayName or conversation.battleTag))
       or "Whisper"
   end
-  -- Card 4 (§2.8): the sender line is the speaker's name; the thread's
-  -- title is the context word on the preview line, so a mention is never
-  -- ambiguous about where it came from.
   local threadTitle = type(conversation) == "table" and Win.ThreadTitle(conversation) or nil
   local name = Win.DisplayName(rawName, clashes)
-  local classTag = (type(conversation) == "table" and conversation.classTag) or message.classTag
   W._toastKey = conversationKey
   W._toastRemaining = M.TOAST_SECONDS
-  setText(W.toastName, name)
+  W._toastHovered = false
+
+  local headerLine = name
   local previewText = tostring(message.text or "")
-  -- Only when the title adds context: when the title IS the speaker it
-  -- repeats the name line above, so prefixing adds nothing. The
-  -- comparison is against the DISPLAYED name, not the raw sender string
-  -- (#488 nit 9): a BattleTag raw name ("Alice#1234") displays as its
-  -- base ("Alice"), so an exact compare against rawName missed and the
-  -- toast read "Alice" / "Alice: ...". Case is folded on both sides,
-  -- and the title is BattleTag-based the same way.
   local titleBase = threadTitle ~= nil and (battleTagBase(threadTitle) or threadTitle) or nil
   if threadTitle ~= nil and type(rawName) == "string" and rawName ~= ""
     and string.lower(titleBase) ~= string.lower(name) then
-    previewText = threadTitle .. ": " .. previewText
+    headerLine = threadTitle .. ": " .. name
   end
+  setText(W.toastName, headerLine)
   setText(W.toastPreview, Win.ToastPreviewText(previewText))
-  if type(W.toastAvatar) == "table" then
-    local r, g, b = T.ClassColor(classTag)
-    if r == nil then
-      local dr, dg, db = T.R("panelDeep")
-      r, g, b = dr, dg, db
-    end
-    call(W.toastAvatar, "SetBackdropColor", r, g, b, 1)
-  end
-  setText(W.toastAvatarText, string.upper(string.sub(name, 1, 1)))
   Win.PositionToast()
   call(toast, "SetAlpha", 1)
   call(toast, "Show")
   return true
 end
 
--- The toast's lifetime: TOAST_SECONDS, fading over the last TOAST_FADE. Returns
--- the seconds left (0 when hidden).
+-- Auto-dismisses on timer; mouse hover pauses fade and restores full opacity.
 function Win.UpdateToast(elapsed)
   local toast = W.toast
   if type(toast) ~= "table" then
@@ -8356,6 +8456,10 @@ function Win.UpdateToast(elapsed)
   local okShown, shown = call(toast, "IsShown")
   if not (okShown and shown) then
     return 0
+  end
+  if W._toastHovered == true then
+    call(toast, "SetAlpha", 1)
+    return tonumber(W._toastRemaining) or M.TOAST_SECONDS
   end
   local remaining = (tonumber(W._toastRemaining) or 0) - (tonumber(elapsed) or 0)
   W._toastRemaining = remaining
@@ -8373,9 +8477,12 @@ function Win.HideToast()
   if type(W.toast) == "table" then
     call(W.toast, "Hide")
     call(W.toast, "SetAlpha", 1)
+    local er, eg, eb = T.R("borderFrame")
+    call(W.toast, "SetBackdropBorderColor", er, eg, eb, 1)
   end
   W._toastKey = nil
   W._toastRemaining = 0
+  W._toastHovered = false
   return true
 end
 
