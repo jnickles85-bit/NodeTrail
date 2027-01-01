@@ -8,6 +8,12 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.48] - 2027-01-01
+
+### Fixed
+
+- **Touchstone — a two-hander no longer reads as a plain upgrade over a tank's shield (PR #522).** When a two-handed weapon is compared against a worn one-hander + shield on a tank spec, the shield's Armor and Block are set aside from the comparison, so the swap could be called an Upgrade on stats alone. The verdict now caps at a trade-off, and the note says why: "gives up your shield (armor, block and shield abilities)". Applies in every context, leveling included.
+
 ## [0.4.47] - 2027-01-01
 
 ### Added
