@@ -804,9 +804,9 @@ do
 
   -- Shrink the window: the row count must flex down, never spill.
   local root16 = rootFrame()
+  local root16W0, root16H0 = C.Rect(root16).width, C.Rect(root16).height
   if type(root16.SetSize) == "function" and root16 ~= host then
-    local w0 = C.Rect(root16).width
-    root16:SetSize(w0 > 0 and w0 or 960, 470)
+    root16:SetSize(root16W0 > 0 and root16W0 or 960, 470)
     C.FireScript(host.bestSetPanel.rerunBtn, "OnClick")
     flushTimers()
     local pR2 = C.Rect(panel)
@@ -820,6 +820,53 @@ do
       eq(panel.moreLabel:GetText(), ("+%d more upgrades"):format(9 - shownSmall),
         "16: the tail restates the flexed row count")
     end
+    root16:SetSize(root16W0 > 0 and root16W0 or 960, root16H0 > 0 and root16H0 or 640)
+  end
+end
+
+-- 17: short-panel never-spill invariant under the full 10-swap Druid-shaped
+-- summary block (gain line + 2-line Ignored + 2-line enchant note + Confidence
+-- footer) with trimmed note padding.
+do
+  local panel = host.bestSetPanel
+  local root17 = rootFrame()
+  local w0, h0 = C.Rect(root17).width, C.Rect(root17).height
+  if type(root17.SetSize) == "function" and root17 ~= host then
+    root17:SetSize(w0 > 0 and w0 or 960, 470)
+  end
+
+  local swaps = {}
+  for i = 1, 10 do
+    swaps[i] = {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    }
+  end
+  nextSearchResult = {
+    status = "proposal", swaps = swaps,
+    gainText = "healing +35.3% (+17.0% to +44.2%)",
+    ignoredText = "Ignored (not measured): Armor, Stamina, Strength, Agility, Fire Resistance, Nature Resistance, Shadow Resistance, Weapon DPS, Weapon Speed",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Healer model (declared sheet)", date = "2026-12-16", reasons = {} },
+    confidenceText = "Confidence: Medium \194\183 Healer model (2026-12-16) \226\128\148 hover for details",
+  }
+  C.FireScript(panel.rerunBtn, "OnClick")
+  flushTimers()
+
+  local pR = C.Rect(panel)
+  local cR = C.Rect(panel.confidenceFrame)
+  local shown17 = #BSV.State().rows
+  check(panel.confidenceFrame:IsShown(), "17: confidence footer shown on short Druid proposal")
+  check(cR.bottom >= pR.bottom - 0.5,
+    ("17: footer stays inside short panel (footer bottom %.1f, panel bottom %.1f)"):format(cR.bottom, pR.bottom))
+  check(shown17 >= 1 and shown17 < 6,
+    ("17: rendered rows flex below cap on short panel (got %d)"):format(shown17))
+  eq(panel.moreLabel:GetText(), ("+%d more upgrades"):format(10 - shown17),
+    "17: tail restates the hidden upgrades truthfully")
+
+  if type(root17.SetSize) == "function" and root17 ~= host then
+    root17:SetSize(w0 > 0 and w0 or 960, h0 > 0 and h0 or 640)
   end
 end
 
