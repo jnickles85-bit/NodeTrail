@@ -96,6 +96,10 @@ check(type(V) == "table" and type(V.orderVerdict) == "function",
 -- a floored sibling erasing the pool a set-aside loss is measured by —
 -- is unchanged, and every expected answer below is the pre-ruling one,
 -- re-measured on the new board.
+-- RE-PINNED (Batch 4 PR 6, B4-71 / C2-7 / PRI-06, Wowhead 2026-12-08):
+-- Crit now stands as Shadow's tier 2 directly above the damage words
+-- (tier 3); Haste moved to tier 4. The dominant gain moves to Crit at the
+-- same 40/300 shape so the floored-sibling fallback stays exercised identically.
 local S = { class = "PRIEST", weightsKey = "shadow", level = 60, context = "raid" }
 local PROF = V.profileFor(S)
 check(type(PROF) == "table", "the Shadow profile resolves")
@@ -103,7 +107,7 @@ check(type(PROF) == "table", "the Shadow profile resolves")
 -- The damage pool the floored loss erases, and the pool the dominant gain is
 -- measured against. 30 makes 2 a floored SpellDamage loss (minLoss 11) and 18
 -- exactly 60% of the SpellPower read (which poolShare resolves here).
-local POOL = { Intellect = 300, SpellDamage = 30, Haste = 300,
+local POOL = { Intellect = 300, SpellDamage = 30, Crit = 300,
   Stamina = 200 }
 
 local function verdict(cand, eq, pool)
@@ -115,9 +119,9 @@ local function detailMark(d, key)
 end
 
 -- ---- 1. the main pair: the loss the floored sibling took the pool from -----
-local cand = { SpellDamage = 48, SpellPower = 32, Haste = 140,
+local cand = { SpellDamage = 48, SpellPower = 32, Crit = 140,
   Intellect = 100 }
-local eq = { SpellDamage = 50, SpellPower = 50, Haste = 100,
+local eq = { SpellDamage = 50, SpellPower = 50, Crit = 100,
   Intellect = 100 }
 do
   local v, r, d = verdict(cand, eq, POOL)
@@ -136,13 +140,13 @@ do
       .. "floored sibling erased (got " .. tostring(type(reversed) == "table"
         and reversed.loss) .. " against " .. tostring(type(reversed) == "table"
         and reversed.lossPool) .. ")")
-  check(type(r) == "string" and r:find("+Haste vs ", 1, true) ~= nil,
+  check(type(r) == "string" and r:find("+Crit vs ", 1, true) ~= nil,
     "1: the line reads as a Trade-off (got: " .. tostring(r) .. ")")
 end
 
 -- ---- 2. the floor's own limit: a loss at or below its minimum stays unmeasured
 do
-  local smallCand = { SpellDamage = 48, SpellPower = 45, Haste = 140,
+  local smallCand = { SpellDamage = 48, SpellPower = 45, Crit = 140,
     Intellect = 100 }
   local v, r, d = verdict(smallCand, eq, POOL)
   check(v == "UPGRADE",
@@ -156,11 +160,11 @@ end
 
 -- ---- 3. the B-floor's sum: a GAIN whose pool the floored loss erased --------
 do
-  local POOL2 = { Intellect = 300, SpellDamage = 100, Haste = 100,
+  local POOL2 = { Intellect = 300, SpellDamage = 100, Crit = 100,
     Stamina = 200 }
-  local gainCand = { SpellDamage = 98, SpellPower = 68, Haste = 103,
+  local gainCand = { SpellDamage = 98, SpellPower = 68, Crit = 103,
     Intellect = 80 }
-  local gainEq = { SpellDamage = 100, SpellPower = 50, Haste = 100,
+  local gainEq = { SpellDamage = 100, SpellPower = 50, Crit = 100,
     Intellect = 100 }
   local v, r, d = verdict(gainCand, gainEq, POOL2)
   check(v == "UPGRADE",
@@ -179,7 +183,7 @@ do
   end
   check(found, "3: SpellPower is one of the counted gains (the gain whose pool "
     .. "the floored SpellDamage loss erased)")
-  check(type(d) == "table" and d.decidedBy == "Spell Power",
+  check(type(d) == "table" and d.decidedBy == "Crit & Spell Power",
     "3: the pair is decided by the counted gain (got "
       .. tostring(type(d) == "table" and d.decidedBy) .. ")")
 end

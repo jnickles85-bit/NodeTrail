@@ -122,7 +122,10 @@ do
   local v, r = V.evaluate({ canUse = true, line = GIRDLE }, { line = WORN }, spec, nil)
   check(v ~= "UNKNOWN", "the Blindwatcher pair no longer refuses (got "
     .. tostring(v) .. ": " .. tostring(r) .. ")")
-  check(v == "UPGRADE" and type(r) == "string" and r:find("Healing Power", 1, true) ~= nil,
+  -- Batch 4 PR 6 (B4-68 / C2-4 / D-05): Resto Druid uses Maxroll 2026-12-30
+  -- (Spirit > Healing Power > MP5 > Intellect > Stamina), so losing Spirit
+  -- on Blindwatcher reads NOT_UPGRADE decided by Spirit.
+  check(v == "NOT_UPGRADE" and type(r) == "string" and r:find("Spirit", 1, true) ~= nil,
     "the pair is judged on its real stats (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
   check(not (type(r) == "string" and r:find("cannot classify", 1, true) ~= nil),
     "the reason carries no 'cannot classify'")

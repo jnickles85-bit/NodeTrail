@@ -126,7 +126,7 @@ do
   near(SF_W.DRUID.damager.SPNATURE, 0.5, "D-07: DRUID.damager SPNATURE = 0.5")
   near(SF_W.DRUID.tank.HIT, 0.5, "D-07: DRUID.tank HIT = 0.5")
   near(SF_W.DRUID.tank.AP, 0.2, "D-07: DRUID.tank AP = 0.2")
-  near(SF_W.DRUID.tank.FAP, 0.2, "D-07: DRUID.tank FAP = 0.2")
+  near(SF_W.DRUID.tank.FAP, 0, "B4-67 / D-10: DRUID.tank FAP = 0 (stripped; key kept for 28-key schema)")
   near(SF_W.DRUID.tank.CRIT, 0.3, "D-07: DRUID.tank CRIT = 0.3")
   -- W-07
   near(SF_W.WARRIOR.tank.HP5, 0, "W-07: WARRIOR.tank HP5 = 0")

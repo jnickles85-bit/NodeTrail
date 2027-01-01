@@ -104,11 +104,13 @@ do
 end
 
 -- ── B. Shadow: Penetration unranked, named; Intellect intact ───────────
-local SHADOW_STATS = "Hit,Haste,SpellDamage+SpellPower+ShadowPower,Crit,Intellect,Spirit,Stamina"
+-- Batch 4 PR 6 (B4-71 / C2-7 / PRI-06, Wowhead 2026-12-08): Crit ranks #2,
+-- Spell Damage/Shadow #3, Haste #4.
+local SHADOW_STATS = "Hit,Crit,SpellDamage+SpellPower+ShadowPower,Haste,Intellect,Spirit,Stamina"
 for _, ctx in ipairs({ "raid", "dungeon" }) do
   local p = prof("PRIEST", "shadow", ctx)
   check(type(p) == "table" and statSeq(p) == SHADOW_STATS,
-    "B. Shadow " .. ctx .. " tiers are Hit > Haste > Damage > Crit > Int > Spirit > Sta (got "
+    "B. Shadow " .. ctx .. " tiers are Hit > Crit > Damage > Haste > Int > Spirit > Sta (got "
       .. statSeq(p) .. ")")
   check(type(p) == "table" and #p.tiers == 7,
     "B. Shadow " .. ctx .. " carries 7 tiers (Pen tier deleted, none other)")

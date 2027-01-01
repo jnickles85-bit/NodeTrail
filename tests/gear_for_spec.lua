@@ -280,8 +280,18 @@ for class, byRole in pairs(Verdict.WEIGHTS) do
         class .. "." .. tostring(word) .. " records the Wowhead URL")
       check(type(pack.updated) == "string" and pack.updated:find("^%d%d%d%d%-%d%d%-%d%d$"),
         class .. "." .. tostring(word) .. " records the page updated date")
-      local wantFetched = (class == "DRUID" and (word == "feral_bear" or word == "feral_bear_offensive"))
-        and "2026-12-13" or "2026-11-29"
+      local RECAPTURED = {
+        HUNTER = { beast_mastery = true, marksmanship = true, survival = true },
+        WARRIOR = { arms = true, fury = true, prot = true, prot_defensive = true, prot_offensive = true },
+        MAGE = { arcane = true, fire = true, frost = true },
+        PRIEST = { shadow = true },
+        WARLOCK = { demonology = true },
+        DRUID = { balance = true, feral_cat = true, feral_bear = true, feral_bear_offensive = true, resto = true },
+        ROGUE = { assassination = true, combat = true, subtlety = true },
+        SHAMAN = { elemental = true, enhancement = true, resto = true },
+      }
+      local wantFetched = (RECAPTURED[class] and RECAPTURED[class][word])
+        and "2026-12-31" or "2026-11-29"
       check(pack.fetched == wantFetched,
         class .. "." .. tostring(word) .. " records fetched " .. wantFetched)
       check(type(pack.source) == "string" and pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
@@ -979,24 +989,28 @@ end
 -- Rogue: Hit until 8%, then Hit to 17% (poison). Gains past 8% and
 -- under 17% must not be swallowed by the first cap; they decide the
 -- second Hit tier.
+-- RE-PINNED (Batch 4 PR 6, B4-65 / C2-1, Ruling 1 — Option A):
+-- Combat Rogue adopted the Wowhead 2026-12-27 order (Hit 8% > Expertise 6.5% >
+-- Weapon DPS > Agility > Crit > Haste > Strength > AP > Stamina); neither the
+-- 17% poison window nor the white-hit tail is ranked on Combat. Assassination
+-- still carries the second Hit window (8% -> 17% poison).
 local rogueSpec = { class = "ROGUE", weightsKey = "combat", clientRole = "DAMAGER",
   playerHitPercent = 8 }
-local vRogue, rRogue, dRogue = Verdict.weightedVerdict(
-  { Hit = 20 }, { Hit = 0 }, rogueSpec) -- +2% on a 10-rating-per-percent scale
-check(vRogue == "UPGRADE", "Rogue Hit past 8% toward 17% is an upgrade (got "
+local vRogue, rRogue = Verdict.weightedVerdict(
+  { Hit = 20 }, { Hit = 0 }, rogueSpec)
+check(vRogue == "NOT_UPGRADE" and type(rRogue) == "string" and rRogue:find("nothing ranked", 1, true),
+  "Combat Rogue (2026-12-27) carries no second Hit window past 8% (got "
   .. tostring(vRogue) .. " " .. tostring(rRogue) .. ")")
--- RE-PINNED (Jeremy, Dec 13, 2026): Combat drops the 17% poison window (it is
--- Assassination's) and carries the white-hit window after the 8% cap instead;
--- the second Hit tier still decides the gain, under its own name.
-check(type(rRogue) == "string" and rRogue:find("after 8%", 1, true),
-  "the second Hit window (white hits after 8%) decides (got " .. tostring(rRogue) .. ")")
-
--- A player already at the 8% floor, gaining more hit, should not be
--- decided by the first Hit tier (delta 0 there) — only the 8–17 window.
-local vRogueAt, rRogueAt = Verdict.weightedVerdict({ Hit = 10 }, { Hit = 0 }, rogueSpec)
--- 10 rating = 1%, current 8% -> cand 9%, first window [0,8] delta 0, second [8,17] delta 1
-check(vRogueAt == "UPGRADE" and type(rRogueAt) == "string" and rRogueAt:find("after 8%", 1, true),
-  "at the 8% floor, further Hit is decided by the window after it (got " .. tostring(rRogueAt) .. ")")
+local assSpec = { class = "ROGUE", weightsKey = "assassination", clientRole = "DAMAGER",
+  playerHitPercent = 8 }
+local vAss, rAss = Verdict.weightedVerdict(
+  { Hit = 20 }, { Hit = 0 }, assSpec)
+check(vAss == "UPGRADE" and type(rAss) == "string" and rAss:find("below 17% cap", 1, true),
+  "Assassination Rogue Hit past 8% toward 17% is decided by the second Hit window (got "
+  .. tostring(vAss) .. " " .. tostring(rAss) .. ")")
+local vAssAt, rAssAt = Verdict.weightedVerdict({ Hit = 10 }, { Hit = 0 }, assSpec)
+check(vAssAt == "UPGRADE" and type(rAssAt) == "string" and rAssAt:find("below 17% cap", 1, true),
+  "at the 8% floor, Assassination further Hit is decided by the window after it (got " .. tostring(rAssAt) .. ")")
 
 -- Leveling-only: Elemental Strength applies below 60 and is skipped at 60+.
 local eleLow  = { class = "SHAMAN", weightsKey = "elemental", clientRole = "DAMAGER", level = 25 }
@@ -1050,10 +1064,11 @@ if type(enhPack) == "table" and type(enhPack.tiers) == "table" then
   for _, tier in ipairs(enhPack.tiers) do enhNames[#enhNames + 1] = tier.name end
 end
 check(table.concat(enhNames, ",") == "Hit,Expertise,Weapon DPS,Crit,Haste,Intellect,"
-    .. "Strength,Spell Damage & Nature Damage & Fire Damage,Agility,"
+    .. "Strength,Spell Damage,Agility,"
     .. "Attack Power,Spirit,Stamina",
-  "Enhancement keeps the Wowhead numbered list with the owner-adopted Weapon DPS at tier 3 "
-    .. "and Spell Penetration removed (12 tiers, no extra Hit window; got " .. table.concat(enhNames, ",") .. ")")
+  "Enhancement keeps the Wowhead 2026-12-06 list with owner-adopted Weapon DPS at tier 3, "
+    .. "Spell Penetration removed, and Spell Damage alone at tier 8 (B4-75 / N-505-4; got "
+    .. table.concat(enhNames, ",") .. ")")
 local enhSpec = { class = "SHAMAN", weightsKey = "enhancement", clientRole = "DAMAGER" }
 local vEnh, rEnh, dEnh = Verdict.weightedVerdict({ Intellect = 10 }, { Intellect = 0 }, enhSpec)
 check(vEnh == "UPGRADE", "Enhancement still scores Intellect (got " .. tostring(vEnh) .. ")")

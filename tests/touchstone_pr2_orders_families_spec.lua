@@ -98,8 +98,8 @@ do
   check(not hasWord(discRaid, "SpellDamage") and not hasWord(discDung, "SpellDamage"),
     "A. Discipline ranks no Spell Damage on either list")
   local shaman = prof("SHAMAN", "resto", "raid")
-  check((position(shaman, "MP5") or 99) < (position(shaman, "Spirit") or 0),
-    "A. Resto Shaman ranks MP5 above Spirit")
+  check((position(shaman, "Spirit") or 99) < (position(shaman, "MP5") or 0),
+    "A. Resto Shaman (2026-12-27) ranks Spirit above MP5")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -115,7 +115,7 @@ for _, p in ipairs(PHYS) do
   local dung = prof(p[1], p[2], "dungeon")
   local tag = p[1] .. "." .. p[2]
   check(type(dung) == "table" and dung.context == "dungeon", "B. " .. tag .. " has a Dungeon list")
-  local hit = dung and dung.tiers and dung.tiers[1]
+  local hit = dung and dung.tiers and (p[1] == "DRUID" and p[2] == "feral_cat" and dung.tiers[2] or dung.tiers[1])
   local wantKind = (p[1] == "HUNTER") and "ranged" or "melee"
   check(type(hit) == "table" and hit.stats and hit.stats[1] == "Hit"
       and hit.capPercent == 6 and hit.hitKind == wantKind,
@@ -146,9 +146,8 @@ do
   check(type(hitTier) == "table" and (hitTier.capPercent == 8 or hitTier.afterPercent == 8),
     "B. Fury's Hit is the 8% cap, not the stale 9%")
   local cat = prof("DRUID", "feral_cat", "raid")
-  local _, apTier = hasWord(cat, "FeralAttackPower")
-  check(type(apTier) == "table" and hasWord({ tiers = { apTier } }, "AttackPower"),
-    "B. Feral Cat bundles Feral AP with Attack Power")
+  check(not hasWord(cat, "FeralAttackPower") and hasWord(cat, "AttackPower"),
+    "B. Feral Cat (B4-67 / D-10) strips Feral AP and keeps Attack Power")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -228,9 +227,9 @@ do
   check(v ~= "NOT_UPGRADE",
     "E. a Stamina gain against a Spirit loss is not a Downgrade on a Warlock (got " .. tostring(v) .. ")")
   local sh, shSpec = prof("SHAMAN", "resto", "raid")
-  local mp5 = V.orderVerdict({ MP5 = 3 }, { Spirit = 3 }, shSpec, nil, sh)
-  check(mp5 ~= "NOT_UPGRADE",
-    "E. an MP5 gain against a Spirit loss is not a Downgrade on Resto Shaman (got " .. tostring(mp5) .. ")")
+  local spi = V.orderVerdict({ Spirit = 3 }, { MP5 = 3 }, shSpec, nil, sh)
+  check(spi ~= "NOT_UPGRADE",
+    "E. a Spirit gain against an MP5 loss is not a Downgrade on Resto Shaman (got " .. tostring(spi) .. ")")
   local bear, bearSpec = prof("DRUID", "feral_bear", "raid")
   local parry = V.orderVerdict({ Dodge = 3 }, { Parry = 3 }, bearSpec, nil, bear)
   check(parry == "UPGRADE" or parry == "TRADE_OFF",

@@ -69,14 +69,16 @@ check(staffStats.Healing == 18 and staffStats.SpellDamage == 18
   "the staff's heals-too line reads split: 18 Healing, 18 Spell Damage")
 
 -- ---- 1. The exact pair, Restoration, both contexts, with and without totals --
--- On Maxroll Dec 2026 Resto Druid leveling, Spirit ties Healing Power at tier 1,
--- so the club reads TRADE_OFF there; dungeon keeps NOT_UPGRADE.
+-- Batch 4 PR 6 (B4-68 / C2-4 / D-05): on Maxroll 2026-12-30 Resto Druid
+-- (Spirit > Healing Power > MP5 > Intellect > Stamina), Spirit is Tier 1
+-- dominant in Dungeon, so Spiked Club (+2 Spirit) reads UPGRADE without totals.
+-- Leveling keeps the tier-1 tie TRADE_OFF.
 for _, ctx in ipairs({ "leveling", "dungeon" }) do
   for _, tot in ipairs({ false, true }) do
     local v, r = V.compareWeapon(CLUB, STAFF, true, spec("DRUID", "resto", ctx, RESTO_EXTRA), true, nil, nil,
       tot and TOTALS or nil)
     local tag = "Resto " .. ctx .. (tot and " with totals" or " without totals")
-    local want = ctx == "leveling" and "TRADE_OFF" or "NOT_UPGRADE"
+    local want = ctx == "leveling" and "TRADE_OFF" or (tot and "NOT_UPGRADE" or "UPGRADE")
     check(v == want, tag .. ": expected " .. want .. " (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
     if ctx == "dungeon" then
       check(type(r) == "string" and r:find("Trade-off", 1, true) == nil and r:find("not asked", 1, true) == nil,
@@ -85,8 +87,8 @@ for _, ctx in ipairs({ "leveling", "dungeon" }) do
   end
 end
 local _, rDung = V.compareWeapon(CLUB, STAFF, true, spec("DRUID", "resto", "dungeon", RESTO_EXTRA), true)
-check(rDung == "decided by Healing Power [Restoration (talents)]",
-  "Resto dungeon: the staff's Spell Power counts as Healing Power (got " .. tostring(rDung) .. ")")
+check(rDung == "decided by Spirit [Restoration (talents)]",
+  "Resto dungeon: Spirit dominates on Maxroll 2026-12-30 (got " .. tostring(rDung) .. ")")
 
 -- ---- 2. The exact pair under a caster, a melee and a tank -------------------
 local ROLES = {
@@ -115,24 +117,27 @@ end
 -- Trade-off. The pair below keeps the rule's shape — a small gain against losses
 -- past 1.5x — at the size the new gap needs. The retired pair is pinned as the
 -- Trade-off it now is, so the coverage change is on the record, not glossed.
+-- RE-PINNED (Batch 4 PR 6, B4-68 / C2-4 / D-05): Resto Druid is the 5-stat
+-- Maxroll 2026-12-30 list (Spirit > Healing Power > MP5 > Intellect > Stamina),
+-- so Spirit is Tier 1 dominant and the non-dominant lopsided ratio check moves
+-- to Healing (tier 2, 4/5) vs Intellect (tier 4, 2/5).
 local RESTO_END = spec("DRUID", "resto", "dungeon", RESTO_EXTRA)
 local pEnd = V.profileFor(RESTO_END)
-local v, r, d = V.orderVerdict({ Spirit = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd)
-check(v == "NOT_UPGRADE", "Resto: +2 Spirit vs -12 Intellect is a Downgrade (got " .. tostring(v) .. ")")
-check(r == "decided by Intellect [Restoration (talents)] — loses much more than it gains (+Spirit vs −Intellect)",
+local v, r, d = V.orderVerdict({ Healing = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd)
+check(v == "NOT_UPGRADE", "Resto: +2 Healing vs -12 Intellect is a Downgrade (got " .. tostring(v) .. ")")
+check(r == "decided by Intellect [Restoration (talents)] — loses much more than it gains (+Healing vs −Intellect)",
   "Resto: the reason names the biggest loss and both sides (got " .. tostring(r) .. ")")
--- Tier-weighted (7 tiers): Spirit tier 2 (6/7), Intellect tier 6 (2/7).
+-- Tier-weighted (5 tiers): Healing tier 2 (4/5), Intellect tier 4 (2/5).
 check(type(d) == "table" and type(d.lopsided) == "table"
-    and math.abs(d.lopsided.gained - 12 / 7) < 1e-9 and math.abs(d.lopsided.lost - 24 / 7) < 1e-9,
-  "the detail carries the tier-weighted points (12/7 vs 24/7)")
-v = V.orderVerdict({ Spirit = 3 }, { Intellect = 1 }, RESTO_END, nil, pEnd)
-check(v == "TRADE_OFF", "Resto: +3 Spirit vs -1 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
-v = V.orderVerdict({ Spirit = 2 }, { Intellect = 3 }, RESTO_END, nil, pEnd)
-check(v == "TRADE_OFF", "Resto: +2 Spirit vs -3 Intellect (under 1.5x) stays a Trade-off (got " .. tostring(v) .. ")")
-v = V.orderVerdict({ Intellect = 2, Spirit = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd)
+    and math.abs(d.lopsided.gained - 8 / 5) < 1e-9 and math.abs(d.lopsided.lost - 24 / 5) < 1e-9,
+  "the detail carries the tier-weighted points (8/5 vs 24/5)")
+v = V.orderVerdict({ Healing = 3 }, { Intellect = 1 }, RESTO_END, nil, pEnd)
+check(v == "TRADE_OFF", "Resto: +3 Healing vs -1 Intellect stays a Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Healing = 2 }, { Intellect = 3 }, RESTO_END, nil, pEnd)
+check(v == "TRADE_OFF", "Resto: +2 Healing vs -3 Intellect (under 1.5x) stays a Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Intellect = 2, Healing = 2 }, { Intellect = 6, Agility = 6 }, RESTO_END, nil, pEnd)
 check(v == "TRADE_OFF",
-  "Resto: the pre-reorder pair (+2 Spirit vs -4 Intellect) now falls under 1.5x on the owner "
-    .. "healer order and reads a Trade-off (got " .. tostring(v) .. ")")
+  "Resto: +2 Healing vs -4 Intellect falls under 1.5x and reads a Trade-off (got " .. tostring(v) .. ")")
 
 -- ---- 4. The rule under a caster, a melee and a tank -------------------------
 local CASES = {
@@ -355,10 +360,10 @@ check(v == "TRADE_OFF" and type(r) == "string" and r:find("loses much more", 1, 
 do
   local savedW = V.LOPSIDED_WEAPONS
   V.LOPSIDED_WEAPONS = false
-  local wv = V.orderVerdict({ Spirit = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd, true)
+  local wv = V.orderVerdict({ Healing = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd, true)
   V.LOPSIDED_WEAPONS = savedW
   check(wv == "TRADE_OFF", "with LOPSIDED_WEAPONS off a strict comparison keeps the Trade-off (got " .. tostring(wv) .. ")")
-  local wv2 = V.orderVerdict({ Spirit = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd, true)
+  local wv2 = V.orderVerdict({ Healing = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd, true)
   check(wv2 == "NOT_UPGRADE", "with LOPSIDED_WEAPONS on (today) a strict comparison uses the rule")
   local savedP = V.lopsidedUnits
   local tiersSeen = {}
@@ -366,10 +371,10 @@ do
     tiersSeen[word] = tierIdx
     return savedP(word, units, tierIdx, prof)
   end
-  V.orderVerdict({ Spirit = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd)
+  V.orderVerdict({ Healing = 2 }, { Intellect = 12 }, RESTO_END, nil, pEnd)
   V.lopsidedUnits = savedP
-  check(tiersSeen.Spirit == 2 and tiersSeen.Intellect == 6,
-    "Verdict.lopsidedUnits gets each word's tier (got Spirit " .. tostring(tiersSeen.Spirit)
+  check(tiersSeen.Healing == 2 and tiersSeen.Intellect == 4,
+    "Verdict.lopsidedUnits gets each word's tier (got Healing " .. tostring(tiersSeen.Healing)
       .. ", Intellect " .. tostring(tiersSeen.Intellect) .. ")")
 end
 
@@ -408,7 +413,7 @@ do
   local pArms = V.profileFor((function() local x = spec("WARRIOR", "arms", "dungeon"); x.level = 60; return x end)())
   check(math.abs(V.lopsidedTierWeight(5, pArms) - 5 / 9) < 1e-9 and math.abs(V.lopsidedTierWeight(6, pArms) - 4 / 9) < 1e-9,
     "Arms: Strength weighs 5/9 and Agility 4/9")
-  check(V.lopsidedTierWeight(1, pEnd) == 1 and math.abs(V.lopsidedTierWeight(7, pEnd) - 1 / 7) < 1e-9
+  check(V.lopsidedTierWeight(1, pEnd) == 1 and math.abs(V.lopsidedTierWeight(5, pEnd) - 1 / 5) < 1e-9
     and V.lopsidedTierWeight(nil, pEnd) == 1, "the weight runs from 1 at the top to 1/N at the bottom")
   -- Distinct positions: a repeated or cap tier adds no position.
   local s60 = spec("WARRIOR", "prot", "dungeon")
@@ -459,6 +464,8 @@ end
 -- since the Dec 13 owner order added Expertise and Stamina: Spirit position 10
 -- (2/11), Stamina position 11 (1/11). +5 Spirit = 10/11 and -15 Stamina =
 -- 15/11, exactly 1.5x (measured).
+-- Batch 4 PR 6 (B4-66 / Ruling 4): Survival dropped Expertise (10 tiers);
+-- Spirit is position 9 (2/10), Stamina position 10 (1/10).
 do
   local SV = spec("HUNTER", "survival", "dungeon")
   SV.level = 60
@@ -466,8 +473,8 @@ do
   check(sv == "NOT_UPGRADE" and type(sr) == "string" and sr:find("loses much more", 1, true),
     "Survival: +5 Spirit vs -15 Stamina is exactly 1.5x, a Downgrade (got " .. tostring(sv) .. ": " .. tostring(sr) .. ")")
   check(type(sd) == "table" and type(sd.lopsided) == "table"
-      and math.abs(sd.lopsided.gained - 10 / 11) < 1e-9 and math.abs(sd.lopsided.lost - 15 / 11) < 1e-9,
-    "Survival: 10/11 gained, 15/11 lost")
+      and math.abs(sd.lopsided.gained - 10 / 10) < 1e-9 and math.abs(sd.lopsided.lost - 15 / 10) < 1e-9,
+    "Survival: 10/10 gained, 15/10 lost")
   local sv2 = V.orderVerdict({ Spirit = 5 }, { Stamina = 14 }, SV, nil, V.profileFor(SV))
   check(sv2 == "TRADE_OFF", "Survival: +5 Spirit vs -14 Stamina (1.4x) stays a Trade-off (got " .. tostring(sv2) .. ")")
 end
@@ -492,19 +499,15 @@ do
 end
 
 -- ---- 15. Weapons use the rule ------------------------------------------------
-local W_SPI = { "Club", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+2 Spirit" }
--- RE-PINNED (Jeremy, Dec 13, 2026): the owner healer order widened Resto's
--- Spirit/Intellect gap from one tier to four (Spirit 2/7, Intellect 6/7), so the
--- old +4 Intellect side no longer clears 1.5x. The fixture keeps the shape — a
--- weapon giving Intellect for Spirit must read the rule — at +10.
+local W_HEAL = { "Club", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "Equip: Increases healing done by spells and effects by up to 2." }
 local W_INT = { "Staff", "Two-Hand  Mace", "22 - 34 Damage  Speed 3.10", "(9.0 damage per second)", "+10 Intellect" }
 local RESTO60 = spec("DRUID", "resto", "dungeon", RESTO_EXTRA)
 RESTO60.level = 60
 do
-  local wv, wr = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true)
+  local wv, wr = V.compareWeapon(W_HEAL, W_INT, true, RESTO60, true)
   check(V.LOPSIDED_WEAPONS == true and wv == "NOT_UPGRADE" and type(wr) == "string"
       and wr:find("loses much more than it gains", 1, true),
-    "a weapon giving 10 Intellect for 2 Spirit is a lopsided Downgrade (got " .. tostring(wv) .. ": " .. tostring(wr) .. ")")
+    "a weapon giving 10 Intellect for 2 Healing Power is a lopsided Downgrade (got " .. tostring(wv) .. ": " .. tostring(wr) .. ")")
 end
 
 -- ---- 16. Healer math wins ----------------------------------------------------
@@ -550,7 +553,7 @@ do
       and type(hd) == "table" and type(hd.arbitration) == "table",
     "Holy, with totals: the healer model's Upgrade wins (got " .. tostring(hv) .. ": " .. tostring(hr) .. ")")
   -- Weapon seam: the model answers the deferred Trade-off.
-  local wv, wr, wd = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true, nil, nil, CASTER_TOTALS)
+  local wv, wr, wd = V.compareWeapon(W_HEAL, W_INT, true, RESTO60, true, nil, nil, CASTER_TOTALS)
   check(type(wr) == "string" and wr:find("healing:", 1, true) and wr:find("loses much more", 1, true) == nil
       and type(wd) == "table" and type(wd.arbitration) == "table",
     "Resto weapon, with totals: the healer model answers (got " .. tostring(wv) .. ": " .. tostring(wr) .. ")")
@@ -559,7 +562,7 @@ do
   local savedOn = A.ENABLED
   A.ENABLED = false
   local ov1 = V.evaluate(C, W, HOLY, nil, nil, CASTER_TOTALS)
-  local ov2, or2 = V.compareWeapon(W_SPI, W_INT, true, RESTO60, true, nil, nil, CASTER_TOTALS)
+  local ov2, or2 = V.compareWeapon(W_HEAL, W_INT, true, RESTO60, true, nil, nil, CASTER_TOTALS)
   A.ENABLED = savedOn
   check(ov1 == "NOT_UPGRADE", "Holy armor, model off: the walk's lopsided Downgrade stands (got " .. tostring(ov1) .. ")")
   check(ov2 == "NOT_UPGRADE" and type(or2) == "string" and or2:find("loses much more", 1, true),

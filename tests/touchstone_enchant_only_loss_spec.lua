@@ -53,10 +53,9 @@ check(type(prof) == "table" and prof.name == "Restoration" and prof.kind == "ord
 if type(prof) == "table" and type(prof.tiers) == "table" then
   local names = {}
   for _, tier in ipairs(prof.tiers) do names[#names + 1] = tier.name end
-  -- The owner healer order (Jeremy, Dec 13, 2026): Spirit and MP5 promoted,
-  -- Intellect below them, Stamina dead last.
-  check(table.concat(names, ",") == "Healing Power,Spirit,MP5,Crit,Haste,Intellect,Stamina",
-    "Resto druid tiers: Spirit 2nd, Stamina last (got " .. table.concat(names, ",") .. ")")
+  -- Batch 4 PR 6 (B4-68 / C2-4 / D-05): Maxroll 2026-12-30 exact 5-stat list.
+  check(table.concat(names, ",") == "Spirit,Healing Power,MP5,Intellect,Stamina",
+    "Resto druid tiers: Spirit 1st, Stamina last (got " .. table.concat(names, ",") .. ")")
 end
 
 local function judge(cand, worn, spec)
@@ -68,14 +67,26 @@ local BOOTS = { "Handstitched Leather Boots", "Feet Leather", "31 Armor", "Encha
 local INSCRIBED = { "Inscribed Leather Gloves", "Hands Leather", "47 Armor", "+2 Agility", "+3 Spirit" }
 local RAGGED = { "Ragged Leather Gloves", "Hands Leather", "17 Armor", "Enchanted: Stamina +1 and Armor +8" }
 
-local MINOR = "decided by Spirit [Restoration (talents)] — small loss on low-priority stat (Stamina)"
-local ENCH = "decided by Spirit [Restoration (talents)] — the old item is ahead only by its enchant (Intellect)"
+-- Under Batch 4 PR 6 (B4-68 / Maxroll 2026-12-30), Spirit is Tier 1 dominant on
+-- DRUID.resto, so SHOES/GLOVES with +3 Spirit upgrade directly on top-stat
+-- dominance (no minor-loss tag). Non-dominant minor-loss & enchant-only coverage
+-- runs below on MP5 (tier 3) vs Intellect (tier 4) / Stamina (tier 5).
+local TOP_DOM = "decided by Spirit [Restoration (talents)]"
+local MINOR = "decided by Healing Power [Restoration (talents)] — small loss on low-priority stat (Stamina)"
+local ENCH = "decided by Healing Power [Restoration (talents)] — the old item is ahead only by its enchant (Intellect)"
+local MP5_SHOE = { "MP5 Shoes", "Feet Leather", "51 Armor", "Equip: Increases healing done by spells and effects by up to 3." }
+local SHAM_RESTO = {
+  class = "SHAMAN", role = "spell", clientRole = "HEALER", weightsKey = "resto",
+  profileSource = "talents", talentTree = "Restoration", level = 60,
+  order = V.classRoleOrder("SHAMAN", "spell"),
+}
 
-local function upgrade(tag, cand, worn, wantReason)
+local function upgrade(tag, cand, worn, wantReason, wantWord)
   local v, r, d = judge(cand, worn)
+  wantWord = wantWord or "Spirit"
   check(v == "UPGRADE", tag .. ": Upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
-  check(type(d) == "table" and d.decidedBy == "Spirit" and d.orderOutcome == "upgrade",
-    tag .. ": decided by Spirit (got " .. tostring(d and d.decidedBy) .. ")")
+  check(type(d) == "table" and d.decidedBy == wantWord and d.orderOutcome == "upgrade",
+    tag .. ": decided by " .. wantWord .. " (got " .. tostring(d and d.decidedBy) .. ")")
   if wantReason then
     check(r == wantReason, tag .. ": reason (got " .. tostring(r) .. ")")
   end
@@ -94,27 +105,27 @@ end
 check(V.MINOR_LOSS_BOTTOM_TIERS == 1, "the minor-loss threshold is one named constant: the bottom tier")
 
 -- ---- 1. Mightie's two pairs ------------------------------------------------
-upgrade("case 1 shoes vs boots", SHOES, BOOTS, MINOR)
-upgrade("case 2 gloves", INSCRIBED, RAGGED, MINOR)
+upgrade("case 1 shoes vs boots", SHOES, BOOTS, TOP_DOM, "Spirit")
+upgrade("case 2 gloves", INSCRIBED, RAGGED, TOP_DOM, "Spirit")
 upgrade("case 1, enchant on two lines", SHOES,
-  { "Handstitched Leather Boots", "Feet Leather", "31 Armor", "Enchanted: Stamina +1", "Enchanted: Armor +8" }, MINOR)
+  { "Handstitched Leather Boots", "Feet Leather", "31 Armor", "Enchanted: Stamina +1", "Enchanted: Armor +8" }, TOP_DOM, "Spirit")
 
 -- ---- 2. Now Upgrade (his ruling) --------------------------------------------
 -- 2a. The ITEM carries the Stamina (no enchant).
-upgrade("2a: item-carried Stamina loss", SHOES, boots({ "+1 Stamina" }), MINOR)
+upgrade("2a: item-carried Stamina loss", MP5_SHOE, boots({ "+1 Stamina" }), MINOR, "Healing Power")
 -- 2b. Item Stamina plus enchant Stamina.
-upgrade("2b: item plus enchant Stamina loss", SHOES, boots({ "+1 Stamina", "Enchanted: Stamina +1" }), MINOR)
+upgrade("2b: item plus enchant Stamina loss", MP5_SHOE, boots({ "+1 Stamina", "Enchanted: Stamina +1" }), MINOR, "Healing Power")
 -- 2c. A near-tier loss that is ONLY the enchant (Intellect, one tier below
 -- Spirit) is still forgiven by the enchant rule.
-upgrade("2c: enchant-only Intellect loss", SHOES, boots({ "Enchanted: Intellect +1" }), ENCH)
+upgrade("2c: enchant-only Intellect loss", MP5_SHOE, boots({ "Enchanted: Intellect +1" }), ENCH, "Healing Power")
 
 -- ---- 3. Guards that must stay Trade-off / Downgrade -------------------------
 -- 3a. Intellect (tier 5, one below the Spirit gain) carried by the item.
-local v, r, d = verdictOf(SHOES, boots({ "+1 Intellect" }))
-check(v == "TRADE_OFF" and d and d.tradeOffText == "+Spirit vs −Intellect",
+local v, r, d = verdictOf(MP5_SHOE, boots({ "+1 Intellect" }))
+check(v == "TRADE_OFF" and d and d.tradeOffText == "+Healing vs −Intellect",
   "3a: an item Intellect loss stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 -- 3b. One minor loss plus one near loss: the near loss still blocks.
-v, r = verdictOf(SHOES, boots({ "+1 Intellect", "+1 Stamina" }))
+v, r = verdictOf(MP5_SHOE, boots({ "+1 Intellect", "+1 Stamina" }))
 check(v == "TRADE_OFF", "3b: Intellect + Stamina losses stay Trade-off (got " .. tostring(v) .. ")")
 -- 3c. Top-half loss under a gain. The original pair (Crit under a Healing
 -- gain) is decided by the top-stat rollout since Nov 30, 2026 — Healing is
@@ -124,22 +135,23 @@ check(v == "TRADE_OFF", "3b: Intellect + Stamina losses stay Trade-off (got " ..
 -- now runs on a gain that is NOT the top stat: Crit (tier 2) over a
 -- Haste (tier 3) loss.
 local prof = V.profileFor(RESTO)
-v, r = V.orderVerdict({ Healing = 4 }, { Crit = 1 }, RESTO, nil, prof)
-check(v == "UPGRADE", "3c: a Crit loss under a Healing gain is an Upgrade since the top-stat rollout (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
-v, r = V.orderVerdict({ Crit = 4 }, { Haste = 1 }, RESTO, nil, prof)
-check(v == "TRADE_OFF", "3c: a Haste loss under a Crit gain stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+v, r = V.orderVerdict({ Spirit = 4 }, { Intellect = 1 }, RESTO, nil, prof)
+check(v == "UPGRADE", "3c: an Intellect loss under a Spirit gain is an Upgrade (top-stat dominance; got " .. tostring(v) .. ": " .. tostring(r) .. ")")
+local shamProf = V.profileFor(SHAM_RESTO)
+v, r = V.orderVerdict({ Crit = 4 }, { Haste = 1 }, SHAM_RESTO, nil, shamProf)
+check(v == "TRADE_OFF", "3c: a Haste loss under a Crit gain stays Trade-off on Resto Shaman (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 -- 3d. MP5 (tier 6, second from the bottom) still blocks.
-v, r = V.orderVerdict({ Spirit = 3 }, { MP5 = 1 }, RESTO, nil, prof)
-check(v == "TRADE_OFF", "3d: an MP5 loss under a Spirit gain stays Trade-off (got " .. tostring(v) .. ")")
+v, r = V.orderVerdict({ Healing = 3 }, { MP5 = 1 }, RESTO, nil, prof)
+check(v == "TRADE_OFF", "3d: an MP5 loss under a Healing gain stays Trade-off (got " .. tostring(v) .. ")")
 -- 3e. A LARGE bottom-tier loss is not minor, and the boundary is inclusive
 -- (3 Spirit vs 3 Stamina is an Upgrade). One Spirit vs 20 Stamina loses far
 -- more than it gains, so since Nov 29 it is a Downgrade (it was a Trade-off).
-v, r = V.orderVerdict({ Spirit = 1 }, { Stamina = 20 }, RESTO, nil, prof)
-check(v == "NOT_UPGRADE", "3e: +1 Spirit vs -20 Stamina is a lopsided Downgrade (got " .. tostring(v) .. ")")
-v = verdictOf(SHOES, boots({ "+4 Stamina" }))
-check(v == "TRADE_OFF", "3e: the shoes vs +4 Stamina boots stays Trade-off (got " .. tostring(v) .. ")")
-v = V.orderVerdict({ Spirit = 3 }, { Stamina = 3 }, RESTO, nil, prof)
-check(v == "UPGRADE", "3e: +3 Spirit vs -3 Stamina is an Upgrade (got " .. tostring(v) .. ")")
+v, r = V.orderVerdict({ Healing = 1 }, { Stamina = 20 }, RESTO, nil, prof)
+check(v == "NOT_UPGRADE", "3e: +1 Healing vs -20 Stamina is a lopsided Downgrade (got " .. tostring(v) .. ")")
+v = verdictOf(MP5_SHOE, boots({ "+4 Stamina" }))
+check(v == "TRADE_OFF", "3e: +3 MP5 vs +4 Stamina boots stays Trade-off (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ MP5 = 3 }, { Stamina = 3 }, RESTO, nil, prof)
+check(v == "UPGRADE", "3e: +3 MP5 vs -3 Stamina is an Upgrade (got " .. tostring(v) .. ")")
 -- 3f. A first-tier loss from an enchant is still a Downgrade.
 v, r = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+3 Spirit", "+2 Intellect" }, boots({ "Enchanted: Spirit +5" }))
 check(v == "NOT_UPGRADE", "3f: a first-tier enchant loss stays a Downgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
@@ -150,7 +162,7 @@ check(v == "NOT_UPGRADE", "3g: losing Spirit stays a Downgrade (got " .. tostrin
 v, r = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+5 Agility" }, BOOTS)
 check(v ~= "UPGRADE", "3h: an unvalued Agility gain does not buy an Upgrade (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 -- 3i. The hovered item's own enchant still does not count.
-v = verdictOf({ "Cand", "Feet Leather", "51 Armor", "+3 Spirit", "Enchanted: Intellect +9" }, boots({ "+1 Intellect" }))
+v = verdictOf({ "Cand", "Feet Leather", "51 Armor", "Equip: Increases healing done by spells and effects by up to 3.", "Enchanted: Intellect +9" }, boots({ "+1 Intellect" }))
 check(v == "TRADE_OFF", "3i: the candidate's own enchant still does not count (got " .. tostring(v) .. ")")
 -- 3j. Ret cloak ruling is untouched.
 local RET = { class = "PALADIN", role = "melee", clientRole = "DAMAGER",
@@ -172,8 +184,8 @@ local function staff(name, extra)
   for _, l in ipairs(extra) do t[#t + 1] = l end
   return t
 end
-v = V.compareWeapon(staff("A", { "+3 Spirit" }), staff("B", { "+1 Stamina" }), true, RESTO, true, nil, nil, nil)
-check(v == "TRADE_OFF", "3l: a weapon Spirit vs Stamina pair stays Trade-off (got " .. tostring(v) .. ")")
+v = V.compareWeapon(staff("A", { "Equip: Increases healing done by spells and effects by up to 3." }), staff("B", { "+1 Stamina" }), true, RESTO, true, nil, nil, nil)
+check(v == "TRADE_OFF", "3l: a weapon MP5 vs Stamina pair stays Trade-off (got " .. tostring(v) .. ")")
 
 -- ---- 3m-3r. Review round 1 on #69 (cap clamp and surviving mutants) ------
 -- 3m. Over-cap points are not gains in the size check (Review's repro):
@@ -192,7 +204,7 @@ v = judge(HIT2, { "Worn", "Chest Leather", "40 Armor", "+15 Stamina" }, BAL)
 check(v == "UPGRADE", "3m: well below cap, +2% hit (20 usable) covers -15 Stamina (got " .. tostring(v) .. ")")
 -- 3n. The enchant path only takes an Upgrade from its re-walk: an item
 -- Intellect loss with an enchant Stamina loss stays a Trade-off.
-v, r = verdictOf(SHOES, boots({ "+1 Intellect", "Enchanted: Stamina +1" }))
+v, r = verdictOf(MP5_SHOE, boots({ "+1 Intellect", "Enchanted: Stamina +1" }))
 check(v == "TRADE_OFF", "3n: item Intellect + enchant Stamina stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 -- 3o. Every ranked gain counts toward the size check, not just the first.
 v = V.orderVerdict({ Spirit = 2, Intellect = 2 }, { Stamina = 3 }, RESTO, nil, prof)
@@ -241,23 +253,23 @@ v = judge(DEF4, { "W", "Chest Plate", "400 Armor", "+3 Intellect" }, PROT)
 check(v == "UPGRADE", "3t: prot, defense unknown, +4 Defense covers -3 Intellect (got " .. tostring(v) .. ")")
 -- 3u. Known status straddling the two Hit windows still sums correctly: at
 -- 7.5% hit, +1% is 0.5% in [.., 8] plus 0.5% in [8, 17] = 10 points.
-v = judge(HIT1, staWorn(10), rogue({ playerHitPercent = 7.5 }))
+v = judge(HIT1, staWorn(10), rogue({ weightsKey = "assassination", playerHitPercent = 7.5 }))
 check(v == "UPGRADE", "3u: rogue straddle, 5 + 5 usable covers -10 Stamina (got " .. tostring(v) .. ")")
-v = judge(HIT1, staWorn(11), rogue({ playerHitPercent = 7.5 }))
+v = judge(HIT1, staWorn(11), rogue({ weightsKey = "assassination", playerHitPercent = 7.5 }))
 check(v == "TRADE_OFF", "3u: rogue straddle, 10 usable does not cover -11 Stamina (got " .. tostring(v) .. ")")
 
 -- ---- 4. The threshold is tunable -------------------------------------------
 V.MINOR_LOSS_BOTTOM_TIERS = 0
-v = verdictOf(SHOES, boots({ "+1 Stamina" }))
+v = verdictOf(MP5_SHOE, boots({ "+1 Stamina" }))
 check(v == "TRADE_OFF", "4: 0 restores the Nov 12 rule for item losses (got " .. tostring(v) .. ")")
-v = verdictOf(SHOES, BOOTS)
+v = verdictOf(MP5_SHOE, BOOTS)
 check(v == "UPGRADE", "4: the enchant-only rule still forgives the boots at 0 (got " .. tostring(v) .. ")")
 V.MINOR_LOSS_BOTTOM_TIERS = 2
--- Bottom two tiers on the Dec 13, 2026 owner order are Intellect then Stamina.
-v = V.orderVerdict({ Spirit = 3 }, { Intellect = 1 }, RESTO, nil, prof)
-check(v == "UPGRADE", "4: the bottom 2 tiers forgive Intellect under Spirit (got " .. tostring(v) .. ")")
-v = V.orderVerdict({ Spirit = 3 }, { Haste = 1 }, RESTO, nil, prof)
-check(v == "TRADE_OFF", "4: but not Haste, two tiers up (got " .. tostring(v) .. ")")
+-- Bottom two tiers on the Maxroll 2026-12-30 list are Intellect then Stamina.
+v = V.orderVerdict({ MP5 = 3 }, { Intellect = 1 }, RESTO, nil, prof)
+check(v == "UPGRADE", "4: the bottom 2 tiers forgive Intellect under MP5 (got " .. tostring(v) .. ")")
+v = V.orderVerdict({ Healing = 3 }, { MP5 = 1 }, RESTO, nil, prof)
+check(v == "TRADE_OFF", "4: but not MP5 under Healing, two tiers up (got " .. tostring(v) .. ")")
 V.MINOR_LOSS_BOTTOM_TIERS = 1
 
 -- ---- 5. The line the player reads ------------------------------------------

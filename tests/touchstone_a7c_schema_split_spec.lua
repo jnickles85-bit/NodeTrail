@@ -190,6 +190,8 @@ local DIRECTIONAL_BLC = { ["PALADIN.tank"] = true, ["WARRIOR.tank"] = true }
 --   tooltip publishes 100% of Intellect to Attack Power (1.00 x AP 0.4).
 --   Batch 2 approved directional updates (R-09, HUN-06, M-10, D-07, W-07,
 --   P-14, SHM-12 both halves, PRI-05 Shadow half; PRIEST.healer held).
+--   Batch 4 PR 6 (B4-67 / D-10): DRUID.melee FAP 0.4 -> 0, DRUID.tank FAP
+--   0.2 -> 0 (both keys stay present for the 28-key schema lock).
 local MOVED_SINCE_SNAPSHOT = {
   ["SHAMAN.melee"] = { INT = 0.40 },
   ["ROGUE.melee"] = { STR = 0.4, HIT = 1.0 },
@@ -199,7 +201,8 @@ local MOVED_SINCE_SNAPSHOT = {
   ["PALADIN.spell"] = { CRIT = 1.0, INT = 0.9, MP5 = 0.7, SPI = 0.5 },
   ["MAGE.spell"] = { SPARCANE = 1.0 },
   ["PRIEST.damager"] = { SPSHADOW = 1.2, HIT = 1.0, CRIT = 0.9, SPI = 0.4, MP5 = 0.4 },
-  ["DRUID.tank"] = { HIT = 0.5, AP = 0.2, FAP = 0.2, CRIT = 0.3 },
+  ["DRUID.melee"] = { FAP = 0 },
+  ["DRUID.tank"] = { HIT = 0.5, AP = 0.2, FAP = 0, CRIT = 0.3 },
   ["DRUID.damager"] = { SPARCANE = 0.8, SPNATURE = 0.5 },
   ["SHAMAN.spell"] = { HIT = 1.0, CRIT = 0.9, SPFIRE = 0.4, SPI = 0.3, MP5 = 0.3 },
   ["SHAMAN.healer"] = { CRIT = 0.9, SPI = 0.5, MP5 = 0.4 },
