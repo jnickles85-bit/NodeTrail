@@ -28,6 +28,8 @@ end
 TP.MODEL_SUFFIX = {
 	physical = "physical DPS",
 	tank = "tanking",
+	threat = "tank threat",
+	posture = "tank posture",
 	caster = "caster DPS",
 	healer = "healing",
 }
@@ -48,6 +50,8 @@ local REASON_MODELS = {
 	-- Tank.lua states its model as "<ctx> tank survivability"; the older
 	-- "tanking" wording is kept for any reason line still using it.
 	{ "tank survivability", "tank" },
+	{ "tank threat", "threat" },
+	{ "tank posture", "posture" },
 	{ "tanking", "tank" },
 	{ "caster DPS", "caster" },
 }
@@ -72,6 +76,32 @@ local DRIVING_PHRASES = {
 	["spell hit"] = "the spell hit it carries",
 	["spell crit"] = "the spell crit it carries",
 	["spell haste"] = "the spell haste it adds",
+	absorb = "the absorb shield it adds",
+	["wand DPS"] = "the wand DPS it adds",
+	["white swings"] = "the white-swing threat it adds",
+	["Retribution Aura"] = "the Retribution Aura threat it adds",
+	["Holy Strike (weapon part)"] = "the Holy Strike weapon threat it adds",
+	["Holy Strike (Holy part)"] = "the Holy Strike Holy threat it adds",
+	["Seal of Fury"] = "the Seal of Fury threat it adds",
+	["Judgement (Seal of Fury unleash)"] = "the Judgement (Seal of Fury) threat it adds",
+	Consecration = "the Consecration threat it adds",
+	Reckoning = "the Reckoning threat it adds",
+	["Holy Shield"] = "the Holy Shield threat it adds",
+	["Heroic Strike (bonus)"] = "the Heroic Strike bonus threat it adds",
+	["Thunder Clap"] = "the Thunder Clap threat it adds",
+	["Sunder Armor"] = "the Sunder Armor threat it adds",
+	Revenge = "the Revenge threat it adds",
+	["Demoralizing Shout"] = "the Demoralizing Shout threat it adds",
+	["Shield Slam"] = "the Shield Slam threat it adds",
+	["Cleave (multi-target only)"] = "the Cleave threat it adds",
+	["Shield Bash (interrupt)"] = "the Shield Bash threat it adds",
+	["Maul (bonus)"] = "the Maul bonus threat it adds",
+	["Demoralizing Roar"] = "the Demoralizing Roar threat it adds",
+	["Swipe (AoE only)"] = "the Swipe threat it adds",
+	["Faerie Fire"] = "the Faerie Fire threat it adds",
+	["Lacerate (weapon damage)"] = "the Lacerate hit threat it adds",
+	["Lacerate (bleed, 15 s)"] = "the Lacerate bleed threat it adds",
+	["Primal Bite"] = "the Primal Bite threat it adds",
 }
 
 -- The arbitration the renderer is currently speaking about. The vendored

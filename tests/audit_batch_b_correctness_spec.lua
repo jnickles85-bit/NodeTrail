@@ -381,8 +381,20 @@ do
   SF_Model.MAX_HELP = 10
   local rPalAm1Only = SF_Model.Evaluate(pal60Dun, palSurvivalOnlyTotals)
   SF_Model.MAX_HELP = savedMaxHelp
-  check(inSeekOrHelp(rPalAm1Only, "SpellPower") ~= nil,
+  -- B4-08: sOk-only now scales by pw[1] (balanced = 0.50), so AM1's 0.00161
+  -- margin becomes 0.000805 (> 0, below HELP_MIN 0.001 -> capped under balanced;
+  -- under survival-first pw[1] = 0.75 -> 0.00121 > HELP_MIN -> helpful).
+  local spBalOnly = findEntry(rPalAm1Only.capped, "SpellPower") or inSeekOrHelp(rPalAm1Only, "SpellPower")
+  check(spBalOnly ~= nil and spBalOnly.margin > 0,
     "B15: Prot Paladin without Threat totals still gets positive SpellPower via AM1 Seal of Fury")
+  local pal60SurvOnly = { class = "PALADIN", classDisplay = "Paladin", profileLabel = "Protection",
+                          name = "Protection", weightsKey = "prot", role = "TANK", context = "dungeon",
+                          level = 60, tankPosture = "survival-first" }
+  SF_Model.MAX_HELP = 10
+  local rPalAm1Surv = SF_Model.Evaluate(pal60SurvOnly, palSurvivalOnlyTotals)
+  SF_Model.MAX_HELP = savedMaxHelp
+  check(inSeekOrHelp(rPalAm1Surv, "SpellPower") ~= nil,
+    "B15b: survival-first posture (pw[1]=0.75) places AM1 SpellPower in seek/helpful")
   check(findEntry(rPalAm1Only.capped, "Hit") == nil,
     "B16: without Threat totals, unmeasured Hit is dropped rather than falsely marked capped")
 

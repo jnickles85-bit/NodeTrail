@@ -799,8 +799,6 @@ function P.ReadTotals(spec)
             local baseOnly = totalDps - sub
             if baseOnly > 1 then
               weaponDps = baseOnly
-            else
-              weaponDps = totalDps
             end
           end
         end
@@ -829,8 +827,6 @@ function P.ReadTotals(spec)
           local baseOnly = (ap ~= nil) and (totalDps - (ap / 14)) or totalDps
           if baseOnly > 1 then
             weaponDps = baseOnly
-          else
-            weaponDps = totalDps
           end
         end
         local loOff, hiOff = cleanNum(minOffD), cleanNum(maxOffD)
@@ -838,8 +834,10 @@ function P.ReadTotals(spec)
           local ohPen = effectiveOhPenalty(prof, spec)
           local ohRawTotal = (((loOff + hiOff) / 2) / offSp) / ohPen
           local ohBase = (ap ~= nil) and (ohRawTotal - (ap / 14)) or ohRawTotal
-          ohWeaponDps = (ohBase > 1) and ohBase or ohRawTotal
-          ohWeaponSpeed = offSp
+          if ohBase > 1 then
+            ohWeaponDps = ohBase
+            ohWeaponSpeed = offSp
+          end
         end
       end
     end
@@ -1048,16 +1046,37 @@ local function unmeasuredLess(a, b)
   return ia < ib
 end
 
---- S3: the mode-aware priced test. Under `mode.unmeasured` the weapon words are
---- NOT priced unless `mode.modeledWeapon == true` for a Phase 1A weapon profile;
---- the 4-arg path keeps wordPricedFor byte-for-byte.
+local function isPricedWeaponMode(prof, mode)
+  return type(mode) == "table" and type(prof) == "table"
+    and mode.modeledWeapon == true and prof.weapon1A == true
+    and mode.statStick ~= true
+    and mode.thrownStatStick ~= true
+    and mode.rangedStatStick ~= true
+end
+
+local function isRetWeaponMode(prof, mode)
+  if type(mode) ~= "table" or type(prof) ~= "table" then return false end
+  if prof.retSpell ~= true and prof.weaponProfile ~= "ret" then return false end
+  if mode.crossConfig == true then return true end
+  return isPricedWeaponMode(prof, mode) and mode.weaponSlot ~= "oh"
+end
+
+--- S3: the mode-aware priced test — single source of truth shared by
+--- wordClass, buildCandDelta, and prepareScorer. Under `mode.crossConfig`
+--- weapon DPS/speed (and Ret SP words) are priced; under `mode.unmeasured`
+--- (or `mode.modeledWeapon`) weapon words are priced only for modeled Phase 1A
+--- weapon profiles; the 4-arg path keeps wordPricedFor byte-for-byte.
 local function wordPricedForMode(word, prof, mode)
-  if type(mode) == "table" and mode.unmeasured == true then
+  if type(mode) == "table" and mode.crossConfig == true then
+    if word == "WeaponDps" or word == "WeaponSpeed" then return true end
+    if isRetWeaponMode(prof, mode) and RET_SP_WORDS[word] then return true end
+  end
+  if type(mode) == "table" and (mode.unmeasured == true or mode.modeledWeapon == true) then
     if P.WEAPON_WORDS[word] then
       if mode.thrownStatStick == true or mode.rangedStatStick == true then
         return false
       end
-      if mode.modeledWeapon == true and type(prof) == "table" and prof.weapon1A == true and mode.statStick ~= true then
+      if isPricedWeaponMode(prof, mode) then
         if mode.weaponSlot == "oh" then
           if prof.canDW == true then
             return word == "WeaponDps" or word == "WeaponSpeed"
@@ -1074,9 +1093,7 @@ local function wordPricedForMode(word, prof, mode)
       end
       return false
     end
-    if mode.modeledWeapon == true and type(prof) == "table" and prof.weaponProfile == "ret"
-      and mode.statStick ~= true and mode.thrownStatStick ~= true and mode.rangedStatStick ~= true
-      and mode.weaponSlot ~= "oh" and RET_SP_WORDS[word] then
+    if isRetWeaponMode(prof, mode) and RET_SP_WORDS[word] then
       return true
     end
   end
@@ -1987,29 +2004,34 @@ local function buildCandDelta(cand, eq, prof, mode)
   local dWeaponSpeed = 0
   local dOhWeaponDps = 0
   local dOhWeaponSpeed = 0
-  local isStatStick = type(mode) == "table"
-    and (mode.statStick == true or mode.thrownStatStick == true or mode.rangedStatStick == true)
   local isOhMode = type(mode) == "table" and mode.modeledWeapon == true
     and mode.weaponSlot == "oh" and prof.canDW == true
   if isOhMode then
-    if not isStatStick then
+    if wordPricedForMode("WeaponDps", prof, mode) then
       dOhWeaponDps = delta(cand, eq, "WeaponDps")
+    end
+    if wordPricedForMode("WeaponSpeed", prof, mode) then
       dOhWeaponSpeed = delta(cand, eq, "WeaponSpeed")
     end
   else
-    if not isStatStick then
+    if wordPricedForMode("WeaponDps", prof, mode) then
       dWeaponDps = delta(cand, eq, "WeaponDps")
-      if prof.ranged and dWeaponDps == 0 then
-        dWeaponDps = delta(cand, eq, "RangedDps")
-      end
     end
-    if type(mode) == "table" and mode.modeledWeapon == true and prof.weapon1A == true
-      and not prof.feral and not isStatStick then
+    if dWeaponDps == 0 and wordPricedForMode("RangedDps", prof, mode) then
+      dWeaponDps = delta(cand, eq, "RangedDps")
+    end
+    if wordPricedForMode("WeaponSpeed", prof, mode) then
       dWeaponSpeed = delta(cand, eq, "WeaponSpeed")
     end
   end
-  local dSpellWords = delta(cand, eq, "SpellPower") + delta(cand, eq, "SpellDamage")
-  if prof.retSpell == true then
+  local dSpellWords = 0
+  if wordPricedForMode("SpellPower", prof, mode) then
+    dSpellWords = dSpellWords + delta(cand, eq, "SpellPower")
+  end
+  if wordPricedForMode("SpellDamage", prof, mode) then
+    dSpellWords = dSpellWords + delta(cand, eq, "SpellDamage")
+  end
+  if wordPricedForMode("HolyPower", prof, mode) then
     dSpellWords = dSpellWords + delta(cand, eq, "HolyPower")
   end
   local dNaturePower = 0
@@ -2368,25 +2390,8 @@ function P.prepareScorer(spec, totals, mode)
   for _, w in ipairs(CONDITIONAL_PRICED_WORDS) do
     if wordPricedForMode(w, prof, mode) then pricedWords[w] = true end
   end
-  if wordPricedForMode("WeaponSpeed", prof, mode) then
-    pricedWords.WeaponSpeed = true
-  end
-  if type(mode) == "table" and mode.crossConfig == true then
-    pricedWords.WeaponDps = true
-    pricedWords.WeaponSpeed = true
-    if prof.weaponProfile == "ret" then
-      for w in pairs(RET_SP_WORDS) do
-        pricedWords[w] = true
-      end
-    end
-  elseif type(mode) == "table" and mode.modeledWeapon == true and prof.weaponProfile == "ret"
-    and mode.statStick ~= true and mode.thrownStatStick ~= true and mode.rangedStatStick ~= true
-    and mode.weaponSlot ~= "oh" then
-    pricedWords.WeaponDps = true
-    pricedWords.WeaponSpeed = true
-    for w in pairs(RET_SP_WORDS) do
-      pricedWords[w] = true
-    end
+  for w in pairs(P.WEAPON_WORDS) do
+    if wordPricedForMode(w, prof, mode) then pricedWords[w] = true end
   end
 
   local baseByPerturb = {}

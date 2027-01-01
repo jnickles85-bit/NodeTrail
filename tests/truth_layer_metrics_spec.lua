@@ -86,8 +86,12 @@ local state = {
   secretField = nil,
 }
 
-local SECRET = { __secret = true }
-issecretvalue = function(v) return v == SECRET end
+local SECRET = setmetatable({ __secret = true }, {
+  __eq = function() error("compared secret sentinel", 2) end,
+  __lt = function() error("compared secret sentinel", 2) end,
+  __le = function() error("compared secret sentinel", 2) end,
+})
+issecretvalue = function(v) return rawequal(v, SECRET) end
 InCombatLockdown = function() return state.inCombat end
 UnitAffectingCombat = function() return state.inCombat end
 UnitClass = function()

@@ -388,8 +388,16 @@ function H.ReadTotals()
   local critFn = rawget(_G, "GetSpellCritChance")
   if type(critFn) == "function" then
     local ok, v = pcall(critFn, 2)
-    if ok then crit = readOptional(v) end
-    if crit == nil then
+    local critSecret = false
+    if ok then
+      if safeIsSecret(v) then
+        secretField = secretField or "crit"
+        critSecret = true
+      else
+        crit = readOptional(v)
+      end
+    end
+    if crit == nil and not critSecret then
       local ok2, v2 = pcall(critFn)
       if ok2 then crit = readRequired(v2, "crit") end
     end
@@ -490,7 +498,7 @@ local function resolveHealerTotals(totals)
 end
 
 local function checkPair(cand, eq, mode)
-  local unmeasured = (mode == true) or (type(mode) == "table" and mode.unmeasured == true)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
   local statStick = type(mode) == "table" and mode.statStick == true
   local wand = type(mode) == "table" and mode.wand == true
   local moved, pricedMove, unpriced = false, false, nil

@@ -1019,27 +1019,101 @@ local function betterState(a, b, primaryField)
 end
 
 local function extractTankFrontier(states)
+  local n = #states
+  if n == 0 then return {}, {} end
+  if n == 1 then return { states[1] }, {} end
+
+  local order = {}
+  for i = 1, n do order[i] = states[i] end
+  table.sort(order, function(a, b)
+    if a.M_surv ~= b.M_surv then return a.M_surv > b.M_surv end
+    if a.M_threat ~= b.M_threat then return a.M_threat > b.M_threat end
+    if a.swapCount ~= b.swapCount then return a.swapCount < b.swapCount end
+    return a.swapKey < b.swapKey
+  end)
+
   local frontier = {}
   local nonFrontier = {}
-  for i = 1, #states do
-    local b = states[i]
+  local eps = 1e-12
+  local maxThreatStrict = -math.huge
+  local lo = 1
+  local hi = 1
+
+  -- Two-pointer sweep over the descending M_surv order.
+  -- `lo` maintains the max M_threat among states with M_surv > b.M_surv + eps.
+  -- For the narrow band where |a.M_surv - b.M_surv| <= eps, exact-equal M_surv
+  -- runs are resolved in O(1) using the previous item's running best; any
+  -- epsilon-neighbor check stays exact against the original O(N^2) predicate.
+  local runStart = 1
+  local runMaxThreat = -math.huge
+  local runBestSwap = math.huge
+  local runBestKey = ""
+
+  for i = 1, n do
+    local b = order[i]
+    while lo < i and order[lo].M_surv > b.M_surv + eps do
+      if order[lo].M_threat > maxThreatStrict then
+        maxThreatStrict = order[lo].M_threat
+      end
+      lo = lo + 1
+    end
+    while hi < n and order[hi + 1].M_surv >= b.M_surv - eps do
+      hi = hi + 1
+    end
+
+    if i == 1 or b.M_surv ~= order[i - 1].M_surv then
+      runStart = i
+      runMaxThreat = -math.huge
+      runBestSwap = math.huge
+      runBestKey = ""
+    end
+
     local dominated = false
-    for j = 1, #states do
-      if i ~= j then
-        local a = states[j]
-        local geSurv = a.M_surv >= b.M_surv - 1e-12
-        local geThreat = a.M_threat >= b.M_threat - 1e-12
-        if geSurv and geThreat then
-          local gtSurv = a.M_surv > b.M_surv + 1e-12
-          local gtThreat = a.M_threat > b.M_threat + 1e-12
-          if gtSurv or gtThreat or a.swapCount < b.swapCount
-            or (a.swapCount == b.swapCount and a.swapKey < b.swapKey) then
-            dominated = true
-            break
+    if maxThreatStrict >= b.M_threat - eps then
+      dominated = true
+    elseif runStart < i then
+      if runMaxThreat > b.M_threat + eps then
+        dominated = true
+      elseif runMaxThreat >= b.M_threat - eps then
+        if runBestSwap < b.swapCount or (runBestSwap == b.swapCount and runBestKey < b.swapKey) then
+          dominated = true
+        end
+      end
+    end
+
+    -- Check remaining states in the |a.M_surv - b.M_surv| <= eps band whose
+    -- exact M_surv differs from b.M_surv by a nonzero amount <= eps.
+    if not dominated then
+      for j = lo, hi do
+        if j ~= i then
+          local a = order[j]
+          if a.M_surv ~= b.M_surv then
+            if a.M_threat >= b.M_threat - eps then
+              local gtSurv = a.M_surv > b.M_surv + eps
+              local gtThreat = a.M_threat > b.M_threat + eps
+              if gtSurv or gtThreat or a.swapCount < b.swapCount
+                or (a.swapCount == b.swapCount and a.swapKey < b.swapKey) then
+                dominated = true
+                break
+              end
+            end
           end
         end
       end
     end
+
+    if b.M_threat > runMaxThreat + eps then
+      runMaxThreat = b.M_threat
+      runBestSwap = b.swapCount
+      runBestKey = b.swapKey
+    elseif b.M_threat >= runMaxThreat - eps then
+      if b.M_threat > runMaxThreat then runMaxThreat = b.M_threat end
+      if b.swapCount < runBestSwap or (b.swapCount == runBestSwap and b.swapKey < runBestKey) then
+        runBestSwap = b.swapCount
+        runBestKey = b.swapKey
+      end
+    end
+
     if dominated then
       nonFrontier[#nonFrontier + 1] = b
     else
@@ -3408,8 +3482,8 @@ end
 
 local function coerceField(v)
   if v == nil then return true, nil end
+  if safeIsSecret(v) then return false, nil end
   if type(v) == "string" then
-    if safeIsSecret(v) then return false, nil end
     return true, v
   end
   local ok, s = pcall(tostring, v)
@@ -3421,13 +3495,16 @@ local function readItemLinesLive(link)
   local cTip = rawget(_G, "C_TooltipInfo")
   if type(cTip) == "table" and type(cTip.GetHyperlink) == "function" then
     local ok, data = pcall(cTip.GetHyperlink, link, nil, nil, true)
-    if ok and type(data) == "table" and type(data.lines) == "table" then
+    if ok and not safeIsSecret(data) and type(data) == "table"
+      and not safeIsSecret(data.lines) and type(data.lines) == "table" then
       local out = {}
       local n = math.min(#data.lines, 40)
       for i = 1, n do
         local ln = data.lines[i]
         local l = nil
-        if type(ln) == "table" then
+        if safeIsSecret(ln) then
+          l = nil
+        elseif type(ln) == "table" then
           local lok, lt = coerceField(ln.leftText)
           local rok, rt = coerceField(ln.rightText)
           if lok and rok then
@@ -3562,9 +3639,11 @@ function BS.SearchLive(opts)
   local function cachedLines(link)
     if type(link) ~= "string" then return nil end
     local hit = lineCache[link]
-    if hit ~= nil then return (hit ~= false) and hit or nil end
+    if hit ~= nil then return hit end
     local ls = readItemLinesLive(link)
-    lineCache[link] = ls or false
+    if ls ~= nil then
+      lineCache[link] = ls
+    end
     return ls
   end
 

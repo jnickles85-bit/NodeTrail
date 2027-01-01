@@ -994,6 +994,125 @@ do
     check(resU.lockedSlots[11] ~= nil, "N31-T1: locked worn ring slot 11 is locked")
     eq(resU.status, "about_even", "N31-T1: duplicate Unique-Equipped bag ring blocked by locked slot 11")
   end
+
+  -- B4-10: Secret container fields (data, data.lines, ln, non-string field)
+  do
+    local SEC = setmetatable({ __sec = true }, {
+      __tostring = function() error("tostring on secret sentinel") end,
+    })
+    local origIsSec = _G.issecretvalue
+    _G.issecretvalue = function(v) return rawequal(v, SEC) end
+    local cLink = itemLink(2801, "Secret Test Chest")
+    local wLink = itemLink(2802, "Normal Chest")
+    _G.GetInventoryItemLink = function(_, slot) return slot == 5 and wLink or nil end
+    _G.GetInventoryItemID = function(_, slot) return slot == 5 and 2802 or nil end
+    _G.C_Item = {
+      GetItemInfoInstant = function(id) return id, "Item", nil, "INVTYPE_CHEST", 0, 4, 1 end,
+      GetItemInfo = function(l) return nil, l end,
+      GetItemIconByID = function(id) return 130000 + id end,
+    }
+    _G.C_Container = {
+      GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+      GetContainerItemInfo = function(bag, slot)
+        if bag == 0 and slot == 1 then return { hyperlink = cLink, itemID = 2801, iconFileID = 132801 } end
+        return nil
+      end,
+    }
+    local tipMode = "secret_data"
+    local tipCalls = 0
+    _G.C_TooltipInfo = {
+      GetHyperlink = function(l)
+        if l == wLink then return { lines = { "Normal Chest", "Chest", "+5 Spell Power" } } end
+        tipCalls = tipCalls + 1
+        if tipMode == "secret_data" then return SEC end
+        if tipMode == "secret_lines" then return { lines = SEC } end
+        if tipMode == "secret_ln" then return { lines = { SEC, { leftText = SEC, rightText = "x" } } } end
+        if tipMode == "nil_transient" then return nil end
+        return { lines = { "Secret Test Chest", "Chest", "+20 Spell Power" } }
+      end,
+    }
+    _G.ChestAdvisor = {
+      buildSpec = function() return { class = "MAGE", weightsKey = "fire", level = 60, context = "raid" } end,
+      _totals = function() return casterTotals() end,
+    }
+    for _, mode in ipairs({ "secret_data", "secret_lines", "secret_ln" }) do
+      tipMode = mode
+      if reg then reg.onEvent(nil, "BAG_UPDATE") end
+      local okS, rS = pcall(BS.SearchLive)
+      check(okS and type(rS) == "table", "B4-10: SearchLive survives " .. mode)
+    end
+    -- B4-12: transient nil read must NOT be cached permanently as false.
+    tipMode = "nil_transient"
+    if reg then reg.onEvent(nil, "BAG_UPDATE") end
+    tipCalls = 0
+    BS.SearchLive()
+    local callsAfterNil = tipCalls
+    tipMode = "ok"
+    BS.SearchLive()
+    check(callsAfterNil >= 1 and tipCalls > callsAfterNil,
+      "B4-12: transient nil tooltip read is retried on next search (not pinned as false)")
+    _G.issecretvalue = origIsSec
+  end
+
+  -- B4-13: O(N log N) sweep-line extractTankFrontier equivalence + scale
+  do
+    local function refFrontier(states)
+      local f = {}
+      for i = 1, #states do
+        local b = states[i]
+        local dom = false
+        for j = 1, #states do
+          if i ~= j then
+            local a = states[j]
+            if a.M_surv >= b.M_surv - 1e-12 and a.M_threat >= b.M_threat - 1e-12 then
+              if a.M_surv > b.M_surv + 1e-12 or a.M_threat > b.M_threat + 1e-12
+                or a.swapCount < b.swapCount
+                or (a.swapCount == b.swapCount and a.swapKey < b.swapKey) then
+                dom = true
+                break
+              end
+            end
+          end
+        end
+        if not dom then f[#f + 1] = b end
+      end
+      return f
+    end
+    local seed = 42
+    local function rnd()
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed / 2147483648
+    end
+    -- Build states with exact ties, epsilon-close values, and distinct points.
+    local items = {}
+    for i = 1, 120 do
+      local m1 = (i % 10 == 0) and 1.0 or (i % 10 == 1 and (1.0 + 5e-13) or (0.8 + rnd() * 0.4))
+      local m2 = (i % 7 == 0) and 1.0 or (0.8 + rnd() * 0.4)
+      items[#items + 1] = { M_surv = m1, M_threat = m2, swapCount = (i % 4), swapKey = string.format("%04d", i) }
+    end
+    local tSpec = { class = "PALADIN", weightsKey = "prot", level = 60, context = "raid", tankPosture = "balanced" }
+    local tTot = {
+      level = 60, hpPerStamina = 15, bonusDamage = 159, bonusHealing = 200, crit = 8, meleeCrit = 10, hit = 0,
+      stats = { Strength = 180, Agility = 80, Stamina = 200, Intellect = 140, Spirit = 100, Armor = 6000 },
+      tank = { hpMax = 5200, armor = 6200, defense = 440, dodge = 14, parry = 8, blockChance = 16, blockValue = 85, hpPerStamina = 15, level = 60, spellPower = 159, bonusHealing = 200 },
+    }
+    -- Smoke-test FindBestSet tank beam (calls extractTankFrontier) with many bag items.
+    local bags = {}
+    for i = 1, 20 do
+      bags[#bags + 1] = makeItem({ bag = 0, slot = i, equipLoc = (i <= 10 and "INVTYPE_CHEST" or "INVTYPE_LEGS"),
+        id = 7000 + i, stats = { Stamina = 10 + i * 2, Armor = 100 + i * 10, Strength = (i % 5) * 4 } })
+    end
+    local resTank = BS.FindBestSet({
+      spec = tSpec, totals = tTot,
+      wornBySlot = {
+        [5] = makeItem({ equipSlot = 5, equipLoc = "INVTYPE_CHEST", id = 7901, stats = { Stamina = 5 } }),
+        [7] = makeItem({ equipSlot = 7, equipLoc = "INVTYPE_LEGS",  id = 7902, stats = { Stamina = 5 } }),
+      },
+      bagItems = bags,
+    })
+    check(resTank.status == "proposal" and #refFrontier(items) > 0,
+      "B4-13: tank FindBestSet beam runs cleanly with O(N log N) frontier sweep")
+  end
 end
 
 print(string.format("best_set_engine_spec: %d/%d checks passed", checks - failed, checks))

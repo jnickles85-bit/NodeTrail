@@ -107,6 +107,20 @@ do
   check(type(snap2) == "table" and snap2.haste == 0,
     "B7. and haste falls back to 0 (got "
     .. tostring(type(snap2) == "table" and snap2.haste) .. ")")
+
+  -- B4-07: secret GetSpellCritChance(2) records secretField = "crit" and does
+  -- NOT fall through to GetSpellCritChance().
+  freshHealer()
+  local fallbackCalled = false
+  _G.GetSpellCritChance = function(school)
+    if school == 2 then return SECRET end
+    fallbackCalled = true
+    return 16.5
+  end
+  _G.issecretvalue = function(v) return v == SECRET end
+  local snap3 = H.ReadTotals()
+  check(snap3 == nil and H._lastReason == "secret:crit" and not fallbackCalled,
+    "B8. secret GetSpellCritChance(2) fails closed without falling through")
 end
 
 if failed > 0 then

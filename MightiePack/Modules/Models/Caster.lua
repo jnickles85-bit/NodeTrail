@@ -291,16 +291,17 @@ local function unmeasuredLess(a, b)
   return ia < ib
 end
 
-local function num(v)
-  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
 local function safeIsSecret(v)
   if v == nil then return false end
   local fn = rawget(_G, "issecretvalue")
   if type(fn) ~= "function" then return false end
   local ok, res = pcall(fn, v)
   return ok and res == true
+end
+
+local function num(v)
+  if safeIsSecret(v) then return false end
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
 -- Combat read (S4-01): delegates to the pack's one fail-closed helper,
@@ -511,7 +512,7 @@ function C.wordClass(word, prof, mode)
 end
 
 local function checkPair(cand, eq, prof, mode)
-  local unmeasured = (mode == true) or (type(mode) == "table" and mode.unmeasured == true)
+  local unmeasured = type(mode) == "table" and mode.unmeasured == true
   local statStick = type(mode) == "table" and mode.statStick == true
   local wand = type(mode) == "table" and mode.wand == true
   local moved, pricedMove, statStickZeroMove, unpriced = false, false, false, nil
@@ -859,9 +860,9 @@ local function resolveCasterSetup(spec, totals)
   for k, v in pairs(cs) do effCs[k] = v end
   -- A spec's own spell-hit percent is the tightest reading available and wins;
   -- playerHit stays the generic fallback for callers that only know one number.
-  if type(spec.playerSpellHitPercent) == "number" then
+  if num(spec.playerSpellHitPercent) then
     effCs.hit = spec.playerSpellHitPercent
-  elseif type(spec.playerHit) == "number" then
+  elseif num(spec.playerHit) then
     effCs.hit = spec.playerHit
   end
   if effCs.level == nil then

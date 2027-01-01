@@ -24,16 +24,17 @@ end
 -- nothing here can write a global or trip a missing-API crash.
 -- ---------------------------------------------------------------------------
 
-local function num(v)
-  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
 local function safeIsSecret(v)
   if v == nil then return false end
   local fn = rawget(_G, "issecretvalue")
   if type(fn) ~= "function" then return false end
   local ok, res = pcall(fn, v)
   return ok and res == true
+end
+
+local function num(v)
+  if safeIsSecret(v) then return false end
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
 -- Combat read (S4-01): delegates to the pack's one fail-closed helper,
@@ -74,7 +75,7 @@ local function liveLevel()
   local f = rawget(_G, "UnitLevel")
   if type(f) ~= "function" then return nil end
   local ok, l = pcall(f, "player")
-  if ok and num(l) and not safeIsSecret(l) then return l end
+  if ok and not safeIsSecret(l) and num(l) then return l end
   return nil
 end
 
@@ -142,14 +143,17 @@ function SC.ReadTalentFingerprint(fresh)
   if not fresh and type(SC._cachedTalents) == "string" then
     return SC._cachedTalents
   end
+  local failed = false
   local ok, fp = pcall(function()
     local C_ClassTalents = rawget(_G, "C_ClassTalents")
     local C_Traits = rawget(_G, "C_Traits")
     if type(C_ClassTalents) == "table" and type(C_ClassTalents.GetActiveConfigID) == "function"
       and type(C_Traits) == "table" and type(C_Traits.GetConfigInfo) == "function" then
       local configID = C_ClassTalents.GetActiveConfigID()
+      if safeIsSecret(configID) then failed = true; return nil end
       if configID ~= nil then
         local info = C_Traits.GetConfigInfo(configID)
+        if safeIsSecret(info) then failed = true; return nil end
         if type(info) == "table" and type(info.treeIDs) == "table" then
           local groupIDs = {}
           if type(C_Traits.GetGroupDisplayInfoByTreeID) == "function" then
@@ -180,20 +184,29 @@ function SC.ReadTalentFingerprint(fresh)
           end
           if #groupIDs > 0 and type(C_Traits.GetGroupCurrencyInfo) == "function" then
             local groups = C_Traits.GetGroupCurrencyInfo(configID, groupIDs)
+            if safeIsSecret(groups) then failed = true; return nil end
             if type(groups) == "table" and #groups > 0 then
               local spentBy = {}
               for _, g in ipairs(groups) do
+                if safeIsSecret(g) then failed = true; return nil end
                 if type(g) == "table" and type(g.traitNodeGroupID) == "number"
                   and type(g.currencyInfos) == "table" then
                   local c = g.currencyInfos[1]
-                  if type(c) == "table" and num(c.spent) and not safeIsSecret(c.spent) then
-                    spentBy[g.traitNodeGroupID] = math.floor(c.spent)
+                  if safeIsSecret(c) or type(c) ~= "table"
+                    or safeIsSecret(c.spent) or not num(c.spent) then
+                    failed = true
+                    return nil
                   end
+                  spentBy[g.traitNodeGroupID] = math.floor(c.spent)
                 end
               end
               local parts = {}
               for _, gid in ipairs(groupIDs) do
-                parts[#parts + 1] = tostring(spentBy[gid] or 0)
+                if spentBy[gid] == nil then
+                  failed = true
+                  return nil
+                end
+                parts[#parts + 1] = tostring(spentBy[gid])
               end
               if #parts > 0 then return table.concat(parts, "/") end
             end
@@ -206,18 +219,23 @@ function SC.ReadTalentFingerprint(fresh)
     local GetTalentTabInfo = rawget(_G, "GetTalentTabInfo")
     if type(GetNumTalentTabs) == "function" and type(GetTalentTabInfo) == "function" then
       local n = GetNumTalentTabs()
-      if type(n) == "number" and n > 0 then
+      if safeIsSecret(n) then failed = true; return nil end
+      if num(n) and n > 0 then
         local parts = {}
         for i = 1, n do
           local _, _, pointsSpent = GetTalentTabInfo(i)
-          parts[#parts + 1] = tostring(pointsSpent or 0)
+          if safeIsSecret(pointsSpent) or not num(pointsSpent) then
+            failed = true
+            return nil
+          end
+          parts[#parts + 1] = tostring(pointsSpent)
         end
         if #parts > 0 then return table.concat(parts, "/") end
       end
     end
     return "none"
   end)
-  if ok and type(fp) == "string" and fp ~= "" then
+  if ok and not failed and type(fp) == "string" and fp ~= "" and fp ~= "none" then
     SC._cachedTalents = fp
     return fp
   end
@@ -270,15 +288,15 @@ function SC.ReadPoint()
       if num(effInt) then intellect = effInt end
     end
     local ok, _, eff = pcall(UnitStat, "player", 5)
-    if ok and num(eff) and not safeIsSecret(eff) then spirit = eff end
+    if ok and not safeIsSecret(eff) and num(eff) then spirit = eff end
   end
 
   local GetManaRegen = rawget(_G, "GetManaRegen")
   if type(GetManaRegen) == "function" then
     local ok, b, c = pcall(GetManaRegen)
     if ok then
-      if num(b) and not safeIsSecret(b) then base = b end
-      if num(c) and not safeIsSecret(c) then casting = c end
+      if not safeIsSecret(b) and num(b) then base = b end
+      if not safeIsSecret(c) and num(c) then casting = c end
     end
   end
 
@@ -527,25 +545,38 @@ end
 -- carries a MEASURED spiritSlopeCasting instead of an invented one.
 -- ---------------------------------------------------------------------------
 
+-- Pure slope decorator (zero side effects, no ScheduleReseed). Safe to run on
+-- fresh totals tables as well as from the ChestAdvisor._totals wrapper.
+function SC.ApplySlope(value)
+  if type(value) ~= "table" or safeIsSecret(value) or value.secret == true then
+    return value
+  end
+  if value.spiritSlopeCasting == nil and value.spiritSlope == nil then
+    local slope = SC.GetSlope(value.level, SC.ReadTalentFingerprint())
+    if num(slope) then
+      value.spiritSlopeCasting = slope
+      value.spiritSlope = slope
+    end
+  end
+  return value
+end
+
 function SC.Install(ca)
   ca = ca or rawget(_G, "ChestAdvisor")
   if type(ca) ~= "table" or type(ca._totals) ~= "function" then return false end
   if ca._mpSpiritCalInstalled then return true end
 
+  if type(ca._freshTotalsDecorators) ~= "table" then
+    ca._freshTotalsDecorators = {}
+  end
+  ca._freshTotalsDecorators[#ca._freshTotalsDecorators + 1] = SC.ApplySlope
+
   local origTotals = ca._totals
   ca._totals = function(...)
     local value, why = origTotals(...)
     if type(value) == "table" and value.secret ~= true then
-      local slope
-      if value.spiritSlopeCasting == nil and value.spiritSlope == nil then
-        slope = SC.GetSlope(value.level, SC.ReadTalentFingerprint())
-        if num(slope) then
-          value.spiritSlopeCasting = slope
-          value.spiritSlope = slope
-        end
-      else
-        slope = value.spiritSlopeCasting or value.spiritSlope
-      end
+      SC.ApplySlope(value)
+      local slope = value.spiritSlopeCasting or value.spiritSlope
       if not num(slope) and not inAnyReadPoint() and not inCombat()
         and value.gearComplete ~= false
         and next(SC._baselines) == nil then

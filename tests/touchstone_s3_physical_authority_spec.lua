@@ -1601,7 +1601,8 @@ do
   local savedCrit = rawget(_G, "GetCritChance")
   _G.GetCritChance = function() return 10.0 end
   local savedDmg = rawget(_G, "UnitDamage")
-  _G.UnitDamage = function() return 60, 90 end
+  -- UnitDamage includes AP/14 (380/14 = 27.14); avg 156 / 3.0 = 52.0 -> base ~24.86 dps.
+  _G.UnitDamage = function() return 141, 171 end
   local savedSpd = rawget(_G, "UnitAttackSpeed")
   _G.UnitAttackSpeed = function() return 3.0 end
   local savedLvl = rawget(_G, "UnitLevel")

@@ -71,8 +71,12 @@ local state = {
   secretField = nil,
 }
 
-local SECRET = { __secret = true }
-issecretvalue = function(v) return v == SECRET end
+local SECRET = setmetatable({ __secret = true }, {
+  __eq = function() error("compared secret sentinel", 2) end,
+  __lt = function() error("compared secret sentinel", 2) end,
+  __le = function() error("compared secret sentinel", 2) end,
+})
+issecretvalue = function(v) return rawequal(v, SECRET) end
 InCombatLockdown = function() return state.inCombat end
 UnitAffectingCombat = function() return state.inCombat end
 UnitClass = function()
@@ -740,6 +744,100 @@ do
   rawset(_G, "C_ClassTalents", savedClassTalents)
   rawset(_G, "C_Traits", savedTraits)
   TL.InvalidateTalentCache()
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- I. B4-03 / B4-04 / B4-08 / B4-25 REGRESSIONS
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  -- B4-04: secret c.spent in C_Traits or secret pointsSpent in legacy tabs fails closed
+  -- without fabricating "0/0/0" and without caching TL._cachedTalents.
+  local savedCT, savedTr = rawget(_G, "C_ClassTalents"), rawget(_G, "C_Traits")
+  rawset(_G, "C_ClassTalents", { GetActiveConfigID = function() return 777 end })
+  rawset(_G, "C_Traits", {
+    GetConfigInfo = function() return { treeIDs = { 10 } } end,
+    GetGroupDisplayInfoByTreeID = function()
+      return { { orderIndex = 0, groupID = 100 }, { orderIndex = 1, groupID = 101 } }
+    end,
+    GetGroupCurrencyInfo = function()
+      return {
+        { traitNodeGroupID = 100, currencyInfos = { { spent = 20 } } },
+        { traitNodeGroupID = 101, currencyInfos = { { spent = SECRET } } },
+      }
+    end,
+  })
+  TL.InvalidateTalentCache()
+  local fpSecret = TL.ReadTalentFingerprint(true)
+  check(fpSecret == "none", "I1. secret c.spent fails closed to 'none' (got " .. tostring(fpSecret) .. ")")
+  check(TL._cachedTalents == nil, "I2. secret c.spent does not cache _cachedTalents")
+
+  -- Secret legacy tab pointsSpent fails closed and does not cache.
+  rawset(_G, "C_ClassTalents", nil)
+  rawset(_G, "C_Traits", nil)
+  local savedGetTab = rawget(_G, "GetTalentTabInfo")
+  rawset(_G, "GetTalentTabInfo", function(i)
+    if i == 2 then return "Tab2", "", SECRET end
+    return "Tab" .. tostring(i), "", 10
+  end)
+  TL.InvalidateTalentCache()
+  local fpLegacy = TL.ReadTalentFingerprint(true)
+  check(fpLegacy == "none", "I3. secret legacy pointsSpent fails closed to 'none' (got " .. tostring(fpLegacy) .. ")")
+  check(TL._cachedTalents == nil, "I4. secret legacy pointsSpent does not cache _cachedTalents")
+  rawset(_G, "GetTalentTabInfo", savedGetTab)
+  rawset(_G, "C_ClassTalents", savedCT)
+  rawset(_G, "C_Traits", savedTr)
+  TL.InvalidateTalentCache()
+
+  -- B4-08: reopenOnChange uses uppercase "MP5" and MigrateSpiritCal writes guards.MP5.
+  check(type(TL.METRICS.spiritSlope.reopenOnChange) == "table"
+    and TL.METRICS.spiritSlope.reopenOnChange[1] == "MP5",
+    "I5. spiritSlope.reopenOnChange uses uppercase 'MP5'")
+  MightiePackCharDB = {}
+  ChestAdvisorDB = {
+    spiritCal = {
+      level = 60, talents = "20/5", slope = 0.04, mp5 = 12,
+      spirit = 100, casting = 10.0, dSpirit = 10,
+    },
+  }
+  TL.MigrateSpiritCal()
+  local rec = MightiePackCharDB.truthLayer and MightiePackCharDB.truthLayer.metrics
+    and MightiePackCharDB.truthLayer.metrics.spiritSlope
+  check(type(rec) == "table" and type(rec.guards) == "table" and rec.guards.MP5 == 12 and rec.guards.mp5 == nil,
+    "I6. MigrateSpiritCal writes guards = { MP5 = leg.mp5 }")
+
+  -- B4-25: TL.ApplySpiritSlope is pure and registered on ca._freshTotalsDecorators.
+  local mockCA = { _totals = function() return { level = 60, gearComplete = true } end }
+  check(TL.Install(mockCA) == true, "I7. TL.Install succeeds on mockCA")
+  check(type(mockCA._freshTotalsDecorators) == "table" and mockCA._freshTotalsDecorators[1] == TL.ApplySpiritSlope,
+    "I8. TL.Install registers TL.ApplySpiritSlope on _freshTotalsDecorators")
+  local fresh = { level = 60, truth = { spiritSlope = 0.04 } }
+  TL.ApplySpiritSlope(fresh)
+  check(fresh.spiritSlopeCasting == 0.04 and fresh.spiritSlope == 0.04,
+    "I9. TL.ApplySpiritSlope attaches spiritSlopeCasting and spiritSlope")
+
+  -- B4-08: TL.Install calls ScheduleReseed even when intCritSlope is calibrated
+  -- if another PASSIVE_METRICS entry is missing.
+  local origSched = TL.ScheduleReseed
+  local schedCalls = 0
+  TL.ScheduleReseed = function() schedCalls = schedCalls + 1; return true end
+  TL._baselines = {}
+  ChestAdvisorDB.truth = ChestAdvisorDB.truth or { version = 1, metrics = {} }
+  ChestAdvisorDB.truth.metrics.intCritSlope = {
+    level = 60, talents = "20/5", slope = 0.017, source = "manual",
+    school = 2, gearCrit = 0,
+  }
+  local prevCT, prevTr = rawget(_G, "C_ClassTalents"), rawget(_G, "C_Traits")
+  rawset(_G, "C_ClassTalents", nil)
+  rawset(_G, "C_Traits", nil)
+  TL.InvalidateTalentCache()
+  local curTal = TL.ReadTalentFingerprint(true)
+  ChestAdvisorDB.truth.metrics.intCritSlope.talents = curTal
+  mockCA._totals()
+  TL.ScheduleReseed = origSched
+  rawset(_G, "C_ClassTalents", prevCT)
+  rawset(_G, "C_Traits", prevTr)
+  TL.InvalidateTalentCache()
+  check(schedCalls >= 1, "I10. TL.Install checks all PASSIVE_METRICS before skipping ScheduleReseed")
 end
 
 if failed == 0 then

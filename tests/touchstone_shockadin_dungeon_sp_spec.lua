@@ -136,7 +136,8 @@ function UnitHealthMax() return 4500 end
 function UnitArmor() return 100, 3800, 0, 0, 0 end
 function UnitAttackPower() return 800, 0, 0 end
 function UnitRangedAttackPower() return 600, 0, 0 end
-function UnitDamage() return 100, 150, 0, 0, 0, 0, 0 end
+-- UnitDamage includes AP/14 (800/14 = 57.14); avg 225 / 2.4 = 93.75 -> base ~36.6 dps.
+function UnitDamage() return 200, 250, 0, 0, 0, 0, 0 end
 function UnitAttackSpeed() return 2.4, 1.6 end
 function GetCritChance() return 20.0 end
 function GetRangedCritChance() return 18.0 end

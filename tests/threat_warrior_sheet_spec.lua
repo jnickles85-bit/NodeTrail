@@ -1342,6 +1342,23 @@ do
       and near(jB5.zeroTerms.white / jB0.zeroTerms.white, 1.10, 1e-9)
       and near(jB5.zeroTerms.sunder_armor, jB0.zeroTerms.sunder_armor, 1e-12),
       "N/B3-04. effBastion scales white dmg by 1.10x at 5/5 and leaves sunder_armor flat threat unchanged")
+
+    -- B4-09: Expertise soft-cap halving past T.EXPERTISE_SOFT_CAP (6.5 pp).
+    local s65 = { strength = snap60.strength, agility = snap60.agility, attackPower = snap60.attackPower,
+      weaponDps = snap60.weaponDps, weaponSpeed = snap60.weaponSpeed, crit = snap60.crit,
+      hit = snap60.hit, expertise = 6.5, blockValue = snap60.blockValue, level = 60 }
+    local s85 = { strength = snap60.strength, agility = snap60.agility, attackPower = snap60.attackPower,
+      weaponDps = snap60.weaponDps, weaponSpeed = snap60.weaponSpeed, crit = snap60.crit,
+      hit = snap60.hit, expertise = 8.5, blockValue = snap60.blockValue, level = 60 }
+    local s55 = { strength = snap60.strength, agility = snap60.agility, attackPower = snap60.attackPower,
+      weaponDps = snap60.weaponDps, weaponSpeed = snap60.weaponSpeed, crit = snap60.crit,
+      hit = snap60.hit, expertise = 5.5, blockValue = snap60.blockValue, level = 60 }
+    local jBelow = T.judge({ Expertise = 1 }, {}, wspec("prot", "raid", 60), { level = 60, threat = s55 })
+    local jAbove = T.judge({ Expertise = 2 }, {}, wspec("prot", "raid", 60), { level = 60, threat = s65 })
+    local jMid   = T.judge({ Expertise = 1 }, {}, wspec("prot", "raid", 60), { level = 60, threat = s85 })
+    check(type(jBelow) == "table" and type(jAbove) == "table" and type(jMid) == "table"
+      and jAbove.margin > 0 and jAbove.margin < jBelow.margin * 1.15,
+      "N/B4-09. Warrior +2 pp Expertise above 6.5 soft cap counts as ~1 pp effective")
   end
 end
 

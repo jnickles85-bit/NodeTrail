@@ -378,6 +378,40 @@ do
   local jNan = P.judge({ Strength = 15 }, {}, spNan, makeTotals(900, 55, 25, 5, 2))
   check(type(jNan) == "table" and jNan.margin == jNan.margin and jNan.margin > 0,
     "F/F-13. NaN spec.playerHitPercent / playerExpertisePercent ignored cleanly")
+
+  -- B4-11: ReadTotals fails closed when baseOnly <= 1 (does not double-count AP/14).
+  local furySp = { class = "WARRIOR", weightsKey = "fury", context = "raid", level = 60 }
+  _G.InCombatLockdown = function() return false end
+  _G.issecretvalue = function() return false end
+  _G.UnitLevel = function() return 60 end
+  _G.UnitAttackPower = function() return 1400, 0, 0 end -- AP/14 = 100
+  _G.GetCritChance = function() return 25.0 end
+  _G.UnitAttackSpeed = function() return 2.5, 1.8 end
+  _G.UnitDamage = function() return 100, 150, 40, 60 end -- MH totalDps 50 <= 100
+  P._cachedPhysical = nil
+  local snapBad = P.ReadTotals(furySp)
+  check(snapBad == nil, "B4-11. ReadTotals fails closed when MH baseOnly <= 1")
+
+  _G.UnitDamage = function() return 350, 450, 40, 60 end -- MH base 60 > 1, OH base <= 1
+  P._cachedPhysical = nil
+  local snapOhBad = P.ReadTotals(furySp)
+  check(type(snapOhBad) == "table" and snapOhBad.ohWeaponDps == nil,
+    "B4-11. ReadTotals refuses OH weaponDps when OH baseOnly <= 1")
+
+  local hunterSp = { class = "HUNTER", weightsKey = "marksmanship", context = "raid", level = 60 }
+  _G.UnitRangedAttackPower = function() return 1400, 0, 0 end -- AP/14 = 100
+  _G.UnitRangedDamage = function() return 2.5, 100, 150 end -- totalDps 50 <= 100
+  P._cachedPhysical = nil
+  local snapRngBad = P.ReadTotals(hunterSp)
+  check(snapRngBad == nil, "B4-11. ReadTotals fails closed when ranged baseOnly <= 1")
+
+  _G.UnitAttackPower = nil
+  _G.UnitRangedAttackPower = nil
+  _G.GetCritChance = nil
+  _G.UnitAttackSpeed = nil
+  _G.UnitDamage = nil
+  _G.UnitRangedDamage = nil
+  P._cachedPhysical = nil
 end
 
 if failed == 0 then

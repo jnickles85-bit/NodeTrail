@@ -971,7 +971,7 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
     defenseTerm = 1 / critFactor,
     avoidTerm   = 1 / (avoidFactor ^ surviveWeight),
     blockTerm   = 1 / (blockFactor ^ surviveWeight),
-    absorbTerm  = absorbTerm,
+    absorbTerm  = absorbTerm ^ surviveWeight,
     eh = eh, ttd = ttd, critTakenPct = critTakenPct,
   }
 end

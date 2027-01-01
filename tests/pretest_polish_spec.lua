@@ -74,7 +74,8 @@ do
   _G.UnitClass = function() return "Paladin", "PALADIN" end
   _G.UnitLevel = function() return 60 end
   _G.UnitAttackPower = function() return 800, 40, 0 end
-  _G.UnitDamage = function() return 110, 170, 0, 0, 0, 0, 1.0 end
+  -- UnitDamage includes AP/14 (840/14 = 60); avg 290 / 2.5 = 116 -> base 56.0 dps.
+  _G.UnitDamage = function() return 260, 320, 0, 0, 0, 0, 1.0 end
   _G.UnitAttackSpeed = function() return 2.5, nil end
   _G.GetCritChance = function() return 24.5 end
   _G.GetHitModifier = function() return 6.0 end
