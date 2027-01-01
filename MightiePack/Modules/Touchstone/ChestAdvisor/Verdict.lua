@@ -5158,6 +5158,82 @@ Verdict.WEIGHT_THRESHOLD = 0.5
 -- DIRECTIONAL marker pointing at nothing is a claim no test can check, and this
 -- file's posture is to decline rather than to ignore. Absent is the normal
 -- case and means "no key in this table overrides its citation".
+local WEIGHTS_META_MAP = {
+	-- Cross-class bridge from presets['priest-shadow'].dps (Weights.lua:348, 504, 588, 1491, 1518, 1565).
+	leastCertain = {
+		DRUID = { damager = true },
+	},
+	-- Self-declared placeholders only (Weights.lua:129, 1162-1169, 1352, 1363, 1423, 1429, 1628, 1668-1673).
+	-- WARRIOR.tank is intentionally NOT marked (DD-5 interim estimates, not declared placeholders).
+	placeholder = {
+		DRUID = { melee = true, tank = true },
+		SHAMAN = { melee = true },
+		HUNTER = { melee = true, survival = true },
+	},
+	-- Classes with dedicated F-17 per-spec tables: landing on `spell` when weightsKey is absent
+	-- is a narrowed F-17 fallback (Weights.lua:1896-1923, 1973-2001).
+	f17SplitFallback = {
+		MAGE = { spell = true },
+		WARLOCK = { spell = true },
+	},
+	-- Transcribed from the Weights.lua:494-525 coverage ledger (updated for F-17 splits).
+	-- Spec-level bridged=true only; per-key ARMOR/HIT/HEAL bridges are NOT marked here.
+	specLedger = {
+		WARRIOR = {
+			arms           = { key = "melee", bridged = false }, -- Weights.lua:495 (SRC)
+			fury           = { key = "melee", bridged = true },  -- Weights.lua:496 (BRIDGED)
+			prot           = { key = "tank",  bridged = false }, -- Weights.lua:497 (SRC)
+			prot_defensive = { key = "tank",  bridged = false }, -- Weights.lua:497 (Prot posture variant)
+			prot_offensive = { key = "tank",  bridged = false }, -- Weights.lua:497 (Prot posture variant)
+		},
+		PALADIN = {
+			ret            = { key = "melee", bridged = false }, -- Weights.lua:498 (SRC)
+			holy           = { key = "spell", bridged = false }, -- Weights.lua:499 (SRC)
+			prot           = { key = "tank",  bridged = false }, -- Weights.lua:500 (SRC)
+			prot_defensive = { key = "tank",  bridged = false }, -- Weights.lua:500 (Prot posture variant)
+			prot_offensive = { key = "tank",  bridged = false }, -- Weights.lua:500 (Prot posture variant)
+			shockadin      = { key = "spell", bridged = true },  -- Ruling A1 (borrows PALADIN.spell / paladin-holy.dps)
+		},
+		SHAMAN = {
+			elemental   = { key = "spell",  bridged = false }, -- Weights.lua:501 (SRC)
+			enhancement = { key = "melee",  bridged = false }, -- Weights.lua:502 (SRC)
+			resto       = { key = "healer", bridged = false }, -- Weights.lua:503 (SRC)
+		},
+		DRUID = {
+			balance              = { key = "damager", bridged = true },  -- Weights.lua:504 (BRIDGED; cross-class leastCertain)
+			feral_cat            = { key = "melee",   bridged = false }, -- Weights.lua:505 (SRC)
+			feral_bear           = { key = "tank",    bridged = false }, -- Weights.lua:507 (SRC)
+			feral_bear_offensive = { key = "tank",    bridged = false }, -- Weights.lua:507 (Bear posture variant)
+			resto                = { keys = { spell = true, healer = true }, bridged = false }, -- Weights.lua:509 + alias :2031 (SRC)
+		},
+		HUNTER = {
+			beast_mastery = { key = "melee",    bridged = true },  -- Weights.lua:510 (BRIDGED)
+			marksmanship  = { key = "melee",    bridged = false }, -- Weights.lua:511 (SRC)
+			survival      = { key = "survival", bridged = false }, -- Weights.lua:512 superseded by F-17 HUNTER.survival (:1667)
+		},
+		ROGUE = {
+			assassination = { key = "melee", bridged = true },  -- Weights.lua:513 (BRIDGED)
+			combat        = { key = "melee", bridged = false }, -- Weights.lua:514 (SRC)
+			subtlety      = { key = "melee", bridged = true },  -- Weights.lua:515 (BRIDGED)
+		},
+		PRIEST = {
+			disc   = { key = "healer",  bridged = true },  -- Weights.lua:516, 1798 (BRIDGED)
+			holy   = { key = "healer",  bridged = false }, -- Weights.lua:517 (SRC)
+			shadow = { key = "damager", bridged = false }, -- Weights.lua:518 (SRC)
+		},
+		MAGE = {
+			arcane = { key = "arcane", bridged = false }, -- Weights.lua:519 superseded by F-17 MAGE.arcane (:1896)
+			fire   = { key = "fire",   bridged = false }, -- Weights.lua:520 superseded by F-17 MAGE.fire (:1906)
+			frost  = { key = "frost",  bridged = false }, -- Weights.lua:521 superseded by F-17 MAGE.frost (:1915)
+		},
+		WARLOCK = {
+			affliction  = { key = "affliction",  bridged = false }, -- Weights.lua:522 superseded by F-17 WARLOCK.affliction (:1974)
+			demonology  = { key = "demonology",  bridged = false }, -- Weights.lua:523 superseded by F-17 WARLOCK.demonology (:1984)
+			destruction = { key = "destruction", bridged = false }, -- Weights.lua:524 superseded by F-17 WARLOCK.destruction (:1993)
+		},
+	},
+}
+
 function Verdict.weightsFor(class, role, clientRole, weightsKey)
 	if type(class) ~= "string" then return nil end
 	local store = (type(_G) == "table") and rawget(_G, "StatForge") or nil
@@ -5277,7 +5353,41 @@ function Verdict.weightsFor(class, role, clientRole, weightsKey)
 			if v ~= true or WEIGHT_KEY_SET[k] ~= true then return nil end
 		end
 	end
-	return table_
+	local meta = { class = class, key = key }
+	local lc = WEIGHTS_META_MAP.leastCertain[class]
+	if type(lc) == "table" and lc[key] == true then
+		meta.leastCertain = true
+		meta.bridged = true
+	end
+	local ph = WEIGHTS_META_MAP.placeholder[class]
+	if type(ph) == "table" and ph[key] == true then
+		meta.placeholder = true
+	end
+	local hasWk = (type(weightsKey) == "string" and weightsKey ~= "")
+	local classLedger = WEIGHTS_META_MAP.specLedger[class]
+	local entry = (hasWk and type(classLedger) == "table") and classLedger[weightsKey] or nil
+	if entry ~= nil and entry.bridged == true then
+		meta.bridged = true
+	end
+	if hasWk and not byWeightsKey then
+		local isCanonical = false
+		if entry ~= nil then
+			if entry.key ~= nil then
+				isCanonical = (key == entry.key)
+			elseif type(entry.keys) == "table" then
+				isCanonical = (entry.keys[key] == true)
+			end
+		end
+		if not isCanonical then
+			meta.f17Fallback = true
+		end
+	elseif not hasWk then
+		local fb = WEIGHTS_META_MAP.f17SplitFallback[class]
+		if type(fb) == "table" and fb[key] == true then
+			meta.f17Fallback = true
+		end
+	end
+	return table_, meta
 end
 
 -- ============================================================================
@@ -5950,7 +6060,7 @@ end
 local function weightedResolution(candStats, eqStats, spec)
 	local threshold = Verdict.WEIGHT_THRESHOLD
 	if type(threshold) ~= "number" or threshold ~= threshold then return nil end
-	local weights = Verdict.weightsFor(spec and spec.class, spec and spec.role,
+	local weights, wMeta = Verdict.weightsFor(spec and spec.class, spec and spec.role,
 		spec and spec.clientRole, spec and spec.weightsKey)
 	if weights == nil then return nil end
 	local delta, disagree, gainWord, lossWord =
@@ -5974,7 +6084,7 @@ local function weightedResolution(candStats, eqStats, spec)
 		if loss ~= nil and loss ~= gainWord then
 			reason = reason .. " — the weighted gain outweighs the " .. playerWord(loss) .. " loss"
 		end
-		return "UPGRADE", reason
+		return "UPGRADE", reason, wMeta
 	end
 	-- The DOWNWARD call (card t_4590ab7e, item 1). The deciding LOSS is named in
 	-- the ordinal NOT_UPGRADE vocabulary (loseReason), and the outweighed gain is
@@ -5986,7 +6096,7 @@ local function weightedResolution(candStats, eqStats, spec)
 	if gain ~= nil and gain ~= lossWord then
 		reason = reason .. " — the weighted loss outweighs the " .. playerWord(gain) .. " gain"
 	end
-	return "NOT_UPGRADE", reason
+	return "NOT_UPGRADE", reason, wMeta
 end
 
 -- ---- The stat weights (card t_3a744b4a): the ONE scoring path --------------
@@ -11260,7 +11370,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 						-- pair, each word once at its first tier
 						-- — the loss scan's own discipline, over
 						-- the same tables it scans.
-						local weights = Verdict.weightsFor(spec.class,
+						local weights, wMeta = Verdict.weightsFor(spec.class,
 							spec.role, spec.clientRole, spec.weightsKey)
 						if type(weights) == "table" then
 							local lossKey = WEIGHT_KEY_FOR_WORD[lossWord]
@@ -11306,6 +11416,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 									data = { gains = counted, sumShare = sum,
 										lossWord = lossWord, lossShare = lossShare,
 										floor = floor },
+									weightsMeta = wMeta,
 								}
 							end
 						end
@@ -11738,6 +11849,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 		-- unchanged, and a reason that does not open with the
 		-- plain upgrade segment is left exactly as it arrived.
 		local lifted = nil
+		local liftedMeta = nil
 		if verdict == "UPGRADE" and upgradedTier == nil
 			and reverseTier == nil and reverseTierLift ~= nil then
 			local plain = Verdict.orderReason(profile, "upgrade",
@@ -11749,6 +11861,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			end
 			decidedBy = reverseTierLift.name
 			lifted = reverseTierLift.data
+			liftedMeta = reverseTierLift.weightsMeta
 		end
 		-- The tooltip headline's DISPLAY label for the decider
 		-- (v0.3.65-beta, Jeremy's ruling, Dec 5, 2026): the annotated
@@ -11776,6 +11889,7 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 			fenceExtended = extended,
 			reverseTiered = reversed,
 			reverseTierLifted = lifted,
+			weightsMeta = liftedMeta,
 			-- The sized movement as structured terms (gains/losses with
 			-- amounts), computed on the pair as it arrived — the same
 			-- tables and fold sizedTradeOffText formats for the tooltip.
@@ -12694,6 +12808,10 @@ function Verdict.weightedVerdict(candStats, eqStats, spec, allow, pool)
 		pname = tostring(pname) .. " (" .. src .. ")"
 	end
 	local detail = { total = w.total, profile = pname }
+	if type(spec) == "table" then
+		local _, wMeta = Verdict.weightsFor(spec.class, spec.role, spec.clientRole, spec.weightsKey)
+		if type(wMeta) == "table" then detail.weightsMeta = wMeta end
+	end
 	local eps = Verdict.WEIGHT_EPSILON
 	if w.total >= eps then
 		local verdict, reason = allow("UPGRADE", Verdict.weightedReason(w, profile, "upgrade", nil, src))
@@ -14418,8 +14536,14 @@ if Verdict.LEGACY_DOMINANCE_DECIDES then
 		-- Verdict.WEIGHT_THRESHOLD. With no table it is a pure pass-through, so
 		-- the line below is byte-for-byte today's behaviour. `allow` still
 		-- wraps both answers, so the lower-armor material rule outranks them.
-		local wv, wReason = weightedResolution(candStats, eqStats, spec_)
-		if wv ~= nil then return allow(wv, wReason) end
+		local wv, wReason, wMeta = weightedResolution(candStats, eqStats, spec_)
+		if wv ~= nil then
+			local fv, fr = allow(wv, wReason)
+			if fv == wv and type(wMeta) == "table" then
+				return fv, fr, { weightsMeta = wMeta }
+			end
+			return fv, fr
+		end
 		return allow(TRADE_OFF, tradeOffReason(candStats, eqStats, firstDiff))
 	end
 
@@ -15510,8 +15634,10 @@ local function equalClaimOnStats(verdict, reason, tie, candStats, eqStats, spec)
 	-- prices (SpellDamage has no weight key by the owner's ruling) contributes 0
 	-- and leaves the equal claim standing, which is what AC-E of t_8575389a
 	-- already requires of a pack that prices a word at 0.
-	local pv, pr = weightedResolution(candStats, eqStats, spec)
-	if pv ~= nil then return pv, pr end
+	local pv, pr, pMeta = weightedResolution(candStats, eqStats, spec)
+	if pv ~= nil then
+		return pv, pr, (type(pMeta) == "table" and { weightsMeta = pMeta } or nil)
+	end
 	return verdict, reason
 end
 
@@ -17150,8 +17276,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		-- must not be called "the same" just because the order does not carry
 		-- the word. The gate is the melee branch's own rule, one helper away.
 		local dv, dr, tie = compareDPS(candNumbers, wornNumbers, wornSlotFilled, cmpSpec)
-		local v, r = equalClaimOnStats(dv, dr, tie, candStats, eqStats, cmpSpec)
-		return answer(v, r)
+		local v, r, d = equalClaimOnStats(dv, dr, tie, candStats, eqStats, cmpSpec)
+		return answer(v, r, d)
 	end
 
 	if not suppressed and outcome == nil then
@@ -17164,8 +17290,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 		-- t_d5c915f2): level on the ORDER is not the same fact as level on the
 		-- pair.
 		local dv2, dr2, tie2 = compareDPS(candNumbers, wornNumbers, wornSlotFilled, cmpSpec)
-		local v2, r2 = equalClaimOnStats(dv2, dr2, tie2, candStats, eqStats, cmpSpec)
-		return answer(v2, r2)
+		local v2, r2, d2 = equalClaimOnStats(dv2, dr2, tie2, candStats, eqStats, cmpSpec)
+		return answer(v2, r2, d2)
 	end
 
 	-- The stats decide — or a line suppressed somewhere, which is fail-closed

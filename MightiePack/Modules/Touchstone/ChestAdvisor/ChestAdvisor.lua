@@ -170,6 +170,8 @@ ChestAdvisor._judgements = {}
 ChestAdvisor._judgeEpoch = 0
 ChestAdvisor._judged = false        -- has a scan judged anything yet (GearAPI's gate)
 ChestAdvisor._verdictMemo = {}      -- engine answers, keyed by pair + context
+ChestAdvisor._evidenceMemo = {}     -- hover-lazy VE.Evaluate results, keyed by _judgeKey
+ChestAdvisor._rowJudgeKey = setmetatable({}, { __mode = "k" }) -- row -> winning _judgeKey (in-memory only)
 ChestAdvisor._engineCalls = 0       -- Verdict.evaluate / compareWeapon calls, lifetime
 ChestAdvisor._engineCallsThisScan = 0
 ChestAdvisor._changeListeners = {}  -- GearAPI.OnChanged registrations
@@ -272,6 +274,8 @@ end
 ChestAdvisor._invalidateJudgements = function(why)
 	ChestAdvisor._judgeEpoch = ChestAdvisor._judgeEpoch + 1
 	ChestAdvisor._verdictMemo = {}
+	ChestAdvisor._evidenceMemo = {}
+	ChestAdvisor._rowJudgeKey = setmetatable({}, { __mode = "k" })
 	ChestAdvisor._lastInvalidation = why
 	return ChestAdvisor._judgeEpoch
 end
@@ -5618,7 +5622,7 @@ end
 -- nil when the row carries nothing to say. Colour is the same grammar the marker
 -- uses: green for the answer the arrow draws, amber for the trade-off, grey for
 -- every other outcome.
-local function verdictLines(row, order, profile)
+local function verdictLines(row, order, profile, ev)
 	if row == nil or type(row.verdict) ~= "string" then return nil end
 
 	local setting = TOOLTIP_UI.detail()
@@ -5898,6 +5902,36 @@ local function verdictLines(row, order, profile)
 			end
 		end
 	end
+	if type(ev) == "table" and ev.isRefusal ~= true and #out > 0 then
+		local mp = rawget(_G, "MightiePack")
+		local VE = (type(mp) == "table" and type(mp.Models) == "table")
+			and mp.Models.VerdictEvidence or nil
+		if type(VE) == "table" then
+			if TOOLTIP_UI.shiftHeld() then
+				if type(VE.FormatTooltipExpandedLines) == "function" then
+					local expLines = VE.FormatTooltipExpandedLines(ev)
+					if type(expLines) == "table" then
+						for i = 1, #expLines do
+							local line = expLines[i]
+							if type(line) == "string" and line ~= "" then
+								out[#out + 1] = { text = TOOLTIP_GREY .. line, colour = "grey" }
+							end
+						end
+					end
+				end
+			elseif type(VE.FormatTooltipDefaultTag) == "function" then
+				local tag = VE.FormatTooltipDefaultTag(ev)
+				if type(tag) == "string" and tag ~= "" then
+					local hint = TOOLTIP_UI.shiftHint()
+					local hStart, hEnd = out[1].text:find(hint, 1, true)
+					if hStart ~= nil then
+						out[1].text = out[1].text:sub(1, hStart - 1) .. out[1].text:sub(hEnd + 1)
+					end
+					out[1].text = out[1].text .. TOOLTIP_GREY .. tag
+				end
+			end
+		end
+	end
 	-- Close EVERY line with the reset. Each line opens with its own colour
 	-- escape, and the tooltip is the CLIENT's shared surface: an unclosed
 	-- escape would bleed that colour into whatever another addon appends next.
@@ -5999,24 +6033,124 @@ end
 -- What the tooltip should say for the item it is showing, or nil. Shared by
 -- both hook surfaces below, so the pre-call and the post-call fallback can never
 -- disagree about which rows earn a line.
+ChestAdvisor._tooltipEvidenceFor = function(row, spec)
+	if type(row) ~= "table" or row.verdict == nil
+		or row.verdict == "UNKNOWN" or row.verdict == "BLOCKED" then
+		return nil
+	end
+	local mp = rawget(_G, "MightiePack")
+	local VE = (type(mp) == "table" and type(mp.Models) == "table")
+		and mp.Models.VerdictEvidence or nil
+	if type(VE) ~= "table" or type(VE.Evaluate) ~= "function" then return nil end
+	local jk = (type(ChestAdvisor._rowJudgeKey) == "table")
+		and ChestAdvisor._rowJudgeKey[row] or nil
+	if jk ~= nil and type(ChestAdvisor._evidenceMemo) == "table" then
+		local hit = ChestAdvisor._evidenceMemo[jk]
+		if hit ~= nil then return (hit ~= false) and hit or nil end
+	end
+	local memoHit = (jk ~= nil and type(ChestAdvisor._verdictMemo) == "table")
+		and ChestAdvisor._verdictMemo[jk] or nil
+	local detail = (type(memoHit) == "table" and type(memoHit[3]) == "table")
+		and memoHit[3] or nil
+	if detail == nil then
+		local j = type(row.judgement) == "table" and row.judgement or nil
+		detail = {
+			arbitration = row.arbitration,
+			tieBreak = row.tieBreak,
+			shieldGiveUp = (j and j.shieldGiveUp) or row.shieldGiveUp,
+			total = row.weighted,
+			orderOutcome = (j and j.orderOutcome) or row.orderOutcome,
+			decidedBy = (j and j.decidedBy) or row.decidedBy,
+			caveat = (j and j.caveat) or row.caveat,
+		}
+	end
+	local totals = (ChestAdvisor._totals())
+	local candStats, eqStats = nil, nil
+	if type(row.lines) == "table" and Verdict ~= nil then
+		local api = (type(row.api) == "table") and row.api
+			or apiBySideOf(row.id, type(row.wornLink) == "string" and itemIDOf(row.wornLink) or nil)
+		local cRaw, eRaw = pairTablesFor(row.lines, row.chestWornLines, api)
+		candStats, eqStats = cRaw, eRaw
+		local isWeapon = false
+		if type(row.equipLoc) == "string" then
+			if type(Verdict.WEAPON_TOKENS) == "table" and Verdict.WEAPON_TOKENS[row.equipLoc] == true then
+				isWeapon = true
+			elseif type(Verdict.OFF_HAND_WEAPON_TOKENS) == "table" and Verdict.OFF_HAND_WEAPON_TOKENS[row.equipLoc] == true then
+				isWeapon = true
+			end
+		end
+		if type(Verdict.weaponNumbers) == "function" then
+			local cNums = Verdict.weaponNumbers(row.lines)
+			if not isWeapon and type(cNums) == "table" and cNums.dps ~= nil then
+				isWeapon = true
+			end
+			if isWeapon then
+				local cCopy = {}
+				if type(cRaw) == "table" then
+					for k, v in pairs(cRaw) do cCopy[k] = v end
+				end
+				if type(cNums) == "table" then
+					if cNums.dps ~= nil then cCopy.WeaponDps = cNums.dps end
+					if cNums.speed ~= nil then cCopy.WeaponSpeed = cNums.speed end
+				end
+				candStats = cCopy
+				if type(row.chestWornLines) == "table" then
+					local eCopy = {}
+					if type(eRaw) == "table" then
+						for k, v in pairs(eRaw) do eCopy[k] = v end
+					end
+					local eNums = Verdict.weaponNumbers(row.chestWornLines)
+					if type(eNums) == "table" then
+						if eNums.dps ~= nil then eCopy.WeaponDps = eNums.dps end
+						if eNums.speed ~= nil then eCopy.WeaponSpeed = eNums.speed end
+					end
+					eqStats = eCopy
+				end
+			end
+		end
+	end
+	local isShieldSwap = (type(detail) == "table" and detail.shieldGiveUp ~= nil)
+		or (type(row.judgement) == "table" and row.judgement.shieldGiveUp ~= nil)
+		or (row.shieldGiveUp ~= nil)
+	local ok, ev = pcall(VE.Evaluate, {
+		verdict = row.verdict,
+		reason = row.reason,
+		detail = detail,
+		spec = spec,
+		totals = totals,
+		candStats = candStats,
+		eqStats = eqStats,
+		slotWord = row.slotWord,
+		isShieldSwap = isShieldSwap,
+	})
+	local result = (ok and type(ev) == "table") and ev or nil
+	if jk ~= nil then
+		if type(ChestAdvisor._evidenceMemo) ~= "table" then
+			ChestAdvisor._evidenceMemo = {}
+		end
+		ChestAdvisor._evidenceMemo[jk] = result or false
+	end
+	return result
+end
+
 local function tooltipVerdictFor(tip, data)
 	local row = tooltipRowFor(tip, data)
 	if row == nil then return nil end
-	local order, profile
-	do
-		local spec = buildSpec()
-		order = spec and spec.order or nil
-		-- The row's resolved profile rides along so the arithmetic line
-		-- can speak the verdict's own NET on a list that folds Spell
-		-- Power into Healing (Verdict.statDeltas' net line, Dec 5,
-		-- 2026). A spec that resolves no profile leaves it nil, and
-		-- the line keeps its pre-fix bytes.
-		if spec and Verdict and type(Verdict.profileFor) == "function" then
-			local ok, resolved = pcall(Verdict.profileFor, spec)
-			if ok then profile = resolved end
-		end
+	if TOOLTIP_UI.detail() == "upgrades" and not TOOLTIP_UI.worthALine(row) then return nil end
+	local spec = buildSpec()
+	local order = spec and spec.order or nil
+	local profile
+	-- The row's resolved profile rides along so the arithmetic line
+	-- can speak the verdict's own NET on a list that folds Spell
+	-- Power into Healing (Verdict.statDeltas' net line, Dec 5,
+	-- 2026). A spec that resolves no profile leaves it nil, and
+	-- the line keeps its pre-fix bytes.
+	if spec and Verdict and type(Verdict.profileFor) == "function" then
+		local ok, resolved = pcall(Verdict.profileFor, spec)
+		if ok then profile = resolved end
 	end
-	return verdictLines(row, order, profile)
+	local ev = ChestAdvisor._tooltipEvidenceFor(row, spec)
+	return verdictLines(row, order, profile, ev)
 end
 
 -- ---------------------------------------------------------------------------
@@ -8092,20 +8226,24 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 			-- computed OUTSIDE the closure and is passed both to the comparator
 			-- and into the cache key, so a memo hit can never answer a different
 			-- off-hand context with this one's verdict.
+			local jk = ChestAdvisor._judgeKey("questweapon", link, wornLink, loc, spec, candLines, wornLinesR, canUseV, wctx)
 			v, reason, arbDet = ChestAdvisor._memoVerdict(
-				ChestAdvisor._judgeKey("questweapon", link, wornLink, loc, spec, candLines, wornLinesR, canUseV, wctx),
+				jk,
 				function()
 					return Verdict.compareWeapon(candLines, wornLinesR, wornSlotFilled,
 						spec, canUseV, api, wctx, (ChestAdvisor._totals()))
 				end)
+			if type(ChestAdvisor._rowJudgeKey) == "table" then ChestAdvisor._rowJudgeKey[row] = jk end
 		else
+			local jk = ChestAdvisor._judgeKey("questweapondps", link, wornLink, loc, spec, candLines, wornLinesR, canUseV)
 			v, reason = ChestAdvisor._memoVerdict(
-				ChestAdvisor._judgeKey("questweapondps", link, wornLink, loc, spec, candLines, wornLinesR, canUseV),
+				jk,
 				function()
 					return Verdict.compareDPS(Verdict.weaponNumbers(candLines),
 							wornLink and Verdict.weaponNumbers(wornLinesR) or nil, wornSlotFilled,
 							spec)
 				end)
+			if type(ChestAdvisor._rowJudgeKey) == "table" then ChestAdvisor._rowJudgeKey[row] = jk end
 		end
 		if type(reason) == "string" and w0Notes ~= nil
 			and not (type(arbDet) == "table" and arbDet.shieldGiveUp ~= nil) then
@@ -8169,8 +8307,9 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 		local function judgeMember(mlink)
 			local mlines = itemLines(mlink)
 			local mapi = apiBySideOf(id, itemIDOf(mlink))
+			local mjk = ChestAdvisor._judgeKey("quest", link, mlink, loc, spec, lines, mlines, canUseV)
 			local mv, mr, mdet = ChestAdvisor._memoVerdict(
-				ChestAdvisor._judgeKey("quest", link, mlink, loc, spec, lines, mlines, canUseV),
+				mjk,
 				function()
 					return Verdict.evaluate(
 						{ canUse = canUseV, line = lines },
@@ -8181,18 +8320,21 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 						(ChestAdvisor._totals())
 					)
 				end)
-			return mv, mr, mdet, mlines, mapi
+			return mv, mr, mdet, mlines, mapi, mjk
 		end
-		local av, ar, adet, alines, aapi = judgeMember(pairFold.link1)
-		local bv, br, bdet, blines, bapi = judgeMember(pairFold.link2)
+		local av, ar, adet, alines, aapi, ajk = judgeMember(pairFold.link1)
+		local bv, br, bdet, blines, bapi, bjk = judgeMember(pairFold.link2)
 		local win, lose = pairFoldJudgements(
-			{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1 },
-			{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2 },
+			{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1, jk = ajk },
+			{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2, jk = bjk },
 			lines, spec)
 		wornLink, wornLines = win.link, win.lines
 		row.wornLink, row.chestWornLines = wornLink, wornLines
 		row.pairAlt = pairAltRecord(lose)
 		row.api = (win.link == pairFold.link1) and aapi or bapi
+		if win.jk ~= nil and type(ChestAdvisor._rowJudgeKey) == "table" then
+			ChestAdvisor._rowJudgeKey[row] = win.jk
+		end
 		return done(win.v, win.r, win.det)
 	end
 	local api = apiBySideOf(id, wornLink and itemIDOf(wornLink) or nil)
@@ -8200,8 +8342,9 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 	-- The row's own slot word (card t_d88b7f28, item 3): the empty-slot reason
 	-- names the slot it fills instead of saying "chest" for every row. Taken from
 	-- the addon's ONE slot vocabulary (slotWord → SLOT_WORD), not a second one.
+	local jk = ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV)
 	local v, reason, weighted = ChestAdvisor._memoVerdict(
-		ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV),
+		jk,
 		function()
 			return Verdict.evaluate(
 				{ canUse = canUseV, line = lines },
@@ -8212,6 +8355,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 				(ChestAdvisor._totals())
 			)
 		end)
+	if type(ChestAdvisor._rowJudgeKey) == "table" then ChestAdvisor._rowJudgeKey[row] = jk end
 	return done(v, reason, weighted)
 end
 
@@ -11498,7 +11642,7 @@ ChestAdvisor._releaseHeldToasts = releaseHeldToasts
 -- the addon reaches it through this name). The renderer itself is called only
 -- through the client's own tooltip hook.
 ChestAdvisor.tooltipUI = TOOLTIP_UI
-ChestAdvisor.tooltipLines = function(row) return verdictLines(row, nil) end
+ChestAdvisor.tooltipLines = function(row, ev) return verdictLines(row, nil, nil, ev) end
 
 -- Test + slash diag access to the toast state (read-only snapshot).
 ChestAdvisor.toastState = function()
@@ -11913,6 +12057,7 @@ ChestAdvisor.scan = function()
 					-- branch sets pairAlt the same way when a one-hander is
 					-- also judged against the off-hand weapon.
 					local pairFold, pairAlt
+					local rowJK = nil
 					local pair = PAIR_SLOTS[loc]
 					if pair then
 						-- Tier A (AC-C): an EMPTY pair member is a legitimate free
@@ -12210,16 +12355,18 @@ ChestAdvisor.scan = function()
 									-- computed OUTSIDE the closure and is passed both to the comparator
 									-- and into the cache key, so a memo hit can never answer a different
 									-- off-hand context with this one's verdict.
+									rowJK = ChestAdvisor._judgeKey("weapon", link, wornLink, invSlot, spec, wlines, wornLines, canUseV, wctx)
 									v, reason, arbDet = ChestAdvisor._memoVerdict(
-										ChestAdvisor._judgeKey("weapon", link, wornLink, invSlot, spec, wlines, wornLines, canUseV, wctx),
+										rowJK,
 										function()
 											return Verdict.compareWeapon(wlines,
 												wornLines, wornSlotFilled, spec, canUseV, api, wctx,
 												(ChestAdvisor._totals()))
 										end)
 								else
+									rowJK = ChestAdvisor._judgeKey("weapondps", link, wornLink, invSlot, spec, wlines, wornLines, canUseV)
 									v, reason = ChestAdvisor._memoVerdict(
-										ChestAdvisor._judgeKey("weapondps", link, wornLink, invSlot, spec, wlines, wornLines, canUseV),
+										rowJK,
 										function()
 											return Verdict.compareDPS(
 												Verdict.weaponNumbers(wlines),
@@ -12262,17 +12409,19 @@ ChestAdvisor.scan = function()
 										local ohLines = cachedLines(ohLink)
 										local ohApi = apiBySideOf(id, itemIDOf(ohLink))
 										local ohCtx = { offHand = true }
+										local ohJK = ChestAdvisor._judgeKey("weapon", link, ohLink, 17, spec, wlines, ohLines, canUseV, ohCtx)
 										local ov, oreason, oarb = ChestAdvisor._memoVerdict(
-											ChestAdvisor._judgeKey("weapon", link, ohLink, 17, spec, wlines, ohLines, canUseV, ohCtx),
+											ohJK,
 											function()
 												return Verdict.compareWeapon(wlines,
 													ohLines, true, spec, canUseV, ohApi, ohCtx,
 													(ChestAdvisor._totals()))
 											end)
 										local win, lose = pairFoldJudgements(
-											{ v = v, r = reason, det = arbDet, link = wornLink, lines = wornLines, slot = invSlot },
-											{ v = ov, r = oreason, det = oarb, link = ohLink, lines = ohLines, slot = 17 },
+											{ v = v, r = reason, det = arbDet, link = wornLink, lines = wornLines, slot = invSlot, jk = rowJK },
+											{ v = ov, r = oreason, det = oarb, link = ohLink, lines = ohLines, slot = 17, jk = ohJK },
 											wlines, spec)
+										rowJK = win.jk
 										if win.link ~= wornLink then
 											v, reason, arbDet = win.v, win.r, win.det
 											wornLink, wornLines = win.link, win.lines
@@ -12314,8 +12463,9 @@ ChestAdvisor.scan = function()
 							-- the Full tooltip detail can show both.
 							local function judgeMember(mlink)
 								local mlines = cachedLines(mlink)
+								local mjk = ChestAdvisor._judgeKey("armour", link, mlink, invSlot, spec, lines, mlines, canUseV)
 								local mv, mr, mdet = ChestAdvisor._memoVerdict(
-									ChestAdvisor._judgeKey("armour", link, mlink, invSlot, spec, lines, mlines, canUseV),
+									mjk,
 									function()
 										return Verdict.evaluate(
 											{ canUse = canUseV, line = lines },
@@ -12326,20 +12476,22 @@ ChestAdvisor.scan = function()
 											(ChestAdvisor._totals())
 										)
 									end)
-								return mv, mr, mdet, mlines
+								return mv, mr, mdet, mlines, mjk
 							end
-							local av, ar, adet, alines = judgeMember(pairFold.link1)
-							local bv, br, bdet, blines = judgeMember(pairFold.link2)
+							local av, ar, adet, alines, ajk = judgeMember(pairFold.link1)
+							local bv, br, bdet, blines, bjk = judgeMember(pairFold.link2)
 							local win, lose = pairFoldJudgements(
-								{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1 },
-								{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2 },
+								{ v = av, r = ar, det = adet, link = pairFold.link1, lines = alines, slot = pairFold.slot1, jk = ajk },
+								{ v = bv, r = br, det = bdet, link = pairFold.link2, lines = blines, slot = pairFold.slot2, jk = bjk },
 								lines, spec)
 							v2, r2, w2 = win.v, win.r, win.det
 							wornLink, wornLines = win.link, win.lines
+							rowJK = win.jk
 							pairAlt = pairAltRecord(lose)
 						else
+							rowJK = ChestAdvisor._judgeKey("armour", link, wornLink, invSlot, spec, lines, wornLines, canUseV)
 							v2, r2, w2 = ChestAdvisor._memoVerdict(
-								ChestAdvisor._judgeKey("armour", link, wornLink, invSlot, spec, lines, wornLines, canUseV),
+								rowJK,
 								function()
 									return Verdict.evaluate(
 										{ canUse = canUseV, line = lines },
@@ -12567,6 +12719,9 @@ ChestAdvisor.scan = function()
 								end)(),
 							}
 						local diagRow = verdicts[link]
+						if rowJK ~= nil and type(ChestAdvisor._rowJudgeKey) == "table" then
+							ChestAdvisor._rowJudgeKey[diagRow] = rowJK
+						end
 						-- Card t_ee6dec52: the ROW IS THE ANSWER every surface
 						-- reads. It is stamped with the epoch it was judged in
 						-- and filed in the one judgement store; the arrow, the
