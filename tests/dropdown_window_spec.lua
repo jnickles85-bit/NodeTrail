@@ -348,6 +348,234 @@ do
   end
 end
 
+-- K6 (Decision 4 / A2): next-tick C_Timer.After(0) re-arm after Escape,
+-- synchronous OnHide guard during Escape dispatch, closeMenu() drain OOC,
+-- and graceful C_Timer absence/throw fallback.
+do
+  local watched = nil
+  local timers = {}
+  local origTimer = rawget(_G, "C_Timer")
+  local origICL = rawget(_G, "InCombatLockdown")
+  local inCombat = false
+
+  local isoPkg = {
+    InCombat = function() return inCombat end,
+    WatchEvents = function(spec) watched = spec end,
+  }
+  _G.InCombatLockdown = function() return inCombat end
+  _G.C_Timer = {
+    After = function(delay, fn)
+      timers[#timers + 1] = { delay = delay, fn = fn }
+    end,
+  }
+
+  local function flushTimers()
+    local batch = timers
+    timers = {}
+    for _, t in ipairs(batch) do
+      t.fn()
+    end
+  end
+
+  local chunk, err = loadfile(root .. "/MightiePack/Theme.lua")
+  check(chunk ~= nil and err == nil, "K6 premise: Theme.lua loads cleanly")
+  if chunk then
+    local okLoad = pcall(chunk, "MightiePack", isoPkg)
+    check(okLoad, "K6 premise: Theme.lua executes in isolated pkg")
+    local isoT = isoPkg.Theme
+
+    local function makeIsoDD(label)
+      return isoT.Dropdown(win, {
+        getLabel = function() return label end,
+        getOptions = function() return { { value = 1, label = label } } end,
+      })
+    end
+
+    -- K6a: Escape OOC -> synchronous OnHide stays false -> next-tick
+    -- C_Timer.After(0) runs OOC -> enter combat -> open menu in combat ->
+    -- propagate is ALREADY true (zero protected calls in combat).
+    inCombat = false
+    timers = {}
+    local ddA = makeIsoDD("Alpha")
+    check(type(ddA) == "table" and type(ddA.menu) == "table", "K6a premise: menu built")
+    if type(ddA) == "table" and type(ddA.menu) == "table" then
+      local m, face = ddA.menu, ddA.button
+      face:SetSize(220, 24)
+      face:ClearAllPoints()
+      face:SetPoint("TOPLEFT", win, "TOPLEFT", 20, -8)
+
+      local origOnHide = m:GetScript("OnHide")
+      local sawOnHide = false
+      local onHidePropagate = nil
+      local onHideCalls = nil
+      m:SetScript("OnHide", function(self, ...)
+        if type(origOnHide) == "function" then origOnHide(self, ...) end
+        sawOnHide = true
+        onHidePropagate = self.propagate
+        onHideCalls = self.propagateCalls
+      end)
+
+      C.FireScript(face, "OnClick")
+      check(m:IsShown() == true, "K6a premise: menu opened OOC")
+      local callsBeforeEsc = m.propagateCalls or 0
+      C.FireScript(m, "OnKeyDown", "ESCAPE")
+      check(not m:IsShown(), "K6a Escape closes the menu")
+      check(sawOnHide == true, "K6a premise: Escape triggered synchronous OnHide")
+      check(onHidePropagate == false and onHideCalls == callsBeforeEsc + 1,
+        "K6a synchronous OnHide during Escape does NOT re-arm propagation")
+      check(m.propagate == false and (m.propagateCalls or 0) == callsBeforeEsc + 1,
+        "K6a Escape leaves propagation false until next tick")
+      check(#timers == 1 and timers[1].delay == 0,
+        "K6a Escape schedules a single 0-second C_Timer.After re-arm")
+
+      flushTimers()
+      check(m.propagate == true and (m.propagateCalls or 0) == callsBeforeEsc + 2,
+        "K6a next-tick timer re-arms propagation OOC")
+
+      inCombat = true
+      local callsBeforeCombatOpen = m.propagateCalls or 0
+      C.FireScript(face, "OnClick")
+      check(m:IsShown() == true, "K6a menu opens in combat")
+      check(m.propagate == true and (m.propagateCalls or 0) == callsBeforeCombatOpen,
+        "K6a menu opened in combat already propagates with zero protected calls")
+      C.FireScript(m, "OnKeyDown", "A")
+      check(m.propagate == true and m:IsShown() == true
+        and (m.propagateCalls or 0) == callsBeforeCombatOpen,
+        "K6a ordinary key in combat propagates with zero protected calls")
+      m:Hide()
+    end
+
+    -- K6b: Escape OOC -> enter combat BEFORE 0-second tick fires -> tick runs
+    -- in combat (zero protected calls) -> open menu in combat (zero protected
+    -- calls) -> hide menu -> PLAYER_REGEN_ENABLED restores propagate == true.
+    inCombat = false
+    timers = {}
+    local ddB = makeIsoDD("Bravo")
+    check(type(ddB) == "table" and type(ddB.menu) == "table", "K6b premise: menu built")
+    if type(ddB) == "table" and type(ddB.menu) == "table" then
+      local m, face = ddB.menu, ddB.button
+      face:SetSize(220, 24)
+      face:ClearAllPoints()
+      face:SetPoint("TOPLEFT", win, "TOPLEFT", 20, -8)
+
+      C.FireScript(face, "OnClick")
+      local callsBeforeEsc = m.propagateCalls or 0
+      C.FireScript(m, "OnKeyDown", "ESCAPE")
+      check(m.propagate == false and (m.propagateCalls or 0) == callsBeforeEsc + 1,
+        "K6b premise: Escape turned propagation off and queued tick")
+      check(#timers == 1 and timers[1].delay == 0, "K6b premise: 0s tick queued")
+
+      inCombat = true
+      local callsAtCombatEntry = m.propagateCalls or 0
+      flushTimers()
+      check(m.propagate == false and (m.propagateCalls or 0) == callsAtCombatEntry,
+        "K6b tick firing in combat makes zero protected calls")
+
+      C.FireScript(face, "OnClick")
+      check(m:IsShown() == true and (m.propagateCalls or 0) == callsAtCombatEntry,
+        "K6b opening menu in combat makes zero protected calls")
+
+      m:Hide()
+      check(not m:IsShown() and (m.propagateCalls or 0) == callsAtCombatEntry,
+        "K6b hiding menu in combat makes zero protected calls")
+
+      inCombat = false
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check(m.propagate == true and (m.propagateCalls or 0) == callsAtCombatEntry + 1,
+        "K6b PLAYER_REGEN_ENABLED restores propagation after combat ends")
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check((m.propagateCalls or 0) == callsAtCombatEntry + 1,
+        "K6b pending entry is cleared after PLAYER_REGEN_ENABLED")
+    end
+
+    -- K6c: bonus edge case — combat ends while menu is open
+    -- (PLAYER_REGEN_ENABLED skips while shown) -> user closes OOC
+    -- (closeMenu()) -> pendingRearmMenus drains immediately to true.
+    inCombat = true
+    timers = {}
+    local ddC = makeIsoDD("Charlie")
+    check(type(ddC) == "table" and type(ddC.menu) == "table", "K6c premise: menu built")
+    if type(ddC) == "table" and type(ddC.menu) == "table" then
+      local m, face = ddC.menu, ddC.button
+      face:SetSize(220, 24)
+      face:ClearAllPoints()
+      face:SetPoint("TOPLEFT", win, "TOPLEFT", 20, -8)
+      check((m.propagateCalls or 0) == 0,
+        "K6c premise: menu created in combat is pending with 0 calls")
+
+      C.FireScript(face, "OnClick")
+      check(m:IsShown() == true and (m.propagateCalls or 0) == 0,
+        "K6c premise: menu opened in combat with 0 calls")
+
+      inCombat = false
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check((m.propagateCalls or 0) == 0,
+        "K6c PLAYER_REGEN_ENABLED skips while menu is still shown")
+
+      ddC:Close()
+      check(not m:IsShown(), "K6c closeMenu() hid the menu")
+      check(m.propagate == true and (m.propagateCalls or 0) == 1,
+        "K6c closeMenu() OOC drains pendingRearmMenus immediately to true")
+
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check((m.propagateCalls or 0) == 1,
+        "K6c pending entry was cleared by closeMenu() (no duplicate call)")
+    end
+
+    -- K6d: fallback — C_Timer absent and C_Timer.After throwing both fail
+    -- gracefully and leave pendingRearmMenus[menu] armed for
+    -- PLAYER_REGEN_ENABLED or the next openMenu().
+    inCombat = false
+    timers = {}
+    _G.C_Timer = nil
+    local ddD1 = makeIsoDD("Delta")
+    check(type(ddD1) == "table" and type(ddD1.menu) == "table", "K6d1 premise: menu built")
+    if type(ddD1) == "table" and type(ddD1.menu) == "table" then
+      local m, face = ddD1.menu, ddD1.button
+      face:SetSize(220, 24)
+      face:ClearAllPoints()
+      face:SetPoint("TOPLEFT", win, "TOPLEFT", 20, -8)
+      C.FireScript(face, "OnClick")
+      local callsBeforeEsc = m.propagateCalls or 0
+      local okEsc = pcall(C.FireScript, m, "OnKeyDown", "ESCAPE")
+      check(okEsc, "K6d1 Escape does not error when C_Timer is absent")
+      check(not m:IsShown() and m.propagate == false
+        and (m.propagateCalls or 0) == callsBeforeEsc + 1,
+        "K6d1 absent C_Timer leaves propagation false (no sync re-arm)")
+      watched.onEvent(nil, "PLAYER_REGEN_ENABLED")
+      check(m.propagate == true and (m.propagateCalls or 0) == callsBeforeEsc + 2,
+        "K6d1 PLAYER_REGEN_ENABLED re-arms pending menu when C_Timer is absent")
+    end
+
+    _G.C_Timer = {
+      After = function() error("timer unavailable") end,
+    }
+    local ddD2 = makeIsoDD("Echo")
+    check(type(ddD2) == "table" and type(ddD2.menu) == "table", "K6d2 premise: menu built")
+    if type(ddD2) == "table" and type(ddD2.menu) == "table" then
+      local m, face = ddD2.menu, ddD2.button
+      face:SetSize(220, 24)
+      face:ClearAllPoints()
+      face:SetPoint("TOPLEFT", win, "TOPLEFT", 20, -8)
+      C.FireScript(face, "OnClick")
+      local callsBeforeEsc = m.propagateCalls or 0
+      local okEsc = pcall(C.FireScript, m, "OnKeyDown", "ESCAPE")
+      check(okEsc, "K6d2 Escape does not error when C_Timer.After throws")
+      check(not m:IsShown() and m.propagate == false
+        and (m.propagateCalls or 0) == callsBeforeEsc + 1,
+        "K6d2 throwing C_Timer.After leaves propagation false (no sync re-arm)")
+      C.FireScript(face, "OnClick")
+      check(m:IsShown() == true and m.propagate == true
+        and (m.propagateCalls or 0) == callsBeforeEsc + 2,
+        "K6d2 next openMenu() re-arms pending menu after C_Timer.After throws")
+      m:Hide()
+    end
+  end
+
+  _G.C_Timer = origTimer
+  _G.InCombatLockdown = origICL
+end
+
 -- ── V: the vendored Settings page's own lists ────────────────────────
 W.Open("touchstone")
 SF.SelectTab("options")

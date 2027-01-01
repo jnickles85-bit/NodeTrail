@@ -1884,6 +1884,17 @@ if type(pkg.WatchEvents) == "function" then
   })
 end
 
+local function scheduleRearm(m)
+  if type(m) ~= "table" then return end
+  local timer = rawget(_G, "C_Timer")
+  if type(timer) ~= "table" or type(timer.After) ~= "function" then return end
+  pcall(timer.After, 0, function()
+    if pendingRearmMenus[m] and not isMenuShown(m) then
+      setMenuPropagate(m, true)
+    end
+  end)
+end
+
 function T.Dropdown(parent, opts)
   opts = opts or {}
   local menu
@@ -1914,12 +1925,25 @@ function T.Dropdown(parent, opts)
       pcall(face.SetFaceActive, face, flag)
     end
   end
-  local function closeMenu()
+  local closingFromEscape = false
+  local function closeMenu(fromEscape)
+    local fromEsc = fromEscape == true or closingFromEscape
     isOpen = false
-    if type(menu) == "table" then call(menu, "Hide") end
+    if fromEsc then
+      local prev = closingFromEscape
+      closingFromEscape = true
+      if type(menu) == "table" then call(menu, "Hide") end
+      closingFromEscape = prev
+    else
+      if type(menu) == "table" then call(menu, "Hide") end
+    end
     if type(catcher) == "table" then call(catcher, "Hide") end
     if openDropdown == handle then openDropdown = nil end
     setFaceActive(false)
+    if not fromEsc and type(menu) == "table" and pendingRearmMenus[menu]
+      and not isMenuShown(menu) then
+      setMenuPropagate(menu, true)
+    end
   end
   -- The outside-click catcher: ONE pooled full-screen transparent button under
   -- the menu (same FULLSCREEN_DIALOG strata, one level below it) whose only job
@@ -2229,7 +2253,8 @@ function T.Dropdown(parent, opts)
         pcall(menu.SetScript, menu, "OnKeyDown", function(_, key)
           if key == "ESCAPE" then
             setPropagate(false)
-            closeMenu()
+            closeMenu(true)
+            scheduleRearm(menu)
           end
         end)
       end
