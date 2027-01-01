@@ -49,7 +49,9 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 # Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
 # notifications on UPGRADE only, [Protection] display name.
 # Proof Inspector Stage 1: preserve rawSlot and per-row Why? re-inspection button
-
+#
+# Batch 4 PR 2 (B4-19): screen link and GetItemInfo name for secrets in
+# itemName(link) so secret values never reach match or tostring.
 @@ -19,8 +19,56 @@
  local SF = StatForge
  local C = SF.Colors
@@ -109,7 +111,26 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
  
  -- The wall-clock stamp the log entry carries (`at`). The advisor's formatter
  -- is the one the chat print uses. This fallback is the same rule for a host
-@@ -70,35 +118,95 @@
+@@ -57,10 +105,17 @@
+ end
+ 
+ local function itemName(link)
++  local function isSec(v)
++    local fn = rawget(_G, "issecretvalue")
++    if type(fn) ~= "function" then return false end
++    local ok, r = pcall(fn, v)
++    return ok and r == true
++  end
++  if isSec(link) then return "item" end
+   local name = nil
+   if C_Item and type(C_Item.GetItemInfo) == "function" and type(link) == "string" then
+     local ok, n = pcall(C_Item.GetItemInfo, link)
+-    if ok and type(n) == "string" and n ~= "" then name = n end
++    if ok and not isSec(n) and type(n) == "string" and n ~= "" then name = n end
+   end
+   if name == nil and type(link) == "string" then
+     local bracket = link:match("%[(.-)%]")
+@@ -70,34 +125,94 @@
  end
  
  -- Which verdict colour: a recorded disagreement is a named negative, so it is
@@ -123,14 +144,16 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 -  if verdict == "NOT_UPGRADE" then return C.danger end
 -  if verdict == "TRADE_OFF" then return C.warning end
 -  return C.textMuted
-+  if verdict == "UPGRADE" then return ledgerColor("ledgerUpgrade", C.success) end
-+  return ledgerColor("ledgerNoUpgrade", C.textMuted)
- end
- 
+-end
+-
 --- The player-facing word for a stored verdict token. The mapping lives on the
 --- advisor (ChestAdvisor.tooltipUI.word) so this tab does not keep a second
 --- table. A missing mapper, or a nil return, falls back to the stored token.
 -local function playerWord(token)
++  if verdict == "UPGRADE" then return ledgerColor("ledgerUpgrade", C.success) end
++  return ledgerColor("ledgerNoUpgrade", C.textMuted)
++end
++
 +-- The player-facing word for a STORED log entry (card t_baea7949). The mapping
 +-- lives on the advisor so this tab does not keep a second table: `entryWord`
 +-- asks the ONE arbitration-aware helper the tooltip and the window read, from
@@ -143,6 +166,8 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 -  if type(ui) == "table" and type(ui.word) == "function" then
 -    local word = ui.word(token)
 -    if word ~= nil then return word end
+-  end
+-  return token
 +  if type(ui) == "table" then
 +    if type(ui.entryWord) == "function" then
 +      local word = ui.entryWord(entry)
@@ -154,8 +179,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +      local word = ui.word(entry.verdict)
 +      if word ~= nil then return word end
 +    end
-   end
--  return token
++  end
 +  return entry.verdict
 +end
 +
@@ -189,7 +213,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
    host   = nil,
    layout = nil,
  }
- 
++
 +-- The list's width is DERIVED (Concept A Phase 3), as in the Upgrades tab:
 +-- the host's width minus the body's pads, read when layout runs; the
 +-- pre-rail measure survives only as the fallback.
@@ -215,11 +239,10 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +  if w < 120 then w = 120 end
 +  return w
 +end
-+
+ 
  -- Read the log into render rows, oldest-first (the stored order), capped read.
  local function readRows()
-   local log = nil
-@@ -114,10 +222,15 @@
+@@ -114,10 +229,15 @@
          stamp   = formatStamp(e.at, e),
          slot    = (type(e.slotName) == "string") and e.slotName
                      or ("slot " .. tostring(e.slot)),
@@ -236,26 +259,14 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
        }
      end
    end
-@@ -144,83 +257,406 @@
+@@ -144,83 +264,406 @@
  end
  
  function SF.LogTabState()
 -  return { total = #state.rows, offset = state.offset }
 +  return { total = #state.rows, offset = state.offset, shown = state.shown or 0 }
- end
- 
--local function buildRow(parent, index)
--  local row = CreateFrame("Frame", "TouchstoneLogRow" .. index, parent)
--  row:SetHeight(ROW_H)
--  row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -((index - 1) * ROW_H))
--  row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -((index - 1) * ROW_H))
--
--  local stamp = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
--  stamp:SetPoint("LEFT", 6, 0)
--  stamp:SetWidth(84)
--  stamp:SetJustifyH("LEFT")
--  stamp:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
--  row.stamp = stamp
++end
++
 +-- ---------------------------------------------------------------------------
 +-- THE CARD ROW (Concept A Phase 2, Nov 30) — the same card Upgrades draws, so
 +-- the two lists read as one drawing:
@@ -345,17 +356,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +    row.cardArtBorder:SetBackdropBorderColor(lr, lg, lb, la)
 +  end
 +end
- 
--  local slot = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
--  slot:SetPoint("LEFT", stamp, "RIGHT", 8, 0)
--  slot:SetWidth(76)
--  slot:SetJustifyH("LEFT")
--  slot:SetTextColor(C.textDim[1], C.textDim[2], C.textDim[3])
--  row.slot = slot
--
--  local name = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
--  name:SetPoint("LEFT", slot, "RIGHT", 6, 0)
--  name:SetWidth(190)
++
 +-- Shift-click a row: put the item's link in the chat edit box, the way every
 +-- other item list in the game does (UI/UX audit §4.1: links were displayed
 +-- everywhere and insertable nowhere — the player had to find the physical
@@ -380,9 +381,19 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +    if ok then return true end
 +  end
 +  return false
-+end
-+
-+local function buildRow(parent, index)
+ end
+ 
+ local function buildRow(parent, index)
+-  local row = CreateFrame("Frame", "TouchstoneLogRow" .. index, parent)
+-  row:SetHeight(ROW_H)
+-  row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -((index - 1) * ROW_H))
+-  row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -((index - 1) * ROW_H))
+-
+-  local stamp = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+-  stamp:SetPoint("LEFT", 6, 0)
+-  stamp:SetWidth(84)
+-  stamp:SetJustifyH("LEFT")
+-  stamp:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
 +  -- A Button, as Upgrades' rows are: a plain Frame takes no click on this
 +  -- client, and the row needs one now (shift-click links the item, below).
 +  local row = CreateFrame("Button", "TouchstoneLogRow" .. index, parent)
@@ -444,30 +455,20 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +  ledgerFont(name, NAME_SIZE)
 +  name:SetPoint("TOPLEFT", pill, "BOTTOMLEFT", 0, -PILL_GAP)
 +  name:SetWidth(textWidth)
-   name:SetJustifyH("LEFT")
++  name:SetJustifyH("LEFT")
 +  local nr, ng, nb, na = ledgerColor("ledgerText", C.text)
 +  name:SetTextColor(nr, ng, nb, na)
-   row.itemName = name
- 
--  local verdict = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
--  verdict:SetPoint("LEFT", name, "RIGHT", 8, 0)
--  verdict:SetWidth(96)
--  verdict:SetJustifyH("LEFT")
--  row.verdict = verdict
--
--  local reason = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
--  reason:SetPoint("LEFT", verdict, "RIGHT", 6, 0)
--  reason:SetWidth(360)
++  row.itemName = name
++
 +  local reason = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 +  ledgerFont(reason, REASON_SIZE)
 +  reason:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -NAME_GAP)
 +  reason:SetWidth(textWidth)
-   reason:SetJustifyH("LEFT")
--  reason:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
++  reason:SetJustifyH("LEFT")
 +  local rr, rg, rb, ra = ledgerColor("ledgerMuted", C.textMuted)
 +  reason:SetTextColor(rr, rg, rb, ra)
-   row.reason = reason
- 
++  row.reason = reason
++
 +  local change = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 +  ledgerFont(change, REASON_SIZE)
 +  change:SetPoint("TOPRIGHT", card, "TOPRIGHT", -CARD_PAD, -PAD_TOP)
@@ -484,8 +485,33 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +  stamp:SetJustifyH("RIGHT")
 +  local sr, sg, sb, sa = ledgerColor("ledgerDim", C.textDim)
 +  stamp:SetTextColor(sr, sg, sb, sa)
-+  row.stamp = stamp
-+
+   row.stamp = stamp
+ 
+-  local slot = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+-  slot:SetPoint("LEFT", stamp, "RIGHT", 8, 0)
+-  slot:SetWidth(76)
+-  slot:SetJustifyH("LEFT")
+-  slot:SetTextColor(C.textDim[1], C.textDim[2], C.textDim[3])
+-  row.slot = slot
+-
+-  local name = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+-  name:SetPoint("LEFT", slot, "RIGHT", 6, 0)
+-  name:SetWidth(190)
+-  name:SetJustifyH("LEFT")
+-  row.itemName = name
+-
+-  local verdict = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+-  verdict:SetPoint("LEFT", name, "RIGHT", 8, 0)
+-  verdict:SetWidth(96)
+-  verdict:SetJustifyH("LEFT")
+-  row.verdict = verdict
+-
+-  local reason = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+-  reason:SetPoint("LEFT", verdict, "RIGHT", 6, 0)
+-  reason:SetWidth(360)
+-  reason:SetJustifyH("LEFT")
+-  reason:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
+-  row.reason = reason
 +  local whyBtn = CreateFrame("Button", nil, card, "BackdropTemplate")
 +  whyBtn:SetSize(WHY_W, WHY_H)
 +  whyBtn:SetPoint("TOPRIGHT", stamp, "BOTTOMRIGHT", 0, -WHY_GAP)
@@ -577,10 +603,10 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +    end
 +  end
 +  paintCard(row, false)
-+
-   return row
- end
  
+   return row
++end
++
 +-- One row's height: the TALLEST column, measured (wrapped lines included), plus
 +-- the card's padding and the inter-card gap. CARD_MIN is a floor, not a pitch:
 +-- a three-line reason grows the card and the next entry starts below it
@@ -597,8 +623,8 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
 +  local h = PAD_TOP + inner + PAD_BOTTOM + CARD_GAP
 +  if h < CARD_MIN then h = CARD_MIN end
 +  return h
-+end
-+
+ end
+ 
  local function build(host)
    local title = SF.UI_CreateLabel(host, "", "GameFontNormalLarge")
 -  title:SetPoint("TOPLEFT", 18, -14)
@@ -686,7 +712,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
      if state.layout then state.layout() end
    end
    viewport:SetScript("OnMouseWheel", function(_, delta) scrollBy(-(delta or 0)) end)
-@@ -247,28 +683,100 @@
+@@ -247,28 +690,100 @@
      end
    end
  
@@ -798,7 +824,7 @@ Concept A Phase 4 (LogTab): the section title takes the heading serif (SF.ApplyH
    end
    state.layout()
  end
-@@ -279,19 +787,22 @@
+@@ -279,19 +794,22 @@
    repopulate(host)
  
    local total = #state.rows

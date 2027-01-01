@@ -36,8 +36,12 @@ local function describe(v)
   -- for exotic types: a secret need not be a number, and a table-shaped secret
   -- reported as "ok(<table>)" would read as a healthy value. Only its TYPE is
   -- safe to report.
-  if issecretvalue and issecretvalue(v) then
-    return "SECRET(" .. t .. ")"
+  local isSec = rawget(_G, "issecretvalue")
+  if type(isSec) == "function" then
+    local okS, sec = pcall(isSec, v)
+    if okS and sec == true then
+      return "SECRET(" .. t .. ")"
+    end
   end
   if t ~= "number" and t ~= "string" and t ~= "boolean" then
     return "ok(<" .. t .. ">)"
@@ -199,11 +203,22 @@ function SF.SaveDeepProbe()
     history = {}
     StatForgeDB.deepProbes = history
   end
+  local function safeUnitStr(fn, ...)
+    if type(fn) ~= "function" then return "?" end
+    local ok, v = pcall(fn, ...)
+    if not ok or v == nil then return "?" end
+    local isSec = rawget(_G, "issecretvalue")
+    if type(isSec) == "function" then
+      local okS, sec = pcall(isSec, v)
+      if okS and sec == true then return "SECRET" end
+    end
+    return tostring(v)
+  end
   local entry = {
     at = time(),
     atIso = date("%Y-%m-%dT%H:%M:%SZ"),
-    level = tostring(UnitLevel and UnitLevel("player") or "?"),
-    name = tostring(UnitName and UnitName("player") or "?"),
+    level = safeUnitStr(UnitLevel, "player"),
+    name = safeUnitStr(UnitName, "player"),
     lines = lines,
   }
   -- Newest first, bounded: an unbounded log would grow SavedVariables forever.
@@ -275,7 +290,13 @@ function SF.StatProbe(link)
   local name = nil
   if C_Item and type(C_Item.GetItemInfo) == "function" then
     local ok, n = pcall(C_Item.GetItemInfo, link)
-    if ok and type(n) == "string" and n ~= "" then
+    local isSec = false
+    local fn = rawget(_G, "issecretvalue")
+    if ok and type(fn) == "function" then
+      local okS, sec = pcall(fn, n)
+      if okS and sec == true then isSec = true end
+    end
+    if ok and not isSec and type(n) == "string" and n ~= "" then
       name = n
     end
   end

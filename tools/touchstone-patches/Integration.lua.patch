@@ -27,7 +27,10 @@
 # A tooltip that cannot name its owner keeps the old hide.
 # FOR UPSTREAM StatForge: the same ownership check belongs on the pin's
 # own compartment registration; nothing pack-specific rides on it.
-@@ -27,6 +27,41 @@
+#
+# Batch 4 PR 2 (B4-20): add duplicate-registration guards to
+# SF.RegisterBlizzardSettings() and SF.RegisterCompartment().
+@@ -27,27 +27,52 @@
    end
  end
  
@@ -69,7 +72,10 @@
  -- Returns true when a panel was registered, false when this client has
  -- neither API (or the call raised). Never errors.
  function SF.RegisterBlizzardSettings()
-@@ -36,18 +71,7 @@
++  if SF._settingsRegistered then return true end
+   if Settings and type(Settings.RegisterCanvasLayoutCategory) == "function"
+       and type(Settings.RegisterAddOnCategory) == "function" then
+     SF._settingsTried = "canvas"
      local ok = pcall(function()
        local panel = CreateFrame("Frame")
        panel.name = "Touchstone"
@@ -89,7 +95,7 @@
        local category = Settings.RegisterCanvasLayoutCategory(panel, "Touchstone")
        if category ~= nil then
          Settings.RegisterAddOnCategory(category)
-@@ -63,6 +87,7 @@
+@@ -63,6 +88,7 @@
      local ok = pcall(function()
        local panel = CreateFrame("Frame")
        panel.name = "Touchstone"
@@ -97,7 +103,15 @@
        InterfaceOptions_AddCategory(panel)
      end)
      if ok then
-@@ -98,10 +123,16 @@
+@@ -77,6 +103,7 @@
+ -- Returns true when an entry was added, false when the frame is absent.
+ -- Never errors.
+ function SF.RegisterCompartment()
++  if SF._compartmentRegistered == true then return true end
+   local frame = AddonCompartmentFrame
+   if type(frame) ~= "table" or type(frame.RegisterAddon) ~= "function" then
+     SF._compartmentRegistered = false
+@@ -98,10 +125,16 @@
          end
          if GameTooltip.Show then GameTooltip:Show() end
        end,
@@ -118,7 +132,7 @@
        end,
      })
    end)
-@@ -109,5 +140,51 @@
+@@ -109,5 +142,51 @@
    return SF._compartmentRegistered
  end
  

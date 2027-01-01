@@ -219,6 +219,14 @@ end
 -- the anchor in the ledger's text colour; the verdict is the only coloured word.
 -- (The rarity is still recorded on the row — `quality` — it is just not painted.)
 
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
 -- The item's name and rarity from the client's own read. Never fabricated: a
 -- miss falls back to the link's own bracket text, and only then to a literal.
 local function itemIdentity(link)
@@ -229,11 +237,11 @@ local function itemIdentity(link)
     -- call returns many values and only two of them are wanted here.
     local r = { pcall(C_Item.GetItemInfo, link) }
     if r[1] then
-      if type(r[2]) == "string" and r[2] ~= "" then name = r[2] end
-      if type(r[4]) == "number" then quality = r[4] end
+      if not safeIsSecret(r[2]) and type(r[2]) == "string" and r[2] ~= "" then name = r[2] end
+      if not safeIsSecret(r[4]) and type(r[4]) == "number" then quality = r[4] end
     end
   end
-  if name == nil and type(link) == "string" then
+  if name == nil and not safeIsSecret(link) and type(link) == "string" then
     local bracket = link:match("%[(.-)%]")
     if bracket and bracket ~= "" then name = bracket end
   end
@@ -447,14 +455,6 @@ local function equipBlockReason(r)
   return nil, nil
 end
 
-local function safeIsSecret(v)
-  if v == nil then return false end
-  local fn = rawget(_G, "issecretvalue")
-  if type(fn) ~= "function" then return false end
-  local ok, res = pcall(fn, v)
-  return ok and res == true
-end
-
 -- One equip, one click. True when the client calls were made; false when the
 -- click was refused. The attempt is recorded either way.
 local function equipRow(r)
@@ -481,9 +481,10 @@ local function equipRow(r)
   end
   -- T-12: refuse before picking up if the cursor already holds an item, so
   -- clicking Equip never swaps an arbitrary held item into the bag slot.
+  -- Batch 4 (B4-15): fail closed on pcall failure, secret, or non-false return.
   if type(CursorHasItem) == "function" then
     local okCur, has = pcall(CursorHasItem)
-    if okCur and has == true then
+    if not okCur or safeIsSecret(has) or has ~= false then
       SF.Print("Put down the item on your cursor before equipping.")
       rec.refused = "cursorbusy"
       rec.reason = "Cursor busy"
@@ -530,6 +531,18 @@ local function equipRow(r)
     rec.error = tostring(errBag)
     lastEquip = rec
     return false
+  end
+  -- Batch 4 (B4-15): verify the pickup actually placed an item on the cursor
+  -- (non-secret true) before calling slotFn, so a silent pickup refusal never
+  -- swaps an empty cursor or unintended item into the destination slot.
+  if type(CursorHasItem) == "function" then
+    local okCur, has = pcall(CursorHasItem)
+    if not okCur or safeIsSecret(has) or has ~= true then
+      rec.refused = "pickupfailed"
+      rec.reason = "Pickup did not place item on cursor"
+      lastEquip = rec
+      return false
+    end
   end
   local okSlot, errSlot = pcall(slotFn, r.equipSlot)
   if not okSlot then

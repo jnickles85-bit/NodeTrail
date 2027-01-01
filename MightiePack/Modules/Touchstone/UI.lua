@@ -1210,7 +1210,16 @@ local function createMainFrame()
   end
 
   -- ESC close
-  tinsert(UISpecialFrames, "StatForgeMainFrame")
+  do
+    local already = false
+    for i = 1, #UISpecialFrames do
+      if UISpecialFrames[i] == "StatForgeMainFrame" then
+        already = true
+        break
+      end
+    end
+    if not already then tinsert(UISpecialFrames, "StatForgeMainFrame") end
+  end
 
   -- Card t_75261b9a: this is where `f:EnableMouseWheel(true)` +
   -- OnMouseWheel used to live, rescaling the window on any scroll over it.

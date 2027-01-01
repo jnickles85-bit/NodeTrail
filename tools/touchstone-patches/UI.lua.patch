@@ -25,7 +25,9 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
 # notifications on UPGRADE only, [Protection] display name.
 # Re-cut (S4, card t_d7cf1998): the two-word vocabulary, the bracket line,
 # notifications on UPGRADE only, [Protection] display name.
-
+#
+# Batch 4 PR 2 (B4-20): guard UISpecialFrames insertion of
+# StatForgeMainFrame against duplicate entries.
 @@ -35,6 +35,13 @@
  -- surface (role / toast / tooltip / minimap / diagnostics).
  local TAB_ORDER = { "upgrades", "log", "options" }
@@ -780,7 +782,25 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
    contentFrame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 16)
    if hostedChrome then
      -- ONE FLAT PLANE. Hosted, the content frame paints no border and no fill:
-@@ -658,12 +1276,19 @@
+@@ -592,7 +1210,16 @@
+   end
+ 
+   -- ESC close
+-  tinsert(UISpecialFrames, "StatForgeMainFrame")
++  do
++    local already = false
++    for i = 1, #UISpecialFrames do
++      if UISpecialFrames[i] == "StatForgeMainFrame" then
++        already = true
++        break
++      end
++    end
++    if not already then tinsert(UISpecialFrames, "StatForgeMainFrame") end
++  end
+ 
+   -- Card t_75261b9a: this is where `f:EnableMouseWheel(true)` +
+   -- OnMouseWheel used to live, rescaling the window on any scroll over it.
+@@ -658,12 +1285,19 @@
    if type(chrome.close) == "table" then chrome.close:Hide() end
    if type(chrome.title) == "table" then chrome.title:Hide() end
    if type(chrome.subtitle) == "table" then chrome.subtitle:Hide() end
@@ -806,7 +826,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
    return true
  end
  
-@@ -676,6 +1301,34 @@
+@@ -676,6 +1310,34 @@
  --- subtitle / strip). Empty when the frame was created in hosted mode.
  function SF.Chrome()
    return chrome
@@ -841,7 +861,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  end
  
  --- The frame the inner tabs render into (a handle, not a measured height).
-@@ -749,7 +1402,41 @@
+@@ -749,7 +1411,41 @@
    local panel = CreateFrame("Frame", nil, cover, "BackdropTemplate")
    panel:SetSize(520, 360)
    panel:SetPoint("CENTER")
@@ -884,7 +904,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
    local h = SF.UI_CreateLabel(panel, SF.Accent("Welcome to Touchstone"), "GameFontNormalLarge")
    h:SetPoint("TOP", 0, -24)
-@@ -762,8 +1449,8 @@
+@@ -762,8 +1458,8 @@
    local function bodyText()
      return
        "Touchstone reads the gear you are holding and tells you, in the game, whether it beats what you wear.\n\n" ..
@@ -895,7 +915,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
        SF.Accent("3.") .. "  |cffffffff/ts|r opens this window; |cffffffff/ts help|r lists the commands."
    end
    body:SetText(bodyText())
-@@ -787,6 +1474,32 @@
+@@ -787,6 +1483,32 @@
  -- Minimap button
  -- ---------------------------------------------------------------------------
  local minimapBtn
@@ -928,7 +948,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
  function SF.UpdateMinimapButton()
    local hide = StatForgeDB and StatForgeDB.minimapHide
-@@ -797,7 +1510,10 @@
+@@ -797,7 +1519,10 @@
    if not minimapBtn then
      SF.CreateMinimapButton()
    end
@@ -940,7 +960,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  end
  
  function SF.CreateMinimapButton()
-@@ -814,23 +1530,44 @@
+@@ -814,23 +1539,44 @@
    overlay:SetSize(54, 54)
    overlay:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
    overlay:SetPoint("TOPLEFT")
@@ -989,7 +1009,7 @@ Phase 2 fix pass (the pack's visual pass, Dec 5): the groundwork's tile plate is
  
    btn:RegisterForDrag("LeftButton")
    btn:SetScript("OnDragStart", function(self)
-@@ -880,3 +1617,49 @@
+@@ -880,3 +1626,49 @@
    minimapBtn = btn
    return btn
  end

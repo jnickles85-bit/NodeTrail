@@ -10000,7 +10000,7 @@ local function poolFromTotals(totals, spec)
 				-- readTotals captures GetSpellCritChance() in totals.crit (percent).
 				-- Fold only for caster/healer profiles (not physical/tank specs, whose
 				-- Crit is melee/ranged) and only when stats.Crit is not already set.
-				if hasSpell and not hasPhys and not hasDef and totals.stats.Crit == nil then
+				if hasSpell and not hasPhys and totals.stats.Crit == nil then
 					local cp = tonumber(totals.crit)
 					if type(cp) == "number" and cp > 0 then
 						local cr = Verdict.ratingFromPercent("Crit", cp)
@@ -10008,7 +10008,7 @@ local function poolFromTotals(totals, spec)
 							critPool = cr
 						end
 					end
-				elseif (hasPhys or not hasSpell) and not hasDef and totals.stats.Crit == nil then
+				elseif (hasPhys or not hasSpell) and totals.stats.Crit == nil then
 					-- PHYSICAL / HYBRID-MELEE CRIT POOL. A Retribution paladin,
 					-- an Enhancement shaman or a warrior ranks Crit, but its
 					-- Crit is melee, not spell, so the spell-crit read above is

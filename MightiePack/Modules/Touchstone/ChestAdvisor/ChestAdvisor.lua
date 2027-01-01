@@ -330,7 +330,13 @@ local totalsFreshRead = nil
 -- nil, and the caller fails closed. The mitigation closure is not copied:
 -- it is derived from the level (compared) and the client's own function,
 -- so equal levels make it the same judge input.
-local TOTALS_SCALARS = { "pool", "regenCasting", "crit", "meleeCrit", "rangedCrit",
+local function safeIsSecret(v)
+	if type(issecretvalue) ~= "function" then return false end
+	local ok, r = pcall(issecretvalue, v)
+	return ok and r == true
+end
+
+local TOTALS_SCALARS = { "pool", "regenCasting", "spiritSlopeCasting", "crit", "meleeCrit", "rangedCrit",
 	"bonusHealing", "bonusDamage", "haste", "level", "hpPerStamina" }
 local function totalsFingerprint(t)
 	if type(t) ~= "table" or type(t.stats) ~= "table" then return nil end
@@ -346,6 +352,19 @@ local function totalsFingerprint(t)
 	end
 	fp.buffed = t.buffed and true or false
 	fp.regenMeasured = t.regenMeasured and true or false
+	if t.gearComplete ~= nil and type(t.gearComplete) ~= "boolean" then return nil end
+	fp.gearComplete = t.gearComplete
+	if t.auras ~= nil then
+		if type(t.auras) ~= "table" then return nil end
+		local set = {}
+		for k, v in pairs(t.auras) do
+			if type(k) ~= "number" or type(v) ~= "string" or safeIsSecret(v) then
+				return nil
+			end
+			set[v] = true
+		end
+		fp.auras = set
+	end
 	if t.spell ~= nil then
 		if type(t.spell) ~= "table" then return nil end
 		for _, k in ipairs({ "id", "cost", "castTimeMs" }) do
@@ -365,6 +384,16 @@ local function totalsFingerprintsEqual(a, b)
 	end
 	if a.buffed ~= b.buffed or a.regenMeasured ~= b.regenMeasured then
 		return false
+	end
+	if a.gearComplete ~= b.gearComplete then
+		return false
+	end
+	if (a.auras == nil) ~= (b.auras == nil) then
+		return false
+	end
+	if a.auras ~= nil then
+		for k in pairs(a.auras) do if not b.auras[k] then return false end end
+		for k in pairs(b.auras) do if not a.auras[k] then return false end end
 	end
 	for _, k in ipairs({ "spell_id", "spell_cost", "spell_castTimeMs" }) do
 		if a[k] ~= b[k] then return false end
@@ -386,9 +415,14 @@ local function totalsProvablyUnchanged(why)
 	end
 	if type(totalsFreshRead) ~= "function" then return false end
 	local ok, t = pcall(totalsFreshRead)
-	if not ok or type(t) ~= "table" or t.secret then
+	if not ok or safeIsSecret(t) or type(t) ~= "table" or t.secret then
 		totalsProof = nil
 		return false
+	end
+	if type(ChestAdvisor._freshTotalsDecorators) == "table" then
+		for _, fn in ipairs(ChestAdvisor._freshTotalsDecorators) do
+			if type(fn) == "function" then pcall(fn, t) end
+		end
 	end
 	local fresh = totalsFingerprint(t)
 	if fresh == nil then
@@ -1161,8 +1195,12 @@ local function TooltipLines(payload)
 		for i = 1, math.min(tip:NumLines() or 0, SCAN_TIP_MAX) do
 			local left  = _G["ChestAdvisorTipTextLeft"  .. i]
 			local right = _G["ChestAdvisorTipTextRight" .. i]
-			local l = tostring((left  and left:GetText())  or "")
-			local r = tostring((right and right:IsShown() and right:GetText()) or "")
+			local lt = left and left:GetText() or nil
+			local rt = (right and right:IsShown() and right:GetText()) or nil
+			if safeIsSecret(lt) then lt = nil end
+			if safeIsSecret(rt) then rt = nil end
+			local l = tostring(lt or "")
+			local r = tostring(rt or "")
 			if r ~= "" then l = l .. "  " .. r end
 			l = l:gsub("^%s+", ""):gsub("%s+$", "")
 			if l ~= "" then table.insert(lines, l) end
@@ -1634,8 +1672,6 @@ local function gearForStoredWord()
 		if type(word) == "string" and word ~= "" then return word end
 		return nil
 	end
-	local legacy = ChestAdvisorDB.gearFor
-	if type(legacy) == "string" and legacy ~= "" then return legacy end
 	return nil
 end
 
@@ -1690,7 +1726,7 @@ function ChestAdvisor.setGearFor(key)
 	if type(key) ~= "string" or not ChestAdvisor.lookupSpec(classToken(), key) then
 		return false, "not a spec for this class"
 	end
-	ChestAdvisorDB = ChestAdvisorDB or {}
+	if type(ChestAdvisorDB) ~= "table" then ChestAdvisorDB = {} end
 	ChestAdvisorDB.gearFor = key
 	gearForWriteBucket(key)
 	rejudgeForGearFor()
@@ -2199,19 +2235,6 @@ function ChestAdvisor._onTalentsChanged(ev)
 	cache.dirty = true
 	local pick = ChestAdvisor.autoTalentPick(classToken())
 	local after = pick and pick.entry.key or nil
-	-- (fk/gearfor-per-spec) The session's first observation of a tree: an old
-	-- save's lone gearFor word is in force for the tree the player is in, so
-	-- record it under that tree. From here the per-spec table rules and the
-	-- word stops travelling between trees. This is an event handler, not a
-	-- judgement read — the write is legal here and happens once per save.
-	if before == nil and after ~= nil
-		and type(ChestAdvisorDB) == "table"
-		and type(ChestAdvisorDB.gearForBySpec) ~= "table" then
-		local legacy = ChestAdvisorDB.gearFor
-		if type(legacy) == "string" and legacy ~= "" then
-			ChestAdvisorDB.gearForBySpec = { [after] = legacy }
-		end
-	end
 	if before == after then return false end
 	ChestAdvisor._invalidateJudgements("talents " .. tostring(after or "none") .. " (" .. tostring(ev) .. ")")
 	if type(ChestAdvisor.scan) == "function" then pcall(ChestAdvisor.scan) end
@@ -3057,12 +3080,6 @@ end
 -- "which item is this tooltip showing" API); otherwise GameTooltip:GetItem.
 -- Every step is pcall'd and secret-checked: on a restricted map the client marks
 -- these values secret, and any comparison or concatenation on a secret raises.
-local function safeIsSecret(v)
-	if type(issecretvalue) ~= "function" then return false end
-	local ok, r = pcall(issecretvalue, v)
-	return ok and r == true
-end
-
 local function displayedLinkOf(tip, data)
 	if type(data) == "table" and type(data.hyperlink) == "string"
 		and not safeIsSecret(data.hyperlink) then
@@ -4257,7 +4274,11 @@ local function readTotals()
 		if type(unitBuff) == "function" then
 			for i = 1, 40 do
 				local okB, name = pcall(unitBuff, "player", i)
-				if not okB or type(name) ~= "string" then break end
+				if not okB then break end
+				if safeIsSecret(name) then
+					return { secret = true }, "totals are secret: the client would not hand them over"
+				end
+				if type(name) ~= "string" then break end
 				auras[#auras + 1] = name
 			end
 		end
@@ -8011,7 +8032,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 					return done("BLOCKED", ceReason)
 				end
 				return done("UNKNOWN", ceReason)
-			elseif type(issecretvalue) == "function" and issecretvalue(canUseV) then
+			elseif safeIsSecret(canUseV) then
 				return done("UNKNOWN", "the client returned the secret-value sentinel")
 			end
 			return done("UNKNOWN", "the client could not classify this weapon")
@@ -11332,7 +11353,7 @@ local function maybeToastUpgrades(verdicts)
 	-- still marked told, so the hold is a delay and not a loss: a rescan during
 	-- the fight cannot re-queue them, and the release below shows exactly the set
 	-- that was held.
-	if InCombatLockdown and InCombatLockdown() then
+	if totalsCombatNow() then
 		for i = 1, #toastQueue do toastRT.held[#toastRT.held + 1] = toastQueue[i] end
 		toastQueue = {}
 		toastRT.deferred = true
@@ -12093,8 +12114,7 @@ ChestAdvisor.scan = function()
 										and Verdict.cannotEquipLevel(lines, spec) ~= nil then
 										v = "BLOCKED"
 									end
-								elseif type(issecretvalue) == "function"
-									and issecretvalue(canUseV) then
+								elseif safeIsSecret(canUseV) then
 									reason = "the client returned the secret-value sentinel"
 								else
 									reason = "the client could not classify this weapon"

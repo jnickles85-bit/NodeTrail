@@ -253,7 +253,14 @@ function SF.CharKey()
   local function probe(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, value = pcall(fn, ...)
-    return ok and value or nil
+    if not ok then return nil end
+    local isSec = rawget(_G, "issecretvalue")
+    if type(isSec) == "function" then
+      local okS, sec = pcall(isSec, value)
+      if okS and sec == true then return nil end
+    end
+    if type(value) ~= "string" then return nil end
+    return value
   end
   local name = probe(UnitName, "player")
   local realm = probe(GetRealmName)

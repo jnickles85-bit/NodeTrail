@@ -244,6 +244,56 @@ do
   -- StatProbe with no item surface declines quietly.
   local ok4 = pcall(SF.StatProbe, nil)
   check(ok4, "StatProbe declines quietly with no item surface")
+
+  -- B4-16: secret UnitLevel/UnitName in SaveDeepProbe and secret GetItemInfo name in StatProbe.
+  local SECRET_STR = "SECRETTEXT"
+  local savedDB = StatForgeDB
+  local savedItem = C_Item
+  local savedTime = time
+  time = os.time
+  local savedPrints = {}
+  local origPrint = SF.Print
+  SF.Print = function(m) savedPrints[#savedPrints + 1] = tostring(m) end
+  issecretvalue = function(v)
+    if v == SECRET_STR then return true end
+    return false
+  end
+  UnitLevel = function() return SECRET_STR end
+  UnitName = function() return SECRET_STR end
+  StatForgeDB = {}
+  local okSave, errSave = pcall(SF.SaveDeepProbe)
+  check(okSave and type(StatForgeDB.deepProbe) == "table"
+    and StatForgeDB.deepProbe.level == "SECRET"
+    and StatForgeDB.deepProbe.name == "SECRET",
+    "B4-16: SaveDeepProbe masks secret level and name (" .. tostring(errSave) .. ")")
+
+  C_Item = {
+    GetItemInfo = function() return SECRET_STR end,
+    GetItemStats = function() return {} end,
+  }
+  savedPrints = {}
+  local okStat = pcall(SF.StatProbe, "item:12345")
+  check(okStat, "B4-16: StatProbe survives secret GetItemInfo name")
+  local sawFallback, leakedName = false, false
+  for _, line in ipairs(savedPrints) do
+    if line:find("item id 12345", 1, true) then sawFallback = true end
+    if line:find(SECRET_STR, 1, true) then leakedName = true end
+  end
+  check(sawFallback and not leakedName, "B4-16: StatProbe falls back to item id without leaking secret name")
+
+  -- B4-16: throwing issecretvalue must not crash describe().
+  issecretvalue = function() error("secret check threw", 0) end
+  UnitLevel = function() return 40 end
+  local okThrow = pcall(SF.RunDeepProbe)
+  check(okThrow, "B4-16: RunDeepProbe survives throwing issecretvalue")
+
+  SF.Print = origPrint
+  StatForgeDB = savedDB
+  C_Item = savedItem
+  time = savedTime
+  issecretvalue = nil
+  UnitLevel = nil
+  UnitName = nil
   _G.StatForge = nil
 end
 

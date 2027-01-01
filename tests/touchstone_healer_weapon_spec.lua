@@ -265,10 +265,15 @@ do
 end
 local function setDB(gearFor, context, role)
   ChestAdvisorDB.gearFor, ChestAdvisorDB.context = gearFor, context
-  -- setDB presents a whole save state. A save written before per-spec
-  -- Gear-for memory has no bucket table, so each scenario starts from
-  -- that shape and the legacy word rules until a real setGearFor.
-  ChestAdvisorDB.gearForBySpec = nil
+  -- Decision 3 (B4-24): when a talent tree is active, Gear-for is read only
+  -- from gearForBySpec[bucket]; write the active bucket directly instead of
+  -- relying on the removed legacy gearFor fallback/migration.
+  local pick = type(CA.autoTalentPick) == "function" and CA.autoTalentPick("PALADIN") or nil
+  if type(pick) == "table" and type(pick.entry) == "table" and type(pick.entry.key) == "string" then
+    ChestAdvisorDB.gearForBySpec = { [pick.entry.key] = gearFor or "auto" }
+  else
+    ChestAdvisorDB.gearForBySpec = nil
+  end
   ChestAdvisorDB.role = role and { PALADIN = role } or {}
 end
 

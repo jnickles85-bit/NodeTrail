@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vendor Touchstone from StatForge into MightiePack/Modules/Touchstone.
 
-THE SHAPE. Four of the sixteen vendored files are the pin's own blobs, byte for
-byte. The other twelve are the pin's blob plus one patch each, and every patch
+THE SHAPE. One of the sixteen vendored files is the pin's own blob, byte for
+byte. The other fifteen are the pin's blob plus one patch each, and every patch
 starts with a header that names its reason. There is no third mechanism: no
 anchored text editors, no asset retargeting, no guard insertion. If a file is not
 pristine it is a patch, and every patch says why it exists.
@@ -273,7 +273,7 @@ LUA_FILES = [
 ]
 ASSET_FILES = ["ChestAdvisor/marker.tga"]
 
-# The twelve files whose patch carries something the seams do not. Everything not
+# The fifteen files whose patch carries something the seams do not. Everything not
 # named here is vendored pristine — and the copy check proves it. This list is
 # explicit on purpose: deriving it from the presence of a patch file would let a
 # missing patch file silently turn a patched file into a "pristine" one.
@@ -292,16 +292,22 @@ ASSET_FILES = ["ChestAdvisor/marker.tga"]
 # with the Expertise step restored after it, matching Wowhead's Fury
 # guide (W5, 2026-12-19) and the pack's own Physical model (raid
 # yellowMiss 8.0). The file was COPY-lane pristine until this patch.
+# Batch 4 PR 2 (Decision 1): Probe.lua, ChestAdvisor/Arbitration.lua, and
+# Constants.lua move from COPY to PATCH for secret-value screening
+# (B4-16 and B4-19), leaving GearAPI.lua as the sole COPY-lane file.
 PATCHED = [
+    "Constants.lua",
     "UI.lua",
     "OptionsTab.lua",
     "UpgradesTab.lua",
     "LogTab.lua",
     "Diagnostics.lua",
+    "Probe.lua",
     "ChestAdvisor/Verdict.lua",
     "ChestAdvisor/ChestAdvisor.lua",
     "ChestAdvisor/Marks.lua",
     "ChestAdvisor/StatOrders.lua",
+    "ChestAdvisor/Arbitration.lua",
     "Integration.lua",
     "Core.lua",
     "Weights.lua",

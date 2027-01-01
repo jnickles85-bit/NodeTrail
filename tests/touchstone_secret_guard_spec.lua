@@ -45,4 +45,36 @@ check(ca:find("UnitAffectingCombat", 1, true) ~= nil,
 check(ca:find("InCombatLockdown", 1, true) ~= nil,
   "ChestAdvisor.scan still consults InCombatLockdown")
 
+-- Batch 4 PR 2 (B4-15, B4-17, B4-19): secret-screening checks across Touchstone.
+check(ca:find("issecretvalue(canUseV)", 1, true) == nil,
+  "ChestAdvisor.lua has no bare issecretvalue(canUseV) call")
+check(ca:find("safeIsSecret(lt)", 1, true) ~= nil and ca:find("safeIsSecret(rt)", 1, true) ~= nil,
+  "ChestAdvisor.lua TooltipLines screens left and right text")
+check(ca:find("if totalsCombatNow() then", 1, true) ~= nil,
+  "ChestAdvisor.lua toast combat hold uses totalsCombatNow()")
+check(ca:find("if safeIsSecret(name) then", 1, true) ~= nil,
+  "ChestAdvisor.lua readTotals screens UnitBuff names")
+
+local ut = read("MightiePack/Modules/Touchstone/UpgradesTab.lua")
+local idPos = ut:find("local function itemIdentity", 1, true)
+local secPos = ut:find("local function safeIsSecret", 1, true)
+check(secPos ~= nil and idPos ~= nil and secPos < idPos,
+  "UpgradesTab.lua hoists safeIsSecret above itemIdentity")
+check(ut:find("not safeIsSecret(r[2])", 1, true) ~= nil
+  and ut:find("not safeIsSecret(r[4])", 1, true) ~= nil,
+  "UpgradesTab.lua itemIdentity screens r[2] and r[4]")
+check(ut:find("not okCur or safeIsSecret(has) or has ~= false", 1, true) ~= nil,
+  "UpgradesTab.lua equipRow fails closed on pre-pickup CursorHasItem()")
+check(ut:find("not okCur or safeIsSecret(has) or has ~= true", 1, true) ~= nil,
+  "UpgradesTab.lua equipRow verifies CursorHasItem() == true after pickup")
+
+local lt = read("MightiePack/Modules/Touchstone/LogTab.lua")
+check(lt:find("if isSec(link) then", 1, true) ~= nil
+  and lt:find("not isSec(n)", 1, true) ~= nil,
+  "LogTab.lua itemName screens link and GetItemInfo name")
+
+local cs = read("MightiePack/Modules/Touchstone/Constants.lua")
+check(cs:find("rawget(_G, \"issecretvalue\")", 1, true) ~= nil,
+  "Constants.lua SF.CharKey screens probe values for secrets")
+
 print("ok")
