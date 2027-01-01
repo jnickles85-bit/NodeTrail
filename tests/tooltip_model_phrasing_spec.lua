@@ -472,6 +472,73 @@ check(ui.contextLabel("dungeon") == "dungeon healing",
 	"no arbitration is left in scope after the suite, got: " .. tostring(ui.contextLabel("dungeon")))
 
 ------------------------------------------------------------------------
+-- 5. B4-06 completeness sweep: every model and driving literal
+------------------------------------------------------------------------
+do
+	check(TP.MODEL_SUFFIX.threat == "tank threat", "MODEL_SUFFIX.threat")
+	check(TP.MODEL_SUFFIX.posture == "tank posture", "MODEL_SUFFIX.posture")
+	check(TP.ResolveModel({ reason = "Raid tank threat: more threat (+2.0%, driven by Revenge)." }) == "threat",
+		"ResolveModel matches 'tank threat' reason")
+	check(TP.ResolveModel({ reason = "Dungeon tank posture: Upgrade" }) == "posture",
+		"ResolveModel matches 'tank posture' reason")
+
+	local expectedDriving = {
+		"healing", "crit", "mana", "clock",
+		"attack power", "hit", "expertise", "haste",
+		"health", "armor", "defense", "avoidance", "block", "absorb",
+		"spell power", "spell hit", "spell crit", "spell haste", "wand DPS",
+		"white swings",
+		"Retribution Aura", "Holy Strike (weapon part)", "Holy Strike (Holy part)",
+		"Seal of Fury", "Judgement (Seal of Fury unleash)", "Consecration",
+		"Reckoning", "Holy Shield",
+		"Heroic Strike (bonus)", "Thunder Clap", "Sunder Armor", "Revenge",
+		"Demoralizing Shout", "Shield Slam", "Cleave (multi-target only)",
+		"Shield Bash (interrupt)",
+		"Maul (bonus)", "Demoralizing Roar", "Swipe (AoE only)", "Faerie Fire",
+		"Lacerate (weapon damage)", "Lacerate (bleed, 15 s)", "Primal Bite",
+	}
+	for _, d in ipairs(expectedDriving) do
+		local phr = TP.DrivingPhrase(d)
+		check(type(phr) == "string" and phr ~= "its own margin",
+			"DrivingPhrase maps '" .. d .. "' (got '" .. tostring(phr) .. "')")
+	end
+	-- "none" is explicitly the no-axis marker and NOT in DRIVING_PHRASES.
+	check(TP.DrivingPhrase("none") == "its own margin",
+		"'none' stays unmapped as the explicit no-axis marker")
+
+	-- Sweep all Threat ability labels & Tank/Caster/Healer/Physical models directly.
+	local ThreatMod = loadModule("Modules/Models/Threat.lua")
+	if type(ThreatMod) == "table" then
+		for _, sheetTbl in pairs({ ThreatMod.SHEETS, ThreatMod.WARRIOR_SHEETS, ThreatMod.BEAR_SHEETS }) do
+			if type(sheetTbl) == "table" then
+				for _, sh in pairs(sheetTbl) do
+					for _, ab in ipairs(sh.abilities or {}) do
+						if type(ab.label) == "string" then
+							local phr = TP.DrivingPhrase(ab.label)
+							check(type(phr) == "string" and phr ~= "its own margin",
+								"Threat ability label mapped: " .. ab.label)
+						end
+					end
+				end
+			end
+		end
+	end
+
+	-- Verify every model = "<m>" literal in Modules/Models/*.lua resolves cleanly.
+	for _, fname in ipairs({ "Physical.lua", "Tank.lua", "Threat.lua", "Caster.lua", "Healer.lua" }) do
+		local f = io.open(root .. "/MightiePack/Modules/Models/" .. fname, "r")
+		if f then
+			local srcText = f:read("*a")
+			f:close()
+			for m in srcText:gmatch('model%s*=%s*"([^"]+)"') do
+				check(TP.MODEL_SUFFIX[m] ~= nil,
+					fname .. " model literal '" .. m .. "' is in TP.MODEL_SUFFIX")
+			end
+		end
+	end
+end
+
+------------------------------------------------------------------------
 
 if failures > 0 then
 	print("tooltip_model_phrasing_spec: FAILED (" .. failures .. " of " .. checks .. " checks)")

@@ -77,8 +77,17 @@ SF.DEF_CAP_DUNGEON = 435
 -- profile), so order only decides ties a spec cannot have.
 SF.MODEL_ORDER = { "Physical", "Tank", "Caster", "Healer" }
 
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
 local function num(v)
-  return (type(v) == "number" and v == v) and v or nil
+  if safeIsSecret(v) then return nil end
+  return (type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge) and v or nil
 end
 
 local function tostringSafe(v)
@@ -214,7 +223,7 @@ end
 -- which one the caller is looking at.
 -- ---------------------------------------------------------------------------
 
-function SF.OrderFallback(spec)
+function SF.OrderFallback(spec, unmeasured)
   local V = rawget(_G, "Verdict")
   if type(V) ~= "table" or type(V.classRoleOrder) ~= "function" then return nil end
 
@@ -249,7 +258,7 @@ function SF.OrderFallback(spec)
     seek = seek,
     helpful = helpful,
     capped = {},
-    unmeasured = {},
+    unmeasured = (type(unmeasured) == "table") and unmeasured or {},
   }
 end
 
@@ -344,7 +353,7 @@ local function probeTank(model, stats, key, spec, totals)
       local okWc, wc = pcall(model.wordClass, key, spec, nil, TANK_AM1_MODE)
       if okWc and wc == "zero" then return nil, nil end
     end
-    margin = sv.margin
+    margin = pw[1] * sv.margin
     ctx = tostringSafe(sv.context)
   elseif tOk then
     margin = pw[2] * tv.margin
@@ -428,7 +437,7 @@ function SF.Evaluate(spec, totals)
   if #positive == 0 then
     -- No live reading (nil totals, incomplete totals, secret totals, or combat
     -- with no cache). Fall back to the documented class order, and say so.
-    local fb = SF.OrderFallback(spec)
+    local fb = SF.OrderFallback(spec, unmeasured)
     if fb ~= nil then return fb end
     return nil, "no live reading and no class order for this spec"
   end

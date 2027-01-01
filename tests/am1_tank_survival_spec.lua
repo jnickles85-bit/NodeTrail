@@ -1117,6 +1117,21 @@ do
   check(type(pSP) == "table" and pSP.margin > 0 and pSP.driving == "absorb"
       and type(pSP.bandSource) == "string" and pSP.bandSource:find("SoF", 1, true) ~= nil,
     "J. PALADIN.prot { am1 } +10 SpellPower still prices through the SoF absorb")
+  -- B4-01: absorbTerm uses the same ^ surviveWeight exponent as avoidTerm/blockTerm.
+  -- Pure SpellPower changes only absorbTerm, so log(1 + margin) scales strictly
+  -- with surviveWeight = 1 - ehWeight across profiles.
+  local pDef = specFor("PALADIN", "prot_defensive", 49, "dungeon")
+  local rDef = T.judge({ SpellPower = 20 }, {}, pDef, tot49, AM1)
+  local rProt = T.judge({ SpellPower = 20 }, {}, P, tot49, AM1)
+  check(type(rDef) == "table" and type(rProt) == "table" and rDef.margin > 0 and rProt.margin > 0,
+    "B4-01: prot_defensive and prot AM1 judges return positive SpellPower margins")
+  if type(rDef) == "table" and type(rProt) == "table" then
+    local wRatio = (1 - T.SPEC_PROFILES.PALADIN.prot_defensive.ehWeight) / (1 - T.SPEC_PROFILES.PALADIN.prot.ehWeight)
+    local mRatio = math.log(1 + rDef.margin) / math.log(1 + rProt.margin)
+    check(math.abs(mRatio - wRatio) < 1e-6,
+      "B4-01: absorb log-ratio scales exactly with surviveWeight = 1 - ehWeight (got "
+        .. tostring(mRatio) .. " vs " .. tostring(wRatio) .. ")")
+  end
 end
 
 if failed == 0 then

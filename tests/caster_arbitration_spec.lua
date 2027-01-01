@@ -326,6 +326,29 @@ do
     "E. TEETH: C.ENABLED=false reverts Fire Mage to TRADE_OFF (" .. tostring(vOff) .. "), true => " .. tostring(vOn))
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- F. B4-07 regressions: mode=true rejected; secret playerSpellHitPercent screened
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local fireSp = { class = "MAGE", weightsKey = "fire", context = "raid", level = 60, playerHit = 10 }
+  local tot = makeCasterTotals(400, 15.0, 10.0, 0)
+  local vTrue, _, cTrue = C.judge({ SpellPower = 10, Spirit = 5 }, {}, fireSp, tot, true)
+  check(vTrue == nil and cTrue == "moves_unpriced",
+    "F1. Caster.judge rejects bare boolean mode=true instead of treating it as unmeasured")
+
+  local SEC = setmetatable({ __sec = true }, {
+    __eq = function() error("compared secret sentinel") end,
+  })
+  local origIsSec = _G.issecretvalue
+  _G.issecretvalue = function(v) return rawequal(v, SEC) end
+  local secretSpec = { class = "MAGE", weightsKey = "fire", context = "raid", level = 60,
+    playerSpellHitPercent = SEC, playerHit = SEC }
+  local okS, vSec = pcall(C.judge, { Hit = 10 }, {}, secretSpec, tot)
+  _G.issecretvalue = origIsSec
+  check(okS and type(vSec) == "table",
+    "F2. Caster.judge screens secret playerSpellHitPercent/playerHit without throwing")
+end
+
 if failed == 0 then
   print(string.format("caster_arbitration_spec: %d check(s), 0 failed", checks))
   print("caster_arbitration_spec: ok")

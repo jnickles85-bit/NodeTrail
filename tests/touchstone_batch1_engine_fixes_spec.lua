@@ -234,7 +234,8 @@ do
   -- Live haste is read, not hardcoded to zero.
   _G.UnitAttackPower = function() return 1400, 0, 0 end
   _G.GetCritChance = function() return 22.0 end
-  _G.UnitDamage = function() return 120, 260 end
+  -- UnitDamage includes AP/14 (1400/14 = 100); avg 450 / 2.6 = 173.1 -> base ~73.1 dps.
+  _G.UnitDamage = function() return 380, 520 end
   _G.UnitAttackSpeed = function() return 2.6 end
   _G.GetMeleeHaste = function() return 7.0 end
   _G.GetCombatRatingBonus = function() return 0 end

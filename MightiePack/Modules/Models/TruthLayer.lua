@@ -57,7 +57,7 @@ TL.METRICS = {
     maxSlope = 2.0,
     driftTolerance = 0.01,
     confounders = { "MP5" },
-    reopenOnChange = { "mp5" },
+    reopenOnChange = { "MP5" },
   },
   -- Phase 3 metric #2 (design §5.1): % physical crit per 1 Agility.
   -- Channel-tagged: the melee channel reads GetCritChance(), the ranged
@@ -151,20 +151,21 @@ pkg.TruthLayerProbeLine = function() return TL.ProbeLine() end
 -- nothing here can write an accidental global or trip a missing-API crash.
 -- ---------------------------------------------------------------------------
 
-local function num(v)
-  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
-local function knownStr(v)
-  return type(v) == "string" and v ~= "" and v ~= "unknown"
-end
-
 local function safeIsSecret(v)
   if v == nil then return false end
   local fn = rawget(_G, "issecretvalue")
   if type(fn) ~= "function" then return false end
   local ok, res = pcall(fn, v)
   return ok and res == true
+end
+
+local function num(v)
+  if safeIsSecret(v) then return false end
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function knownStr(v)
+  return type(v) == "string" and v ~= "" and v ~= "unknown"
 end
 
 -- Combat read (S4-01): delegates to the pack's one fail-closed helper,
@@ -200,14 +201,14 @@ local function wallClock()
   local gst = rawget(_G, "GetServerTime")
   if type(gst) == "function" then
     local ok, t = pcall(gst)
-    if ok and num(t) and not safeIsSecret(t) and t > 0 then
+    if ok and not safeIsSecret(t) and num(t) and t > 0 then
       return math.floor(t)
     end
   end
   local tf = rawget(_G, "time")
   if type(tf) == "function" then
     local ok, t = pcall(tf)
-    if ok and num(t) and not safeIsSecret(t) and t > 0 then
+    if ok and not safeIsSecret(t) and num(t) and t > 0 then
       return math.floor(t)
     end
   end
@@ -419,7 +420,7 @@ function TL.MigrateSpiritCal()
     x2 = num(leg.spirit) and leg.spirit or nil,
     y1 = nil,
     y2 = num(leg.casting) and leg.casting or nil,
-    guards = num(leg.mp5) and { mp5 = leg.mp5 } or nil,
+    guards = num(leg.mp5) and { MP5 = leg.mp5 } or nil,
     driftReplaces = 0,
     mp5 = num(leg.mp5) and leg.mp5 or nil,
     baseSlope = num(leg.baseSlope) and leg.baseSlope or nil,
@@ -447,16 +448,18 @@ function TL.ReadTalentFingerprint(fresh)
   if not fresh and type(TL._cachedTalents) == "string" then
     return TL._cachedTalents
   end
+  local failed = false
   local ok, fp = pcall(function()
     local C_ClassTalents = rawget(_G, "C_ClassTalents")
     local C_Traits = rawget(_G, "C_Traits")
     if type(C_ClassTalents) == "table" and type(C_ClassTalents.GetActiveConfigID) == "function"
       and type(C_Traits) == "table" and type(C_Traits.GetConfigInfo) == "function" then
       local configID = C_ClassTalents.GetActiveConfigID()
-      if configID ~= nil and not safeIsSecret(configID) then
+      if safeIsSecret(configID) then failed = true; return nil end
+      if configID ~= nil then
         local info = C_Traits.GetConfigInfo(configID)
-        if type(info) == "table" and not safeIsSecret(info)
-          and type(info.treeIDs) == "table" then
+        if safeIsSecret(info) then failed = true; return nil end
+        if type(info) == "table" and type(info.treeIDs) == "table" then
           local groupIDs = {}
           if type(C_Traits.GetGroupDisplayInfoByTreeID) == "function" then
             local seenGroup = {}
@@ -486,20 +489,29 @@ function TL.ReadTalentFingerprint(fresh)
           end
           if #groupIDs > 0 and type(C_Traits.GetGroupCurrencyInfo) == "function" then
             local groups = C_Traits.GetGroupCurrencyInfo(configID, groupIDs)
-            if type(groups) == "table" and not safeIsSecret(groups) and #groups > 0 then
+            if safeIsSecret(groups) then failed = true; return nil end
+            if type(groups) == "table" and #groups > 0 then
               local spentBy = {}
               for _, g in ipairs(groups) do
+                if safeIsSecret(g) then failed = true; return nil end
                 if type(g) == "table" and type(g.traitNodeGroupID) == "number"
                   and type(g.currencyInfos) == "table" then
                   local c = g.currencyInfos[1]
-                  if type(c) == "table" and num(c.spent) and not safeIsSecret(c.spent) then
-                    spentBy[g.traitNodeGroupID] = math.floor(c.spent)
+                  if safeIsSecret(c) or type(c) ~= "table"
+                    or safeIsSecret(c.spent) or not num(c.spent) then
+                    failed = true
+                    return nil
                   end
+                  spentBy[g.traitNodeGroupID] = math.floor(c.spent)
                 end
               end
               local parts = {}
               for _, gid in ipairs(groupIDs) do
-                parts[#parts + 1] = tostring(spentBy[gid] or 0)
+                if spentBy[gid] == nil then
+                  failed = true
+                  return nil
+                end
+                parts[#parts + 1] = tostring(spentBy[gid])
               end
               if #parts > 0 then return table.concat(parts, "/") end
             end
@@ -512,19 +524,23 @@ function TL.ReadTalentFingerprint(fresh)
     local GetTalentTabInfo = rawget(_G, "GetTalentTabInfo")
     if type(GetNumTalentTabs) == "function" and type(GetTalentTabInfo) == "function" then
       local n = GetNumTalentTabs()
-      if num(n) and not safeIsSecret(n) and n > 0 then
+      if safeIsSecret(n) then failed = true; return nil end
+      if num(n) and n > 0 then
         local parts = {}
         for i = 1, n do
           local _, _, pointsSpent = GetTalentTabInfo(i)
-          if safeIsSecret(pointsSpent) then pointsSpent = 0 end
-          parts[#parts + 1] = tostring(pointsSpent or 0)
+          if safeIsSecret(pointsSpent) or not num(pointsSpent) then
+            failed = true
+            return nil
+          end
+          parts[#parts + 1] = tostring(pointsSpent)
         end
         if #parts > 0 then return table.concat(parts, "/") end
       end
     end
     return "none"
   end)
-  if ok and type(fp) == "string" and fp ~= "" then
+  if ok and not failed and type(fp) == "string" and fp ~= "" and fp ~= "none" then
     TL._cachedTalents = fp
     return fp
   end
@@ -744,7 +760,7 @@ function TL.ReadPoint(spec)
         -- confounders read below by name (Crit, MP5, Dodge, Defense, the
         -- spell words, the AP words) come from this table.
         for k, v in pairs(t.gearStats) do
-          if type(k) == "string" and num(v) and not safeIsSecret(v) then
+          if type(k) == "string" and not safeIsSecret(v) and num(v) then
             gearStats[k] = v
           end
         end
@@ -1137,10 +1153,33 @@ end
 -- read carries measured truth slopes on value.truth.
 -- ---------------------------------------------------------------------------
 
+-- Pure spirit-slope decorator (zero side effects, no ScheduleReseed). Safe to
+-- run on fresh totals tables as well as from the ChestAdvisor._totals wrapper.
+function TL.ApplySpiritSlope(value)
+  if type(value) ~= "table" or safeIsSecret(value) or value.secret == true then
+    return value
+  end
+  if value.spiritSlopeCasting == nil and value.spiritSlope == nil then
+    local spiSlope = (type(value.truth) == "table" and num(value.truth.spiritSlope))
+      and value.truth.spiritSlope
+      or TL.Get("spiritSlope", value.level, TL.ReadTalentFingerprint())
+    if num(spiSlope) then
+      value.spiritSlopeCasting = spiSlope
+      value.spiritSlope = spiSlope
+    end
+  end
+  return value
+end
+
 function TL.Install(ca)
   ca = ca or rawget(_G, "ChestAdvisor")
   if type(ca) ~= "table" or type(ca._totals) ~= "function" then return false end
   if ca._mpTruthLayerInstalled then return true end
+
+  if type(ca._freshTotalsDecorators) ~= "table" then
+    ca._freshTotalsDecorators = {}
+  end
+  ca._freshTotalsDecorators[#ca._freshTotalsDecorators + 1] = TL.ApplySpiritSlope
 
   local origTotals = ca._totals
   ca._totals = function(...)
@@ -1159,11 +1198,8 @@ function TL.Install(ca)
       end
       if num(spiSlope) then
         value.truth.spiritSlope = spiSlope
-        if value.spiritSlopeCasting == nil and value.spiritSlope == nil then
-          value.spiritSlopeCasting = spiSlope
-          value.spiritSlope = spiSlope
-        end
       end
+      TL.ApplySpiritSlope(value)
       if num(agiCrit) then
         value.truth.agiCritSlope = agiCrit
         if type(agiCritChannel) == "string" and agiCritChannel ~= "" then
@@ -1182,7 +1218,14 @@ function TL.Install(ca)
           value.truth.apPerIntChannel = apPerIntChannel
         end
       end
-      if not num(intSlope) and not inAnyReadPoint() and not inCombat()
+      local anyPassiveMissing = false
+      for _, mid in ipairs(TL.PASSIVE_METRICS) do
+        if not num(TL.Get(mid, value.level, talents)) then
+          anyPassiveMissing = true
+          break
+        end
+      end
+      if anyPassiveMissing and not inAnyReadPoint() and not inCombat()
         and value.gearComplete ~= false
         and next(TL._baselines) == nil then
         TL.ScheduleReseed()
@@ -1671,7 +1714,7 @@ local function readBestEffortTraits()
           local nodes = C_Traits.GetTreeNodes(treeID)
           if type(nodes) == "table" and not safeIsSecret(nodes) then
             for _, nid in ipairs(nodes) do
-              if num(nid) and not safeIsSecret(nid) and not seen[nid] then
+              if not safeIsSecret(nid) and num(nid) and not seen[nid] then
                 seen[nid] = true
                 ids[#ids + 1] = nid
               end
@@ -1685,7 +1728,7 @@ local function readBestEffortTraits()
         for _, nid in ipairs(ids) do
           local ninfo = C_Traits.GetNodeInfo(configID, nid)
           if type(ninfo) == "table" and not safeIsSecret(ninfo)
-            and num(ninfo.ranksPurchased) and not safeIsSecret(ninfo.ranksPurchased)
+            and not safeIsSecret(ninfo.ranksPurchased) and num(ninfo.ranksPurchased)
             and ninfo.ranksPurchased > 0 then
             parts[#parts + 1] = string.format("%d=%d", math.floor(nid), math.floor(ninfo.ranksPurchased))
           end
@@ -1703,7 +1746,7 @@ local function readBestEffortTraits()
             local hex = {}
             for i = 1, #hash do
               local b = hash[i]
-              if num(b) and not safeIsSecret(b) then
+              if not safeIsSecret(b) and num(b) then
                 hex[#hex + 1] = string.format("%02x", math.floor(b) % 256)
               end
             end

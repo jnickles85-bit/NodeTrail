@@ -160,6 +160,26 @@ do
     { FeralAttackPower = 40 }, {}, WARRIOR, tw)
   check(okFe and resFe == nil and causeFe == "moves_unpriced",
     "C7. a warrior refuses FeralAttackPower")
+
+  -- B4-14: unified wordPricedForMode covers crossConfig and modeledWeapon consistently.
+  local RET = { class = "PALADIN", weightsKey = "ret", level = 60, context = "raid" }
+  local retProf = P.profileFor(RET)
+  check(P.wordClass("WeaponDps", retProf, { crossConfig = true }) == "priced",
+    "D1. crossConfig prices WeaponDps")
+  check(P.wordClass("WeaponSpeed", retProf, { crossConfig = true }) == "priced",
+    "D2. crossConfig prices WeaponSpeed")
+  check(P.wordClass("SpellPower", retProf, { crossConfig = true }) == "priced",
+    "D3. crossConfig prices Ret SpellPower")
+  check(P.wordClass("HolyPower", retProf, { crossConfig = true }) == "priced",
+    "D4. crossConfig prices Ret HolyPower")
+  check(P.wordClass("WeaponDps", retProf, { modeledWeapon = true }) == "priced",
+    "D5. modeledWeapon prices Ret WeaponDps even without unmeasured flag")
+  check(P.wordClass("WeaponSpeed", retProf, { modeledWeapon = true }) == "priced",
+    "D6. modeledWeapon prices Ret WeaponSpeed even without unmeasured flag")
+  check(P.wordClass("SpellPower", retProf, { modeledWeapon = true, statStick = true }) == "priced",
+    "D7. Ret SpellPower remains priced via wordPricedFor even on statStick")
+  check(P.wordClass("WeaponDps", P.profileFor(WARRIOR), { modeledWeapon = true, statStick = true }) == "refused",
+    "D8. Warrior statStick does not price WeaponDps")
 end
 
 if failed > 0 then

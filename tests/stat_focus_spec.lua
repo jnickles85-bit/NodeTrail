@@ -325,6 +325,28 @@ check(rNil.contextLabel == "Dungeon",
 check(rHeal.specName == "Holy",
   "G11. a Holy paladin reads as Holy, not as PALADIN (got " .. tostring(rHeal.specName) .. ")")
 
+-- ---- H. B4-08 regressions -------------------------------------------------
+do
+  -- H1: OrderFallback forwards collected unmeasured list instead of hardcoding {}.
+  local uList = { { key = "Spirit", label = "Spirit (run /mp cal)", why = "unmeasured" } }
+  local fb = SF.OrderFallback({ class = "PRIEST", role = "HEALER", context = "dungeon" }, uList)
+  check(type(fb) == "table" and type(fb.unmeasured) == "table" and #fb.unmeasured == 1
+    and fb.unmeasured[1].key == "Spirit",
+    "H1. OrderFallback forwards unmeasured list")
+
+  -- H2: Evaluate forwards unmeasured entries when falling back to OrderFallback.
+  local origJudge = pkg.Models.Healer.judge
+  pkg.Models.Healer.judge = function(stats)
+    if stats.Spirit then return nil, "spirit unmeasured", "spirit_slope_unmeasured" end
+    return nil, "no totals", "incomplete_totals"
+  end
+  local rFb = SF.Evaluate({ class = "PRIEST", weightsKey = "holy", role = "HEALER", context = "dungeon", level = 60 }, nil)
+  pkg.Models.Healer.judge = origJudge
+  check(type(rFb) == "table" and rFb.source == "order" and type(rFb.unmeasured) == "table"
+    and #rFb.unmeasured == 1 and rFb.unmeasured[1].key == "Spirit",
+    "H2. Evaluate forwards unmeasured Spirit entry into OrderFallback")
+end
+
 if failed == 0 then
   print(string.format("stat_focus_spec: %d check(s), 0 failed", checks))
   print("stat_focus_spec: ok")

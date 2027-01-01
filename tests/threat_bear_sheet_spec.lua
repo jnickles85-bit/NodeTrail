@@ -716,9 +716,10 @@ local ANCHORS = {
     cand = { Strength = 12, Stamina = 10 }, eq = { Agility = 8, Stamina = 10 },
     state = "pos", driving = "Primal Bite", erratumBand = false,
     pins = {
-      { "L48", "leveling", 0.0098635670, 0.0020679343, 0.99, 0.21 },
-      { "L48", "dungeon",  0.0098162379, 0.0020639197, 0.98, 0.21 },
-      { "L48", "raid",     0.0097030534, 0.0020562915, 0.97, 0.21 },
+      -- Re-pinned B4-09: agiCritScale now divides agiPerCrit (matches Warrior/Paladin).
+      { "L48", "leveling", 0.0098635670, 0.0014475540, 0.99, 0.14 },
+      { "L48", "dungeon",  0.0098162379, 0.0014447438, 0.98, 0.14 },
+      { "L48", "raid",     0.0097030534, 0.0014394040, 0.97, 0.14 },
       { "L60", "dungeon",  0.0079492707, 0.0009165724, 0.79, 0.09 },
     } },
   { id = "A3", name = "+25 Attack Power vs +12 Sta, +4 Agi",
@@ -733,9 +734,10 @@ local ANCHORS = {
   { id = "A4", name = "+10 Hit Rating vs +8 Agility", cand = { Hit = 10 }, eq = { Agility = 8 },
     state = "pos", driving = "Primal Bite", erratumBand = false,
     pins = {
-      { "L48", "leveling", 0.0076001406, 0.0020592012, 0.76, 0.21 },
-      { "L48", "dungeon",  0.0089685655, 0.0020581202, 0.90, 0.21 },
-      { "L48", "raid",     0.0104903235, 0.0020538979, 1.05, 0.21 },
+      -- Re-pinned B4-09: agiCritScale now divides agiPerCrit (matches Warrior/Paladin).
+      { "L48", "leveling", 0.0076001406, 0.0014414409, 0.76, 0.14 },
+      { "L48", "dungeon",  0.0089685655, 0.0014406842, 0.90, 0.14 },
+      { "L48", "raid",     0.0104903235, 0.0016703523, 1.05, 0.17 },
       { "L60", "dungeon",  0.0098994922, 0.0010972155, 0.99, 0.11 },
       { "L60", "raid",     0.0114195207, 0.0016447022, 1.14, 0.16 },
     } },
@@ -750,9 +752,10 @@ local ANCHORS = {
   { id = "A6", name = "+12 Agility vs +8 Stamina", cand = { Agility = 12 }, eq = { Stamina = 8 },
     state = "pos", driving = "Primal Bite", erratumBand = false,
     pins = {
-      { "L48", "leveling", 0.0071181488, 0.0030506352, 0.71, 0.31 },
-      { "L48", "dungeon",  0.0071045594, 0.0030448112, 0.71, 0.30 },
-      { "L48", "raid",     0.0070789273, 0.0030338260, 0.71, 0.30 },
+      -- Re-pinned B4-09: agiCritScale now divides agiPerCrit (matches Warrior/Paladin).
+      { "L48", "leveling", 0.0071181488, 0.0021354446, 0.71, 0.21 },
+      { "L48", "dungeon",  0.0071045594, 0.0021313678, 0.71, 0.21 },
+      { "L48", "raid",     0.0070789273, 0.0021236782, 0.71, 0.21 },
       { "L60", "dungeon",  0.0057448076, 0.0008210120, 0.57, 0.08 },
     } },
   { id = "A7", name = "+8 Defense vs +10 Stamina", cand = { Defense = 8 }, eq = { Stamina = 10 },
@@ -766,9 +769,9 @@ local ANCHORS = {
   { id = "A8", name = "+8 Parry vs +8 Agility", cand = { Parry = 8 }, eq = { Agility = 8 },
     state = "neg", driving = "Primal Bite", erratumBand = false,
     pins = {
-      { "L48", "leveling", -0.0047454325, 0.0020337568, -0.47, 0.20 },
-      { "L48", "dungeon",  -0.0047363729, 0.0020298741, -0.47, 0.20 },
-      { "L48", "raid",     -0.0047192849, 0.0020225507, -0.47, 0.20 },
+      { "L48", "leveling", -0.0047454325, 0.0014236298, -0.47, 0.14 },
+      { "L48", "dungeon",  -0.0047363729, 0.0014209119, -0.47, 0.14 },
+      { "L48", "raid",     -0.0047192849, 0.0014157855, -0.47, 0.14 },
       { "L60", "dungeon",  -0.0038298718, 0.0005473413, -0.38, 0.05 },
     } },
   { id = "A9", name = "+5 Block vs +5 Stamina", cand = { Block = 5 }, eq = { Stamina = 5 },
@@ -791,9 +794,9 @@ local ANCHORS = {
     cand = { BonusArmor = 150 }, eq = { Agility = 8 },
     state = "neg", driving = "Primal Bite", erratumBand = false,
     pins = {
-      { "L48", "leveling", -0.0047454325, 0.0020337568, -0.47, 0.20 },
-      { "L48", "dungeon",  -0.0047363729, 0.0020298741, -0.47, 0.20 },
-      { "L48", "raid",     -0.0047192849, 0.0020225507, -0.47, 0.20 },
+      { "L48", "leveling", -0.0047454325, 0.0014236298, -0.47, 0.14 },
+      { "L48", "dungeon",  -0.0047363729, 0.0014209119, -0.47, 0.14 },
+      { "L48", "raid",     -0.0047192849, 0.0014157855, -0.47, 0.14 },
       { "L60", "dungeon",  -0.0038298718, 0.0005473413, -0.38, 0.05 },
     } },
   { id = "A12", name = "+20 Dodge vs +12 Stamina", cand = { Dodge = 20 }, eq = { Stamina = 12 },
@@ -1557,6 +1560,19 @@ do
     and type(wAfter) == "table"
     and wAfter.contexts.dungeon.FeralAttackPower == wBefore.contexts.dungeon.FeralAttackPower,
     "L5. restoring the order array restores the 7-word list and the FeralAttackPower weight exactly")
+
+  -- B4-09: Expertise soft-cap halving past T.EXPERTISE_SOFT_CAP (6.5 pp).
+  local bRef = T.BEAR_SHEETS["60"].reference
+  local bSpec60 = { class = "DRUID", weightsKey = "feral_bear", context = "raid", level = 60, role = "melee" }
+  local function bSnap(exp)
+    return { strength = bRef.strength, agility = bRef.agility, attackPower = bRef.attackPower,
+      weaponDps = bRef.weaponDps, crit = bRef.crit, hit = 0, expertise = exp, level = 60 }
+  end
+  local bBelow = T.judge({ Expertise = 1 }, {}, bSpec60, { level = 60, threat = bSnap(5.5) })
+  local bAbove = T.judge({ Expertise = 2 }, {}, bSpec60, { level = 60, threat = bSnap(6.5) })
+  check(type(bBelow) == "table" and type(bAbove) == "table"
+    and bAbove.margin > 0 and bAbove.margin < bBelow.margin * 0.75,
+    "L6/B4-09. Bear +2 pp Expertise above 6.5 soft cap counts as ~1 pp effective")
 end
 
 if failed == 0 then

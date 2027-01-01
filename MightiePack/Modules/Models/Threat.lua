@@ -75,11 +75,12 @@
 --            and any word the parser knows but this model does not classify.
 --            A refused word makes the pair fall back (fail-closed).
 --
--- NO CLIENT READ. The caller passes the threat pools in `totals` (a `threat`
--- table, or the live ChestAdvisor totals shape: bonusDamage / bonusHealing /
--- crit / stats.* / tank.blockChance / level). A missing weapon read and a
--- missing block-chance read fall back to the declared reference sheet — they
--- never call the client.
+-- CLIENT READS: Warrior (`prot_warrior`) and Bear (`prot_bear`) expose
+-- `T.ReadTotals(spec)` (out of combat, cached, issecretvalue-screened).
+-- The Paladin path (`prot_paladin`) reads the caller-supplied `totals` (a
+-- `threat` table, or the live ChestAdvisor totals shape: bonusDamage /
+-- bonusHealing / crit / stats.* / tank.blockChance / level); a missing weapon
+-- read or block-chance read falls back to the declared reference sheet.
 --
 -- OPEN QUESTIONS carried as `unverified` / settled by the owner's 2026-12-15
 -- in-game sitting (no invented precision):
@@ -205,8 +206,9 @@
 -- attack power, weapon DPS (AP excluded) + weapon speed, GetCritChance,
 -- playerHitPercent("melee"), playerExpertisePercent() and level. Block value
 -- comes from `totals.tank.blockValue`; strength/agility from `totals.stats`.
--- A missing weapon read falls back to the declared reference weapon. The
--- paladin path performs no client read (still `totals.threat` or `_totals`).
+-- A missing weapon read falls back to the declared reference weapon. Bear
+-- also has `T.ReadTotals(spec)`; the paladin path reads only caller-supplied
+-- `totals` (`totals.threat` or `_totals`).
 -- S2 remains gated: `T.ENABLED = false`, not on `Verdict.models`.
 --
 -- DRUID (Feral Bear) (kit `prot_bear`, design `2026-12-17-a7b-bear-threat-sheet-design.md`,
@@ -418,16 +420,24 @@ T.SPEC_PROFILES = {
   },
 }
 
-local function num(v)
-  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
 local function safeIsSecret(v)
   if v == nil then return false end
   local fn = rawget(_G, "issecretvalue")
   if type(fn) ~= "function" then return false end
   local ok, res = pcall(fn, v)
   return ok and res == true
+end
+
+local function num(v)
+  if safeIsSecret(v) then return false end
+  return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local function effectiveExpertise(exp)
+  if exp < 0 then exp = 0 end
+  local softCap = T.EXPERTISE_SOFT_CAP
+  if exp > softCap then return softCap + (exp - softCap) * 0.5 end
+  return exp
 end
 
 local function resolveProfile(spec)
@@ -1178,8 +1188,7 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
     + (p.hitExtra or 0)
   if hit < 0 then hit = 0 end
 
-  local exp = (snap.expertise or 0) + (d.dExp or 0)
-  if exp < 0 then exp = 0 end
+  local exp = effectiveExpertise((snap.expertise or 0) + (d.dExp or 0))
 
   local bv = (snap.blockValue or sheet.reference.blockValue or 0) + (d.dBV or 0) + 0.05 * (d.dStr or 0)
   if bv < 0 then bv = 0 end
@@ -2180,7 +2189,7 @@ local function computeBearThreat(snap, sheet, ctx, d, p)
   else
     agiPerCrit = sheet.agiPerCrit or T.BEAR_AGI_PER_CRIT60
   end
-  agiPerCrit = agiPerCrit * (p.agiCritScale or 1)
+  if p.agiCritScale then agiPerCrit = agiPerCrit / p.agiCritScale end
   if not num(agiPerCrit) or agiPerCrit <= 0 then agiPerCrit = 1 end
 
   local ap = (snap.attackPower or (2 * (snap.strength or 0))) + (d.dAP or 0)
@@ -2198,8 +2207,7 @@ local function computeBearThreat(snap, sheet, ctx, d, p)
     + (p.hitExtra or 0)
   if hit < 0 then hit = 0 end
 
-  local exp = (snap.expertise or 0) + (d.dExp or 0)
-  if exp < 0 then exp = 0 end
+  local exp = effectiveExpertise((snap.expertise or 0) + (d.dExp or 0))
 
   local avoidScale = p.avoidScale or 1
   local miss = ctx.miss + (p.missExtra or 0) - hit
@@ -3071,11 +3079,7 @@ local function computeThreat(snap, sheet, ctx, d, p)
   -- the target bases (never below 0). No weight term is added for parry haste
   -- (fewer boss parries -> fewer hasted swings): real on this client, tiny,
   -- unmodelled — disclosed, not weighted.
-  local exp = (snap.expertise or 0) + (d.dExp or 0)
-  if exp < 0 then exp = 0 end
-  local expEff = exp
-  local softCap = T.EXPERTISE_SOFT_CAP
-  if expEff > softCap then expEff = softCap + (expEff - softCap) * 0.5 end
+  local expEff = effectiveExpertise((snap.expertise or 0) + (d.dExp or 0))
   local avoidCtx = T.WARRIOR_CONTEXTS[ctx.key]
   local avoidScale = (p.avoidOff == true) and 0 or (p.avoidScale or 1)
   local dodgePct = (avoidCtx and avoidCtx.dodge or 0) * avoidScale - expEff
@@ -3419,7 +3423,7 @@ function T.perturbationNames(bracketKey, contextKey, spec)
   return names
 end
 
---- The declared reference character snapshot for a bracket (no client read).
+--- The declared reference character snapshot for a bracket (reads no client API).
 function T.referenceSnapshot(sheet)
   if type(sheet) ~= "table" or type(sheet.reference) ~= "table" then return nil end
   local ref = sheet.reference

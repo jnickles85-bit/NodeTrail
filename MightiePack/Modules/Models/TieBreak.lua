@@ -461,6 +461,13 @@ local function evalCappedTier(tier, candStats, eqStats, spec)
 
   local current = readCurrentCap(word, spec, unit, tier.hitKind)
 
+  -- When Expertise is evaluated in unscaled rating units and the player is
+  -- already at/above the cap, do not break ties on unscaled ExpertiseRating.
+  if word == "Expertise" and scale == nil and unit ~= "raw"
+    and num(current) and num(cap) and current >= cap then
+    return 0, "at", word
+  end
+
   -- Symmetric cap skip when player is at/above cap and both items individually
   -- meet or exceed the cap (handles same-spec flips cleanly as well).
   if num(current) and num(cap) and current >= cap and (after == nil or after == 0) then
@@ -557,6 +564,9 @@ local function evalWeaponMetric(opts, candStats, eqStats)
   elseif not num(candDps) and not num(wornDps) then
     return nil, nil, nil, nil,
       { rung = "weapon_metric", status = "skipped", winner = nil, note = "no weapon DPS available" }
+  else
+    return nil, nil, nil, nil,
+      { rung = "weapon_metric", status = "skipped", winner = nil, note = "weapon DPS missing on one side" }
   end
 
   if isSlowTopEndSpec(opts.spec, opts.slotWord, opts.weaponMeta, opts) then

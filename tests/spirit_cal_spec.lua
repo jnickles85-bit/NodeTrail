@@ -326,6 +326,70 @@ do
   check("single-tree fingerprint remains 35/0/0", SC.ReadTalentFingerprint(true) == "35/0/0")
 end
 
+-- B4-03 / B4-04 / B4-25 regressions
+do
+  local SEC = setmetatable({ __secret = true }, {
+    __eq = function() error("compared secret sentinel", 2) end,
+    __lt = function() error("compared secret sentinel", 2) end,
+    __le = function() error("compared secret sentinel", 2) end,
+  })
+  local origIsSec = rawget(_G, "issecretvalue")
+  local origTraits = rawget(_G, "C_Traits")
+  local origCT = rawget(_G, "C_ClassTalents")
+  rawset(_G, "issecretvalue", function(v) return rawequal(v, SEC) end)
+  rawset(_G, "C_ClassTalents", { GetActiveConfigID = function() return 777 end })
+  rawset(_G, "C_Traits", {
+    GetConfigInfo = function() return { treeIDs = { 10 } } end,
+    GetGroupDisplayInfoByTreeID = function()
+      return { { orderIndex = 0, groupID = 100 }, { orderIndex = 1, groupID = 101 } }
+    end,
+    GetGroupCurrencyInfo = function()
+      return {
+        { traitNodeGroupID = 100, currencyInfos = { { spent = 20 } } },
+        { traitNodeGroupID = 101, currencyInfos = { { spent = SEC } } },
+      }
+    end,
+  })
+  SC.InvalidateTalentCache()
+  local fp = SC.ReadTalentFingerprint(true)
+  check("B4-04: secret c.spent fails closed to 'none'", fp == "none", fp)
+  check("B4-04: secret c.spent does not cache _cachedTalents", SC._cachedTalents == nil)
+  rawset(_G, "C_Traits", origTraits)
+  rawset(_G, "C_ClassTalents", origCT)
+  rawset(_G, "issecretvalue", origIsSec)
+  SC.InvalidateTalentCache()
+
+  -- B4-25: SC.ApplySlope is pure and registered onto ca._freshTotalsDecorators.
+  local mockCA = { _totals = function() return { level = 23, gearComplete = true } end }
+  check("B4-25: SC.Install succeeds on mockCA", SC.Install(mockCA) == true)
+  check("B4-25: SC.Install registers SC.ApplySlope on _freshTotalsDecorators",
+    type(mockCA._freshTotalsDecorators) == "table" and mockCA._freshTotalsDecorators[1] == SC.ApplySlope)
+end
+
+-- B4-H-02: SC.Store forwards MP5 guard with TruthLayer's uppercase MP5 key.
+do
+  local savedTL = pkg.Models and pkg.Models.TruthLayer
+  local savedCharDB = rawget(_G, "MightiePackCharDB")
+  local savedCA = rawget(_G, "ChestAdvisorDB")
+  rawset(_G, "MightiePackCharDB", {})
+  rawset(_G, "ChestAdvisorDB", {})
+  local TL = loadModule("Modules/Models/TruthLayer.lua")
+  check("B4-H-02: TruthLayer loaded and wired on pkg.Models",
+    type(TL) == "table" and pkg.Models.TruthLayer == TL and type(TL.StoreMetric) == "function")
+  check("B4-H-02: SC.Store accepts slope with mp5 = 12",
+    SC.Store(0.0375, { level = 44, talents = "35/0/0", dSpirit = 13, mp5 = 12, source = "manual" }) == true)
+  local tlRec = TL.GetRecord("spiritSlope", 44, "35/0/0")
+  check("B4-H-02: forwarded TL record stores guards.MP5 == 12",
+    type(tlRec) == "table" and type(tlRec.guards) == "table" and tlRec.guards.MP5 == 12,
+    type(tlRec) == "table" and type(tlRec.guards) == "table" and tostring(tlRec.guards.MP5) or "missing record/guards")
+  check("B4-H-02: forwarded TL record does not set lowercase guards.mp5",
+    type(tlRec) == "table" and type(tlRec.guards) == "table" and tlRec.guards.mp5 == nil,
+    type(tlRec) == "table" and type(tlRec.guards) == "table" and tostring(tlRec.guards.mp5) or "missing record/guards")
+  pkg.Models.TruthLayer = savedTL
+  rawset(_G, "MightiePackCharDB", savedCharDB)
+  rawset(_G, "ChestAdvisorDB", savedCA)
+end
+
 if failures == 0 then
   print("spirit_cal_spec: ok")
 else

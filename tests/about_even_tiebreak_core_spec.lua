@@ -1158,5 +1158,39 @@ do
   eq(tb.basis.priorityRank, 1, "classRoleOrder priorityRank")
 end
 
+-- ── 16. B4-05 one-sided weapon DPS + B4-09 ExpertiseRating at/above cap ───
+do
+  -- One-sided DPS must skip weapon_metric instead of falling into top-end.
+  local oneSided = TB.resolveSingleTrack({
+    candStats = { WeaponDps = 50.0, Stamina = 10 },
+    eqStats = { Stamina = 4 },
+    candName = "Known Axe", wornName = "Unknown Club",
+    spec = ARMS_SPEC,
+    isWeapon = true,
+    slotWord = "two-hand",
+    weaponNumbers = {
+      cand = { minDamage = 140, maxDamage = 210, speed = 3.5, dps = 50.0 },
+      worn = { minDamage = 110, maxDamage = 150 },
+    },
+    margin = 0.0, band = 0.015, axisLabel = "physical DPS",
+  })
+  ok(oneSided.rung ~= "weapon_metric", "B4-05: one-sided weapon DPS skips weapon_metric")
+  eq(oneSided.winner, "candidate", "B4-05: falls through to Stamina priority")
+
+  -- At/above Expertise cap (both 5.5 dodge and 11 parry cap tiers), unscaled
+  -- ExpertiseRating must not break ties.
+  local expCapped = TB.resolveSingleTrack({
+    candStats = { ExpertiseRating = 25, Agility = 10 },
+    eqStats = { ExpertiseRating = 5, Agility = 15 },
+    candName = "ExpA", wornName = "ExpB",
+    spec = { class = "WARRIOR", weightsKey = "prot", role = "melee", clientRole = "TANK",
+      context = "dungeon", level = 60, playerExpertisePercent = 11.0 },
+    margin = 0.0, band = 0.015, axisLabel = "survival",
+  })
+  ok(expCapped.basis.statWord ~= "Expertise" and expCapped.basis.statWord ~= "ExpertiseRating",
+    "B4-09: ExpertiseRating at/above cap does not break ties")
+  eq(expCapped.winner, "worn", "B4-09: falls through to Agility winner")
+end
+
 print(string.format("about_even_tiebreak_core_spec: %d/%d checks passed", checks - failed, checks))
 if failed > 0 then os.exit(1) end
