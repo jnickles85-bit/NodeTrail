@@ -192,20 +192,22 @@ installTalents(RET)
 check(CA.gearForKey() == "ret",
   "D. clearing Holy did not touch the Ret pick (got " .. tostring(CA.gearForKey()) .. ")")
 
--- ── E. migration: an old save's lone pick, from a cold login ───────────────
--- A fresh session starts with no cached pick: clear the talent read first,
--- as a login does, so the seeding observation is the one a real update
--- login makes.
+-- ── E. Decision 3 (B4-24): legacy gearFor is NOT migrated and NOT read ─────
+-- Both doors are closed: observing a talent tree does NOT seed gearForBySpec
+-- from a lone ChestAdvisorDB.gearFor word, and gearForStoredWord() returns nil
+-- when a talent bucket is known and gearForBySpec is absent.
 ChestAdvisorDB = { gearFor = "ret" }
 uninstallTalents()
 installTalents(RET)
-check(CA.gearForKey() == "ret",
-  "E. the old save's pick is honoured in its own tree (got " .. tostring(CA.gearForKey()) .. ")")
-check(type(bySpec()) == "table" and bySpec().ret == "ret",
-  "E. the old pick is seeded into the ret bucket at the first talent observation")
+check(CA.gearForKey() == nil,
+  "E. with a talent tree observed and no bucket table, legacy gearFor is ignored (got "
+    .. tostring(CA.gearForKey()) .. ")")
+check(bySpec() == nil,
+  "E. _onTalentsChanged does not migrate legacy gearFor into gearForBySpec")
 installTalents(HOLY)
 check(CA.gearForKey() == nil,
-  "E. the seeded pick does not travel to Holy (got " .. tostring(CA.gearForKey()) .. ")")
+  "E. switching trees still reads Auto when no bucket table exists (got "
+    .. tostring(CA.gearForKey()) .. ")")
 
 -- ── F. no talent read: legacy rules, exactly as before ─────────────────────
 ChestAdvisorDB = { gearFor = "holy" }

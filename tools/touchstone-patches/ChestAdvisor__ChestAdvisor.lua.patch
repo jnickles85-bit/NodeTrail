@@ -283,8 +283,16 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 
 #
 # Batch 2 PR 2: D-02 GEAR_SPECS.DRUID + orderWordAgreesWithRecorded
---- a/ChestAdvisor/ChestAdvisor.lua
-+++ b/ChestAdvisor/ChestAdvisor.lua
+#
+# Batch 4 PR 2 (B4-17, B4-20, B4-24, B4-25): hoist safeIsSecret for
+# totalsFingerprint and screen TooltipLines/UnitBuff/canUseV for secrets;
+# guard toast combat hold via totalsCombatNow(); type-check ChestAdvisorDB
+# in setGearFor; close legacy gearFor migration & fallback doors (Decision 3);
+# add spiritSlopeCasting, tri-state gearComplete, order-independent auras set
+# to totalsFingerprint and run _freshTotalsDecorators on fresh reads (Decision 2).
+# B4-H-07: screen totalsFingerprint values via safeIsSecret() before type()
+# checks and fail closed (clear totalsProof, return false) when any
+# _freshTotalsDecorators callback throws.
 @@ -223,6 +223,15 @@
  		tostring(type(spec) == "table" and spec.role or nil),
  		tostring(type(spec) == "table" and spec.level or nil),
@@ -314,18 +322,97 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	}, "\1") .. "\3" .. sig(candLines) .. "\3" .. sig(wornLines)
  		.. "\4" .. tostring(elig)
  	-- Card t_1677cd39 (through the t_2b9c5ad7 rebase): the weapon comparator
-@@ -315,8 +330,8 @@
+@@ -315,27 +330,46 @@
  -- nil, and the caller fails closed. The mitigation closure is not copied:
  -- it is derived from the level (compared) and the client's own function,
  -- so equal levels make it the same judge input.
 -local TOTALS_SCALARS = { "pool", "regenCasting", "crit", "bonusHealing",
 -	"bonusDamage", "haste", "level", "hpPerStamina" }
-+local TOTALS_SCALARS = { "pool", "regenCasting", "crit", "meleeCrit", "rangedCrit",
++local function safeIsSecret(v)
++	if type(issecretvalue) ~= "function" then return false end
++	local ok, r = pcall(issecretvalue, v)
++	return ok and r == true
++end
++
++local TOTALS_SCALARS = { "pool", "regenCasting", "spiritSlopeCasting", "crit", "meleeCrit", "rangedCrit",
 +	"bonusHealing", "bonusDamage", "haste", "level", "hpPerStamina" }
  local function totalsFingerprint(t)
  	if type(t) ~= "table" or type(t.stats) ~= "table" then return nil end
  	local fp = { stats = {} }
-@@ -405,12 +420,47 @@
+ 	for k, v in pairs(t.stats) do
+-		if type(v) ~= "number" then return nil end
++		if safeIsSecret(v) or type(v) ~= "number" then return nil end
+ 		fp.stats[k] = v
+ 	end
+ 	for _, k in ipairs(TOTALS_SCALARS) do
+ 		local v = t[k]
+-		if v ~= nil and type(v) ~= "number" then return nil end
++		if v ~= nil and (safeIsSecret(v) or type(v) ~= "number") then return nil end
+ 		fp[k] = v
+ 	end
+ 	fp.buffed = t.buffed and true or false
+ 	fp.regenMeasured = t.regenMeasured and true or false
++	if t.gearComplete ~= nil and (safeIsSecret(t.gearComplete) or type(t.gearComplete) ~= "boolean") then return nil end
++	fp.gearComplete = t.gearComplete
++	if t.auras ~= nil then
++		if type(t.auras) ~= "table" then return nil end
++		local set = {}
++		for k, v in pairs(t.auras) do
++			if type(k) ~= "number" or type(v) ~= "string" or safeIsSecret(v) then
++				return nil
++			end
++			set[v] = true
++		end
++		fp.auras = set
++	end
+ 	if t.spell ~= nil then
+ 		if type(t.spell) ~= "table" then return nil end
+ 		for _, k in ipairs({ "id", "cost", "castTimeMs" }) do
+ 			local v = t.spell[k]
+-			if v ~= nil and type(v) ~= "number" then return nil end
++			if v ~= nil and (safeIsSecret(v) or type(v) ~= "number") then return nil end
+ 			fp["spell_" .. k] = v
+ 		end
+ 	end
+@@ -350,6 +384,16 @@
+ 	end
+ 	if a.buffed ~= b.buffed or a.regenMeasured ~= b.regenMeasured then
+ 		return false
++	end
++	if a.gearComplete ~= b.gearComplete then
++		return false
++	end
++	if (a.auras == nil) ~= (b.auras == nil) then
++		return false
++	end
++	if a.auras ~= nil then
++		for k in pairs(a.auras) do if not b.auras[k] then return false end end
++		for k in pairs(b.auras) do if not a.auras[k] then return false end end
+ 	end
+ 	for _, k in ipairs({ "spell_id", "spell_cost", "spell_castTimeMs" }) do
+ 		if a[k] ~= b[k] then return false end
+@@ -371,9 +415,19 @@
+ 	end
+ 	if type(totalsFreshRead) ~= "function" then return false end
+ 	local ok, t = pcall(totalsFreshRead)
+-	if not ok or type(t) ~= "table" or t.secret then
++	if not ok or safeIsSecret(t) or type(t) ~= "table" or t.secret then
+ 		totalsProof = nil
+ 		return false
++	end
++	if type(ChestAdvisor._freshTotalsDecorators) == "table" then
++		for _, fn in ipairs(ChestAdvisor._freshTotalsDecorators) do
++			if type(fn) == "function" then
++				if not pcall(fn, t) then
++					totalsProof = nil
++					return false
++				end
++			end
++		end
+ 	end
+ 	local fresh = totalsFingerprint(t)
+ 	if fresh == nil then
+@@ -405,12 +459,47 @@
  	return false
  end
  
@@ -373,10 +460,13 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		if totalsProvablyUnchanged(why) then return end
  		ChestAdvisor._invalidateJudgements(why)
  		if type(ChestAdvisor.scan) == "function" then
-@@ -434,6 +484,24 @@
- 	return row
- end
- 
+@@ -431,6 +520,24 @@
+ 	local row = ChestAdvisor._judgements[link]
+ 	if type(row) ~= "table" then return nil end
+ 	if row.__epoch ~= ChestAdvisor._judgeEpoch then return nil end
++	return row
++end
++
 +--- May a surface serve this stored row as a current answer? The serving
 +--- readers (the item tooltip, the Ledger/window feed) hold rows from the
 +--- scan's published table, not from `_judgements`, so they make the epoch
@@ -392,13 +482,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	if type(row.__epoch) == "number" and row.__epoch ~= ChestAdvisor._judgeEpoch then
 +		return nil
 +	end
-+	return row
-+end
-+
- --- THE decision — TRI-STATE, never a binary with a lie in it.
- ---   true  — judged better
- ---   false — judged, and NOT better (an equal item, a downgrade). This is a
-@@ -461,7 +529,6 @@
+ 	return row
+ end
+ 
+@@ -461,7 +568,6 @@
  	local row = ChestAdvisor._judgement(link)
  	if row == nil then return nil end
  	if row.verdict == "UPGRADE" then return "arrow" end
@@ -406,7 +493,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	return nil
  end
  
-@@ -517,11 +584,6 @@
+@@ -517,11 +623,6 @@
  -- "unify" the two: same silhouette means "upgrade" to the eye.
  -- The chip's colour is the One Ledger trade-off colour (audit C2); its alpha is
  -- the chip's own.
@@ -418,7 +505,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  -- ---- E3 (t_1f22bc67): the scan is slot-driven across the nine armour slots --
  --
-@@ -591,6 +653,7 @@
+@@ -591,6 +692,7 @@
  	["INVTYPE_RANGED"]         = 18,
  	["INVTYPE_RANGEDRIGHT"]    = 18,
  	["INVTYPE_THROWN"]         = 18,
@@ -426,7 +513,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  }
  
  -- Tier A (t_1c8e911b): the paired slot groups. Two rings and two trinkets
-@@ -649,9 +712,43 @@
+@@ -649,8 +751,42 @@
  end
  
  -- The slot word for a worn-slot index (falling back to "slot").
@@ -434,7 +521,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +local function slotWord(invSlot, loc)
 +	if loc == "INVTYPE_RELIC" then return "relic" end
  	return SLOT_WORD[invSlot] or "slot"
- end
++end
 +-- The slot a verdict was JUDGED against (MightiePack card t_d580ef0c): the
 +-- worn slot holding the opponent the verdict named; when the opponent is
 +-- EMPTY (wornLink nil — the empty member of a finger/trinket pair, or a bare
@@ -467,11 +554,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		end
 +	end
 +	return invSlot
-+end
+ end
  local SCAN_TIP_MAX = 30      -- tooltip lines we read per item
  
- local frame = nil            -- the event frame (also hosts the slash/diag)
-@@ -710,6 +807,40 @@
+@@ -710,6 +846,40 @@
  end
  ChestAdvisor._rescanForItemData = rescanForItemData
  
@@ -512,7 +598,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- Test + inspection access to the event surface B11 added (read-only).
  ChestAdvisor.itemDataEvents = function()
  	return { "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }
-@@ -739,6 +870,10 @@
+@@ -739,6 +909,10 @@
  		frame:RegisterEvent("MERCHANT_SHOW")
  		frame:RegisterEvent("MERCHANT_UPDATE")
  		frame:RegisterEvent("MERCHANT_CLOSED")
@@ -523,7 +609,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		-- Card t_ee6dec52 (Slice 1): the invalidation events and the bank
  		-- lifecycle. Each name is a long-standing documented event on every
  		-- client this addon targets (classic era, the Forever beta, modern);
-@@ -771,6 +906,12 @@
+@@ -771,6 +945,12 @@
  		frame:RegisterUnitEvent("UNIT_AURA", "player")      -- buffs on/off (posBuff)
  		frame:RegisterEvent("PLAYER_TALENT_UPDATE")        -- talents (coef, mana break)
  		frame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED") -- the spec the model assumes
@@ -536,7 +622,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		frame:SetScript("OnEvent", function(self, ev, ...)
  			-- B11: the item-data pair. Handled FIRST and separately — these
  			-- must NOT run the equip/scan bookkeeping below (there is no
-@@ -788,6 +929,35 @@
+@@ -788,6 +968,35 @@
  			-- _armToastBaseline exists). The bag-update arm below is a
  			-- different path and still the one that records an equip.
  			if ev == "PLAYER_REGEN_ENABLED" then
@@ -572,10 +658,13 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  				-- B17 (card t_6696b35a): a scan requested during combat set
  				-- _scanDeferred and returned. Run it now. Clearing the flag
  				-- is the scan's job (it re-sets the flag if combat is somehow
-@@ -820,6 +990,18 @@
- 				end
- 				return
- 			end
+@@ -817,6 +1026,18 @@
+ 			if ev == "MERCHANT_CLOSED" then
+ 				if type(ChestAdvisor._onMerchantClosed) == "function" then
+ 					ChestAdvisor._onMerchantClosed()
++				end
++				return
++			end
 +			-- The loot-roll tooltip surface (card t_c5218d74): the roll lifecycle
 +			-- the client already fires for LootRoll. Every row is keyed by the
 +			-- rolled link and re-checked against a shown roll frame on every
@@ -585,13 +674,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +			if ev == "LOOT_ROLLS_COMPLETE" then
 +				if type(ChestAdvisor._clearLootRollTooltipRows) == "function" then
 +					ChestAdvisor._clearLootRollTooltipRows()
-+				end
-+				return
-+			end
- 			-- Card t_ee6dec52: level and weapon-skill changes move verdicts
- 			-- (a higher level unlocks an item; a learned weapon skill changes
- 			-- how a weapon is judged), so they invalidate the judgement memo
-@@ -852,9 +1034,17 @@
+ 				end
+ 				return
+ 			end
+@@ -852,7 +1073,15 @@
  			end
  			if ev == "SPELL_POWER_CHANGED" or ev == "COMBAT_RATING_UPDATE"
  				or ev == "PLAYER_TALENT_UPDATE" or ev == "ACTIVE_TALENT_GROUP_CHANGED" then
@@ -599,17 +685,15 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +					ChestAdvisor._onTalentsChanged(ev)
 +				end
  				ChestAdvisor._invalidateTotals(ev)
- 				return
- 			end
++				return
++			end
 +			if ev == "CHARACTER_POINTS_CHANGED" or ev == "TRAIT_CONFIG_UPDATED"
 +				or ev == "TRAIT_CONFIG_LIST_UPDATED" or ev == "ACTIVE_COMBAT_CONFIG_CHANGED" then
 +				ChestAdvisor._onTalentsChanged(ev)
-+				return
-+			end
+ 				return
+ 			end
  			-- Card t_ee6dec52: the bank surface. Opening it adds the bank's
- 			-- containers to the walk (the bank window is now up, so its item
- 			-- buttons exist); closing it re-walks WITHOUT them, which is what
-@@ -875,6 +1065,21 @@
+@@ -875,6 +1104,21 @@
  				or ev == "BAG_UPDATE_DELAYED"
  				or ev == "PLAYER_EQUIPMENT_CHANGED"
  			then
@@ -631,20 +715,20 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  				-- Some bag frames are created after login, so re-discover
  				-- any newly available frames here (the guards make every
  				-- re-entry idempotent — no hook is stacked).
-@@ -891,6 +1096,12 @@
+@@ -890,6 +1134,12 @@
+ 				end
  				if type(ChestAdvisor._installMerchantHooks) == "function" then
  					ChestAdvisor._installMerchantHooks()
- 				end
++				end
 +				-- The auction frame is created lazily too (opening the house
 +				-- the first time), so its OnHide installer is re-attempted
 +				-- here on the same terms.
 +				if type(ChestAdvisor._installAuctionHooks) == "function" then
 +					ChestAdvisor._installAuctionHooks()
-+				end
+ 				end
  				-- #5 Disagreement log (t_bc9c69d3): this event is the ONE
  				-- moment the player tells us he disagreed with the advisor —
- 				-- he is putting on an item the scan did not call UPGRADE.
-@@ -917,10 +1128,11 @@
+@@ -917,10 +1167,11 @@
  					local changedSlot = ...
  					ChestAdvisor._logDisagreement(changedSlot)
  				end
@@ -660,7 +744,22 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			end
  		end)
  	end
-@@ -1167,6 +1379,329 @@
+@@ -949,8 +1200,12 @@
+ 		for i = 1, math.min(tip:NumLines() or 0, SCAN_TIP_MAX) do
+ 			local left  = _G["ChestAdvisorTipTextLeft"  .. i]
+ 			local right = _G["ChestAdvisorTipTextRight" .. i]
+-			local l = tostring((left  and left:GetText())  or "")
+-			local r = tostring((right and right:IsShown() and right:GetText()) or "")
++			local lt = left and left:GetText() or nil
++			local rt = (right and right:IsShown() and right:GetText()) or nil
++			if safeIsSecret(lt) then lt = nil end
++			if safeIsSecret(rt) then rt = nil end
++			local l = tostring(lt or "")
++			local r = tostring(rt or "")
+ 			if r ~= "" then l = l .. "  " .. r end
+ 			l = l:gsub("^%s+", ""):gsub("%s+$", "")
+ 			if l ~= "" then table.insert(lines, l) end
+@@ -1167,6 +1422,327 @@
  	return r
  end
  
@@ -919,8 +1018,6 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		if type(word) == "string" and word ~= "" then return word end
 +		return nil
 +	end
-+	local legacy = ChestAdvisorDB.gearFor
-+	if type(legacy) == "string" and legacy ~= "" then return legacy end
 +	return nil
 +end
 +
@@ -975,7 +1072,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	if type(key) ~= "string" or not ChestAdvisor.lookupSpec(classToken(), key) then
 +		return false, "not a spec for this class"
 +	end
-+	ChestAdvisorDB = ChestAdvisorDB or {}
++	if type(ChestAdvisorDB) ~= "table" then ChestAdvisorDB = {} end
 +	ChestAdvisorDB.gearFor = key
 +	gearForWriteBucket(key)
 +	rejudgeForGearFor()
@@ -990,7 +1087,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- ---- Tier B (t_73e20edb): the client spec read -------------------------------
  --
  -- A shield is a spec commitment, so the off-hand gate needs the character's
-@@ -1204,8 +1739,18 @@
+@@ -1204,8 +1780,18 @@
  -- against, so a class-as-spec read ("name=Paladin" on a paladin) is recognisable
  -- as unsubstantiated and does not resolve a spec-specific policy.
  local function readOffHandSpec()
@@ -1010,7 +1107,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	         name = si and si.name or nil,
  	         classDisplay = classDisplayName() }
  end
-@@ -1358,9 +1903,491 @@
+@@ -1358,9 +1944,478 @@
  ChestAdvisor.context = function() return contextWord() end
  ChestAdvisor.contextOptions = CONTEXTS
  
@@ -1310,19 +1407,6 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	cache.dirty = true
 +	local pick = ChestAdvisor.autoTalentPick(classToken())
 +	local after = pick and pick.entry.key or nil
-+	-- (fk/gearfor-per-spec) The session's first observation of a tree: an old
-+	-- save's lone gearFor word is in force for the tree the player is in, so
-+	-- record it under that tree. From here the per-spec table rules and the
-+	-- word stops travelling between trees. This is an event handler, not a
-+	-- judgement read — the write is legal here and happens once per save.
-+	if before == nil and after ~= nil
-+		and type(ChestAdvisorDB) == "table"
-+		and type(ChestAdvisorDB.gearForBySpec) ~= "table" then
-+		local legacy = ChestAdvisorDB.gearFor
-+		if type(legacy) == "string" and legacy ~= "" then
-+			ChestAdvisorDB.gearForBySpec = { [after] = legacy }
-+		end
-+	end
 +	if before == after then return false end
 +	ChestAdvisor._invalidateJudgements("talents " .. tostring(after or "none") .. " (" .. tostring(ev) .. ")")
 +	if type(ChestAdvisor.scan) == "function" then pcall(ChestAdvisor.scan) end
@@ -1502,7 +1586,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	local role  = resolvedRole(token, si)
  	local order = (Verdict and Verdict.classRoleOrder) and Verdict.classRoleOrder(token, role) or nil
  	-- A hybrid without a resolved role is not "acting as its class token":
-@@ -1369,18 +2396,17 @@
+@@ -1369,17 +2424,16 @@
  	if label == nil and token and not isHybridWithoutRole(token) then
  		label = token
  	end
@@ -1518,34 +1602,33 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	-- ("spell") that the order needs. Nothing else reads this field, and it is
  	-- nil wherever the client does not offer the read — which the weights layer
  	-- treats as "no literal", never as a default.
- 	--
++	--
 +	-- profileSource is "talents" on the Auto path so the tooltip / Upgrades
 +	-- tab can say so; callers that build a spec table by hand leave it unset
 +	-- and keep the existing "[Retribution]" wording.
-+	--
+ 	--
  	-- `name` and `classDisplay` (card t_1677cd39) are the spec identity the
  	-- weapon path needs to ask a SPEC-specific question at all (a rogue's
- 	-- Assassination is a dagger spec; its Combat build is not, and the triple
-@@ -1399,9 +2425,17 @@
+@@ -1399,8 +2453,16 @@
  	         clientRole = (si and si.role) or nil,
  	         name = (si and si.name) or nil,
  	         classDisplay = classDisplayName(),
 -	         context = contextWord() }
+-end
 +	         profileSource = "talents",
 +	         context = contextWord(),
 +	         -- Card t_794d4051 (S2): the tank posture (Tank authority).
 +	         tankPosture = postureWord(),
 +	         -- the recorded `/up role` word, read only (healer weapon seam)
 +	         recordedRole = playerRole(token) }
- end
- 
++end
++
 +ChestAdvisor.buildSpec = buildSpec
 +ChestAdvisor.readOffHandSpec = readOffHandSpec
-+
+ 
  --- Card t_ee6dec52 (GearAPI.GetSpec): the spec identity the verdicts were
  --- judged for, as a COPY. Defined here, after buildSpec, because it calls the
- --- local function — a `_spec` declared above buildSpec would resolve the name
-@@ -1422,6 +2456,67 @@
+@@ -1422,6 +2484,67 @@
  	}
  end
  
@@ -1613,7 +1696,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- ---- Tooltip surface (card t_ed71a583) ---------------------------------------
  --
  -- WHY THIS EXISTS. The addon computes a verdict and a reason for every in-scope
-@@ -1451,7 +2546,12 @@
+@@ -1451,7 +2574,12 @@
  -- additive helpers in Verdict.lua — no second parser lives here). The reason
  -- text is the row's own stored reason, inherited rather than re-derived.
  
@@ -1627,7 +1710,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- One Ledger (audit C2): the upgrade line is the palette's upgrade colour, the
  -- same green the arrow's glow and the ledger draw (was a pure |cff00ff00).
  local TOOLTIP_GREEN  = ChestAdvisor._verdictCode("upgrade")
-@@ -1499,11 +2599,17 @@
+@@ -1499,11 +2627,17 @@
  		UPGRADE     = "Upgrade",
  		NOT_UPGRADE = "Not an upgrade",
  		UNKNOWN     = "Can't judge",
@@ -1646,7 +1729,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  function TOOLTIP_UI.word(v)
  	if type(v) ~= "string" then return "Can't judge" end
-@@ -1525,11 +2631,82 @@
+@@ -1525,11 +2659,82 @@
  	return type(IsShiftKeyDown) == "function" and IsShiftKeyDown() == true
  end
  
@@ -1730,11 +1813,15 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  -- ---- STEP 3 C7 (card t_8e171c28): THE ARBITRATED SURFACE ---------------------
-@@ -1561,28 +2738,41 @@
+@@ -1561,28 +2766,41 @@
  -- applied that rule: `arb.survivalVerdict` is "candidate", "equipped" or nil,
  -- and the reason line was rewritten to match before it reached this renderer.
  -- This renderer only prints it.
 -TOOLTIP_UI.words.SIDEGRADE = "Sidegrade"
+-
+---- The player word for a ROW, arbitration-aware: a Sidegrade reads "Sidegrade",
+---- everything else reads through the one words table. Used by the item tooltip
+---- and both mark hovers so the three surfaces cannot drift.
 +--- The tie-break payload carried by a row (either top-level or under judgement).
 +function TOOLTIP_UI.tieBreakOf(row)
 +	if type(row) ~= "table" then return nil end
@@ -1744,10 +1831,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	end
 +	return nil
 +end
- 
----- The player word for a ROW, arbitration-aware: a Sidegrade reads "Sidegrade",
----- everything else reads through the one words table. Used by the item tooltip
----- and both mark hovers so the three surfaces cannot drift.
++
 +--- The player word for a ROW: the one words table (S4 retires the
 +--- arbitration override — a SIDEGRADE reads "Not an upgrade").
 +--- About-even tie-broken rows read "About even" while keeping verdict == "NOT_UPGRADE".
@@ -1769,6 +1853,8 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 -	if type(row) == "table" and type(row.arbitration) == "table"
 -		and row.arbitration.state == "SIDEGRADE" then
 -		return " (inside the band either way — your call)"
+-	end
+-	return " (better on some stats, worse on others — your call)"
 +--- The player word for a STORED disagreement-log entry (card t_baea7949). A log
 +--- entry keeps the verdict token and, since that card, the arbitration's own
 +--- state (`arbState`), so the word is asked of `wordFor` -- the one helper the
@@ -1781,19 +1867,19 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	local row = { verdict = entry.verdict }
 +	if type(entry.arbState) == "string" then
 +		row.arbitration = { state = entry.arbState }
- 	end
--	return " (better on some stats, worse on others — your call)"
++	end
 +	return TOOLTIP_UI.wordFor(row)
  end
  
  --- The situation, in player words, from the model's own context table. Never a
-@@ -1658,10 +2848,17 @@
+@@ -1658,10 +2876,17 @@
  	end
  	local text = "Survival: "
  	if #parts == 0 then
 -		text = text .. "no change to health or damage taken"
 -	else
 -		text = text .. table.concat(parts, ", ")
+-	end
 +		-- S4 fix (card t_06d60235): equal health and mitigation reads one
 +		-- plain sentence — the retired phrase stays off every rendered
 +		-- surface (S4-AC2).
@@ -1803,12 +1889,12 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +			return text .. "health and damage taken are equal — the equipped item keeps you standing."
 +		end
 +		return text .. "health and damage taken are a wash either way."
- 	end
++	end
 +	text = text .. table.concat(parts, ", ")
  	if arb.survivalVerdict == "candidate" then
  		text = text .. " — the hovered item keeps you standing."
  	elseif arb.survivalVerdict == "equipped" then
-@@ -1691,7 +2888,7 @@
+@@ -1691,7 +2916,7 @@
  	elseif arb.state == "NOT_UPGRADE" then
  		word, esc, colour = TOOLTIP_UI.words.NOT_UPGRADE, TOOLTIP_GREY, "grey"
  	elseif arb.state == "SIDEGRADE" then
@@ -1817,7 +1903,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	else
  		-- A state this renderer has no word for is not an arbitration it can
  		-- speak: answer nil and let the caller fall through. Never invent one.
-@@ -1699,11 +2896,19 @@
+@@ -1699,11 +2924,19 @@
  	end
  	local head = TOOLTIP_PREFIX .. word .. " — " .. TOOLTIP_UI.contextLabel(arb.context)
  	if arb.state == "SIDEGRADE" then
@@ -1838,7 +1924,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	local reason = type(row.reason) == "string" and row.reason or "no reason recorded"
  	out[2] = { text = TOOLTIP_GREY .. reason .. (type(note) == "string" and note or ""),
  		colour = "grey" }
-@@ -1731,7 +2936,7 @@
+@@ -1731,7 +2964,7 @@
  --
  -- WHAT IT NEVER SAYS: "unavailable", "error", "failed", "model". The player reads
  -- what did not get judged, and — where it is actionable — what to do about it.
@@ -1847,7 +1933,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- THE SAME FAMILY, ONE STATE APART (card t_d1685fd1). `no_totals` is not a refusal:
  -- it is the numbers not being in hand YET. The client hands these readings over OUT
  -- OF COMBAT only (the totals snapshot's rule 1 — on the restricted map every one of
-@@ -1741,12 +2946,21 @@
+@@ -1741,12 +2974,21 @@
  -- numbers" reads as a broken addon for a state that clears — and it is the state a
  -- first hover after logging in lands in most often. This clause says which state it
  -- is and what produces the reading, in the same voice as the spell and spirit ones.
@@ -1875,7 +1961,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  local DECLINE_CLAUSE = {
  	-- not in hand yet: the read is taken out of combat, so this state clears by
  	-- itself (card t_d1685fd1)
-@@ -1768,6 +2982,10 @@
+@@ -1768,6 +3010,10 @@
  	no_role = DECLINE_ROLE,
  	-- the trade itself is not one there is anything to say about
  	moves_nothing = DECLINE_NOTHING,
@@ -1886,7 +1972,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  }
  
  --- The clause for a DECLINED row, in player words, or "" for every other row.
-@@ -1816,6 +3034,23 @@
+@@ -1816,18 +3062,29 @@
  	for link in pairs(questTooltipRows) do questTooltipRows[link] = nil end
  end
  
@@ -1910,7 +1996,19 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- The client's own displayed-item read, in the order the reference uses
  -- (ForeverGear/Tooltip.lua:55-75). A STRUCTURED hyperlink is preferred when the
  -- client hands one over; otherwise TooltipUtil.GetDisplayedItem (the documented
-@@ -1969,7 +3204,14 @@
+ -- "which item is this tooltip showing" API); otherwise GameTooltip:GetItem.
+ -- Every step is pcall'd and secret-checked: on a restricted map the client marks
+ -- these values secret, and any comparison or concatenation on a secret raises.
+-local function safeIsSecret(v)
+-	if type(issecretvalue) ~= "function" then return false end
+-	local ok, r = pcall(issecretvalue, v)
+-	return ok and r == true
+-end
+-
+ local function displayedLinkOf(tip, data)
+ 	if type(data) == "table" and type(data.hyperlink) == "string"
+ 		and not safeIsSecret(data.hyperlink) then
+@@ -1969,7 +3226,14 @@
  		if sok and sec then return nil end
  	end
  	if not (Verdict and type(Verdict.apiStats) == "function") then return nil end
@@ -1926,19 +2024,19 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	if type(words) ~= "table" then return nil end
  	return { words = words, unmapped = unmapped }
  end
-@@ -1985,6 +3227,11 @@
+@@ -1984,6 +3248,11 @@
+ 	if cand == nil and worn == nil then return nil end
  	return { candidate = cand, worn = worn }
  end
- 
++
 +-- Test hook (the _poolFloorEntries pattern): the scoped-gate spec pins
 +-- the wrapper's shape — above all that `unmapped` is apiStats' third
 +-- return — without driving a whole scan.
 +ChestAdvisor._apiStatsOf = apiStatsOf
-+
+ 
  -- Was this row's UNKNOWN produced by the ELIGIBILITY gate — the client refusing
  -- to confirm the character can use the item? AC-D wants that case to say so in
- -- words ("can't judge — eligibility unconfirmed") rather than go silent, and
-@@ -2048,6 +3295,433 @@
+@@ -2048,6 +3317,433 @@
  	return r:sub(#CANNOT_EQUIP_LEAD + 1)
  end
  
@@ -2372,7 +2470,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- ---- Step 3 C7 (card t_8e171c28): THE TOTALS SNAPSHOT ----------------------
  --
  -- WHAT THIS IS. The impure edge of the arbitration layer: the character's own
-@@ -2079,16 +3753,64 @@
+@@ -2079,15 +3775,63 @@
  --      same epoch `_judgement` refuses stale rows on, so a totals reading can
  --      never outlive the judgements it produced. New inputs bump that epoch
  --      (the event list in the frame's registration block below).
@@ -2395,7 +2493,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +--      Druid with the paladin's Holy Light. See SPELL_CLASS below.)
  ChestAdvisor._totalsCache = nil
  ChestAdvisor._totalsWhy = nil
- 
++
 +-- ---- K4 (card t_bf5c0d4f): WHOSE MEASUREMENT IS THE RECORD? -----------------
 +--
 +-- A record is only exact for the character it was measured on, and the pin's
@@ -2440,11 +2538,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	if type(token) ~= "string" or token == "" then return nil end
 +	return token
 +end
-+
+ 
  local function readTotals()
  	local function inCombat()
- 		if type(InCombatLockdown) ~= "function" then return false end
-@@ -2111,6 +3833,16 @@
+@@ -2111,6 +3855,16 @@
  	-- UnitStat("player", i) -> current, effective, posBuff, negBuff. Index order
  	-- is the client's LE_UNIT_STAT_*: 1 Str, 2 Agi, 3 Sta, 4 Int, 5 Spi.
  	local statWord = { "Strength", "Agility", "Stamina", "Intellect", "Spirit" }
@@ -2461,7 +2558,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	if type(UnitStat) ~= "function" then return nil, "the client has no UnitStat" end
  	for i = 1, 5 do
  		local ok, cur, eff, pos, neg = pcall(UnitStat, "player", i)
-@@ -2122,17 +3854,29 @@
+@@ -2122,17 +3876,29 @@
  		local effN = numOf(eff)
  		local posN = numOf(pos)
  		numOf(neg)
@@ -2481,20 +2578,24 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +			-- cannot set it.
  			if posN ~= nil and posN > 0 and (i == 3 or i == 4 or i == 5) then
  				t.buffed = true
+-			end
+-		end
+-	end
 +				t.buffedStats = t.buffedStats or {}
 +				t.buffedStats[#t.buffedStats + 1] =
 +					{ word = statWord[i], pos = posN }
- 			end
- 		end
- 	end
++			end
++		end
++	end
 +	t.statColumns = statColumns
  	if secret then return { secret = true }, "totals are secret: the client would not hand them over" end
  
  	local manaType = 0
-@@ -2156,6 +3900,20 @@
+@@ -2155,6 +3921,20 @@
+ 	if type(GetSpellCritChance) == "function" then
  		local ok, crit = pcall(GetSpellCritChance)
  		if ok then t.crit = numOf(crit) end
- 	end
++	end
 +	-- Physical crit, MELEE and RANGED, kept apart. A warrior's, rogue's or
 +	-- retribution paladin's Crit on the order lists is the melee figure, not
 +	-- the spell one, and a hunter's is the ranged figure — reading only
@@ -2508,11 +2609,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	if type(GetRangedCritChance) == "function" then
 +		local ok, rcrit = pcall(GetRangedCritChance)
 +		if ok then t.rangedCrit = numOf(rcrit) end
-+	end
+ 	end
  	if type(GetSpellBonusHealing) == "function" then
  		local ok, heal = pcall(GetSpellBonusHealing)
- 		if ok then t.bonusHealing = numOf(heal) end
-@@ -2201,9 +3959,18 @@
+@@ -2201,9 +3981,18 @@
  	if type(UnitArmor) == "function" then
  		local ok, baseArmor, effArmor = pcall(UnitArmor, "player")
  		if ok then
@@ -2532,7 +2632,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		end
  	end
  	do
-@@ -2231,16 +3998,30 @@
+@@ -2231,15 +4020,29 @@
  		t.regenMeasured = true
  	end
  	local recs = type(A) == "table" and A.SPELL_RECORDS or nil
@@ -2547,14 +2647,16 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 -			if type(r) == "table" and (rec == nil or (type(t.level) == "number" and r.level == t.level)) then
 -				rec = r
 -				if type(t.level) == "number" and r.level == t.level then break end
+-			end
+-		end
 +			if type(r) == "table" and recordClass(r) == t.class then
 +				if rec == nil or (type(t.level) == "number" and r.level == t.level) then
 +					rec = r
 +					if type(t.level) == "number" and r.level == t.level then break end
 +				end
- 			end
- 		end
- 	end
++			end
++		end
++	end
 +	if rec == nil then
 +		-- No measured spell FOR THIS CHARACTER. The shape still leaves `spell` unset,
 +		-- so the ladder answers its own `no_spell`; this is the sharper reason, for a
@@ -2562,14 +2664,14 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		t.spellWhy = t.class == nil
 +			and "no measured spell: the client did not name this character's class"
 +			or ("no measured spell for " .. t.class .. ": no record is claimed for that class")
-+	end
+ 	end
  	if rec ~= nil and type(rec.spellID) == "number" then
  		local spell = { id = rec.spellID, name = rec.name, rank = rec.rank }
- 		local cs = rawget(_G, "C_Spell")
-@@ -2256,6 +4037,232 @@
+@@ -2255,6 +4058,236 @@
+ 		end
  		if secret then return { secret = true }, "totals are secret: the client would not hand them over" end
  		t.spell = spell
- 	end
++	end
 +	-- (v0.3.57) THE FLOOR'S ATTRIBUTION EVIDENCE: what this snapshot's
 +	-- gear explains, and which auras are up. The UnitStat columns on
 +	-- this client lump gear and temporary flat buffs into one number,
@@ -2790,16 +2892,19 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		if type(unitBuff) == "function" then
 +			for i = 1, 40 do
 +				local okB, name = pcall(unitBuff, "player", i)
-+				if not okB or type(name) ~= "string" then break end
++				if not okB then break end
++				if safeIsSecret(name) then
++					return { secret = true }, "totals are secret: the client would not hand them over"
++				end
++				if type(name) ~= "string" then break end
 +				auras[#auras + 1] = name
 +			end
 +		end
 +		t.auras = auras
-+	end
+ 	end
  	return t, nil
  end
- 
-@@ -2281,9 +4288,690 @@
+@@ -2281,7 +4314,688 @@
  	if not ok then value, why = nil, "the totals read raised: " .. tostring(value) end
  	ChestAdvisor._totalsCache = { epoch = epoch, value = value, why = why }
  	ChestAdvisor._totalsWhy = why
@@ -2819,8 +2924,8 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +			"no fresh totals to learn from — " .. tostring(why))
 +	end
  	return value, why
- end
- 
++end
++
 +-- ---- The pool floor (Jeremy, Dec 5, 2026) ----------------------------------
 +--
 +-- WHAT IT IS. Verdict.poolFromTotals floors every pool at the best pool
@@ -3485,12 +3590,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		return { string.format("pool floors: reset %s (%d level table%s cleared)",
 +			key, n, (n == 1) and "" or "s") }
 +	end
-+end
-+
+ end
+ 
  -- ---- Level and skill triggers (perf audit R4) -------------------------------
- --
- -- THE BURST THIS REMOVES. SKILL_LINES_CHANGED fires on EVERY skill point —
-@@ -2478,20 +5166,98 @@
+@@ -2478,20 +5192,98 @@
  -- test that re-implemented it would prove nothing about the shipped display.
  ChestAdvisor._disclosureClause = disclosureClause
  
@@ -3591,7 +3694,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	-- The comparator's own reason carries an "upgrade: " lead-in that reads as a
  	-- stutter once the headline already says "Upgrade — ". Strip it for DISPLAY
  	-- only; the row's stored `reason` is untouched (the Upgrades tab, the
-@@ -2501,7 +5267,7 @@
+@@ -2501,7 +5293,7 @@
  	-- finger/trinket pair): the row's own reason already says so, and there is
  	-- no second table to subtract. Do not print a one-sided "delta".
  	if type(row.chestWornLines) ~= "table" or #row.chestWornLines == 0 then
@@ -3600,7 +3703,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	-- The comparator module is the only writer of stat tables in this addon; if
  	-- it did not resolve at load time (locateVerdict() nil) there is no delta to
-@@ -2509,7 +5275,7 @@
+@@ -2509,7 +5301,7 @@
  	if not (Verdict and type(Verdict.statTable) == "function"
  		and type(Verdict.statDeltas) == "function"
  		and type(Verdict.deltaText) == "function") then
@@ -3609,7 +3712,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	-- Card t_b91b29f9 (item 7): the reason names the stat in PLAYER words, and
  	-- one of those is TWO words long: "Feral AP", the only entry in Verdict's
-@@ -2535,15 +5301,14 @@
+@@ -2535,15 +5327,14 @@
  	-- number while the verdict rested on another.
  	local api = apiBySideOf(row.id, type(row.wornLink) == "string"
  		and itemIDOf(row.wornLink) or nil)
@@ -3628,7 +3731,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	local vs = ""
  	if type(row.wornLink) == "string" then
-@@ -2551,7 +5316,10 @@
+@@ -2551,7 +5342,10 @@
  	end
  	-- (card t_6f0c7eaf) …and the engine's clause rides the arithmetic headline
  	-- exactly as it rides the reason-only one above.
@@ -3640,7 +3743,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  -- ---- The partial-read disclosure (card t_b7a9e7a5, AC-E) ---------------------
-@@ -2641,6 +5409,172 @@
+@@ -2641,6 +5435,172 @@
  	return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
  end
  
@@ -3813,7 +3916,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- One verdict, as the tooltip renders it: a coloured HEADLINE (the verdict in
  -- the player's own words + the leading reason) and, when the setting allows, a
  -- muted DETAIL line (the read arithmetic). Two lines rather than one wall —
-@@ -2650,7 +5584,7 @@
+@@ -2650,7 +5610,7 @@
  -- nil when the row carries nothing to say. Colour is the same grammar the marker
  -- uses: green for the answer the arrow draws, amber for the trade-off, grey for
  -- every other outcome.
@@ -3822,7 +3925,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	if row == nil or type(row.verdict) ~= "string" then return nil end
  
  	local setting = TOOLTIP_UI.detail()
-@@ -2670,6 +5604,7 @@
+@@ -2670,6 +5630,7 @@
  	local note = partialReadSuffix(row)
  
  	local out = {}
@@ -3830,7 +3933,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	-- A2 (card t_ce1c4a4f): the SAME question `arbitratedLines` asks, asked
  	-- once. A table on `row.arbitration` that is not a real arbitration falls
  	-- through to the ordinal branches below — the renderer answers for the row,
-@@ -2689,10 +5624,96 @@
+@@ -2689,10 +5650,96 @@
  		-- card puts it behind the modifier key without exception.
  		arbitrated = TOOLTIP_UI.arbitratedLines(row, showDetail and TOOLTIP_UI.shiftHeld(), note)
  	end
@@ -3928,7 +4031,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		out[#out + 1] = {
  			text = TOOLTIP_GREEN .. TOOLTIP_PREFIX .. TOOLTIP_UI.word(row.verdict)
  				.. " — " .. head,
-@@ -2714,9 +5735,12 @@
+@@ -2714,9 +5761,12 @@
  		-- trailing parenthetical, so before this a trade-off line lost it to the
  		-- "%b()" strip — the clause is the engine's, the raw-values restatement
  		-- is the one being dropped, and the two are told apart by the helper.
@@ -3944,7 +4047,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		local detail = nil
  		if type(row.chestWornLines) == "table" and #row.chestWornLines > 0
  			and Verdict and type(Verdict.statTable) == "function"
-@@ -2724,29 +5748,40 @@
+@@ -2724,29 +5774,40 @@
  			and type(Verdict.deltaText) == "function" then
  			local api = apiBySideOf(row.id, type(row.wornLink) == "string"
  				and itemIDOf(row.wornLink) or nil)
@@ -3995,7 +4098,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	elseif cannotEquipTail(row) ~= nil then
  		-- Card t_8d3af71d: the client has DECIDED against this character, so the
  		-- line reads as a cannot-EQUIP — the item's requirement, no gain (there
-@@ -2787,6 +5822,48 @@
+@@ -2787,6 +5848,48 @@
  	if note ~= "" and arbitrated == nil then
  		out[#out].text = out[#out].text .. note
  	end
@@ -4044,7 +4147,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	-- Close EVERY line with the reset. Each line opens with its own colour
  	-- escape, and the tooltip is the CLIENT's shared surface: an unclosed
  	-- escape would bleed that colour into whatever another addon appends next.
-@@ -2810,13 +5887,25 @@
+@@ -2810,13 +5913,25 @@
  	for i = n, math.max(1, n - 3), -1 do
  		local fs = _G[name .. "TextLeft" .. i]
  		local ok2, text = pcall(function() return fs and fs.GetText and fs:GetText() end)
@@ -4077,7 +4180,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		end
  	end
  	return false
-@@ -2827,11 +5916,49 @@
+@@ -2827,11 +5942,49 @@
  -- quest surface's anchored rows are the second.
  local function tooltipRowFor(tip, data)
  	local link = displayedLinkOf(tip, data)
@@ -4132,7 +4235,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	return nil
  end
  
-@@ -2841,12 +5968,21 @@
+@@ -2841,12 +5994,21 @@
  local function tooltipVerdictFor(tip, data)
  	local row = tooltipRowFor(tip, data)
  	if row == nil then return nil end
@@ -4141,6 +4244,8 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	do
  		local spec = buildSpec()
  		order = spec and spec.order or nil
+-	end
+-	return verdictLines(row, order)
 +		-- The row's resolved profile rides along so the arithmetic line
 +		-- can speak the verdict's own NET on a list that folds Spell
 +		-- Power into Healing (Verdict.statDeltas' net line, Dec 5,
@@ -4150,13 +4255,12 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +			local ok, resolved = pcall(Verdict.profileFor, spec)
 +			if ok then profile = resolved end
 +		end
- 	end
--	return verdictLines(row, order)
++	end
 +	return verdictLines(row, order, profile)
  end
  
  -- ---------------------------------------------------------------------------
-@@ -2885,6 +6021,7 @@
+@@ -2885,6 +6047,7 @@
  -- and anchors a FRAME at the end), so the data list is the only supported
  -- insertion point. Nothing here reads or patches another addon's files.
  local TOOLTIP_LINE_MARK = "__touchstoneVerdict"
@@ -4164,7 +4268,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  -- A colour object for the client's line-data model: AddLineDataText does
  -- `leftColor:GetRGB()` (AddLineDataText -> GameTooltip_AddColoredLine), so this
-@@ -2918,7 +6055,14 @@
+@@ -2918,7 +6081,14 @@
  	-- reuses a CACHED data table when the info carries no getter, so the guard has
  	-- to live in the data itself; a re-fetch hands us a fresh table and the line
  	-- is rebuilt from scratch. Either way: exactly one verdict line, always.
@@ -4179,7 +4283,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	local at = #lines
  	for i = 1, at do
  		local ld = lines[i]
-@@ -2980,6 +6124,22 @@
+@@ -2980,6 +6150,22 @@
  -- kept as the fallback for a client without AddTooltipPreCall, and it is
  -- registered INSTEAD of the pre-call, never both, so the line can never print
  -- twice.
@@ -4202,7 +4306,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  local tooltipHooked = false
  local function installTooltipHook()
  	if tooltipHooked then return end
-@@ -2990,6 +6150,7 @@
+@@ -2990,6 +6176,7 @@
  	if type(processor) == "table" and dataType ~= nil then
  		if type(processor.AddTooltipPreCall) == "function" then
  			processor.AddTooltipPreCall(dataType, tooltipPreCall)
@@ -4210,7 +4314,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			return
  		end
  		if type(processor.AddTooltipPostCall) == "function" then
-@@ -3048,7 +6209,7 @@
+@@ -3048,7 +6235,7 @@
  -- arrow and on the trade-off chip. Exotic symbols become missing-glyph
  -- squares in this client's font (the fontstring-marker bug), so the two
  -- shapes are "+" and "^".
@@ -4219,7 +4323,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  function ChestAdvisor._glyphsOn()
  	local db = rawget(_G, "ChestAdvisorDB")
-@@ -3098,7 +6259,7 @@
+@@ -3098,7 +6285,7 @@
  -- Naming the pool frame ChestAdvisorMarker_<n> preserves the countable
  -- convention the shipped tests already rely on (tests/upgrade_test.js:939,
  -- tests/upgrade_test.js:1209, tests/upgrade_test.js:1361).
@@ -4228,7 +4332,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	local f = markerPool[index]
  	if not f then
  		f = CreateFrame("Frame", "ChestAdvisorMarker_" .. index)
-@@ -3140,11 +6301,15 @@
+@@ -3140,11 +6327,15 @@
  	-- this scan ("arrow" for UPGRADE, "chip" for TRADE_OFF). Set from the
  	-- verdict, and clearMarkers drops it again so a reused frame can never keep
  	-- a stale kind.
@@ -4245,7 +4349,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	-- Card t_e9a07624 (B4): the row's own slot WORD travels with the row. The
  	-- hover used to recover it by parsing the link, which could never work (see
  	-- installOnEnter). Stored here and copied onto the bag button at anchor time.
-@@ -3262,10 +6427,7 @@
+@@ -3262,10 +6453,7 @@
  					-- Card t_8e171c28: the word is asked of the ROW (wordFor /
  					-- tradeOffTail), so an arbitrated Sidegrade is not described
  					-- on this surface as the ordinal trade-off it is not.
@@ -4257,7 +4361,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  						explainLine(tip, TOOLTIP_PREFIX .. TOOLTIP_UI.wordFor(d)
  							.. " (this " .. slotWordText .. " beats what you have)")
  					else
-@@ -3462,50 +6624,22 @@
+@@ -3462,50 +6650,22 @@
  		-- both at once.
  		local chip = (type(button.ChestAdvisorChipTexture) == "table")
  			and button.ChestAdvisorChipTexture or nil
@@ -4304,13 +4408,14 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 -			end
 -			f.__arrow = arrowFrame
 -			button.ChestAdvisorUpgradeMarker = arrowFrame or chip
+-		end
 +		-- S4 (card t_d7cf1998): only UPGRADE is marked. Hide any chip a
 +		-- previous scan left here (defensive teardown), then ask the mark
 +		-- module for the arrow. With the bagMark toggle OFF the arrow is
 +		-- simply not drawn.
 +		if chip and type(chip.SetShown) == "function" then
 +			pcall(chip.SetShown, chip, false)
- 		end
++		end
 +		if marks and ChestAdvisor._bagMarkOn() then
 +			arrowFrame = marks.Attach(button)
 +		elseif marks then
@@ -4321,7 +4426,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		-- Bookkeeping (pool-frame side): which cell this frame's arrow lives
  		-- on. §5b's frame carries no parent/anchor, so the (frame -> cell)
  		-- pairing — the "each marker pins to its OWN slot" contract the B
-@@ -3525,6 +6659,7 @@
+@@ -3525,6 +6685,7 @@
  		button.__chestAdvisorBagData = {
  			link = link, verdict = f.__verdict, reason = f.__reason,
  			role = f.__role, slotWord = slotWordText,
@@ -4329,7 +4434,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		}
  		installOnEnter(button)
  		-- Re-show the arrow we are drawing on this button. This is the HAZARD
-@@ -3542,7 +6677,7 @@
+@@ -3542,7 +6703,7 @@
  		if type(f.__arrow) == "table" and type(f.__arrow.SetShown) == "function" then
  			pcall(f.__arrow.SetShown, f.__arrow, true)
  		end
@@ -4338,7 +4443,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		f:SetShown(true)
  		diag = "anchored to: " .. tostring(button.name or button)
  		-- Register in activeMarkers AFTER the anchor decision, so a marker
-@@ -3654,6 +6789,7 @@
+@@ -3654,6 +6815,7 @@
  			f.__kind = nil
  			f.__arrow = nil
  			f.__slotWord = nil
@@ -4346,7 +4451,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		end
  	end
  	for link in pairs(activeMarkers) do
-@@ -3863,8 +6999,9 @@
+@@ -3863,8 +7025,9 @@
  	return ChestAdvisor._onContentRefresh()
  end
  
@@ -4358,7 +4463,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  -- ---- Quest reward arrows (t_c3fe7d1d) ---------------------------------------
  --
-@@ -3991,6 +7128,225 @@
+@@ -3991,6 +7154,225 @@
  	return next(t2) == nil
  end
  
@@ -4584,7 +4689,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- The quest surface is its own scope. Lua 5.1 allows 200 locals in the
  -- main chunk; this block used to spend dozens of them. What it defines
  -- lives here and is published on ChestAdvisor for the walks that run
-@@ -4057,7 +7413,6 @@
+@@ -4057,7 +7439,6 @@
  local questRefreshed = 0            -- refreshes that ran with the UI shown (test/diag)
  local questWalked = 0               -- reward buttons examined in the last refresh
  local questUpgrades = 0             -- markers anchored in the last refresh
@@ -4592,7 +4697,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  local questNoMark = 0               -- rows that produced no mark in the last refresh
  local questCoinIndex = nil          -- reward index the coin was drawn on, or nil (test/diag)
  local questCoinCandidates = 0       -- CHOICE rows that carried a numeric sellPrice (test/diag)
-@@ -4170,15 +7525,35 @@
+@@ -4170,14 +7551,34 @@
  -- Card t_379344b6: a pair whose TWO members are both unreadable has no weaker
  -- member to name — the second return says so, and the caller answers UNKNOWN
  -- with the ONE word above instead of picking member 1 (a fixed pick is not
@@ -4614,7 +4719,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	end
  	if pairBothUnreadable(itemLines(l1), l1, itemLines(l2), l2) then
  		return nil, PAIR_UNREADABLE_REASON
- 	end
++	end
 +	if pairMemberReadable(itemLines(l1), l1)
 +		and pairMemberReadable(itemLines(l2), l2) then
 +		-- THE TWO-OPPONENT FOLD (Jeremy, Dec 5, 2026): both members can
@@ -4626,11 +4731,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		-- one readable member never reaches here: it keeps the legacy
 +		-- pick below, byte-for-byte (the Dec 1 invariance).
 +		return l1, nil, { link1 = l1, link2 = l2, slot1 = pair[1], slot2 = pair[2] }
-+	end
+ 	end
  	local v12 = Verdict.evaluate(
  		{ canUse = true, line = itemLines(l1) },
- 		{ line = itemLines(l2) },
-@@ -4335,9 +7710,19 @@
+@@ -4335,9 +7736,19 @@
  		local offClear
  		if not offFilled then
  			offClear = true
@@ -4653,7 +4757,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			offDps = halfDps(offLines)
  			offClear = type(offDps) == "number"
  		elseif type(offToken) == "string" and offToken ~= ""
-@@ -4395,7 +7780,17 @@
+@@ -4395,7 +7806,17 @@
  		if type(Verdict.weaponStatLines) == "function" then
  			local input = {}
  			for _, l in ipairs(mainLines or {}) do input[#input + 1] = l end
@@ -4672,7 +4776,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			combined = Verdict.weaponStatLines(input)
  		else
  			combined = both()
-@@ -4429,7 +7824,8 @@
+@@ -4429,7 +7850,8 @@
  				notes[#notes + 1] = ("(the off-hand's %s are set aside from this comparison — you lose them on the swap)"):format(joined)
  			end
  		end
@@ -4682,10 +4786,11 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			and type(offDps) == "number" then
  			notes[#notes + 1] = "(the off-hand weapon's damage is counted at 50%)"
  		end
-@@ -4452,6 +7848,24 @@
+@@ -4451,6 +7873,24 @@
+ -- table for the walks that run later (vendor, scan). The quest-reward path,
  -- inside this same scope, calls twoHandCombinedWorn directly as a local.
  ChestAdvisor._twoHandCombinedWorn = twoHandCombinedWorn
- 
++
 +-- The verdict kind for an off-hand gate decline (Jeremy, Dec 5, 2026).
 +-- G0 — the equipped two-hander closes the off-hand slot — is its own
 +-- kind, BLOCKED: nothing failed to read, the slot is simply closed,
@@ -4703,11 +4808,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +-- Published for the bag walk, which runs in a later scope (the standing
 +-- rule above: locals here are published on the table for the walks).
 +ChestAdvisor._offHandGateVerdict = offHandGateVerdict
-+
+ 
  -- The judgement: the SAME comparator the bag walk uses, on a reward candidate.
  -- Returns verdict, reason, row. Branch order matches the bag walk exactly:
- -- weapon -> off-hand decline -> unresolved role/order -> armour evaluate.
-@@ -4464,20 +7878,45 @@
+@@ -4464,20 +7904,45 @@
  local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mainHandLoc, wornOffLoc)
  	local invSlot = wornSlotFor(loc)
  	local row = { link = link }
@@ -4760,7 +4864,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	if pairDecline ~= nil then
  		-- Card t_379344b6: neither worn member's stats could be read, so there
  		-- is no opponent for this reward to beat — fail closed with the ONE
-@@ -4508,7 +7947,7 @@
+@@ -4508,7 +7973,7 @@
  		-- judgement — same order as the bag walk.
  		if isOffHandWeaponRow and type(Verdict.offHandGate) == "function" then
  			local ohDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
@@ -4769,11 +4873,12 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		end
  		-- Tier C path. Card t_119d120c: the reader is the ONE item reader —
  		-- weapons were simply its first callers.
-@@ -4561,7 +8000,17 @@
+@@ -4561,8 +8026,18 @@
  				-- phraser as the armour gate (Verdict.cannotEquipReason); this
  				-- path owns no second wording. The two arms below are the
  				-- refusals and keep their sentences byte for byte.
 -				return done("UNKNOWN", Verdict.cannotEquipReason(candLines, spec))
+-			elseif type(issecretvalue) == "function" and issecretvalue(canUseV) then
 +				local ceReason = Verdict.cannotEquipReason(candLines, spec)
 +				-- The level member of the family is Blocked, not Can't
 +				-- judge (Jeremy, Dec 5, 2026) — the same promotion the
@@ -4785,10 +4890,11 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +					return done("BLOCKED", ceReason)
 +				end
 +				return done("UNKNOWN", ceReason)
- 			elseif type(issecretvalue) == "function" and issecretvalue(canUseV) then
++			elseif safeIsSecret(canUseV) then
  				return done("UNKNOWN", "the client returned the secret-value sentinel")
  			end
-@@ -4620,13 +8069,13 @@
+ 			return done("UNKNOWN", "the client could not classify this weapon")
+@@ -4620,13 +8095,13 @@
  	if Verdict and type(Verdict.offHandGate) == "function" then
  		offHandDecline = Verdict.offHandGate(loc, wornOffLoc, mainHandLoc, offHandSpec)
  	end
@@ -4804,7 +4910,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		end
  		return done("UNKNOWN", "no stat order resolved for this character")
  	end
-@@ -4656,12 +8105,51 @@
+@@ -4656,12 +8131,51 @@
  	-- so adding a duplicate stat table to each one would grow the player's
  	-- saved data for information the bag path can already re-derive from
  	-- row.id. A bag row needs no such key; this one does.
@@ -4857,7 +4963,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		ChestAdvisor._judgeKey("quest", link, wornLink, loc, spec, lines, wornLines, canUseV),
  		function()
  			return Verdict.evaluate(
-@@ -4669,11 +8157,11 @@
+@@ -4669,11 +8183,11 @@
  				{ line = wornLines },
  				spec,
  				api,
@@ -4871,7 +4977,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  -- Clear every quest marker and every arrow texture we drew on a reward button.
-@@ -4706,6 +8194,14 @@
+@@ -4706,6 +8220,14 @@
  					pcall(coin.SetShown, coin, false)
  				end
  				ChestAdvisor._paintGlyph(btn, nil)
@@ -4886,7 +4992,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			end
  			-- The frame is reused: drop the previous pass's identity so a coin
  			-- frame cannot be mistaken for an arrow frame (or vice versa) by a
-@@ -4742,16 +8238,19 @@
+@@ -4742,16 +8264,19 @@
  	return f
  end
  
@@ -4908,7 +5014,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	return f
  end
  
-@@ -4812,10 +8311,7 @@
+@@ -4812,10 +8337,7 @@
  			-- SAME player-word table, so the quest hover cannot drift either.
  			-- Card t_8e171c28: arbitration-aware wording, the same two helpers
  			-- the bag hover uses — one vocabulary across all three surfaces.
@@ -4920,7 +5026,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  				explainLine(tip, TOOLTIP_PREFIX .. TOOLTIP_UI.wordFor(d) .. " (this "
  					.. tostring(d.slotWord or "slot") .. " beats what you have)")
  			else
-@@ -4853,57 +8349,30 @@
+@@ -4853,57 +8375,30 @@
  	-- keeps its meaning as "the mark on this button" for both shapes.
  	local chip = (type(button.ChestAdvisorChipTexture) == "table")
  		and button.ChestAdvisorChipTexture or nil
@@ -4964,6 +5070,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 -		end
 -		f.__arrow = arrowFrame
 -		button.ChestAdvisorUpgradeMarker = arrowFrame or chip
+-	end
 +	-- S4 (card t_d7cf1998): the quest reward carries the green-up arrow and
 +	-- nothing else. Hide any chip a previous scan left here.
 +	if chip and type(chip.SetShown) == "function" then
@@ -4973,7 +5080,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		arrowFrame = marks.Attach(button)
 +	elseif marks then
 +		marks.Detach(button)
- 	end
++	end
 +	f.__arrow = arrowFrame
 +	button.ChestAdvisorUpgradeMarker = arrowFrame or chip
  	f.__button = button
@@ -4991,7 +5098,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	f:SetShown(true)
  	questActiveMarkers[link] = true
  	f.__anchorDiag = "anchored to reward button"
-@@ -4964,7 +8433,7 @@
+@@ -4964,7 +8459,7 @@
  -- one pass: the coin is decided from the SAME rows the arrows were judged on.
  local function refreshQuestMarkers()
  	clearQuestMarkers()
@@ -5000,7 +5107,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	questCoinCandidates = 0
  	-- AC-F: nothing is created while the reward UI is not showing.
  	if not questRewardUIshown() then return false end
-@@ -5027,17 +8496,14 @@
+@@ -5027,17 +8522,14 @@
  				-- that gates the coin stays the UPGRADE count only (ruling: the
  				-- coin's rule is "no row is UPGRADE", a trade-off does not block
  				-- it); trade-offs get their own counter for the diag.
@@ -5022,7 +5129,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  					end
  				else
  					questNoMark = questNoMark + 1
-@@ -5212,9 +8678,6 @@
+@@ -5212,9 +8704,6 @@
  		refreshed = questRefreshed,
  		walked = questWalked,
  		upgrades = questUpgrades,
@@ -5032,7 +5139,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		noMark = questNoMark,
  		visible = questRewardUIshown(),
  		-- Card t_8d653c12: the vendor coin's own state, reported alongside the
-@@ -5229,7 +8692,9 @@
+@@ -5229,7 +8718,9 @@
  ChestAdvisor._judgeQuestReward = judgeQuestReward
  ChestAdvisor._readWornLinks = readWornLinks
  end
@@ -5043,7 +5150,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  
-@@ -5612,8 +9077,16 @@
+@@ -5612,8 +9103,16 @@
  
  -- Same function objects the quest surface just published. Bound once,
  -- so the vendor walk calls the quest walk's judge rather than a copy.
@@ -5062,7 +5169,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  local function refreshVendorMarkers()
  	-- Clear FIRST: this refresh is the only author of a vendor mark, so clearing
-@@ -5787,9 +9260,836 @@
+@@ -5787,9 +9286,836 @@
  	end)
  end
  
@@ -5902,7 +6009,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  -- ---- Toast (t_632f27e9): the "Upgrade found!" notification layer -------------
  --
-@@ -5818,9 +10118,10 @@
+@@ -5818,9 +10144,10 @@
  --     the icon+name and never silently hides which items they are. The tail past
  --     TOAST_MAX is a stated drop, counted (toastDropped / toastState), not hidden.
  --
@@ -5916,7 +6023,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  -- the existing marker.tga — the same visual grammar as the slot marker.
  -- The toast is its own scope (Lua 5.1 main-chunk local cap is 200).
  -- Scan and /up toast bind the two functions published at the bottom.
-@@ -5862,15 +10163,21 @@
+@@ -5862,15 +10189,21 @@
  --                 how long a toast may outlive its stated lifetime.
  local TOAST = {
  	accent = { 0.855, 0.690, 0.365 },   -- #DAB05D, the window's own accent
@@ -5941,7 +6048,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  local function toastIsEnabled()
  	local t = ChestAdvisorDB and ChestAdvisorDB.toast
  	if type(t) ~= "table" then return TOAST_DEFAULTS.enabled end
-@@ -5928,6 +10235,17 @@
+@@ -5928,6 +10261,17 @@
  	current = nil, hovered = false, lifetimeLeft = 0,
  	held = {}, deferred = false,
  	fadeIn = nil, fadeOut = nil, ticker = nil, afterId = 0,
@@ -5959,7 +6066,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  }
  
  -- Stop whichever countdown driver is running. ONE stop path, used by arming, by
-@@ -5947,7 +10265,91 @@
+@@ -5947,7 +10291,91 @@
  	toastRT.afterId = (toastRT.afterId or 0) + 1
  end
  
@@ -6052,7 +6159,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  
  -- ---- The toast emit point (host seam) -------------------------------------
  --
-@@ -6116,13 +10518,29 @@
+@@ -6116,13 +10544,29 @@
  -- Fade+slide the panel in. Both animation groups live on the frame and are
  -- re-used forever; only their offsets are rewritten per show, so a rotation
  -- through TOAST_MAX toasts does not leak an animation object per toast.
@@ -6083,7 +6190,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			-- THE RESTING ALPHA, set the moment the animation takes over. A
  			-- finished Alpha animation restores the frame's OWN alpha — the one
  			-- this function just set to 0 — and the classic client drops a
-@@ -6184,6 +10602,21 @@
+@@ -6184,6 +10628,21 @@
  				end
  			end)
  		end
@@ -6105,7 +6212,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		toastRT.fadeIn = ag
  	end
  	do
-@@ -6206,16 +10639,55 @@
+@@ -6206,16 +10665,55 @@
  		-- must not leave the panel up. toastExpire also arms a timer.
  		if type(ag.SetScript) == "function" then
  			ag:SetScript("OnFinished", function()
@@ -6117,9 +6224,9 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			end)
  		end
  		toastRT.fadeOut = ag
- 	end
- end
- 
++	end
++end
++
 +-- ---- the left click's combat guard (Dec 6 taint-audit insurance) -----------
 +-- The audit cleared every in-pack path it could read EXCEPT an addon calling
 +-- the bag openers from its own click handlers, and this toast's left click is
@@ -6153,9 +6260,9 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +			.. " " .. tostring(text))
 +	elseif type(print) == "function" then
 +		print("Touchstone: " .. tostring(text))
-+	end
-+end
-+
+ 	end
+ end
+ 
  local function buildToastFrame()
  	local f = CreateFrame("Button", "ChestAdvisorToast", UIParent,
 -		"TooltipBackdropTemplate")
@@ -6163,7 +6270,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	if type(f) ~= "table" then error("toast frame was not created") end
  	-- Hidden until the build finishes. CreateFrame shows the frame, and a
  	-- throw later (OnClick on a plain Frame, a missing font) used to leave
-@@ -6229,11 +10701,16 @@
+@@ -6229,11 +10727,16 @@
  	-- and the shipped default otherwise.
  	applyToastPosition(f)
  	if type(f.SetBackdrop) == "function" then
@@ -6184,7 +6291,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		})
  		f:SetBackdropColor(0.05, 0.05, 0.05, 0.86)
  	end
-@@ -6319,6 +10796,21 @@
+@@ -6319,6 +10822,21 @@
  					id = type(item) == "table" and item.id or nil,
  					name = type(item) == "table" and item.name or nil,
  				})
@@ -6206,7 +6313,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  				-- Dismiss THIS toast. Anything still queued is a DIFFERENT upgrade
  				-- the player has not seen, and it is already marked "told" — so
  				-- dropping the queue here would lose it silently. Continue the
-@@ -6328,6 +10820,19 @@
+@@ -6328,6 +10846,19 @@
  				return
  			end
  			-- Left: open the bags, then flash the cell the item is in.
@@ -6226,7 +6333,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  			if type(OpenAllBags) == "function" then pcall(OpenAllBags) end
  			if type(OpenBackpack) == "function" then pcall(OpenBackpack) end
  			if item and type(item.link) == "string" then
-@@ -6453,10 +10958,46 @@
+@@ -6453,10 +10984,46 @@
  	toastRT.ticker = C_Timer.NewTicker(TOAST.tick, function()
  		if not toastActive then return end
  		if showId ~= nil and toastRT.showId ~= showId then return end
@@ -6274,7 +6381,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		end
  	end)
  end
-@@ -6472,6 +11013,36 @@
+@@ -6472,6 +11039,36 @@
  	-- time a host could read it back.
  	local finished = toastRT.current
  	reason = reason or "finish"
@@ -6311,7 +6418,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local f = toastFrame
  	toastActive = false
-@@ -6511,11 +11082,21 @@
+@@ -6511,11 +11108,21 @@
  -- OnFinished on the classic client while the alpha still runs, which is the
  -- stuck near-transparent "...und!" panel. A timer finishes the show anyway, and
  -- so does a finish step that errors.
@@ -6334,7 +6441,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	local f = toastFrame
  	local fade = toastRT.fadeOut
  	local fadeFinishes = type(fade) == "table" and type(fade.Play) == "function"
-@@ -6530,12 +11111,12 @@
+@@ -6530,12 +11137,12 @@
  		if played and type(C_Timer) == "table" and type(C_Timer.After) == "function" then
  			local delay = (TOAST.fadeOut or 0.25) + 0.05
  			C_Timer.After(delay, function()
@@ -6349,7 +6456,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  -- Put ONE item on screen. The single place a toast becomes visible, so the
-@@ -6543,6 +11124,7 @@
+@@ -6543,6 +11150,7 @@
  showToastItem = function(item)
  	toastRT.showId = (toastRT.showId or 0) + 1
  	local showId = toastRT.showId
@@ -6357,7 +6464,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	local f = ensureToast()
  	if type(f) ~= "table" then
  		toastActive = false
-@@ -6595,6 +11177,16 @@
+@@ -6595,6 +11203,16 @@
  		-- the screen under a stationary mouse) the pointer never left the panel — so
  		-- clearing it would silently un-pause the new toast.
  		toastRT.lifetimeLeft = toastLifetime()
@@ -6374,7 +6481,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		-- Re-anchor from the persisted position on every show: the panel may have
  		-- been dragged since it was built, and the resting point is what is saved.
  		if type(f.dragging) ~= "boolean" or not f.dragging then
-@@ -6607,8 +11199,41 @@
+@@ -6607,8 +11225,41 @@
  			phase = "show", showId = showId, link = item.link,
  			id = item.id, name = item.name,
  		})
@@ -6417,7 +6524,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end)
  	if not ok then
  		if type(f.Hide) == "function" then pcall(f.Hide, f) end
-@@ -6625,7 +11250,9 @@
+@@ -6625,7 +11276,9 @@
  -- showToastItem/toastExpire, so this is a thin shim over the same two paths.
  advanceToast = function()
  	if toastActive then
@@ -6428,7 +6535,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		return
  	end
  	local item = table.remove(toastQueue, 1)
-@@ -6647,6 +11274,12 @@
+@@ -6647,6 +11300,12 @@
  local function maybeToastUpgrades(verdicts)
  	if not toastIsEnabled() then
  		toastQueue = {}
@@ -6441,7 +6548,16 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		if toastFrame then toastFrame:Hide() end
  		toastActive = false
  		return
-@@ -6708,8 +11341,17 @@
+@@ -6699,7 +11358,7 @@
+ 	-- still marked told, so the hold is a delay and not a loss: a rescan during
+ 	-- the fight cannot re-queue them, and the release below shows exactly the set
+ 	-- that was held.
+-	if InCombatLockdown and InCombatLockdown() then
++	if totalsCombatNow() then
+ 		for i = 1, #toastQueue do toastRT.held[#toastRT.held + 1] = toastQueue[i] end
+ 		toastQueue = {}
+ 		toastRT.deferred = true
+@@ -6708,8 +11367,17 @@
  	-- A toast whose lifetime already elapsed must not stay up. OnFinished is
  	-- supposed to hide it; if that step never ran, toastActive would block
  	-- every later upgrade behind a faded panel.
@@ -6461,7 +6577,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	-- Draw now only if nothing is on screen; otherwise the queue drains as each
  	-- toast's lifetime expires.
-@@ -6819,8 +11461,64 @@
+@@ -6819,7 +11487,63 @@
  		lifetime = toastLifetime(),
  		held = #toastRT.held,
  		deferred = toastRT.deferred,
@@ -6478,7 +6594,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		revived = toastRT.revived or 0,
 +		alphaRestored = toastRT.alphaRestored or 0,
  	}
- end
++end
 +-- ---- t_4bae0617: the deterministic test toast ---------------------------
 +--
 +-- An upgrade toast otherwise needs a real bag item the scan happens to judge
@@ -6522,11 +6638,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		end
 +	end
 +	return { started = started, queued = queued, dropped = dropped }
-+end
+ end
  ChestAdvisor._maybeToastUpgrades = maybeToastUpgrades
  ChestAdvisor._toastIsEnabled = toastIsEnabled
- -- The lifetime as a SETTING (card t_d88b7f28, item 4). The slash handler lives
-@@ -6840,7 +11538,9 @@
+@@ -6840,7 +11564,9 @@
  ChestAdvisor._toastLifetimeMin = TOAST_LIFETIME_MIN
  ChestAdvisor._toastLifetimeMax = TOAST_LIFETIME_MAX
  end
@@ -6537,7 +6652,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  
-@@ -6863,17 +11563,48 @@
+@@ -6863,17 +11589,48 @@
  --   6. Draw the marker for UPGRADE; explain the reason for every row.
  -- Captured once, here, under the names scan already calls. These are the
  -- function objects the surfaces published above, not live lookups.
@@ -6592,21 +6707,21 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		return ChestAdvisor.__verdicts or {}
  	end
  	ChestAdvisor._scanDeferred = nil
-@@ -6883,6 +11614,13 @@
+@@ -6882,6 +11639,13 @@
+ 	-- answer in the judgement memo leaves this at 0 — that is the AC4 observable
  	-- ("a bag refresh does not re-run the engine").
  	ChestAdvisor._engineCallsThisScan = 0
- 
++
 +	-- Fold (card t_67fccbc5, audit K5): the verdict table the LAST scan left,
 +	-- captured before this scan replaces it (ChestAdvisor.__verdicts is assigned
 +	-- the new table above the bag walk). The tail compares the two key sets: a
 +	-- scan can change the ROWS without running the engine, and the open window
 +	-- has to hear about that too.
 +	local previousVerdicts = ChestAdvisor.__verdicts
-+
+ 
  	-- B17: one tooltip read per item link for THIS call. The same link is
  	-- the candidate in several bag slots and the worn side of every row
- 	-- that compares against it. The lines are a function of the link, so a
-@@ -7086,6 +11824,10 @@
+@@ -7086,6 +11850,10 @@
  					itemsWalked = itemsWalked + 1
  					local v, reason, arbDet
  					local canUseV
@@ -6617,7 +6732,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  					local ulevel = (UnitLevel and UnitLevel("player")) or nil
  					-- Card t_119d120c: every judged row's lines come from the
  					-- ONE item reader. A third-party annotation on the rendered
-@@ -7103,6 +11845,14 @@
+@@ -7103,6 +11871,14 @@
  					-- Card t_379344b6: set when the pair pick fails closed —
  					-- both members unreadable — before the verdict chain runs.
  					local pairDecline
@@ -6632,7 +6747,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  					local pair = PAIR_SLOTS[loc]
  					if pair then
  						-- Tier A (AC-C): an EMPTY pair member is a legitimate free
-@@ -7111,11 +11861,21 @@
+@@ -7111,11 +11887,21 @@
  						local s1, s2 = pair[1], pair[2]
  						local l1, l2 = wornLinks[s1], wornLinks[s2]
  						if not l1 or not l2 then
@@ -6659,7 +6774,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  						else
  							local l1lines, l2lines = cachedLines(l1), cachedLines(l2)
  							-- Card t_379344b6: a pair whose TWO members are both
-@@ -7128,6 +11888,24 @@
+@@ -7128,6 +11914,24 @@
  							-- quest picker shares, and names no member.
  							if pairBothUnreadable(l1lines, l1, l2lines, l2) then
  								pairDecline = PAIR_UNREADABLE_REASON
@@ -6684,7 +6799,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  							else
  								-- Both members present: pick the WEAKER worn member to
  								-- compare against. The candidate's verdict does NOT need
-@@ -7225,7 +12003,9 @@
+@@ -7225,7 +12029,9 @@
  						-- hand; G4: the worn slot holds another off-hand class)
  						-- outranks the judgement — the slot is not available, so
  						-- there is nothing to judge. Named reason, no marker.
@@ -6695,10 +6810,12 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  					elseif isWeaponRow then
  						-- The weapon read is the SAME reader every other
  						-- path uses (card t_119d120c): C_TooltipInfo
-@@ -7305,6 +12085,14 @@
+@@ -7305,8 +12111,15 @@
  									-- the generic sentence inside the phraser
  									-- rather than guessing a requirement.
  									reason = Verdict.cannotEquipReason(lines, spec)
+-								elseif type(issecretvalue) == "function"
+-									and issecretvalue(canUseV) then
 +									-- The level member of the family is
 +									-- Blocked, not Can't judge (Jeremy,
 +									-- Dec 5, 2026) — the same promotion the
@@ -6707,10 +6824,11 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +										and Verdict.cannotEquipLevel(lines, spec) ~= nil then
 +										v = "BLOCKED"
 +									end
- 								elseif type(issecretvalue) == "function"
- 									and issecretvalue(canUseV) then
++								elseif safeIsSecret(canUseV) then
  									reason = "the client returned the secret-value sentinel"
-@@ -7378,14 +12166,60 @@
+ 								else
+ 									reason = "the client could not classify this weapon"
+@@ -7378,14 +12191,60 @@
  										reason = reason .. " " .. n
  									end
  								end
@@ -6773,7 +6891,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  						else
  							reason = "no stat order resolved for this character"
  						end
-@@ -7396,22 +12230,63 @@
+@@ -7396,22 +12255,63 @@
  						-- equipped; …" at the SOURCE. The frozen gate-6 sentinel
  						-- and its rewrite are gone: one vocabulary (SLOT_WORD),
  						-- one place the sentence is built.
@@ -6853,7 +6971,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  					end
  					-- Card t_d8de0090: WHAT was set aside, recorded at the
  					-- read the verdict was decided on. AC-D: the raw
-@@ -7454,8 +12329,89 @@
+@@ -7454,8 +12354,89 @@
  							-- SavedVariables (diagHistory keeps headers only —
  							-- card t_6696b35a — so this table lives and dies with
  							-- the scan, exactly like `lines`/`api` above).
@@ -6944,7 +7062,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  							-- The richer diag row (t_9ad3d462 part 3): everything plan s4
  							-- PASS/FIX/KILL grades from, per item. Raw stat lines (<=30, already
  							-- capped by TooltipLines), raw CanUseItem type+value, the player level
-@@ -7487,6 +12443,13 @@
+@@ -7487,6 +12468,13 @@
  							-- on top of the preserved legacy key.
  							equipLoc = loc,
  							invSlot = invSlot,
@@ -6958,7 +7076,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  							slotWord = slotWord(invSlot),
  							-- Card t_d8de0090 (AC-D): the lines this row's
  							-- read skipped, verbatim and in the order met.
-@@ -7585,8 +12548,8 @@
+@@ -7585,8 +12573,8 @@
  								-- verdicts[link].slotWord was written a few lines
  								-- above from this row's own invSlot.
  								local slotWordText = slotWord(invSlot)
@@ -6969,7 +7087,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  								local anchored = anchorMarker(f, bag, slot, link, slotWordText)
  								-- Attach the anchor diagnostic to the verdict so
  								-- /upgrade diag and the tests can explain "why
-@@ -7685,20 +12648,72 @@
+@@ -7685,20 +12673,72 @@
  		ChestAdvisor.refreshVendorMarkers()
  	end
  
@@ -7045,7 +7163,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  ChestAdvisor.roleFor = function(token)
-@@ -7927,6 +12942,27 @@
+@@ -7927,6 +12967,27 @@
  		reason     = row.reason,
  		role       = row.role,
  		roleSource = roleSource,
@@ -7073,7 +7191,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	})
  	while #log > LOG_CAP do table.remove(log, 1) end
  end
-@@ -8003,21 +13039,27 @@
+@@ -8003,21 +13064,27 @@
  		.. "  /ts opens the window (aliases: /up = /upgrade = /chestadvice = /ts)\n"
  		.. "  /ts help       this help\n"
  		.. "  /ts scale <0.5-1.5>  window scale (also the Settings slider; saved across /reload)\n"
@@ -7112,7 +7230,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		.. "  /up diag       write a SavedVariables + global diag record, print rows + walk ledger to chat"
  end
  
-@@ -8067,7 +13109,54 @@
+@@ -8067,7 +13134,54 @@
  		return false, "rejected: '" .. w .. "' is not a recorded role for this class (melee | spell for a hybrid; "
  			.. (token or "a pure class has a single documented order") .. ")"
  	end
@@ -7168,22 +7286,25 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  -- /up context — WHAT the advice is judged for (card t_1c9d5a17). Bare prints the
-@@ -8084,9 +13173,9 @@
+@@ -8084,9 +13198,9 @@
  		if lower:match("^context%s*$") ~= nil then
  			local cur = contextWord()
  			return true, "context is " .. cur .. " — " .. CONTEXT_BY_WORD[cur].meaning
 -				.. "  (change with /up context leveling|dungeon|raid)"
-+				.. "  (change with /up context leveling||dungeon||raid)"
- 		end
+-		end
 -		return false, "usage: /up context <leveling|dungeon|raid>"
++				.. "  (change with /up context leveling||dungeon||raid)"
++		end
 +		return false, "usage: /up context <leveling||dungeon||raid>"
  	end
  	local stored = setContextWord(word)
  	if stored == nil then
-@@ -8096,6 +13185,31 @@
+@@ -8094,6 +13208,31 @@
+ 			.. "'); nothing changed"
+ 	end
  	return true, "context " .. stored .. " — " .. CONTEXT_BY_WORD[stored].meaning
- end
- 
++end
++
 +-- /up posture — how the Tank authority weighs survival against threat for a
 +-- tank profile (card t_794d4051, S2, design §5; every owned tank key since
 +-- t_48df0c04). Bare prints the current
@@ -7207,12 +7328,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +			.. word .. "'); nothing changed"
 +	end
 +	return true, "tank posture " .. stored .. " — " .. POSTURE_BY_WORD[stored].meaning
-+end
-+
+ end
+ 
  -- /up toast <on|off> — persist the notification setting on the EXISTING
- -- per-character store (AC-E). A missing key reads as ON (toastIsEnabled treats
- -- anything but an explicit `false` as enabled), so an existing character with no
-@@ -8136,7 +13250,7 @@
+@@ -8136,7 +13275,7 @@
  		local on = toastIsEnabled()
  		return true, "toast is currently " .. (on and "on" or "off")
  			.. ", lifetime " .. tostring(toastLifetime())
@@ -7221,7 +7340,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	local w = word:lower()
  	ChestAdvisorDB.toast = ChestAdvisorDB.toast or {}
-@@ -8150,11 +13264,45 @@
+@@ -8150,9 +13289,43 @@
  		-- bag state. The disabled branch inside maybeToastUpgrades only clears.
  		maybeToastUpgrades({})
  	else
@@ -7229,8 +7348,8 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +		return false, "usage: /up toast <on||off>"
  	end
  	return true, "toast " .. w
- end
- 
++end
++
 +-- /up toasts (alias /up testtoast) — t_4bae0617: raise the upgrade toast on
 +-- demand, so its lifetime, fade and dismiss can be checked without waiting
 +-- for a real upgrade to drop. It goes through ChestAdvisor.testToast, which
@@ -7263,12 +7382,10 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	if word == "" then word = nil end
 +	local ok, out = ChestAdvisor.toastDebug(word)
 +	return ok ~= false, out
-+end
-+
+ end
+ 
  -- /up tooltip <on|off> — the sibling of /up toast, on the SAME per-character
- -- store (AC-F: no new store). A missing key reads as ON (TOOLTIP_UI.enabled treats
- -- anything but an explicit `false` as enabled), so a fresh character sees the
-@@ -8164,7 +13312,7 @@
+@@ -8164,7 +13337,7 @@
  	if word == nil then
  		local on = TOOLTIP_UI.enabled()
  		return true, "tooltip is currently " .. (on and "on" or "off")
@@ -7277,7 +7394,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	local w = word:lower()
  	ChestAdvisorDB.tooltip = ChestAdvisorDB.tooltip or {}
-@@ -8173,7 +13321,7 @@
+@@ -8173,7 +13346,7 @@
  	elseif w == "off" then
  		ChestAdvisorDB.tooltip.enabled = false
  	else
@@ -7286,7 +7403,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	return true, "tooltip " .. w
  end
-@@ -8186,11 +13334,11 @@
+@@ -8186,11 +13359,11 @@
  	local word = msg:match("^detail%s+(%a+)%s*$")
  	if word == nil then
  		return true, "tooltip detail is currently " .. TOOLTIP_UI.detail()
@@ -7300,7 +7417,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	ChestAdvisorDB.tooltip = ChestAdvisorDB.tooltip or {}
  	ChestAdvisorDB.tooltip.detail = w
-@@ -8209,11 +13357,11 @@
+@@ -8209,11 +13382,11 @@
  	if word == nil then
  		local on = glyphsOn()
  		return true, "marker glyphs are currently " .. (on and "on" or "off")
@@ -7314,7 +7431,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	ChestAdvisorDB.markers = ChestAdvisorDB.markers or {}
  	ChestAdvisorDB.markers.glyphs = (w == "on")
-@@ -8238,11 +13386,11 @@
+@@ -8238,11 +13411,11 @@
  	local word = msg:match("^bagmark%s+(%a+)%s*$")
  	if word == nil then
  		return true, "bag arrows are currently " .. (ChestAdvisor._bagMarkOn() and "on" or "off")
@@ -7328,7 +7445,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	end
  	ChestAdvisorDB.bagMark = (w == "on")
  	if type(ChestAdvisor.scan) == "function" then ChestAdvisor.scan() end
-@@ -8262,13 +13410,18 @@
+@@ -8262,13 +13435,18 @@
  -- has exactly one place its values are spelled, and it returns one summary. The
  -- four writers' own confirmations are discarded on purpose: their writes are the
  -- point, the line below is what the player sees.
@@ -7348,7 +7465,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  -- /ts scale <0.5-1.5> — the window scale the Settings slider also writes.
-@@ -8305,6 +13458,18 @@
+@@ -8305,6 +13483,18 @@
  -- distinguishable from a broken command). /up log clear empties it with a
  -- plain `= {}`: no file operation, no SavedVariables write beyond the table
  -- itself, which the client persists on logout as always.
@@ -7367,7 +7484,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  local function cmdLog(msg)
  	local w = (msg:match("^log%s+(%a+)%s*$") or ""):lower()
  	if w == "clear" then
-@@ -8335,13 +13500,31 @@
+@@ -8335,13 +13525,31 @@
  			-- map cannot be absent here (unlike LogTab, a separate TOC entry
  			-- that can paint before this file loads). No second table and no
  			-- fallback branch: word() already owns both degenerate cases.
@@ -7402,7 +7519,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		end
  	end
  	return true, table.concat(lines, "\n")
-@@ -8546,6 +13729,36 @@
+@@ -8546,6 +13754,36 @@
  	-- the token is what identifies WHY something was skipped (a weapon
  	-- skip is a different skip from a neck skip and both should read
  	-- differently on this line).
@@ -7439,7 +7556,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	if type(d.ledger) == "table" then
  		local ld = d.ledger
  		summary = summary
-@@ -8558,21 +13771,6 @@
+@@ -8558,21 +13796,6 @@
  		-- t_632f27e9: the toast's own state — the notification layer's behaviour
  		-- belongs in the DIAG path (a human explicitly asking), never in the
  		-- toast itself, which carries no suppression/debug text (AC-E2).
@@ -7461,7 +7578,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  		-- t_c3fe7d1d: the quest-reward surface's own state, same reasoning as the
  		-- toast block above — the reward arrows' behaviour belongs in the diag
  		-- path (a human asking), never as on-screen debug text.
-@@ -8583,7 +13781,6 @@
+@@ -8583,7 +13806,6 @@
  				.. " | markers shown: " .. tostring(qs.shown)
  				.. " | last refresh walked: " .. tostring(qs.walked)
  				.. " | upgrades marked: " .. tostring(qs.upgrades)
@@ -7469,7 +7586,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  				.. " | no-mark rows: " .. tostring(qs.noMark)
  				.. " | refreshes: " .. tostring(qs.refreshed)
  				-- Card t_8d653c12: the vendor coin. `coin` is the reward index
-@@ -8622,6 +13819,8 @@
+@@ -8622,6 +13844,8 @@
  	end
  	chatOut("AnchorLookupType(ContainerFrameUtil_GetItemButtonAndContainer)="
  		.. tostring(anchorLookupType) .. "\n" .. summary)
@@ -7478,7 +7595,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	return true, summary
  end
  
-@@ -8900,10 +14099,23 @@
+@@ -8900,10 +14124,23 @@
  	elseif subword == "context" then
  		-- t_1c9d5a17: what the advice is judged for (leveling | dungeon | raid).
  		ok, out = cmdContext(trimmed)
@@ -7502,7 +7619,7 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  	elseif subword == "tooltip" then
  		ok, out = cmdTooltip(trimmed)
  	elseif subword == "detail" then
-@@ -8991,7 +14203,15 @@
+@@ -8991,7 +14228,15 @@
  	return ok, out
  end
  end
@@ -7519,10 +7636,33 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
  end
  
  
-@@ -9047,26 +14267,43 @@
+@@ -9047,26 +14292,43 @@
  	frame:RegisterEvent("MERCHANT_SHOW")
  	frame:RegisterEvent("MERCHANT_UPDATE")
  	frame:RegisterEvent("MERCHANT_CLOSED")
+-end
+--- Ensure the frame exists at load time.
+-getFrame()
+-local loginFrame = getFrame()
+-loginFrame:RegisterEvent("PLAYER_LOGIN")
+-loginFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+-loginFrame:RegisterEvent("BAG_UPDATE_DELAYED")
+-loginFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+--- B11 (card t_e9a07624): registered on the scan frame too — the same frame
+--- getFrame() returns, so this is idempotent in game and explicit for the tests.
+-loginFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+-loginFrame:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+--- U3/5 (card t_cf2ad83c): the combat-hold release. The same frame again.
+-loginFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+--- U5 (card t_c01331a2): the merchant lifecycle. The same frame again.
+-loginFrame:RegisterEvent("MERCHANT_SHOW")
+-loginFrame:RegisterEvent("MERCHANT_UPDATE")
+-loginFrame:RegisterEvent("MERCHANT_CLOSED")
+-
+--- Card t_ed71a583: install the item-tooltip verdict line ONCE, at load. Nothing
+--- here reads the world — the hook is a passive post-call that resolves its row
+--- when a tooltip is built, so there is no ordering dependency on the first scan.
+-installTooltipHook()
 +	frame:RegisterEvent("LOOT_ROLLS_COMPLETE")
 +end
 +-- Fold (MightiePack Touchstone module): every load-time surface is installed
@@ -7562,26 +7702,4 @@ v0.3.59-beta (Dec 5, 2026, Jeremy's live .57 report): the pool-floor learner's g
 +	-- here reads the world — the hook is a passive post-call that resolves its row
 +	-- when a tooltip is built, so there is no ordering dependency on the first scan.
 +	installTooltipHook()
- end
---- Ensure the frame exists at load time.
--getFrame()
--local loginFrame = getFrame()
--loginFrame:RegisterEvent("PLAYER_LOGIN")
--loginFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
--loginFrame:RegisterEvent("BAG_UPDATE_DELAYED")
--loginFrame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
---- B11 (card t_e9a07624): registered on the scan frame too — the same frame
---- getFrame() returns, so this is idempotent in game and explicit for the tests.
--loginFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
--loginFrame:RegisterEvent("ITEM_DATA_LOAD_RESULT")
---- U3/5 (card t_cf2ad83c): the combat-hold release. The same frame again.
--loginFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
---- U5 (card t_c01331a2): the merchant lifecycle. The same frame again.
--loginFrame:RegisterEvent("MERCHANT_SHOW")
--loginFrame:RegisterEvent("MERCHANT_UPDATE")
--loginFrame:RegisterEvent("MERCHANT_CLOSED")
--
---- Card t_ed71a583: install the item-tooltip verdict line ONCE, at load. Nothing
---- here reads the world — the hook is a passive post-call that resolves its row
---- when a tooltip is built, so there is no ordering dependency on the first scan.
--installTooltipHook()
++end

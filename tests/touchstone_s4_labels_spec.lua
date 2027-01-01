@@ -849,6 +849,23 @@ do
     "L. N1: the reworded survival sentence is in the shipped source")
   check(src:find('"no change to health or damage taken"', 1, true) == nil,
     "L. N1: the old survival sentence is gone from the shipped source")
+
+  -- B4-23 (F-09, ruling B4-C3): intentional vocabulary divergence across surfaces.
+  -- ChestAdvisor renders SIDEGRADE as "Not an upgrade" (S4 two-word UI ruling),
+  -- whereas Arbitration.lua's FLIP_WORDS keeps "a sidegrade" and ProofInspector
+  -- renders "Sidegrade" for the detailed inspection panel.
+  check(src:find('NOT_UPGRADE = "Not an upgrade"', 1, true) ~= nil,
+    "B4-23: ChestAdvisor keeps S4 wording 'Not an upgrade'")
+  local af = io.open(TOUCH .. "ChestAdvisor/Arbitration.lua", "r")
+  local asrc = af and af:read("*a") or ""
+  if af then af:close() end
+  check(asrc:find('SIDEGRADE = "a sidegrade"', 1, true) ~= nil,
+    "B4-23: Arbitration.lua intentionally retains 'a sidegrade' in FLIP_WORDS")
+  local pf = io.open(root .. "/MightiePack/Modules/ProofInspector/Core.lua", "r")
+  local psrc = pf and pf:read("*a") or ""
+  if pf then pf:close() end
+  check(psrc:find('"Sidegrade"', 1, true) ~= nil,
+    "B4-23: ProofInspector intentionally retains 'Sidegrade' label")
 end
 
 print(("touchstone_s4_labels_spec: %d checks, %d failed"):format(checks, failed))

@@ -144,14 +144,15 @@ end
 for _, name in ipairs(VENDORED) do
   -- The patch lane names a nested file `ChestAdvisor__<file>.lua.patch`; the
   -- absence of that file is what makes this a copy rather than a patched copy.
-  -- Arbitration.lua is such a copy. StatOrders.lua stopped being one on
-  -- 2026-12-22 (WH-fury ladder correction, owner's ruling): for it, the
-  -- structural fact leg 0 stands on is the PRESENCE of its one named patch —
-  -- the PATCH lane of --verify-shipped proves the shipped bytes are the
-  -- pin's blob plus exactly that patch.
-  if name == "StatOrders.lua" then
+  -- Arbitration.lua and StatOrders.lua both carry one named pack patch:
+  -- StatOrders since 2026-12-22 (WH-fury ladder correction, owner's ruling)
+  -- and Arbitration since Batch 4 PR 2 (B4-19 secret-value pre-check in num(),
+  -- Decision 1). For both, the structural fact leg 0 stands on is the PRESENCE
+  -- of its one named patch — the PATCH lane of --verify-shipped proves the
+  -- shipped bytes are the pin's blob plus exactly that patch.
+  if name == "StatOrders.lua" or name == "Arbitration.lua" then
     check(fileExists(PATCHES .. "ChestAdvisor__" .. name .. ".patch"),
-      name .. " carries its one pack patch — the WH-fury ladder correction (2026-12-22)")
+      name .. " carries its one pack patch")
   else
     check(not fileExists(PATCHES .. "ChestAdvisor__" .. name .. ".patch"),
       name .. " has no pack patch — the COPY lane ships the pin's blob (a patch would make it not-the-pin)")

@@ -353,6 +353,32 @@ do
   local wantSpellCrit = V.ratingFromPercent("Crit", 15.0)
   check(type(mp) == "table" and wantSpellCrit ~= nil and math.abs(mp.Crit - wantSpellCrit) < 1e-9,
     "B2d. Frost Mage keeps its spell-crit pool (got " .. tostring(mp and mp.Crit) .. ")")
+
+  -- B4-H-06: Defensive-tank profiles (hasDef == true) must still measure pool.Crit
+  -- across BOTH critPool branches (spell+defense at Verdict.lua:10003 and
+  -- physical+defense at Verdict.lua:10011).
+  local palDef = { class = "PALADIN", weightsKey = "prot_defensive", context = "raid", level = 60 }
+  local pdp = poolFor(palDef, { physical = { crit = 22.0 }, meleeCrit = 22.0 })
+  local wantPalDefCrit = V.ratingFromPercent("Crit", 15.0)
+  check(type(pdp) == "table" and type(pdp.Crit) == "number" and pdp.Crit > 0
+      and wantPalDefCrit ~= nil and math.abs(pdp.Crit - wantPalDefCrit) < 1e-9,
+    "B2e. Defensive Prot Paladin (hasSpell+hasDef) keeps its spell-crit pool (got "
+      .. tostring(pdp and pdp.Crit) .. ", want " .. tostring(wantPalDefCrit) .. ")")
+
+  local warDef = { class = "WARRIOR", weightsKey = "prot_defensive", context = "raid", level = 60 }
+  local wdp = poolFor(warDef, { physical = { crit = 22.0 }, meleeCrit = 22.0 })
+  local wantWarDefCrit = V.ratingFromPercent("Crit", 22.0)
+  check(type(wdp) == "table" and type(wdp.Crit) == "number" and wdp.Crit > 0
+      and wantWarDefCrit ~= nil and math.abs(wdp.Crit - wantWarDefCrit) < 1e-9,
+    "B2f. Defensive Prot Warrior (hasPhys+hasDef) keeps its physical-crit pool (got "
+      .. tostring(wdp and wdp.Crit) .. ", want " .. tostring(wantWarDefCrit) .. ")")
+
+  local bearDef = { class = "DRUID", weightsKey = "feral_bear", context = "raid", level = 60 }
+  local bdp = poolFor(bearDef, { physical = { crit = 22.0 }, meleeCrit = 22.0 })
+  check(type(bdp) == "table" and type(bdp.Crit) == "number" and bdp.Crit > 0
+      and wantWarDefCrit ~= nil and math.abs(bdp.Crit - wantWarDefCrit) < 1e-9,
+    "B2g. Feral Bear (hasPhys+hasDef) keeps its physical-crit pool (got "
+      .. tostring(bdp and bdp.Crit) .. ", want " .. tostring(wantWarDefCrit) .. ")")
 end
 
 -- B3. The v1 seam strips the combined line's SpellDamage before Arbitration

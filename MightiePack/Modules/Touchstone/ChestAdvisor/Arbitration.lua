@@ -237,7 +237,13 @@ for _, w in ipairs(A.PRICED_WORDS) do PRICED[w] = true end
 for _, w in ipairs(A.SURVIVAL_WORDS) do SURVIVAL[w] = true end
 
 local function num(v)
-	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+	if type(v) ~= "number" then return false end
+	local fn = rawget(_G, "issecretvalue")
+	if type(fn) == "function" then
+		local ok, sec = pcall(fn, v)
+		if ok and sec == true then return false end
+	end
+	return v == v and v ~= math.huge and v ~= -math.huge
 end
 
 local function tableOf(v)

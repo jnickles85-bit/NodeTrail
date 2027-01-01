@@ -64,8 +64,11 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 # T-12: pre-click cursor guard and stale bag-slot check in equipRow
 # Best in Bags: minimal BestSetMount hook and exported equipRow seam
 # Proof Inspector Stage 1: per-row Why? trigger and header Proof Inspector button
---- a/UpgradesTab.lua
-+++ b/UpgradesTab.lua
+#
+# Batch 4 PR 2 (B4-15, B4-19): hoist safeIsSecret above itemIdentity, screen
+# GetItemInfo name/quality (and fallback link) for secrets, fail closed on
+# CursorHasItem() before pickup, and verify CursorHasItem() returns non-secret
+# true after pickup before calling the slot equip function.
 @@ -15,9 +15,11 @@
  ---   * the verdict data — ChestAdvisor.getVerdicts();
  ---   * the item's real client icon — C_Item.GetItemIconByID (the toast's own read);
@@ -157,7 +160,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  
  -- The verdict the advisor reports for a genuine trade-off. Read off the
  -- comparator when it is present (never a second hard-coded truth), with the bare
-@@ -56,44 +117,108 @@
+@@ -56,42 +117,114 @@
    return "TRADE_OFF"
  end
  
@@ -190,9 +193,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  -- to these; everything else is the "no change" tail.
  local function isMarked(v)
 -  return verdictRank(v) <= 2
-+  return v == "UPGRADE"
- end
- 
+-end
+-
 --- The client's own rarity colour, with a local fallback table so a client that
 --- does not expose GetItemQualityColor still colours the name instead of
 --- crashing. Index 1 is the client's "unknown rarity" (white).
@@ -210,6 +212,13 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -    local ok, r, g, b = pcall(GetItemQualityColor, quality)
 -    if ok and type(r) == "number" and type(g) == "number" and type(b) == "number" then
 -      return r, g, b
+-    end
+-  end
+-  local c = FALLBACK_QUALITY[quality or 1] or FALLBACK_QUALITY[1]
+-  return c[1], c[2], c[3]
++  return v == "UPGRADE"
++end
++
 +-- The verdict's COLOUR is the information (card t_07f778ca, PART B): green when
 +-- equipping is right, amber when it is a trade-off, grey when it is refused.
 +-- One function, so the marker glyph and the verdict word beside it can never be
@@ -242,10 +251,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    if type(ui.word) == "function" then
 +      local word = ui.word(token)
 +      if word ~= nil then return tostring(word) end
-     end
-   end
--  local c = FALLBACK_QUALITY[quality or 1] or FALLBACK_QUALITY[1]
--  return c[1], c[2], c[3]
++    end
++  end
 +  return tostring(token)
 +end
 +
@@ -261,8 +268,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    if type(text) == "string" then return text end
 +  end
 +  return (type(row) == "table" and type(row.reason) == "string") and row.reason or ""
- end
- 
++end
++
 +-- The row's HEADLINE and DETAIL (Jeremy, Dec 5, 2026): the advisor
 +-- composes both from the row's structured fields (TOOLTIP_UI.rowText —
 +-- the decider first, the sized trade and notes after), so this tab
@@ -285,10 +292,33 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +-- the anchor in the ledger's text colour; the verdict is the only coloured word.
 +-- (The rarity is still recorded on the row — `quality` — it is just not painted.)
 +
++local function safeIsSecret(v)
++  if v == nil then return false end
++  local fn = rawget(_G, "issecretvalue")
++  if type(fn) ~= "function" then return false end
++  local ok, res = pcall(fn, v)
++  return ok and res == true
+ end
+ 
  -- The item's name and rarity from the client's own read. Never fabricated: a
- -- miss falls back to the link's own bracket text, and only then to a literal.
- local function itemIdentity(link)
-@@ -116,22 +241,69 @@
+@@ -104,11 +237,11 @@
+     -- call returns many values and only two of them are wanted here.
+     local r = { pcall(C_Item.GetItemInfo, link) }
+     if r[1] then
+-      if type(r[2]) == "string" and r[2] ~= "" then name = r[2] end
+-      if type(r[4]) == "number" then quality = r[4] end
+-    end
+-  end
+-  if name == nil and type(link) == "string" then
++      if not safeIsSecret(r[2]) and type(r[2]) == "string" and r[2] ~= "" then name = r[2] end
++      if not safeIsSecret(r[4]) and type(r[4]) == "number" then quality = r[4] end
++    end
++  end
++  if name == nil and not safeIsSecret(link) and type(link) == "string" then
+     local bracket = link:match("%[(.-)%]")
+     if bracket and bracket ~= "" then name = bracket end
+   end
+@@ -116,22 +249,69 @@
    return name, quality
  end
  
@@ -368,7 +398,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    for _, name in ipairs(OPENERS) do
      local fn = rawget(_G, name)
      if type(fn) == "function" then
-@@ -142,25 +314,368 @@
+@@ -142,25 +322,373 @@
    return false
  end
  
@@ -505,14 +535,6 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  return nil, nil
 +end
 +
-+local function safeIsSecret(v)
-+  if v == nil then return false end
-+  local fn = rawget(_G, "issecretvalue")
-+  if type(fn) ~= "function" then return false end
-+  local ok, res = pcall(fn, v)
-+  return ok and res == true
-+end
-+
 +-- One equip, one click. True when the client calls were made; false when the
 +-- click was refused. The attempt is recorded either way.
 +local function equipRow(r)
@@ -539,9 +561,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  end
 +  -- T-12: refuse before picking up if the cursor already holds an item, so
 +  -- clicking Equip never swaps an arbitrary held item into the bag slot.
++  -- Batch 4 (B4-15): fail closed on pcall failure, secret, or non-false return.
 +  if type(CursorHasItem) == "function" then
 +    local okCur, has = pcall(CursorHasItem)
-+    if okCur and has == true then
++    if not okCur or safeIsSecret(has) or has ~= false then
 +      SF.Print("Put down the item on your cursor before equipping.")
 +      rec.refused = "cursorbusy"
 +      rec.reason = "Cursor busy"
@@ -588,6 +611,18 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    rec.error = tostring(errBag)
 +    lastEquip = rec
 +    return false
++  end
++  -- Batch 4 (B4-15): verify the pickup actually placed an item on the cursor
++  -- (non-secret true) before calling slotFn, so a silent pickup refusal never
++  -- swaps an empty cursor or unintended item into the destination slot.
++  if type(CursorHasItem) == "function" then
++    local okCur, has = pcall(CursorHasItem)
++    if not okCur or safeIsSecret(has) or has ~= true then
++      rec.refused = "pickupfailed"
++      rec.reason = "Pickup did not place item on cursor"
++      lastEquip = rec
++      return false
++    end
 +  end
 +  local okSlot, errSlot = pcall(slotFn, r.equipSlot)
 +  if not okSlot then
@@ -738,7 +773,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      end
    end
    table.sort(rows, function(a, b)
-@@ -168,54 +683,127 @@
+@@ -168,54 +696,127 @@
      if a.name ~= b.name then return a.name < b.name end
      return tostring(a.link) < tostring(b.link)
    end)
@@ -801,12 +836,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    host     = nil,
    layout   = nil,
  }
- 
---- A read-only snapshot for the tests. Mirrors the toastState() convention: the
---- tab exposes what it drew, it does not re-derive it.
----   * `rows`    — every row, in the card's sort order (the full verdict set);
----   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
----   * `shown`   — how many of the admitted rows are inside the visible window.
++
 +-- The toggle's label for a filter value: the state named, never the
 +-- action. The trade-off label is keyed by the comparator's own token.
 +local function filterLabel(filter)
@@ -816,13 +846,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  if filter == "UNKNOWN" then return "Showing: Can't judge" end
 +  return "Showing: All"
 +end
- 
--local function summaryText()
--  local total = #state.rows
--  if total == 0 then return "" end
--  local n = 0
--  for _, r in ipairs(state.rows) do
--    if r.verdict == "UPGRADE" then n = n + 1 end
++
 +-- Does the current filter admit this row? The REFUSED bucket mirrors
 +-- the summary's counting exactly (W.Summary in the pack window): a
 +-- row that is not an upgrade, a trade-off or a can't-judge — and not
@@ -834,14 +858,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local v = row.verdict
 +  if f == "NOTUPGRADE" then
 +    return v ~= "UPGRADE" and v ~= "UNKNOWN" and v ~= "BLOCKED"
-   end
--  local shown = #state.rendered
--  local lead = (n == 0) and "nothing worth taking" or (n .. " worth taking")
--  local s = lead .. "  ·  " .. shown .. " of " .. total
--    .. " item" .. (total == 1 and "" or "s")
--  if shown > VISIBLE then
--    s = s .. "  ·  rows " .. tostring(state.offset + 1) .. "-"
--      .. tostring(math.min(state.offset + VISIBLE, shown))
++  end
 +  return v == f
 +end
 +
@@ -854,8 +871,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local w = 0
 +  if type(h) == "table" and type(h.GetWidth) == "function" then
 +    w = h:GetWidth() or 0
-   end
--  return s
++  end
 +  if type(w) ~= "number" or w <= 0 then return ROW_W_FALLBACK end
 +  return math.max(320, w - BODY_PAD * 2)
 +end
@@ -873,12 +889,32 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local w = listWidth() - ROW_INSET * 2 - textLeft - CHANGE_W - CARD_PAD - 8
 +  if w < 120 then w = 120 end
 +  return w
- end
++end
  
-+-- A read-only snapshot for the tests. Mirrors the toastState() convention: the
-+-- tab exposes what it drew, it does not re-derive it.
-+--   * `rows`    — every row, in the card's sort order (the full verdict set);
-+--   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
+ -- A read-only snapshot for the tests. Mirrors the toastState() convention: the
+ -- tab exposes what it drew, it does not re-derive it.
+ --   * `rows`    — every row, in the card's sort order (the full verdict set);
+ --   * `admitted`— the rows the toggle currently admits (a subset of `rows`);
+---   * `shown`   — how many of the admitted rows are inside the visible window.
+-
+-local function summaryText()
+-  local total = #state.rows
+-  if total == 0 then return "" end
+-  local n = 0
+-  for _, r in ipairs(state.rows) do
+-    if r.verdict == "UPGRADE" then n = n + 1 end
+-  end
+-  local shown = #state.rendered
+-  local lead = (n == 0) and "nothing worth taking" or (n .. " worth taking")
+-  local s = lead .. "  ·  " .. shown .. " of " .. total
+-    .. " item" .. (total == 1 and "" or "s")
+-  if shown > VISIBLE then
+-    s = s .. "  ·  rows " .. tostring(state.offset + 1) .. "-"
+-      .. tostring(math.min(state.offset + VISIBLE, shown))
+-  end
+-  return s
+-end
+-
 +--   * `shown`   — how many of the admitted rows the layout placed on the page.
  function SF.UpgradesTabState()
    local out = {
@@ -892,7 +928,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      offset   = state.offset,
      rows     = {},
      rendered = {},
-@@ -224,149 +812,705 @@
+@@ -224,149 +825,705 @@
      out.rows[i] = {
        link = r.link, verdict = r.verdict, reason = r.reason,
        slotWord = r.slotWord, name = r.name, rank = r.rank,
@@ -1097,6 +1133,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  row:SetHeight(ROW_H)
 -  row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -((index - 1) * ROW_H))
 -  row:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -((index - 1) * ROW_H))
+-
+-  local icon = row:CreateTexture(nil, "ARTWORK")
 +  row:SetHeight(CARD_MIN)
 +  -- No pitch baked in here (card t_4e5ad8a4). The row's own height is set from
 +  -- its measured text and it is PLACED by the stacking pass (SF.StackRow), so a
@@ -1142,8 +1180,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  local wr, wg, wb = ledgerColor("pillText", C.bg)
 +  well:SetColorTexture(wr, wg, wb, 0.9)
 +  row.iconWell = well
- 
--  local icon = row:CreateTexture(nil, "ARTWORK")
++
 +  local icon = card:CreateTexture(nil, "OVERLAY")
    icon:SetSize(ICON, ICON)
 -  icon:SetPoint("LEFT", ROW_INSET, 0)
@@ -1583,7 +1620,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    SF.UpgradesTabToggleFilter()
    end)
    host.toggle = toggle
- 
++
 +  -- The column-label line: ITEM AND REASON / SLOT, at 10px uppercase.
 +  -- Uppercase IS the client's substitute for letter-spacing (a FontString has
 +  -- none); the labels sit on the same columns as the cards, so a column cannot
@@ -1621,7 +1658,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  host.colChange:SetPoint("TOPRIGHT", labels, "TOPRIGHT", -ROW_INSET * 2, 0)
 +  host.colChange:SetWidth(CHANGE_W)
 +  host.columns = labels
-+
+ 
    -- The viewport. A plain frame with a wheel handler: no UIPanelScrollFrameTemplate,
    -- no second named scroll global, no new art. Rows live in a child frame that is
    -- sized once and re-positioned by the wheel handler.
@@ -1644,7 +1681,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  rowParent:SetSize(780, VISIBLE * ROW_H)
 +  rowParent:SetWidth(listWidth(host))
    host.rowParent = rowParent
- 
+-
 -  -- Column header over the slot text. Anchored to rowParent, not the viewport:
 -  -- row slot text sits at rowParent's right edge minus 10, and rowParent is a
 -  -- fixed 780 wide while the viewport stretches with the window. The viewport's
@@ -1657,7 +1694,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 -  colSlot:SetText("SLOT")
 -  colSlot:Hide()
 -  host.colSlot = colSlot
--
+ 
    local function scrollBy(delta)
      if type(delta) ~= "number" or delta == 0 then return end
      local shown = #state.rendered
@@ -1668,7 +1705,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
      state.offset = math.max(0, math.min(maxOffset, state.offset + delta))
      if state.layout then state.layout() end
    end
-@@ -382,6 +1526,34 @@
+@@ -382,6 +1539,34 @@
    host.empty = empty
  
    state.host = host
@@ -1703,7 +1740,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
  end
  
  -- ---------------------------------------------------------------------------
-@@ -390,14 +1562,26 @@
+@@ -390,12 +1575,24 @@
  -- ---------------------------------------------------------------------------
  local function repopulate(host)
    state.rows = buildRows(ChestAdvisor and ChestAdvisor.getVerdicts())
@@ -1714,8 +1751,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +    if filterAdmits(r) then
        state.rendered[#state.rendered + 1] = r
      end
-   end
- 
++  end
++
 +  -- The card-border slot resolves BEFORE any pooled row is built
 +  -- (Dec 5, 2026, the first-row fix): the slot's first read runs the
 +  -- theme's one-time probe — a scratch frame and texture created inside
@@ -1727,12 +1764,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +  -- simply never drew). Later rows read the remembered answer.
 +  if THEME and type(THEME.ArtFile) == "function" then
 +    pcall(THEME.ArtFile, "cardBorder")
-+  end
-+
+   end
+ 
    local n = #state.rendered
-   for i = 1, n do
-     if not state.pool[i] then
-@@ -405,42 +1589,206 @@
+@@ -405,42 +1602,206 @@
      end
    end
  
@@ -1767,6 +1802,8 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +      if r then
          row.__link = r.link
 -        row.slot:SetText(r.slotWord)
+-
+-        local qr, qg, qb = qualityColor(r.quality)
 +        -- The change column: what this verdict would change (the advisor's own
 +        -- slot word — the same word its tooltip uses), dim and right-aligned.
 +        row.change:SetText(r.slotWord or "")
@@ -1775,17 +1812,26 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +        -- makes room for it. Only an Upgrade row gets one.
 +        bindEquip(row, r)
 +        bindWhy(row, r)
- 
--        local qr, qg, qb = qualityColor(r.quality)
++
 +        -- The name is the anchor: one line, the ledger's text colour (PART B).
 +        -- The verdict, not the item's rarity, carries the colour.
          row.itemName:SetText(r.name)
 -        row.itemName:SetTextColor(qr, qg, qb)
 -        row.reason:SetText(r.reason)
+-
+-        row.icon:SetTexture(itemIcon(r.id))
+-
+-        if r.verdict == "UPGRADE" then
+-          row.mark:SetTexture(SF.AssetPath("marker.tga"))
+-          row.mark:Show()
+-        elseif r.verdict == tradeOffWord() then
+-          row.mark:SetTexture(nil)
+-          local tc = SF.VerdictColour("tradeoff")
+-          row.mark:SetColorTexture(tc[1], tc[2], tc[3], 0.9)
+-          row.mark:Show()
 +        local nr, ng, nb, na = ledgerColor("ledgerText", C.text)
 +        row.itemName:SetTextColor(nr, ng, nb, na)
- 
--        row.icon:SetTexture(itemIcon(r.id))
++
 +        -- The reason: its OWN line under the name, muted — secondary, but
 +        -- readable; never dimmed into the background and never beside the name.
 +        -- Dec 5, 2026: the line is the HEADLINE (the decider, composed
@@ -1801,9 +1847,12 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +          -- advisor's text, as it always has — this note is the list's.
 +          row.reason:SetText(displayReason(r)
 +            .. " Usable with " .. r.usableWith .. ".")
-+        else
+         else
+-          row.mark:Hide()
 +          row.reason:SetText(displayReason(r))
-+        end
+         end
+-
+-        row:Show()
 +        local rr, rg, rb, ra = ledgerColor("ledgerMuted", C.textMuted)
 +        row.reason:SetTextColor(rr, rg, rb, ra)
 +        if type(row.detail) == "table" then
@@ -1860,15 +1909,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +          local tr, tg, tb, ta = ledgerColor("ledgerText", C.text)
 +          row.verdictWord:SetTextColor(tr, tg, tb, ta)
 +        end
- 
--        if r.verdict == "UPGRADE" then
--          row.mark:SetTexture(SF.AssetPath("marker.tga"))
--          row.mark:Show()
--        elseif r.verdict == tradeOffWord() then
--          row.mark:SetTexture(nil)
--          local tc = SF.VerdictColour("tradeoff")
--          row.mark:SetColorTexture(tc[1], tc[2], tc[3], 0.9)
--          row.mark:Show()
++
 +        -- The icon: the toast's own guarded read. The item id comes from the
 +        -- row's recorded id when it carries one, else from the row's own LINK
 +        -- (a live hyperlink carries item:<id> — the same parse the advisor's
@@ -1920,12 +1961,10 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
 +        if iconTex ~= nil then
 +          row.icon:SetTexture(iconTex)
 +          row.icon:Show()
-         else
--          row.mark:Hide()
++        else
 +          row.icon:Hide()
-         end
- 
--        row:Show()
++        end
++
 +        row:SetHeight(rowHeight(row))
        else
          row.__link = nil
@@ -1958,7 +1997,7 @@ Phase 2 groundwork (the pack's visual pass, Dec 5): a card takes the client's to
    end
    state.layout()
  end
-@@ -452,29 +1800,95 @@
+@@ -452,29 +1813,95 @@
  
    repopulate(host)
  

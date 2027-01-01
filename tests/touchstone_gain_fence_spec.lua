@@ -280,6 +280,18 @@ local wv = verdictP({ Strength = 1 }, { Agility = 50 },
 check(wv == "UPGRADE", "G. Arms: the named pair is not gain-fenced (got "
   .. tostring(wv) .. ")")
 
+-- H. B4-18 Option A: nil candStats / eqStats must not raise in leveling
+--    context with a SpellDamage pool, and must still keep pre-fold
+--    SpellPower intact for healingAbsorbsSpellPower profiles (verified by A/F).
+local okNilCand, nilCandV = pcall(verdictP, nil, HAMMER,
+  "PALADIN", "holy", "leveling", 39, POOL)
+check(okNilCand and type(nilCandV) == "string",
+  "H. nil candStats in leveling context does not throw (got " .. tostring(nilCandV) .. ")")
+local okNilEq, nilEqV = pcall(verdictP, ZWEI, nil,
+  "PALADIN", "holy", "leveling", 39, POOL)
+check(okNilEq and type(nilEqV) == "string",
+  "H. nil eqStats in leveling context does not throw (got " .. tostring(nilEqV) .. ")")
+
 print("")
 if failed > 0 then
   print(("%d of %d check(s) failed"):format(failed, checks))

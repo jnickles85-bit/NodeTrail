@@ -65,6 +65,7 @@ end
 -- Returns true when a panel was registered, false when this client has
 -- neither API (or the call raised). Never errors.
 function SF.RegisterBlizzardSettings()
+  if SF._settingsRegistered then return true end
   if Settings and type(Settings.RegisterCanvasLayoutCategory) == "function"
       and type(Settings.RegisterAddOnCategory) == "function" then
     SF._settingsTried = "canvas"
@@ -102,6 +103,7 @@ end
 -- Returns true when an entry was added, false when the frame is absent.
 -- Never errors.
 function SF.RegisterCompartment()
+  if SF._compartmentRegistered == true then return true end
   local frame = AddonCompartmentFrame
   if type(frame) ~= "table" or type(frame.RegisterAddon) ~= "function" then
     SF._compartmentRegistered = false

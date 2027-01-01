@@ -155,5 +155,47 @@ check(type(legacyPanel) == "table" and anyText(legacyPanel, "MightiePack"),
 Settings = savedSettings
 _G.InterfaceOptions_AddCategory = nil
 
+-- ── B4-20: duplicate-registration guards ─────────────────────────────────
+do
+  local settingsCalls = 0
+  local prevSettings = Settings
+  Settings = {
+    RegisterCanvasLayoutCategory = function(p, n)
+      settingsCalls = settingsCalls + 1
+      return { __panel = p, __name = n }
+    end,
+    RegisterAddOnCategory = function() end,
+  }
+  SF._settingsRegistered = nil
+  check(SF.RegisterBlizzardSettings() == true and settingsCalls == 1,
+    "B4-20: first RegisterBlizzardSettings registers once")
+  check(SF.RegisterBlizzardSettings() == true and settingsCalls == 1,
+    "B4-20: second RegisterBlizzardSettings is a no-op")
+  Settings = prevSettings
+
+  local compCalls = 0
+  local prevComp = AddonCompartmentFrame
+  AddonCompartmentFrame = {
+    RegisterAddon = function() compCalls = compCalls + 1 end,
+  }
+  SF._compartmentRegistered = nil
+  check(SF.RegisterCompartment() == true and compCalls == 1,
+    "B4-20: first RegisterCompartment registers once")
+  check(SF.RegisterCompartment() == true and compCalls == 1,
+    "B4-20: second RegisterCompartment is a no-op")
+  AddonCompartmentFrame = prevComp
+
+  local count = 0
+  for i = 1, #UISpecialFrames do
+    if UISpecialFrames[i] == "StatForgeMainFrame" then count = count + 1 end
+  end
+  check(count <= 1, "B4-20: StatForgeMainFrame appears at most once in UISpecialFrames (got " .. count .. ")")
+  local uiFh = assert(io.open(root .. "/MightiePack/Modules/Touchstone/UI.lua", "r"))
+  local uiSrc = uiFh:read("*a")
+  uiFh:close()
+  check(uiSrc:find('UISpecialFrames[i] == "StatForgeMainFrame"', 1, true) ~= nil,
+    "B4-20: UI.lua guards UISpecialFrames insertion against duplicates")
+end
+
 io.stderr:write(checks .. " checks, " .. failed .. " failed\n")
 os.exit(failed == 0 and 0 or 1)

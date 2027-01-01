@@ -1270,16 +1270,6 @@ local function build(host)
   end
   about:SetTextColor(C.textMuted[1], C.textMuted[2], C.textMuted[3])
   host.about = about
-  -- Card t_07f778ca, review 2: this block carries the accent as a COLOUR CODE
-  -- inside the string, which no SetTextColor repaint can reach. Register a
-  -- repaint so a body adopted after this tab was built does not keep the
-  -- module's teal code in its first line.
-  if type(SF.OnAccentRepaint) == "function" and type(SF.UI_AccentText) == "function" then
-    local rest = tostring(about:GetText()):gsub("^|cff%x+About|r", "", 1)
-    SF.OnAccentRepaint(function()
-      about:SetText(SF.UI_AccentText("About") .. rest)
-    end)
-  end
 
   -- The stack, in draw order. Each entry is { region, x, gap, h }:
   --   region — the block's top-left owner (a composite block owns its first row);
@@ -1294,27 +1284,26 @@ local function build(host)
   -- the stack's last box.
   local function gearRowHeight()
     local gh = gearRow:GetHeight() or 0
-    local checks = host.contextChecks
-    local last = type(checks) == "table"
-      and (checks.raid or checks.dungeon or checks.leveling) or nil
-    -- Card t_1b6c4893: the Tank posture column hangs BELOW the Context
-    -- column, so when the advisor offered postures its last box is the deeper
-    -- reach of the two, and it is what the flow measures by. Same measurement
-    -- either way: the further of the gear row's own bottom and the stack's.
-    local pchecks = host.postureChecks
-    if type(pchecks) == "table" then
-      local plast = pchecks["threat-first"] or pchecks["balanced"]
-        or pchecks["survival-first"]
-      if type(plast) == "table" then last = plast end
-    end
-    if type(last) == "table" and type(last.GetBottom) == "function"
-      and type(gearRow.GetTop) == "function" then
-      local t, b = gearRow:GetTop(), last:GetBottom()
-      if type(t) == "number" and type(b) == "number" and t - b > gh then
-        return t - b
+    if type(gearRow.GetTop) ~= "function" then return gh end
+    local t = gearRow:GetTop()
+    if type(t) ~= "number" then return gh end
+    -- Measure the deepest rendered checkbox across both Context and Tank posture
+    -- stacks so new options never need a hard-coded list here.
+    local best = gh
+    local function measure(tbl)
+      if type(tbl) ~= "table" then return end
+      for _, cb in pairs(tbl) do
+        if type(cb) == "table" and type(cb.GetBottom) == "function" then
+          local b = cb:GetBottom()
+          if type(b) == "number" and t - b > best then
+            best = t - b
+          end
+        end
       end
     end
-    return gh
+    measure(host.contextChecks)
+    measure(host.postureChecks)
+    return best
   end
 
   host.blocks = {

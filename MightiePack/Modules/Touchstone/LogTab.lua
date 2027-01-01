@@ -105,10 +105,17 @@ local function formatStamp(at, entry)
 end
 
 local function itemName(link)
+  local function isSec(v)
+    local fn = rawget(_G, "issecretvalue")
+    if type(fn) ~= "function" then return false end
+    local ok, r = pcall(fn, v)
+    return ok and r == true
+  end
+  if isSec(link) then return "item" end
   local name = nil
   if C_Item and type(C_Item.GetItemInfo) == "function" and type(link) == "string" then
     local ok, n = pcall(C_Item.GetItemInfo, link)
-    if ok and type(n) == "string" and n ~= "" then name = n end
+    if ok and not isSec(n) and type(n) == "string" and n ~= "" then name = n end
   end
   if name == nil and type(link) == "string" then
     local bracket = link:match("%[(.-)%]")

@@ -479,8 +479,18 @@ do
   local savedIsSecret = _G.issecretvalue
   local savedGetContainerItemLink = _G.GetContainerItemLink
   local savedCGetLink = C_Container.GetContainerItemLink
+  local savedPickupBag = C_Container.PickupContainerItem
+  local savedPickupInv = _G.PickupInventoryItem
 
   _G.CursorHasItem = function() return cursorBusy end
+  C_Container.PickupContainerItem = function(bag, slot)
+    cursorBusy = true
+    savedPickupBag(bag, slot)
+  end
+  _G.PickupInventoryItem = function(invSlot)
+    cursorBusy = false
+    savedPickupInv(invSlot)
+  end
   _G.issecretvalue = function(v) return secretVal ~= nil and v == secretVal end
   C_Container.GetContainerItemLink = function(bag, slot)
     return slotLinks[bag] and slotLinks[bag][slot] or nil
@@ -592,6 +602,8 @@ do
   _G.issecretvalue = savedIsSecret
   _G.GetContainerItemLink = savedGetContainerItemLink
   C_Container.GetContainerItemLink = savedCGetLink
+  C_Container.PickupContainerItem = savedPickupBag
+  _G.PickupInventoryItem = savedPickupInv
   CA._totals = origTotalsFn
 end
 

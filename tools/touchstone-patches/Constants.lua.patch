@@ -1,0 +1,23 @@
+# reason: Batch 4 PR 2 (B4-19) secret-value screening in SF.CharKey
+#
+# base: StatForge 20419a041fb366fec78c419be0e9dac13cbcb927
+# applies to: Constants.lua at that commit. Moved from COPY to PATCH (Decision 1).
+#
+# Screen UnitName/GetRealmName results in SF.CharKey() probe() for secrets
+# before concatenating into the character key.
+@@ -253,7 +253,14 @@
+   local function probe(fn, ...)
+     if type(fn) ~= "function" then return nil end
+     local ok, value = pcall(fn, ...)
+-    return ok and value or nil
++    if not ok then return nil end
++    local isSec = rawget(_G, "issecretvalue")
++    if type(isSec) == "function" then
++      local okS, sec = pcall(isSec, value)
++      if okS and sec == true then return nil end
++    end
++    if type(value) ~= "string" then return nil end
++    return value
+   end
+   local name = probe(UnitName, "player")
+   local realm = probe(GetRealmName)

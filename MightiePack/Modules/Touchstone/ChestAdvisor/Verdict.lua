@@ -10000,7 +10000,7 @@ local function poolFromTotals(totals, spec)
 				-- readTotals captures GetSpellCritChance() in totals.crit (percent).
 				-- Fold only for caster/healer profiles (not physical/tank specs, whose
 				-- Crit is melee/ranged) and only when stats.Crit is not already set.
-				if hasSpell and not hasPhys and not hasDef and totals.stats.Crit == nil then
+				if hasSpell and not hasPhys and totals.stats.Crit == nil then
 					local cp = tonumber(totals.crit)
 					if type(cp) == "number" and cp > 0 then
 						local cr = Verdict.ratingFromPercent("Crit", cp)
@@ -10008,7 +10008,7 @@ local function poolFromTotals(totals, spec)
 							critPool = cr
 						end
 					end
-				elseif (hasPhys or not hasSpell) and not hasDef and totals.stats.Crit == nil then
+				elseif (hasPhys or not hasSpell) and totals.stats.Crit == nil then
 					-- PHYSICAL / HYBRID-MELEE CRIT POOL. A Retribution paladin,
 					-- an Enhancement shaman or a warrior ranks Crit, but its
 					-- Crit is melee, not spell, so the spell-crit read above is
@@ -10215,8 +10215,14 @@ function Verdict.orderVerdict(candStats, eqStats, spec, allow, profile, strict, 
 	if not Verdict.isOrderProfile(profile) then
 		return "UNKNOWN", "verdict unavailable: the profile is not an order-only pack"
 	end
-	local cand = (type(candStats) == "table") and candStats or {}
-	local eq   = (type(eqStats)   == "table") and eqStats   or {}
+	-- Normalize inputs in place before foldSpellPowerIntoHealing so both the
+	-- folded candPre/eqPre and the pre-fold leveling SpellDamage/WeaponDps
+	-- reads below always index tables while keeping pre-fold SpellPower
+	-- intact for healingAbsorbsSpellPower profiles (B4-18 Option A).
+	candStats = (type(candStats) == "table") and candStats or {}
+	eqStats   = (type(eqStats)   == "table") and eqStats   or {}
+	local cand = candStats
+	local eq   = eqStats
 	-- M12 (Dec 15 2026): a levelingOnly tier is INACTIVE at level 60. PR #314
 	-- taught the main walk and distinctPositions to skip it; the secondary
 	-- scans did not, so an inactive tier could shift `half`, count phantom
