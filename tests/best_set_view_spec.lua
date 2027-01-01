@@ -690,5 +690,39 @@ do
   end
 end
 
+-- 14 (B4-29 / A7): combat check delegates to pkg.InCombat and fails closed on throw / truthy.
+do
+  local savedInCombat = pkg.InCombat
+  local savedICL = InCombatLockdown
+  local delegated = 0
+  pkg.InCombat = function()
+    delegated = delegated + 1
+    return true
+  end
+  COMBAT = false
+  BSV.OnCombatChanged()
+  check(delegated >= 1, "14: BSV delegates combat check to pkg.InCombat")
+  eq(BSV.State().buttonEnabled, false, "14: pkg.InCombat() == true disables BestSetView")
+  eq(BSV.State().combatReason, "Disabled in combat", "14: pkg.InCombat() == true sets combatReason")
+
+  -- Fallback path when pkg.InCombat is absent: throwing InCombatLockdown fails closed.
+  pkg.InCombat = nil
+  InCombatLockdown = function() error("lockdown probe failed") end
+  BSV.OnCombatChanged()
+  eq(BSV.State().buttonEnabled, false, "14: throwing InCombatLockdown fails closed to buttonEnabled = false")
+  eq(BSV.State().combatReason, "Disabled in combat", "14: throwing InCombatLockdown sets combatReason")
+
+  -- Fallback path: truthy non-boolean value also fails closed.
+  InCombatLockdown = function() return 1 end
+  BSV.OnCombatChanged()
+  eq(BSV.State().buttonEnabled, false, "14: truthy non-boolean InCombatLockdown fails closed to buttonEnabled = false")
+  eq(BSV.State().combatReason, "Disabled in combat", "14: truthy non-boolean InCombatLockdown sets combatReason")
+
+  InCombatLockdown = savedICL
+  pkg.InCombat = savedInCombat
+  COMBAT = false
+  BSV.OnCombatChanged()
+end
+
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end

@@ -227,6 +227,9 @@ function TAB.Build(host)
         pkg.SetModuleEnabled("CalmUI", false)
       end
       C.DisableAll()
+      if type(pkg.modules) == "table" and type(pkg.modules.CalmUI) == "table" then
+        pkg.modules.CalmUI.loaded = false
+      end
       TAB.Refresh()
       if needsReload then
         showReloadConfirm("Calm UI")
@@ -236,6 +239,9 @@ function TAB.Build(host)
         pkg.SetModuleEnabled("CalmUI", true)
       end
       C.EnableAll()
+      if type(pkg.modules) == "table" and type(pkg.modules.CalmUI) == "table" then
+        pkg.modules.CalmUI.loaded = true
+      end
       TAB.Refresh()
     end
   end)

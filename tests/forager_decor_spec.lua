@@ -49,10 +49,11 @@ end
 local C = dofile(root .. "/tests/support/wowclient.lua")
 C.Install({ width = 1920, height = 1080 })
 
--- The body's art surface, with the body's own unclaimed root.
+-- The body's art surface, aligned with the claimed pack root.
+local CLAIMED_ROOT = "Interface\\AddOns\\MightiePack\\Modules\\Touchstone\\ChestAdvisor\\"
 StatForge = {
   AssetPath = function(name)
-    return "Interface\\AddOns\\Touchstone\\ChestAdvisor\\" .. tostring(name)
+    return CLAIMED_ROOT .. tostring(name)
   end,
 }
 C_Map.GetPlayerMapPosition = function() return { GetXY = function() return 0.40, 0.60 end } end
@@ -68,7 +69,7 @@ local function loadInto(pkg, path)
 end
 
 local function buildTab(profs)
-  local pkg = {}
+  local pkg = { assetRoot = CLAIMED_ROOT }
   loadInto(pkg, "Theme.lua")
   loadInto(pkg, "Modules/Forager/Data.lua")
   loadInto(pkg, "Modules/Forager/Core.lua")

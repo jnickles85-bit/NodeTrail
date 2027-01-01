@@ -407,6 +407,7 @@ do
     Sanitize = function(t) return tostring(t) end,
     GetCapturedLuaError = function() return nil end,
     Print = function() end,
+    assetRoot = "root/",
     moduleOrder = {},
   }
   loadInto("BugReport.lua", pkg)

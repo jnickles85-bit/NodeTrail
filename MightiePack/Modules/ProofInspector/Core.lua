@@ -1490,9 +1490,9 @@ function PI.InspectHovered()
     local ok, r1, r2 = pcall(gt.GetItem, gt)
     if ok then
       local link = nil
-      if type(r2) == "string" and r2 ~= "" and not safeIsSecret(r2) then
+      if not safeIsSecret(r2) and type(r2) == "string" and r2 ~= "" then
         link = r2
-      elseif type(r1) == "string" and r1 ~= "" and not safeIsSecret(r1) and r1:find("item:", 1, true) then
+      elseif not safeIsSecret(r1) and type(r1) == "string" and r1 ~= "" and r1:find("item:", 1, true) then
         link = r1
       end
       if link ~= nil then

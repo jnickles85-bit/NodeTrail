@@ -643,11 +643,7 @@ do
     and T.media.plaqueBg == "plaque-bg.tga"
     and T.media.woodTile == "wood-tile.tga",
     "A6. T.media names the eight pack Media files (audit A-21)")
-  for _, rel in ipairs({
-    "Window.lua", "Window/HearthTab.lua", "Window/GearRadarTab.lua",
-    "Window/ForagerTab.lua", "Window/TouchstoneTab.lua",
-    "Options.lua", "BugReport.lua",
-  }) do
+  for _, rel in ipairs(WINDOW_FILES) do
     local src = readFile(root .. "/MightiePack/" .. rel) or ""
     check(src:find('MediaPath("', 1, true) == nil,
       "A6. " .. rel .. " names no Media file literally (audit A-21)")
@@ -667,11 +663,11 @@ do
   -- Every T.media.<key> referenced anywhere in pack-owned code exists
   -- in the table — a typo'd key resolves nil and blanks a texture
   -- silently, which no literal grep can see.
-  for _, rel in ipairs({
-    "Theme.lua", "Window.lua", "Window/HearthTab.lua",
-    "Window/GearRadarTab.lua", "Window/ForagerTab.lua",
-    "Window/TouchstoneTab.lua", "Options.lua", "BugReport.lua",
-  }) do
+  local mediaScanFiles = { "Theme.lua" }
+  for _, rel in ipairs(WINDOW_FILES) do
+    mediaScanFiles[#mediaScanFiles + 1] = rel
+  end
+  for _, rel in ipairs(mediaScanFiles) do
     local src = readFile(root .. "/MightiePack/" .. rel) or ""
     for key in src:gmatch("T%.media%.([A-Za-z]+)") do
       check(T.media[key] ~= nil,
@@ -695,6 +691,7 @@ do
     end
     for _, line in ipairs(lines(scan)) do
       if line:find('%.tga"') and not line:find("AssetPath", 1, true)
+        and not line:find("assetPath(", 1, true)
         and not line:find("artPath(", 1, true) then
         check(false, "A6. " .. rel
           .. " names no .tga literally outside T.media: "

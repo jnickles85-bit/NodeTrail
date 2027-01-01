@@ -78,15 +78,16 @@ local function newFrame(kind, name, parent, template)
 end
 
 local function inCombat()
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
   local fn1 = rawget(_G, "InCombatLockdown")
   if type(fn1) == "function" then
     local ok, v = pcall(fn1)
-    if ok and v == true then return true end
+    if not ok or v then return true end
   end
   local fn2 = rawget(_G, "UnitAffectingCombat")
   if type(fn2) == "function" then
     local ok, v = pcall(fn2, "player")
-    if ok and v == true then return true end
+    if not ok or v then return true end
   end
   return false
 end

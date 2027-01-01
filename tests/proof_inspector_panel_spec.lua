@@ -288,7 +288,7 @@ do
   check(hasText(texts, "Not counted here: +10 Stamina"), "MODEL renders unmeasured stats line")
   check(hasText(texts, "Channels: Melee: +1.5% · Spell: +0.6%"), "MODEL renders channel breakdown")
   check(hasText(texts, "HOW CLEAR IS THE CALL?"), "MODEL renders Uncertainty Ruler section")
-  check(hasText(texts, "Loss < -0.4% | Band -0.4% to +0.5% | Score +2.1%"), "MODEL renders Uncertainty Ruler summary")
+  check(hasText(texts, "Loss < -0.4% | Band -0.4% <= score <= +0.5% | Gain > +0.5% | Score +2.1%"), "MODEL renders Uncertainty Ruler summary")
   check(hasText(texts, "WOULD CONTEXT CHANGE IT?"), "MODEL renders Context Strip section")
   check(hasText(texts, "Leveling :: Not an upgrade (-0.8%) :: Flips!"), "MODEL marks flipped context in Context Strip")
   check(hasText(texts, "Dungeon (Active) :: Upgrade (+2.1%)"), "MODEL marks active context in Context Strip")

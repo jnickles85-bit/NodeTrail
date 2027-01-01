@@ -1291,18 +1291,29 @@ local function renderBody(proof, bodyTop)
         call(rb.marker, "SetPoint", "LEFT", rb.bar.cavity, "LEFT", px, 0)
       end
 
+      local summaryTop = RULER_H + T.space.sm + 2
+      local summaryH = 0
       if type(rb.summaryFS) == "table" then
-        local rSum = string.format("Loss < %s | Band %s to %s | Score %s",
+        local rSum = string.format("Loss < %s | Band %s <= score <= %s | Gain > %s | Score %s",
           formatSignedPct(lossFloor), formatSignedPct(lossFloor),
-          formatSignedPct(gainFloor), formatSignedPct(marginVal))
+          formatSignedPct(gainFloor), formatSignedPct(gainFloor),
+          formatSignedPct(marginVal))
         call(rb.summaryFS, "SetText", rSum)
+        if type(rb.summaryFS.GetHeight) == "function" then
+          local okSH, sh = pcall(rb.summaryFS.GetHeight, rb.summaryFS)
+          if okSH and safeNum(sh) then summaryH = math.ceil(sh) end
+        end
       end
 
+      local rulerTopToCal = math.max(RULER_H + T.space.lg + T.space.xs,
+        summaryTop + summaryH + T.space.xs)
       local cal = type(proof.calibration) == "table" and proof.calibration or nil
       local calTextH = 0
       if type(rb.calFS) == "table" then
         local calMsg = (cal and safeStr(cal.text)) and cal.text or ""
         local showBtn = (cal ~= nil and cal.canOpenSettings == true)
+        call(rb.calFS, "ClearAllPoints")
+        call(rb.calFS, "SetPoint", "TOPLEFT", rb.frame, "TOPLEFT", 0, -rulerTopToCal)
         call(rb.calFS, "SetWidth", showBtn and (contentW - CAL_BTN_W - T.space.sm) or contentW)
         call(rb.calFS, "SetText", calMsg)
         if type(rb.calFS.GetHeight) == "function" then
@@ -1311,6 +1322,8 @@ local function renderBody(proof, bodyTop)
         end
       end
       if type(rb.calBtn) == "table" then
+        call(rb.calBtn, "ClearAllPoints")
+        call(rb.calBtn, "SetPoint", "TOPRIGHT", rb.frame, "TOPRIGHT", 0, -rulerTopToCal)
         if cal and cal.canOpenSettings == true then
           call(rb.calBtn, "Show")
         else
@@ -1318,7 +1331,6 @@ local function renderBody(proof, bodyTop)
         end
       end
 
-      local rulerTopToCal = RULER_H + T.space.lg + T.space.xs
       local rulerH = math.max(RULER_MIN_H, rulerTopToCal + calTextH + T.space.sm)
       call(rb.frame, "SetSize", contentW, rulerH)
       call(rb.frame, "Show")

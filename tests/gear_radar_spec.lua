@@ -734,6 +734,21 @@ do
     check(math.abs(C.Rect(slG.child).width - cr.width) < 0.5,
       "E13. The scroll content is sized to the guttered card width")
   end
+
+  -- B4-32 (A11): a nil report after a populated report resets maxScroll / range to 0.
+  W.GearRadarTab.Refresh(fixtureReport(20))
+  check(W.GearRadarTab.scrollList.max > 0,
+    "E14a. Populated 20-row report leaves scroll range > 0 (got "
+      .. tostring(W.GearRadarTab.scrollList.max) .. ")")
+  local origScan = GR.Scan
+  GR.Scan = function() return nil end
+  local okNil = W.GearRadarTab.Refresh()
+  GR.Scan = origScan
+  check(okNil == false, "E14b. Refresh with nil report returns false")
+  check(W.GearRadarTab.scrollList.max == 0,
+    "E14c. Nil report after populated report resets scrollList max/range to 0 (got "
+      .. tostring(W.GearRadarTab.scrollList.max) .. ")")
+  check(cueShown() == false, "E14d. Cue hides when nil report resets range to 0")
 end
 
 if failed == 0 then
