@@ -256,6 +256,11 @@ ChestAdvisor._judgeKey = function(kind, a, b, slot, spec, candLines, wornLines, 
 	if type(ctx) == "table" then
 		key = key .. "\5" .. tostring(ctx.offHand == true)
 			.. "\6" .. tostring(ctx.offFilled) .. "\3" .. sig(ctx.offLines)
+		if ctx.candLoc ~= nil or ctx.shieldSetAside ~= nil then
+			key = key .. "\7" .. tostring(ctx.candLoc)
+				.. "\8" .. tostring(ctx.shieldSetAside == true)
+				.. "\3" .. sig(ctx.setAsideLines)
+		end
 	end
 	return key
 end
@@ -3662,8 +3667,11 @@ function TOOLTIP_UI.rowText(row)
 				headline = "decided by " .. rowLabel(decidedBy) .. "."
 			end
 		elseif v == TRADE_OFF_VERDICT or v == "TRADE_OFF" then
+			local sg = (j ~= nil and j.shieldGiveUp) or row.shieldGiveUp
 			local tot = (j ~= nil and j.tradeOffText) or row.tradeOffText
-			if tradeText ~= nil then
+			if type(sg) == "string" and sg ~= "" then
+				headline = sg .. "."
+			elseif tradeText ~= nil then
 				headline = tradeText .. "."
 				headlineHasTrade = true
 			elseif type(tot) == "string" and tot ~= "" then
@@ -7855,12 +7863,19 @@ local function twoHandCombinedWorn(mainFilled, mainLines, offFilled, offLines, o
 			and type(offDps) == "number" then
 			notes[#notes + 1] = "(the off-hand weapon's damage is counted at 50%)"
 		end
-		-- Success shape: (side, nil, nil, notes). The CALLER reads the second
+		-- Success shape: (side, nil, nil, notes, w0Meta). The CALLER reads the second
 		-- return as the failure flag (`if failV ~= nil`) — a non-nil value
 		-- THERE means failure, so the success path must carry nils in
 		-- positions two and three, exactly as the failure shape's first
-		-- return does. The notes list rides in the fourth slot ONLY.
-		return combined, nil, nil, notes
+		-- return does. The notes list rides in the fourth slot; optional
+		-- shield set-aside metadata rides in the fifth slot for INVTYPE_SHIELD only.
+		local w0Meta = nil
+		if offFilled and offToken == "INVTYPE_SHIELD" and #setAside > 0 then
+			local asideCopy = {}
+			for i = 1, #setAside do asideCopy[i] = setAside[i] end
+			w0Meta = { shieldSetAside = true, setAsideLines = asideCopy }
+		end
+		return combined, nil, nil, notes, w0Meta
 	end
 	-- A Verdict.lua that predates the round-2 readers: the round-1 seam,
 	-- byte-for-byte (plain concatenation for the comparator's own read).
@@ -7921,6 +7936,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 			row.orderOutcome = weighted.orderOutcome
 			row.caveat = weighted.caveat
 			row.tradeOffText = weighted.tradeOffText
+			row.shieldGiveUp = weighted.shieldGiveUp
 			-- Card t_c4911603: nil on every ordinary outcome; the signed
 			-- ranked deltas when the tiebreaker decided, so the line can say
 			-- "tiebreaker (...)" instead of "weighted 0".
@@ -7988,6 +8004,7 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 		-- explains its own arithmetic. nil unless the W0 combined shape
 		-- was this judgement.
 		local w0Notes = nil
+		local w0Meta = nil
 		if type(Verdict.weaponGate) == "function" then
 			wdecline = Verdict.weaponGate(loc, wornOffLoc, offHandSpec)
 		end
@@ -8006,13 +8023,14 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 			-- read weaponGate consumed for the W0/W1 decision above) — the
 			-- seam classifies the off half by it, the only place a shield is
 			-- proven a non-weapon and an off-hand weapon a DPS contributor.
-			local side, failV, failR, notes = twoHandCombinedWorn(
+			local side, failV, failR, notes, meta = twoHandCombinedWorn(
 				wornLink ~= nil, wornLinesR, true, ohLines, wornOffLoc)
 			if failV ~= nil then return done(failV, failR) end
 			wornLinesR = side
 			wornSlotFilled = true
 			row.chestWornLines = side
 			w0Notes = notes
+			w0Meta = meta
 		end
 		local canUseV = canUse(id)
 		if canUseV ~= true then
@@ -8055,6 +8073,12 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 			local wctx = nil
 			if isOffHandWeaponRow then
 				wctx = { offHand = true }
+			elseif w0Meta ~= nil and w0Meta.shieldSetAside == true then
+				wctx = {
+					candLoc = loc,
+					shieldSetAside = true,
+					setAsideLines = w0Meta.setAsideLines,
+				}
 			elseif w0Notes == nil
 				and type(Verdict.offHandHoldsWeapon) == "function"
 				and Verdict.offHandHoldsWeapon(offHandSpec) then
@@ -8083,7 +8107,8 @@ local function judgeQuestReward(link, loc, id, spec, wornLinks, offHandSpec, mai
 							spec)
 				end)
 		end
-		if type(reason) == "string" and w0Notes ~= nil then
+		if type(reason) == "string" and w0Notes ~= nil
+			and not (type(arbDet) == "table" and arbDet.shieldGiveUp ~= nil) then
 			for _, n in ipairs(w0Notes) do
 				reason = reason .. " " .. n
 			end
@@ -9752,7 +9777,7 @@ do
 				end
 				local ohLink = wornLinks[17]
 				local ohLines = ohLink and itemLines(ohLink) or nil
-				local side, failV, failR, notes = ChestAdvisor._twoHandCombinedWorn(
+				local side, failV, failR, notes, meta = ChestAdvisor._twoHandCombinedWorn(
 					wLink ~= nil, wLines, true, ohLines, wornOffLoc)
 				if failV ~= nil then
 					return failV, failR, nil, wLink, wLines, wFilled, nil, nil, nil
@@ -9760,8 +9785,15 @@ do
 				wLines = side
 				wFilled = true
 				wNotes = notes
+				if meta ~= nil and meta.shieldSetAside == true then
+					ctx = {
+						candLoc = equipLoc,
+						shieldSetAside = true,
+						setAsideLines = meta.setAsideLines,
+					}
+				end
 			end
-			if wNotes == nil and Verdict and type(Verdict.offHandHoldsWeapon) == "function"
+			if ctx == nil and wNotes == nil and Verdict and type(Verdict.offHandHoldsWeapon) == "function"
 				and (Verdict.offHandHoldsWeapon(offHandSpec) or Verdict.offHandHoldsWeapon(specSnapshot)) then
 				local ohLink = wornLinks[17]
 				ctx = {
@@ -9795,7 +9827,9 @@ do
 				wFilled,
 				specSnapshot)
 		end
-		if type(r) == "string" and wNotes ~= nil then
+		if type(d) == "table" and d.shieldGiveUp ~= nil then
+			wNotes = nil
+		elseif type(r) == "string" and wNotes ~= nil then
 			for _, n in ipairs(wNotes) do
 				r = r .. " " .. n
 			end
@@ -12062,6 +12096,7 @@ ChestAdvisor.scan = function()
 						-- explains its own arithmetic. nil unless the W0 combined shape
 						-- was this judgement.
 						local w0Notes = nil
+						local w0Meta = nil
 						if type(Verdict.weaponGate) == "function" then
 							wdecline = Verdict.weaponGate(loc, wornOffLoc, offHandSpec)
 						end
@@ -12080,7 +12115,7 @@ ChestAdvisor.scan = function()
 							-- published table entry (the block's header comment is
 							-- the rule). The quest-reward walk above calls the
 							-- local directly, in scope.
-							local side, failV, failR, notes = ChestAdvisor._twoHandCombinedWorn(
+							local side, failV, failR, notes, meta = ChestAdvisor._twoHandCombinedWorn(
 								wornLink ~= nil, wornLines, true, ohLines,
 								wornOffLoc)
 							if failV ~= nil then
@@ -12090,6 +12125,7 @@ ChestAdvisor.scan = function()
 								wornSlotFilled = true
 								wdecline = nil
 								w0Notes = notes
+								w0Meta = meta
 							end
 						end
 						if wdecline ~= nil then
@@ -12155,6 +12191,12 @@ ChestAdvisor.scan = function()
 									local wctx = nil
 									if isOffHandWeaponRow then
 										wctx = { offHand = true }
+									elseif w0Meta ~= nil and w0Meta.shieldSetAside == true then
+										wctx = {
+											candLoc = loc,
+											shieldSetAside = true,
+											setAsideLines = w0Meta.setAsideLines,
+										}
 									elseif w0Notes == nil
 										and type(Verdict.offHandHoldsWeapon) == "function"
 										and Verdict.offHandHoldsWeapon(offHandSpec) then
@@ -12186,7 +12228,8 @@ ChestAdvisor.scan = function()
 												spec)
 										end)
 								end
-								if type(reason) == "string" and w0Notes ~= nil then
+								if type(reason) == "string" and w0Notes ~= nil
+									and not (type(arbDet) == "table" and arbDet.shieldGiveUp ~= nil) then
 									for _, n in ipairs(w0Notes) do
 										reason = reason .. " " .. n
 									end
@@ -12382,6 +12425,7 @@ ChestAdvisor.scan = function()
 								healerHint = arbDet.healerHint,
 								caveat = arbDet.caveat,
 								tradeOffText = arbDet.tradeOffText,
+								shieldGiveUp = arbDet.shieldGiveUp,
 								poolFenced = arbDet.poolFenced,
 								gainFenced = arbDet.gainFenced,
 								levelingVetoed = arbDet.levelingVetoed,
