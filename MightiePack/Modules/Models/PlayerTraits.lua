@@ -19,15 +19,22 @@
 -- activeEntry.entryID first and then any remaining unique entryIDs so
 -- multi-entry nodes resolve cleanly.
 --
--- HELD ON TEMPLATE DEFAULTS (pending D-7 / in-client C_Traits probe):
---   * Non-spellID-keyed traits (Druid 6, Hunter 5, Shaman Ancestral
---     Knowledge) — omitted from PT.TRAIT_DEFS until their spellIDs are
---     verified in-client.
---   * Uncaptured spell IDs: Priest (Shadow Focus, Divine Aegis,
---     Shadowform, Spiritual Guidance), Mage (Arcane Mind, Ice Shards,
---     Ignite, Shatter), Rogue (Dual Wield Specialization, Lethality,
---     Seal Fate), Hunter (Lightning Reflexes), Shaman (Mental Dexterity,
---     Mental Quickness, Elemental Fury), and Paladin Reckoning ranks 2/4/5.
+-- PROBE STATUS (in-client C_Traits probe run Dec 31, 2026): every held
+-- anchor spellID was captured live. The defs below wire the talents
+-- whose models already consume an explicit rank field. The remaining
+-- captured talents are omitted until their models take rank inputs —
+-- their defs land with those model changes: Priest Shadow Focus
+-- (15260); Mage Arcane Mind (11232), Ice Shards (11207), Ignite
+-- (11119), Shatter (11170); Rogue Dual Wield Specialization (13715),
+-- Lethality (14128), Seal Fate (14186); Hunter Lightning Reflexes
+-- (19168); Shaman Ancestral Knowledge (17485), Mental Dexterity
+-- (415140), Mental Quickness (30812), Elemental Fury (16089); Druid
+-- Naturalist (17069), Natural Reaction (417051), Genesis (1223081),
+-- Eclipse (408248), Reflection (17106), Living Spirit (1309631),
+-- Nature's Reach (16819). Hunter Surefooted (19290) stays held on
+-- the D-5 sheet check, not on data. The probe also confirmed every
+-- talent is a single-entry node whose ranks scale on the one anchor
+-- spell — Paladin Reckoning needs no per-rank spell set.
 --
 -- FAILURE IS NIL, NEVER A GUESS. Any missing API, error, secret value,
 -- or node that cannot be matched returns nil, and EnrichSpec leaves that
@@ -101,6 +108,17 @@ PT.TRAIT_DEFS = {
     { field = "maelstromWeaponRank",     maxRank = 5, spellIDs = { 408498 } },
     { field = "waterShieldRank",         maxRank = 1, spellIDs = { 408510 } },
     { field = "elementalDevastationRank", maxRank = 3, spellIDs = { 30160 } },
+  },
+  PRIEST = {
+    { field = "divineAegisRank",      maxRank = 3, spellIDs = { 431622 } },
+    { field = "shadowformRank",       maxRank = 1, spellIDs = { 15473 } },
+    { field = "spiritualGuidanceRank", maxRank = 5, spellIDs = { 14901 } },
+  },
+  HUNTER = {
+    { field = "carefulAimRank",    maxRank = 5, spellIDs = { 1223984 } },
+    { field = "mortalShotsRank",   maxRank = 5, spellIDs = { 19485 } },
+    { field = "predatorsEdgeRank", maxRank = 5, spellIDs = { 1310627 } },
+    { field = "loneWolfRank",      maxRank = 1, spellIDs = { 415370 } },
   },
 }
 
