@@ -267,6 +267,74 @@ do
 end
 
 do
+  -- 9b. The seven probe-wired defs pinned exactly (field -> spellID ->
+  --     maxRank), plus an EnrichSpec round trip for PRIEST and HUNTER on a
+  --     mocked config: purchased rank read, unpurchased node returns rank 0
+  --     (not nil), missing node stays nil, explicit input left untouched.
+  local expect = {
+    PRIEST = {
+      divineAegisRank = { 431622, 3 },
+      shadowformRank = { 15473, 1 },
+      spiritualGuidanceRank = { 14901, 5 },
+    },
+    HUNTER = {
+      carefulAimRank = { 1223984, 5 },
+      mortalShotsRank = { 19485, 5 },
+      predatorsEdgeRank = { 1310627, 5 },
+      loneWolfRank = { 415370, 1 },
+    },
+  }
+  local pinBad = {}
+  for cls, fields in pairs(expect) do
+    local byField = {}
+    for _, def in ipairs(PT.TRAIT_DEFS[cls] or {}) do byField[def.field] = def end
+    for field, want in pairs(fields) do
+      local def = byField[field]
+      if not def or def.maxRank ~= want[2] or #def.spellIDs ~= 1 or def.spellIDs[1] ~= want[1] then
+        pinBad[#pinBad + 1] = cls .. "." .. field
+      end
+    end
+  end
+  check(#pinBad == 0,
+    "9b. probe-wired defs pinned exactly (bad: " .. table.concat(pinBad, ", ") .. ")")
+
+  _G.C_ClassTalents = { GetActiveConfigID = function() return 77 end }
+  _G.C_Traits = {
+    GetConfigInfo = function(cfg) return cfg == 77 and { treeIDs = { 1 } } or nil end,
+    GetTreeNodes = function() return { 11, 12, 13, 14, 15 } end,
+    GetNodeInfo = function(_, nid)
+      local ranks = { [11] = 2, [12] = 0, [13] = 4, [14] = 5, [15] = 1 }
+      if ranks[nid] == nil then return nil end
+      return { activeEntry = { entryID = 100 + nid }, entryIDs = { 100 + nid },
+        ranksPurchased = ranks[nid] }
+    end,
+    GetEntryInfo = function(_, eid) return { definitionID = eid + 100 } end,
+    GetDefinitionInfo = function(did)
+      local map = {
+        [211] = 431622, -- Divine Aegis, purchased rank 2
+        [212] = 15473,  -- Shadowform, node present, rank 0
+        [213] = 1223984, -- Careful Aim, rank 4
+        [214] = 1310627, -- Predator's Edge, rank 5
+        [215] = 415370, -- Lone Wolf, rank 1
+        -- Spiritual Guidance (14901) and Mortal Shots (19485): no node.
+      }
+      return { spellID = map[did] }
+    end,
+  }
+  PT.InvalidateCache()
+  local priestIn = { class = "PRIEST", divineAegisRank = 3 }
+  local priest = PT.EnrichSpec(priestIn)
+  check(priest.divineAegisRank == 3 and priest.shadowformRank == 0
+      and priest.spiritualGuidanceRank == nil and priestIn.shadowformRank == nil,
+    "9b. PRIEST EnrichSpec: explicit 3 kept over scanned 2, unpurchased Shadowform = 0, missing Guidance nil, caller unmutated")
+  local hunter = PT.EnrichSpec({ class = "HUNTER" })
+  check(hunter.carefulAimRank == 4 and hunter.predatorsEdgeRank == 5
+      and hunter.loneWolfRank == 1 and hunter.mortalShotsRank == nil,
+    "9b. HUNTER EnrichSpec: scanned ranks filled, missing Mortal Shots nil")
+  clearFake()
+end
+
+do
   -- 10. Multi-entry node scan, maxRank clamping (1/2/3/5), Defiance multi-rank
   --     spell IDs, single-pass cache (including misses), and PT.ReadTraits.
   local treeNodesCalls = 0
@@ -334,7 +402,7 @@ do
     "10. MAGE ReadTraits: negative rank clamped=0")
   check(type(warlock) == "table" and next(warlock) == nil,
     "10. WARLOCK ReadTraits: empty table when no matches")
-  check(PT.ReadTraits("DEATHKNIGHT") == nil and PT.ReadTraits(nil) == nil,
+  check(PT.ReadTraits("NOTACLASS") == nil and PT.ReadTraits(nil) == nil,
     "10. ReadTraits returns nil for unregistered class or non-string")
   local warCopy = PT.ReadTraits("WARRIOR")
   warCopy.defianceRank = 99
