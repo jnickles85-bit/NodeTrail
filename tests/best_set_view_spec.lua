@@ -870,5 +870,96 @@ do
   end
 end
 
+-- 17b: the same Druid-shaped block at the fit boundary (root 449, panel 279).
+-- Pins the seams the row-trim PR changed: at this height the base renders
+-- exactly 2 rows with the footer slack equal to the fit pad (6). Restoring
+-- the +4 note padding (M1) or the budget-side gap (M3) drops a row; a
+-- draw-side gap drift (M2) or a zeroed fit pad (M4) eats the slack below 6.
+do
+  local panel = host.bestSetPanel
+  local root17b = rootFrame()
+  local w0, h0 = C.Rect(root17b).width, C.Rect(root17b).height
+  if type(root17b.SetSize) == "function" and root17b ~= host then
+    root17b:SetSize(w0 > 0 and w0 or 960, 449)
+  end
+
+  local swaps = {}
+  for i = 1, 10 do
+    swaps[i] = {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    }
+  end
+  nextSearchResult = {
+    status = "proposal", swaps = swaps,
+    gainText = "healing +35.3% (+17.0% to +44.2%)",
+    ignoredText = "Ignored (not measured): Armor, Stamina, Strength, Agility, Fire Resistance, Nature Resistance, Shadow Resistance, Weapon DPS, Weapon Speed",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Healer model (declared sheet)", date = "2026-12-16", reasons = {} },
+    confidenceText = "Confidence: Medium \194\183 Healer model (2026-12-16) \226\128\148 hover for details",
+  }
+  C.FireScript(panel.rerunBtn, "OnClick")
+  flushTimers()
+
+  local pR = C.Rect(panel)
+  local cR = C.Rect(panel.confidenceFrame)
+  local shown17b = #BSV.State().rows
+  local slack17b = cR.bottom - pR.bottom
+  eq(shown17b, 2, "17b: boundary panel renders exactly 2 rows")
+  check(slack17b >= 6 - 0.5,
+    ("17b: footer slack honours the fit pad (slack %.1f, want >= 5.5)"):format(slack17b))
+  check(slack17b < 6 + 62,
+    ("17b: footer slack below one row plus pad (slack %.1f, want < 68)"):format(slack17b))
+
+  if type(root17b.SetSize) == "function" and root17b ~= host then
+    root17b:SetSize(w0 > 0 and w0 or 960, h0 > 0 and h0 or 640)
+  end
+end
+
+-- 17c: the same block at root 507 (panel 337), where the fit pad is the only
+-- thing holding the third row out: zeroing the pad (M4) leaves the footer's
+-- placed position untouched at 17b's height, so only a height where the pad
+-- binds the row count can pin it. Base: 2 rows, slack 64.
+do
+  local panel = host.bestSetPanel
+  local root17c = rootFrame()
+  local w0, h0 = C.Rect(root17c).width, C.Rect(root17c).height
+  if type(root17c.SetSize) == "function" and root17c ~= host then
+    root17c:SetSize(w0 > 0 and w0 or 960, 507)
+  end
+
+  local swaps = {}
+  for i = 1, 10 do
+    swaps[i] = {
+      equipSlot = 12, slotWord = "finger",
+      bag = 0, slot = 1, link = R_CAND, name = "Ring " .. i, id = 9703,
+      wornLink = R_WEAK, wornName = "Cracked Band", wornId = 9702,
+    }
+  end
+  nextSearchResult = {
+    status = "proposal", swaps = swaps,
+    gainText = "healing +35.3% (+17.0% to +44.2%)",
+    ignoredText = "Ignored (not measured): Armor, Stamina, Strength, Agility, Fire Resistance, Nature Resistance, Shadow Resistance, Weapon DPS, Weapon Speed",
+    enchantNote = ENCHANT_NOTE,
+    evidence = { tier = "medium", tierLabel = "Medium", source = "Healer model (declared sheet)", date = "2026-12-16", reasons = {} },
+    confidenceText = "Confidence: Medium \194\183 Healer model (2026-12-16) \226\128\148 hover for details",
+  }
+  C.FireScript(panel.rerunBtn, "OnClick")
+  flushTimers()
+
+  local pR = C.Rect(panel)
+  local cR = C.Rect(panel.confidenceFrame)
+  local shown17c = #BSV.State().rows
+  local slack17c = cR.bottom - pR.bottom
+  eq(shown17c, 2, "17c: fit pad holds the third row out at panel 337")
+  check(slack17c >= 6 - 0.5 and slack17c < 6 + 62,
+    ("17c: footer slack in bounds (slack %.1f)"):format(slack17c))
+
+  if type(root17c.SetSize) == "function" and root17c ~= host then
+    root17c:SetSize(w0 > 0 and w0 or 960, h0 > 0 and h0 or 640)
+  end
+end
+
 print(("best_set_view_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end
