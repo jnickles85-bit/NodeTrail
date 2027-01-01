@@ -887,6 +887,53 @@ check(O.RestoreSession() == true,
 O.New()
 check(cpNow() == nil, "the adopted session ends and clears cleanly")
 
+-- ── 12. B4-38 / B4-39 / B4-40: clock fallback, NaN nextSessionID, currencyWords, same-second SaveSession ──
+do
+  -- B4-39: NaN and +huge nextSessionID rebuild cleanly past surviving max id
+  OnTheGrindDB = { dbVersion = 1, sessions = { { id = 42 } }, nextSessionID = 0 / 0 }
+  local hNan = O.History()
+  check(hNan.nextSessionID == 43, "B4-39: NaN nextSessionID rebuilds to max(id)+1 (got " .. tostring(hNan.nextSessionID) .. ")")
+  OnTheGrindDB = { dbVersion = 1, sessions = { { id = 19 } }, nextSessionID = math.huge }
+  local hHuge = O.History()
+  check(hHuge.nextSessionID == 20, "B4-39: +huge nextSessionID rebuilds to max(id)+1 (got " .. tostring(hHuge.nextSessionID) .. ")")
+
+  -- B4-40a: currencyWords preserves surrounding text outside |4sing:plur;
+  local savedGoldFmt = rawget(_G, "GOLD_AMOUNT")
+  rawset(_G, "GOLD_AMOUNT", "%d |4piece:pieces; of gold")
+  local parsedGold = O.StringToMoney("You loot 3 pieces of gold.")
+  rawset(_G, "GOLD_AMOUNT", savedGoldFmt)
+  check(parsedGold == 30000, "B4-40: currencyWords expands |4sing:plur; in-place preserving outer text (got " .. tostring(parsedGold) .. ")")
+
+  -- B4-40b: two distinct sessions started in the same second do not collide
+  OnTheGrindDB = { dbVersion = 1, sessions = {}, nextSessionID = 1 }
+  O.current = nil
+  local sameTs = 555000
+  clock = sameTs
+  O.Start()
+  O.HandleLootMessage("You loot: " .. LINK[1001] .. ".")
+  local rec1 = O.SaveSession()
+  O.New() -- starts session 2 at the exact same timestamp
+  O.HandleLootMessage("You loot: " .. LINK[1001] .. ".")
+  local rec2 = O.SaveSession()
+  check(rec1 and rec2 and rec1.id ~= rec2.id and #O.History().sessions == 2,
+    "B4-40: two distinct sessions started in the same second save as distinct records")
+  -- Re-saving session 2 updates in place (no duplicate)
+  O.SaveSession()
+  check(#O.History().sessions == 2, "B4-40: re-saving same session still updates in place")
+
+  -- B4-38: clock fallback returns 0 when time and os are absent
+  local savedTime, savedOs = rawget(_G, "time"), rawget(_G, "os")
+  rawset(_G, "time", nil)
+  rawset(_G, "os", nil)
+  O.current = nil
+  O.Start()
+  local zeroStart = O.GetSession() and O.GetSession().start
+  rawset(_G, "time", savedTime)
+  rawset(_G, "os", savedOs)
+  check(zeroStart == 0, "B4-38: OnTheGrind clock fallback returns 0 without time/os (got " .. tostring(zeroStart) .. ")")
+  O.current = nil
+end
+
 if failed == 0 then
   print(("on_the_grind_spec: ok (%d checks)"):format(checks))
 else

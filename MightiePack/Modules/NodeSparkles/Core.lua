@@ -563,7 +563,10 @@ local function animate(frame, elapsed)
       local y = math.sin(a) * 7 * scale + (math.sin(t * 2.3 + phase * 3) + 1) * 5 * scale
       local tw = 0.35 + 0.65 * math.abs(math.sin(t * 3.1 + phase * 2))
       local sz = (9 + 5 * math.abs(math.sin(t * 1.7 + phase))) * scale
-      tex:ClearAllPoints()
+      if tex._anchoredTo ~= frame then
+        tex:ClearAllPoints()
+        tex._anchoredTo = frame
+      end
       tex:SetPoint("CENTER", frame, "CENTER", x, y)
       tex:SetSize(sz, sz)
       tex:SetAlpha(tw)

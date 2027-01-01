@@ -669,6 +669,7 @@ do
       qrow = { arbitration = { marginPercent = 6.4, model = "Tank" } },
     },
   }
+  PL._dirty = true
   TAB.Refresh()
   check(TAB.plannerRows[1].btn:IsShown() == true
       and TAB.plannerRows[1].nameFS:GetText() == "Valor Breastplate",

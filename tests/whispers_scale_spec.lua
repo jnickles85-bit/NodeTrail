@@ -474,8 +474,16 @@ check(lastRecord ~= nil and lastRecord.id == 201, "OTG: newest record is id 201 
 check(hist.sessions[#hist.sessions].id == 201, "OTG: newest record is last in the history")
 check(hist.sessions[1].id == 2, "OTG: oldest record dropped, id 1 gone (first kept id = " .. tostring(hist.sessions[1] and hist.sessions[1].id) .. ")")
 local beforeDedupe = #hist.sessions
-saveOne(1700000000 + 201 * 100) -- same startTime as the newest record
-check(#hist.sessions == beforeDedupe, "OTG: re-saving the same startTime dedupes even at the cap (got " .. #hist.sessions .. ")")
+O.current = {
+  sessionID = lastRecord.id,
+  start = 1700000000 + 201 * 100, mapID = 1429, zoneName = "Westfall", player = "Testchar-Testrealm",
+  settings = { priceSource = "Auctionator", qualityFilter = 1 },
+  loot = { { itemID = 1001, quantity = 1 } }, liv = 100, currencyLooted = 0, itemCount = 1,
+  paused = false, pauseStart = nil, pauseTotal = 0,
+}
+otgClock = 1700000000 + 201 * 100 + 20
+O.SaveSession() -- re-saving the same sessionID dedupes even at the cap
+check(#hist.sessions == beforeDedupe, "OTG: re-saving the same sessionID dedupes even at the cap (got " .. #hist.sessions .. ")")
 check(hist.nextSessionID == 202, "OTG: dedupe re-save leaves nextSessionID alone")
 
 -- ── OTG2: a far-over-cap history trims in one pass (#486 note 5) ───────────

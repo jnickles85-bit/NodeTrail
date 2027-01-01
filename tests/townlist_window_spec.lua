@@ -557,6 +557,57 @@ check(coreSrc:find('first == "shop"', 1, true) ~= nil
 check(coreSrc:find('{ aliases = { "/shop" }, window = "townlist"', 1, true) ~= nil,
   "W10: the /shop alias is in the pack's slash inventory")
 
+-- ── B4-41 / B4-43: dynamic rows >10, single active edit, blur, combat SetFocus/StartSizing ──
+do
+  MightiePack_TownListDB = nil
+  TL.runtime = nil
+  W.Close()
+  bags = {}
+  rested, zone, inCombat, onTaxi = false, "Goldshire", false, false
+  TL.Enable()
+  for i = 1, 12 do
+    TL.Slash("add restock " .. i .. " Item" .. string.char(64 + i))
+  end
+  TL.Slash("open")
+  check(#W.rows >= 12 and W.rows[12]:IsShown() == true,
+    "B4-41: row pool grows past 10 rows dynamically")
+  check(txt(W.count) == "12 to do",
+    "B4-41: header count has no (+N more) truncation (got " .. tostring(txt(W.count)) .. ")")
+
+  -- Switching active target edit closes the previous row, and blur closes the active one
+  C.FireScript(W.rows[1].targetBtn, "OnClick")
+  check(W.rows[1].targetEdit:IsShown() == true, "B4-41 setup: row 1 targetEdit open")
+  C.FireScript(W.rows[2].targetBtn, "OnClick")
+  check(W.rows[1].targetEdit:IsShown() == false and W.rows[2].targetEdit:IsShown() == true,
+    "B4-41: opening row 2 targetEdit closes row 1 targetEdit")
+  C.FireScript(W.rows[2].targetEdit, "OnEditFocusLost")
+  check(W.rows[2].targetEdit:IsShown() == false,
+    "B4-41: OnEditFocusLost closes active targetEdit")
+
+  -- Combat blocks SetFocus on PrefillAdd / beginTargetEdit and StartSizing on grip
+  local focusCalls, sizingCalls = 0, 0
+  local origSetFocus = W.addEdit.SetFocus
+  W.addEdit.SetFocus = function(self) focusCalls = focusCalls + 1 return origSetFocus(self) end
+  local origStartSizing = W.frame.StartSizing
+  W.frame.StartSizing = function() sizingCalls = sizingCalls + 1 end
+  inCombat = true
+  W.PrefillAdd("|cffffffff|Hitem:2589:0:0:0|h[Linen Cloth]|h|r")
+  check(focusCalls == 0, "B4-41: PrefillAdd does not call SetFocus in combat")
+  C.FireScript(W.grip, "OnMouseDown", "LeftButton")
+  check(sizingCalls == 0, "B4-43: grip OnMouseDown does not call StartSizing in combat")
+  inCombat = false
+  W.addEdit.SetFocus = origSetFocus
+  W.frame.StartSizing = origStartSizing
+
+  -- Bare OnMouseUp without OnMouseDown does not persist window size
+  local origSetSize = TL.SetWindowSize
+  local saveCalls = 0
+  TL.SetWindowSize = function(...) saveCalls = saveCalls + 1 return origSetSize(...) end
+  C.FireScript(W.grip, "OnMouseUp")
+  TL.SetWindowSize = origSetSize
+  check(saveCalls == 0, "B4-43: bare grip OnMouseUp without drag start does not call SetWindowSize")
+end
+
 if failed == 0 then
   print("townlist_window_spec: ok (" .. checks .. " checks)")
 else

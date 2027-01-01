@@ -50,7 +50,7 @@ local ROW_BODY_H = 36
 local FOOTER_H = 60        -- Clear Done row + quick-add row + bottom pad
 local MESSAGE_H = 44
 local MIN_HEIGHT = HEADER_H + ROW_H + FOOTER_H   -- header + one row + footer
-local MAX_ROWS = 10
+local INITIAL_ROWS = 10
 local ICON = 24
 local ICON_GAP = 8
 local TEXT_X = ICON + ICON_GAP
@@ -74,6 +74,21 @@ end
 local function adapter()
   local tl = pkg.TownList
   return type(tl) == "table" and tl.Adapter or nil
+end
+
+local function inCombat()
+  if type(pkg.InCombat) == "function" then
+    local ok, v = pcall(pkg.InCombat)
+    if ok then return v == true end
+    return true
+  end
+  local a = adapter()
+  if type(a) == "table" and type(a.InCombat) == "function" then
+    local ok, v = pcall(a.InCombat)
+    if ok then return v == true end
+    return true
+  end
+  return false
 end
 
 --- Item 1: every mouse-enabled child on the window is a drop target — the
@@ -186,20 +201,11 @@ local function paintPeek()
   end
 end
 
-local function beginTargetEdit(row)
-  local edit = row and row.targetEdit
-  if type(edit) ~= "table" or not row._id then return end
-  row._editing = row._id
-  call(edit, "Show")
-  if type(row.qty) == "table" then call(row.qty, "Hide") end
-  call(edit, "SetText", tostring(row._target or ""))
-  call(edit, "SetFocus")
-end
-
 local function endTargetEdit(row, commit)
   local edit = row and row.targetEdit
-  if type(edit) ~= "table" then return end
+  if type(edit) ~= "table" or not row._editing then return end
   row._editing = nil
+  if W._activeEditRow == row then W._activeEditRow = nil end
   call(edit, "Hide")
   if type(row.qty) == "table" then call(row.qty, "Show") end
   if not commit or not row._id then return end
@@ -209,6 +215,22 @@ local function endTargetEdit(row, commit)
   local entry, err = tl.SetTarget(row._id, tonumber(ok and text or ""))
   if not entry and err and type(pkg.Print) == "function" then
     pkg.Print("TownList: " .. tostring(err))
+  end
+end
+
+local function beginTargetEdit(row)
+  local edit = row and row.targetEdit
+  if type(edit) ~= "table" or not row._id then return end
+  if W._activeEditRow and W._activeEditRow ~= row then
+    endTargetEdit(W._activeEditRow, false)
+  end
+  W._activeEditRow = row
+  row._editing = row._id
+  call(edit, "Show")
+  if type(row.qty) == "table" then call(row.qty, "Hide") end
+  call(edit, "SetText", tostring(row._target or ""))
+  if not inCombat() then
+    call(edit, "SetFocus")
   end
 end
 
@@ -284,6 +306,7 @@ local function buildRow(parent, index)
     call(row.targetEdit, "SetPoint", "BOTTOMLEFT", row, "BOTTOMLEFT", TEXT_X, 1)
     call(row.targetEdit, "SetScript", "OnEnterPressed", function() endTargetEdit(row, true) end)
     call(row.targetEdit, "SetScript", "OnEscapePressed", function() endTargetEdit(row, false) end)
+    call(row.targetEdit, "SetScript", "OnEditFocusLost", function() endTargetEdit(row, false) end)
     call(row.targetEdit, "Hide")
     dropTarget(row.targetEdit)
   end
@@ -454,7 +477,9 @@ local function buildFooter(f)
           cur = ok and tostring(cur or "") or ""
           if cur ~= "" and cur:sub(-1) ~= " " then cur = cur .. " " end
           call(self, "SetText", cur .. link)
-          call(self, "SetFocus")
+          if not inCombat() then
+            call(self, "SetFocus")
+          end
           return true
         end)
       end
@@ -470,8 +495,21 @@ end
 
 -- ── Refresh (draw the view Core.BuildView returns) ──────────────────────────
 
+local function ensureRowPool(needed)
+  if type(W.rows) ~= "table" then W.rows = {} end
+  local listParent = W._listParent or W.frame
+  if type(listParent) ~= "table" then return end
+  for i = #W.rows + 1, needed do
+    local row = buildRow(listParent, i)
+    if row then
+      W.rows[i] = row
+    end
+  end
+end
+
 local function applyRows(view)
-  for i = 1, MAX_ROWS do
+  ensureRowPool(#view.rows)
+  for i = 1, #W.rows do
     local row = W.rows[i]
     local rv = view.rows[i]
     if type(row) == "table" then
@@ -534,11 +572,7 @@ function W.Refresh()
   local rt = type(tl) == "table" and tl.Runtime and tl.Runtime() or nil
   if type(rt) ~= "table" then return end
   local view = tl.BuildView(rt.db, rt.charKey, rt.counts or {}, { peek = W._peek })
-  local countText = view.countText or ""
-  if #view.rows > MAX_ROWS then
-    countText = countText .. (" (+%d more)"):format(#view.rows - MAX_ROWS)
-  end
-  setText(W.count, countText)
+  setText(W.count, view.countText or "")
   paintPeek()
   applyRows(view)
   if type(W.message) == "table" then
@@ -549,14 +583,15 @@ function W.Refresh()
       call(W.message, "Hide")
     end
   end
-  local shown = math.min(#view.rows, MAX_ROWS)
+  local shown = #view.rows
   W._shownRows = shown
   local sw, sh = savedSize()
   if sw and sh then
     -- (Item 3) the owner has set a size: keep it and let the list scroll
     W.Layout()
   else
-    local bodyH = shown > 0 and (shown * ROW_H) or MESSAGE_H
+    local visibleCount = math.min(shown, INITIAL_ROWS)
+    local bodyH = visibleCount > 0 and (visibleCount * ROW_H) or MESSAGE_H
     W.Layout(WIDTH, HEADER_H + bodyH + FOOTER_H)
   end
 end
@@ -609,7 +644,7 @@ function W.Layout(w, h)
     end
   end
 
-  for i = 1, MAX_ROWS do
+  for i = 1, #(W.rows or {}) do
     local row = W.rows and W.rows[i]
     if type(row) == "table" then
       call(row, "SetWidth", rowW)
@@ -713,7 +748,9 @@ function W.PrefillAdd(link)
   call(edit, "SetText", link)
   if type(W.hint) == "table" then call(W.hint, "Hide") end
   call(edit, "SetCursorPosition", 0)
-  call(edit, "SetFocus")
+  if not inCombat() then
+    call(edit, "SetFocus")
+  end
   return true
 end
 
@@ -756,15 +793,25 @@ local function buildGrip(f)
   call(grip, "SetScript", "OnLeave", function()
     if type(W.gripGlyph) == "table" then call(W.gripGlyph, "Hide") end
   end)
+  local sizing = false
+  local startW, startH = 0, 0
   call(grip, "SetScript", "OnMouseDown", function(_, button)
-    if button == "LeftButton" then call(f, "StartSizing", "BOTTOMRIGHT") end
+    if button == "LeftButton" and not inCombat() then
+      startW, startH = frameSize(f)
+      sizing = true
+      call(f, "StartSizing", "BOTTOMRIGHT")
+    end
   end)
   call(grip, "SetScript", "OnMouseUp", function()
+    if not sizing then return end
+    sizing = false
     call(f, "StopMovingOrSizing")
     local w, h = frameSize(f)
-    W.Layout(w, h)      -- clamps to the floor and the screen, re-lays out
-    saveSize()
-    W.Refresh()         -- rows and scroll range follow the new size
+    if w ~= startW or h ~= startH then
+      W.Layout(w, h)      -- clamps to the floor and the screen, re-lays out
+      saveSize()
+      W.Refresh()         -- rows and scroll range follow the new size
+    end
   end)
   dropTarget(grip)
 end
@@ -834,8 +881,10 @@ function W._Ensure()
   if type(scroll) == "table" and type(scroll.frame) == "table" then
     dropTarget(scroll.frame)
   end
+  W._listParent = listParent
+  W._activeEditRow = nil
   W.rows = {}
-  for i = 1, MAX_ROWS do
+  for i = 1, INITIAL_ROWS do
     W.rows[i] = buildRow(listParent, i)
   end
   buildFooter(f)

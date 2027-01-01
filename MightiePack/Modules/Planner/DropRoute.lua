@@ -180,7 +180,13 @@ end
 local function truncateSourceName(s, maxLen)
   if #s <= maxLen then return s end
   if maxLen <= 3 then return s:sub(1, maxLen) end
-  return s:sub(1, maxLen - 3) .. "..."
+  local cut = maxLen - 3
+  while cut > 0 do
+    local b = s:byte(cut + 1)
+    if not b or b < 0x80 or b >= 0xC0 then break end
+    cut = cut - 1
+  end
+  return s:sub(1, cut) .. "..."
 end
 
 --- Compact factual effort chip for the Home-tab row.

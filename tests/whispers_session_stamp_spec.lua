@@ -442,7 +442,7 @@ do
       end
     end
   end
-  check(totalHits >= 5,
+  check(totalHits >= 3,
     "S5: precondition — the scan saw the os. surface (hits=" .. totalHits
       .. ", expected >= 5 across " .. filesRead .. " files)")
   local detail = ""

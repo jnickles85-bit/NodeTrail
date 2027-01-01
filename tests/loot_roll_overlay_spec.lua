@@ -282,6 +282,17 @@ local recovered = frames[1].IconFrame.MightiePackLootRollMark
 check(type(recovered) == "table" and recovered:IsShown() == true,
   "F. PLAYER_REGEN_ENABLED recovers and shows Frame 1 upgrade mark")
 
+-- B4-48: throwing C_Timer.After falls back to immediate refresh
+do
+  local savedTimer = rawget(_G, "C_Timer")
+  rawset(_G, "C_Timer", { After = function() error("timer boom") end })
+  local before = LR.State().refreshed
+  onEv(LR.events, "START_LOOT_ROLL", 101)
+  rawset(_G, "C_Timer", savedTimer)
+  check(LR.State().refreshed > before,
+    "B4-48: LootRoll falls back to immediate refresh when C_Timer.After throws")
+end
+
 if failed == 0 then
   print(string.format("loot_roll_overlay_spec: %d check(s), 0 failed", checks))
   print("loot_roll_overlay_spec: ok")

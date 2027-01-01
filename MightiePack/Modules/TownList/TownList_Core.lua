@@ -207,6 +207,9 @@ local function callWindow(name, ...)
   if type(W) == "table" and type(W[name]) == "function" then
     local ok, a = pcall(W[name], ...)
     if ok then return a end
+    if type(pkg.ReportCaughtError) == "function" then
+      pkg.ReportCaughtError("TownList.Window." .. tostring(name), a)
+    end
   end
   return nil
 end

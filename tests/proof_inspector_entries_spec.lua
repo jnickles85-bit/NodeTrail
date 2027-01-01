@@ -379,18 +379,29 @@ end
 -- ── 5. AuctionUpgrades/Panel.lua: AH row Why? button ────────────────────
 local openInAHCalls = {}
 local ahLink = "|cff0070dd|Hitem:33333::::::::60:1::::::|h[Auction Pauldrons]|h|r"
-local ahResults = {
-  {
-    itemID = 33333,
-    name = "Auction Pauldrons",
-    link = ahLink,
-    slot = 3,
-    quality = 3,
-    icon = 134400,
-    gainText = "+3.1%",
-    minBuyout = 50000,
-  },
-}
+local savedCA = rawget(_G, "ChestAdvisor")
+local savedJudge = type(savedCA) == "table" and savedCA._judgeQuestReward or nil
+if type(savedCA) ~= "table" then
+  rawset(_G, "ChestAdvisor", {})
+  savedCA = rawget(_G, "ChestAdvisor")
+end
+savedCA._judgeQuestReward = function()
+  return "UPGRADE", "+3.1%", { equipSlot = 3 }
+end
+local builtAhRow = AU.EvaluateItemLink(ahLink, 33333, "INVTYPE_SHOULDER", {
+  spec = {},
+  wornLinks = {},
+})
+savedCA._judgeQuestReward = savedJudge
+check(type(builtAhRow) == "table" and builtAhRow.slot == 3,
+  "5: AU.EvaluateItemLink populates entry.slot from resolved inventory slot")
+builtAhRow = builtAhRow or { itemID = 33333, link = ahLink }
+builtAhRow.name = "Auction Pauldrons"
+builtAhRow.quality = 3
+builtAhRow.icon = 134400
+builtAhRow.gainText = "+3.1%"
+builtAhRow.minBuyout = 50000
+local ahResults = { builtAhRow }
 AU.GetResults = function() return ahResults end
 AU.OpenInAH = function(entry) openInAHCalls[#openInAHCalls + 1] = entry end
 AU.GetStatus = function() return { phase = "done", found = 1, text = "1 upgrade found" } end

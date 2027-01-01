@@ -574,6 +574,32 @@ do
   NS.Disable()
 end
 
+-- B4-44: steady-state animate() does not call ClearAllPoints per sprite every frame.
+do
+  target = { guid = "GameObject-0-1-2-3-1617-000", name = "Peacebloom" }
+  NS.Enable()
+  check(NS.Refresh() == "herb", "B4-44 setup: herb node shown")
+  local onUpdate = NS._frame and NS._frame.scripts and NS._frame.scripts.OnUpdate
+  check(type(onUpdate) == "function", "B4-44 setup: OnUpdate installed")
+  local clears = 0
+  local origClears = {}
+  for i, tex in ipairs(NS._frame._sprites) do
+    origClears[i] = tex.ClearAllPoints
+    tex.ClearAllPoints = function(self) clears = clears + 1 return origClears[i](self) end
+  end
+  onUpdate(NS._frame, 0.016)
+  local firstFrameClears = clears
+  clears = 0
+  onUpdate(NS._frame, 0.016)
+  onUpdate(NS._frame, 0.016)
+  for i, tex in ipairs(NS._frame._sprites) do
+    tex.ClearAllPoints = origClears[i]
+  end
+  check(firstFrameClears >= 1, "B4-44: initial frame clears points once per sprite")
+  check(clears == 0, "B4-44: steady-state animate() calls ClearAllPoints 0 times (got " .. tostring(clears) .. ")")
+  NS.Disable()
+end
+
 if fails > 0 then
   io.stderr:write(fails .. " failure(s)\n")
   os.exit(1)

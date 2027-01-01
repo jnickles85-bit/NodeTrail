@@ -385,6 +385,75 @@ for _, api in ipairs({ "C_Container", "IsResting", "UnitOnTaxi", "ChatEdit_Inser
   check(adapterSrc:find(api, 1, true) ~= nil, "A11: the adapter itself handles " .. api)
 end
 
+-- ── B4-38 & B4-42: os.time fallback 0, secrets, no legacy fallthrough, combined bags ──
+do
+  local savedOs = rawget(_G, "os")
+  rawset(_G, "time", nil)
+  rawset(_G, "os", nil)
+  check(A.Now() == 0, "B4-38: Adapter.Now returns 0 when time and os are absent")
+  rawset(_G, "os", savedOs)
+
+  local SECRET_VAL = setmetatable({}, { __tostring = function() return "secret" end })
+  rawset(_G, "issecretvalue", function(v) return v == SECRET_VAL end)
+  IsResting = function() return SECRET_VAL end
+  check(A.Resting() == false, "B4-42: secret IsResting returns false")
+  GetZoneText = function() return SECRET_VAL end
+  GetRealZoneText = function() return SECRET_VAL end
+  check(A.Zone() == "", "B4-42: secret zone returns empty string")
+  UnitOnTaxi = function() return SECRET_VAL end
+  check(A.OnTaxi() == false, "B4-42: secret UnitOnTaxi returns false")
+  C_Item = { GetItemInfo = function() return SECRET_VAL, SECRET_VAL end }
+  check(A.ItemInfo(2589) == nil, "B4-42: secret ItemInfo returns nil")
+  rawset(_G, "issecretvalue", nil)
+
+  -- Modern C_Container returning nil must NOT fall through to legacy globals
+  local legacyCalls = 0
+  NUM_BAG_SLOTS = 0
+  C_Container = {
+    GetContainerNumSlots = function() return 1 end,
+    GetContainerItemInfo = function() return nil end,
+  }
+  GetContainerItemInfo = function() legacyCalls = legacyCalls + 1 return "tex", 5, false, 1, false, false, "|Hitem:2589|h[Linen Cloth]|h" end
+  GetContainerItemID = function() legacyCalls = legacyCalls + 1 return 2589 end
+  GetContainerItemLink = function() legacyCalls = legacyCalls + 1 return "|Hitem:2589|h[Linen Cloth]|h" end
+  local emptyScan = A.ScanBags()
+  check(#emptyScan == 0 and legacyCalls == 0,
+    "B4-42: empty modern bag slot returns nil without falling through to legacy globals")
+
+  -- Combined bags shift-click support
+  local gotCombined = nil
+  hooksecurefunc = function(a, b, c)
+    local holder, key, fn
+    if type(a) == "table" then holder, key, fn = a, b, c else holder, key, fn = _G, a, b end
+    local orig = holder[key]
+    holder[key] = function(...) orig(...) fn(...) end
+  end
+  C_Container.GetContainerItemInfo = function(bag, slot)
+    if bag == 2 and slot == 3 then
+      return { itemID = 2589, stackCount = 1, hyperlink = "|cffffffff|Hitem:2589:0:0:0|h[Linen Cloth]|h|r" }
+    end
+    return nil
+  end
+  IsShiftKeyDown = function() return true end
+  IsControlKeyDown = function() return false end
+  IsAltKeyDown = function() return false end
+  NUM_BAG_SLOTS = 4
+  ContainerFrameItemButton_OnModifiedClick = function() end
+  A.HookBagShift(function(lnk, bag, slot) gotCombined = { lnk, bag, slot } end)
+  local combinedParent = { GetName = function() return "ContainerFrameCombinedBags" end }
+  local combinedBtn = {
+    GetParent = function() return combinedParent end,
+    GetBagID = function() return 2 end,
+    GetID = function() return 3 end,
+  }
+  ContainerFrameItemButton_OnModifiedClick(combinedBtn, "LeftButton")
+  check(gotCombined and gotCombined[2] == 2 and gotCombined[3] == 3,
+    "B4-42: bagButtonSlot supports ContainerFrameCombinedBags via button:GetBagID()")
+  A.UnhookBagShift()
+  clearGlobals()
+  hooksecurefunc = nil
+end
+
 if failed == 0 then
   print("townlist_adapter_spec: ok (" .. checks .. " checks)")
 else

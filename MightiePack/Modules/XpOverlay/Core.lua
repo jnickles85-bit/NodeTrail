@@ -1001,14 +1001,26 @@ local function processPending()
       -- from the cache, and the scan waits for PLAYER_REGEN_ENABLED.
       XO._scanDeferred = true
     else
-      XO.Scan()
-      XO._scanDeferred = false
+      local ok, err = pcall(XO.Scan)
+      if ok then
+        XO._scanDeferred = false
+      elseif type(pkg.ReportCaughtError) == "function" then
+        pcall(pkg.ReportCaughtError, "XpOverlay.Scan", err)
+      end
     end
   end
   if wantDraw then
     -- In combat the draw is a redraw only: the cached pick and the
     -- cached totals, no discovery walk and no scan (guardrail 6).
-    if XO.InCombat() then XO.Draw(true) else XO.Draw() end
+    local ok, err
+    if XO.InCombat() then
+      ok, err = pcall(XO.Draw, true)
+    else
+      ok, err = pcall(XO.Draw)
+    end
+    if not ok and type(pkg.ReportCaughtError) == "function" then
+      pcall(pkg.ReportCaughtError, "XpOverlay.Draw", err)
+    end
   end
 end
 XO.ProcessPending = processPending
@@ -1071,27 +1083,35 @@ function XO.EnableRuntime()
   if XO._runtime then return true end
   if type(CreateFrame) ~= "function" then return false end
 
-  local okF, frame = pcall(CreateFrame, "Frame", "MightiePackXpOverlay", UIParent)
-  if not okF or type(frame) ~= "table" then return false end
-  XO.overlay = frame
+  local frame = XO.overlay
+  if type(frame) ~= "table" then
+    local okF, created = pcall(CreateFrame, "Frame", "MightiePackXpOverlay", UIParent)
+    if not okF or type(created) ~= "table" then return false end
+    frame = created
+    XO.overlay = frame
+  end
 
   if type(frame.CreateTexture) == "function" then
-    local okS, seg = pcall(frame.CreateTexture, frame, nil, "ARTWORK")
-    if okS and type(seg) == "table" then
-      XO.seg = seg
-      if type(seg.SetAllPoints) == "function" then pcall(seg.SetAllPoints, seg, frame) end
-    end
-    local okM, mark = pcall(frame.CreateTexture, frame, nil, "OVERLAY")
-    if okM and type(mark) == "table" then
-      XO.mark = mark
-      -- The level-up mark: a bright strip standing at the segment's
-      -- capped end (guardrail 4), full bar height, on OUR frame.
-      if type(mark.SetPoint) == "function" then
-        pcall(mark.SetPoint, mark, "TOPRIGHT", frame, "TOPRIGHT", 0, 0)
-        pcall(mark.SetPoint, mark, "BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    if type(XO.seg) ~= "table" then
+      local okS, seg = pcall(frame.CreateTexture, frame, nil, "ARTWORK")
+      if okS and type(seg) == "table" then
+        XO.seg = seg
+        if type(seg.SetAllPoints) == "function" then pcall(seg.SetAllPoints, seg, frame) end
       end
-      if type(mark.SetWidth) == "function" then pcall(mark.SetWidth, mark, 4) end
-      if type(mark.Hide) == "function" then pcall(mark.Hide, mark) end
+    end
+    if type(XO.mark) ~= "table" then
+      local okM, mark = pcall(frame.CreateTexture, frame, nil, "OVERLAY")
+      if okM and type(mark) == "table" then
+        XO.mark = mark
+        -- The level-up mark: a bright strip standing at the segment's
+        -- capped end (guardrail 4), full bar height, on OUR frame.
+        if type(mark.SetPoint) == "function" then
+          pcall(mark.SetPoint, mark, "TOPRIGHT", frame, "TOPRIGHT", 0, 0)
+          pcall(mark.SetPoint, mark, "BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+        end
+        if type(mark.SetWidth) == "function" then pcall(mark.SetWidth, mark, 4) end
+        if type(mark.Hide) == "function" then pcall(mark.Hide, mark) end
+      end
     end
   end
   paint()

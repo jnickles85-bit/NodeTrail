@@ -69,6 +69,18 @@ FG.KNOWN_PROFS = {
 --- Every step is guarded; any surprise leaves `out` untouched and the
 --- caller falls back. Returns true when at least one known profession
 --- was read.
+-- ── Secret-safe reads (M5, Dec 14 2026) ────────────────────────────────
+-- On this client a secret value still reports type(v) == "number" (or
+-- "string") and THROWS on any relational comparison, so the secret check
+-- comes FIRST in every helper below.
+local function safeIsSecret(v)
+  if v == nil then return false end
+  local fn = rawget(_G, "issecretvalue")
+  if type(fn) ~= "function" then return false end
+  local ok, res = pcall(fn, v)
+  return ok and res == true
+end
+
 local function readModernProfessions(out)
   if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then
     return false
@@ -81,14 +93,14 @@ local function readModernProfessions(out)
   -- ipairs before the later slots (a First Aid behind untrained
   -- Fishing/Cooking is exactly the common case).
   local function take(slot)
-    if type(slot) ~= "number" then return end
+    if safeIsSecret(slot) or type(slot) ~= "number" then return end
     local okInfo, name, _, skill = pcall(GetProfessionInfo, slot)
-    if okInfo and type(name) == "string" and FG.KNOWN_PROFS[name] then
+    if okInfo and not safeIsSecret(name) and type(name) == "string" and FG.KNOWN_PROFS[name] then
       -- A slot the client names at rank 0 is a profession this character
       -- does not have — learning one grants skill 1. Keeping it would show
       -- a 0 / 300 row on the home page and let a gathering gate pass for a
       -- profession that cannot gather anything.
-      local rank = tonumber(skill)
+      local rank = (not safeIsSecret(skill)) and tonumber(skill) or nil
       if rank == nil or rank > 0 then
         out[name] = rank or 0
         found = true
@@ -260,18 +272,6 @@ end
 local function dist2(ax, ay, bx, by)
   local dx, dy = (ax or 0) - (bx or 0), (ay or 0) - (by or 0)
   return dx * dx + dy * dy
-end
-
--- ── Secret-safe reads (M5, Dec 14 2026) ────────────────────────────────
--- On this client a secret value still reports type(v) == "number" (or
--- "string") and THROWS on any relational comparison, so the secret check
--- comes FIRST in every helper below.
-local function safeIsSecret(v)
-  if v == nil then return false end
-  local fn = rawget(_G, "issecretvalue")
-  if type(fn) ~= "function" then return false end
-  local ok, res = pcall(fn, v)
-  return ok and res == true
 end
 
 local function safeNum(v)
@@ -775,11 +775,11 @@ local function itemName(itemID)
   local ci = rawget(_G, "C_Item")
   if type(ci) == "table" and type(ci.GetItemInfo) == "function" then
     local ok, name = pcall(ci.GetItemInfo, itemID)
-    if ok and type(name) == "string" and name ~= "" then return name end
+    if ok and not safeIsSecret(name) and type(name) == "string" and name ~= "" then return name end
   end
   if type(GetItemInfo) == "function" then
     local ok, name = pcall(GetItemInfo, itemID)
-    if ok and type(name) == "string" and name ~= "" then return name end
+    if ok and not safeIsSecret(name) and type(name) == "string" and name ~= "" then return name end
   end
   return nil
 end

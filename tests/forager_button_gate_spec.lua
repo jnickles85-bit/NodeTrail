@@ -233,6 +233,29 @@ loadFile("Modules/Forager/Core.lua", pkg2)
 check(pkg2.Forager.AttachReagentButtons() == true,
   "with the surface already present, the attach needs no watcher")
 
+-- ── B4-42: secret item name in itemName() is screened safely ───────────
+do
+  local SECRET_NAME = setmetatable({}, { __tostring = function() return "secret-name" end })
+  local origType = rawget(_G, "type")
+  rawset(_G, "issecretvalue", function(v) return v == SECRET_NAME end)
+  rawset(_G, "type", function(v)
+    if v == SECRET_NAME then return "string" end
+    return origType(v)
+  end)
+  local origGetItem = rawget(_G, "GetItemInfo")
+  rawset(_G, "GetItemInfo", function(id)
+    if id == 1099 then return SECRET_NAME end
+    return origGetItem and origGetItem(id) or nil
+  end)
+  local secretSlot = newSlot(BASIC, { 1099 })
+  local okS = pcall(initHook, newForm({ secretSlot }, false))
+  rawset(_G, "type", origType)
+  rawset(_G, "issecretvalue", nil)
+  rawset(_G, "GetItemInfo", origGetItem)
+  check(okS and secretSlot._fgButton == nil,
+    "B4-42: secret item name from GetItemInfo is screened without badge or throw")
+end
+
 if failed == 0 then
   print("forager_button_gate_spec: ok")
 else

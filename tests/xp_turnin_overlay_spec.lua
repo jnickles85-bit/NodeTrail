@@ -735,6 +735,37 @@ do
   _G.issecretvalue = nil
 end
 
+-- ── B4-50: processPending catches Scan/Draw errors & EnableRuntime reuses overlay ──
+do
+  local reported = {}
+  local savedReport = pkg.ReportCaughtError
+  pkg.ReportCaughtError = function(where, err) reported[#reported + 1] = { where, tostring(err) } end
+  local origScan, origDraw = XO.Scan, XO.Draw
+  XO.Scan = function() error("scan-boom") end
+  XO.Draw = function() error("draw-boom") end
+  combat = false
+  XO._pendingScan, XO._pendingDraw = true, true
+  local okP = pcall(XO.ProcessPending)
+  XO.Scan, XO.Draw = origScan, origDraw
+  pkg.ReportCaughtError = savedReport
+  check(okP and #reported == 2 and reported[1][1] == "XpOverlay.Scan" and reported[2][1] == "XpOverlay.Draw",
+    "B4-50: processPending catches and reports Scan and Draw errors")
+
+  -- Partial-failure retry reuses existing XO.overlay instead of leaking duplicate frames
+  local existingOverlay = XO.overlay
+  local createCalls = 0
+  local savedCF = rawget(_G, "CreateFrame")
+  rawset(_G, "CreateFrame", function(kind, name, parent)
+    if name == "MightiePackXpOverlay" then createCalls = createCalls + 1 end
+    return savedCF(kind, name, parent)
+  end)
+  XO._runtime = false
+  XO.EnableRuntime()
+  rawset(_G, "CreateFrame", savedCF)
+  check(createCalls == 0 and XO.overlay == existingOverlay,
+    "B4-50: EnableRuntime reuses existing XO.overlay on retry")
+end
+
 if failed == 0 then
   print("xp_turnin_overlay_spec: ok")
 else

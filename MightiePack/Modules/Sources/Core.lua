@@ -90,7 +90,7 @@ end
 --- before any compare.
 local function safePosID(v)
   local n = safeNum(v)
-  if n ~= nil and n > 0 then return n end
+  if n ~= nil and n > 0 and n ~= math.huge and n == math.floor(n) then return n end
   return nil
 end
 
@@ -989,9 +989,10 @@ function SRC.Audit(itemIDs)
   }
   if type(itemIDs) ~= "table" then return report end
   for _, itemID in ipairs(itemIDs) do
-    if type(itemID) == "number" and itemID > 0 then
+    local cleanID = safePosID(itemID)
+    if cleanID ~= nil then
       report.asked = report.asked + 1
-      local rec, code = SRC.For(itemID)
+      local rec, code = SRC.For(cleanID)
       if rec then
         report.sourced = report.sourced + 1
         local named = type(rec.name) == "string" and rec.name ~= ""
@@ -1019,9 +1020,10 @@ end
 function SRC.CollectItemIDs()
   local ids, seen = {}, {}
   local function add(itemID)
-    if type(itemID) == "number" and itemID > 0 and not seen[itemID] then
-      seen[itemID] = true
-      ids[#ids + 1] = itemID
+    local cleanID = safePosID(itemID)
+    if cleanID ~= nil and not seen[cleanID] then
+      seen[cleanID] = true
+      ids[#ids + 1] = cleanID
     end
   end
 

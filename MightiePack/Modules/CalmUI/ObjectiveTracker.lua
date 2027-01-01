@@ -22,8 +22,11 @@ local function getTracker()
 end
 
 local function inCombat()
-  if type(pkg.InCombat) == "function" then
-    return pkg.InCombat() == true
+  if type(pkg.InCombat) == "function" then return pkg.InCombat() end
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) == "function" then
+    local ok, v = pcall(fn)
+    if not ok or v then return true end
   end
   return false
 end

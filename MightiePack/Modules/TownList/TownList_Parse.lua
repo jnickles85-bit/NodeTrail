@@ -28,8 +28,10 @@
 --
 --   A number that is not at an edge (a leading or trailing quantity token) is
 --   mid-text, and mid-text numbers stay notes: "buy 20 Linen Cloth" and
---   "Linen Cloth for 3 alts" are notes. A word in the name that carries digits
---   ("Elixir 2") is mid-text too, so the whole line is a note.
+--   "Linen Cloth for 3 alts" are notes. A trailing or leading number token
+--   like "Elixir 2" parses as a quantity (oneoff "Elixir", qty 2), while a
+--   mid-text number ("Elixir 2 Potion") or a word carrying attached digits
+--   ("Elixir2") stays a note.
 --
 --   Because a leading/trailing number wins, a note that really does start or
 --   end with a number needs the escape keyword: "note 3 alts need this" stores
@@ -92,38 +94,41 @@ function Parse.Quantity(token)
   return tonumber(digits)
 end
 
--- Finds the first `|Hitem:<id>...|h[Name]|h` link in `text`. Returns:
+-- Finds the first valid `|Hitem:<id>...|h[Name]|h` link in `text`, skipping
+-- any malformed `|Hitem:` occurrences. Returns:
 --   itemID (number), name (string, may be ""), link (the raw text),
 --   startPos, endPos (1-based inclusive offsets of the whole link — a leading
---   |c........ colour code and a trailing |r are part of it when present).
+--   |c........ or |cn...: colour code and a trailing |r are part of it when
+--   present).
 function Parse.ExtractLink(text)
   if type(text) ~= "string" then
     return nil
   end
-  local hStart = text:find("|Hitem:", 1, true)
-  if not hStart then
-    return nil
+  local searchFrom = 1
+  while true do
+    local hStart = text:find("|Hitem:", searchFrom, true)
+    if not hStart then
+      return nil
+    end
+    local rest = text:sub(hStart)
+    local digits, name, stop = rest:match("^|Hitem:(%d+)[^|]*|h%[([^%]]*)%]|h()")
+    if digits then
+      local endPos = hStart + stop - 2
+      if text:sub(endPos + 1, endPos + 2) == "|r" then
+        endPos = endPos + 2
+      end
+      local startPos = hStart
+      local prefix = text:sub(1, hStart - 1)
+      local colourStart = prefix:match("()|c%x%x%x%x%x%x%x%x$")
+        or prefix:match("()|cn[^:]+:$")
+      if colourStart then
+        startPos = colourStart
+      end
+      local link = text:sub(startPos, endPos)
+      return tonumber(digits), name, link, startPos, endPos
+    end
+    searchFrom = hStart + 7
   end
-  local rest = text:sub(hStart)
-  local digits, name, stop = rest:match("^|Hitem:(%d+)[^|]*|h%[([^%]]*)%]|h()")
-  if not digits then
-    return nil
-  end
-  local endPos = hStart + stop - 2
-  if text:sub(endPos + 1, endPos + 2) == "|r" then
-    endPos = endPos + 2
-  end
-  local startPos = hStart
-  local colourStart = text:sub(1, hStart - 1):match("()|c%x%x%x%x%x%x%x%x$")
-  if colourStart then
-    startPos = colourStart
-  end
-  local link = text:sub(startPos, endPos)
-  if link:sub(1, 2) ~= "|c" then
-    startPos = hStart
-    link = text:sub(startPos, endPos)
-  end
-  return tonumber(digits), name, link, startPos, endPos
 end
 
 -- Returns an error message, or nil when the quantity token is acceptable.

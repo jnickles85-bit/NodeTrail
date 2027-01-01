@@ -494,6 +494,11 @@ check(split.sourced_named == 1 and split.sourced_unnamed == 1,
 check(math.floor(split.sourced_named * 100 / split.asked + 0.5) == 50,
   "P9: the headline is 50% — named only, not the 100% an unnamed sighting would claim")
 
+-- B4-47: SRC.Audit rejects NaN, +huge, and fractional ids via safePosID
+local badReport = SRC.Audit({ 0 / 0, math.huge, 1.5, -3, 500 })
+check(badReport.asked == 1,
+  ("B4-47: Audit asks only valid positive integers (got %d)"):format(badReport.asked))
+
 -- ── P10: SavedVariables discipline ─────────────────────────────────────────
 local toc = io.open(root .. "/MightiePack/MightiePack.toc", "r")
 local tocText = toc and toc:read("*a") or ""

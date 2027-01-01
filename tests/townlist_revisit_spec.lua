@@ -702,6 +702,7 @@ check(f:GetWidth() == 360 and f:GetHeight() == 420,
   "R3: a sized window keeps its size as rows are added")
 
 -- drag below the floor: the frame settles on the floor, not the drag
+grip:GetScript("OnMouseDown")(grip, "LeftButton")
 f:SetSize(120, 90)
 grip:GetScript("OnMouseUp")(grip)
 check(f:GetWidth() == 220 and f:GetHeight() == 52 + 40 + 60,
@@ -740,6 +741,7 @@ check(saved.point == "TOPLEFT" and saved.w == 220 and saved.h == 152,
   "R3: a drag saves the position without dropping the saved size")
 
 -- next session: the frame opens at the saved size (no resize this time)
+grip:GetScript("OnMouseDown")(grip, "LeftButton")
 f:SetSize(240, 160)
 grip:GetScript("OnMouseUp")(grip)
 local keepDB = MightiePack_TownListDB
@@ -779,6 +781,7 @@ check(C.Rect(W.closeBtn).bottom >= C.Rect(f).top - 52
 local titleGapDefault = C.Rect(W.peekBtn).left - C.Rect(W.title).right
 check(titleGapDefault > 0, "R4: [All] clears the title at the default width (gap "
   .. tostring(titleGapDefault) .. ")")
+if type(W.grip) == "table" then W.grip:GetScript("OnMouseDown")(W.grip, "LeftButton") end
 f:SetSize(120, 90)
 if type(W.grip) == "table" then W.grip:GetScript("OnMouseUp")(W.grip) end
 check(f:GetWidth() == 220, "R4: the floor width is 220 (setup)")

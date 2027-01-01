@@ -89,6 +89,19 @@ OT.OnCombatEnd()
 check(showCalls == 1 and _G.ObjectiveTrackerFrame._shown == true and _G.ObjectiveTrackerFrame._alpha == 1,
   "OnCombatEnd restores ObjectiveTrackerFrame and alpha 1")
 
+-- B4-46: fail-closed InCombatLockdown fallback when pkg.InCombat is absent.
+do
+  local savedInCombat = pkg.InCombat
+  pkg.InCombat = nil
+  combat = true
+  check(OT.Apply() == "deferred", "B4-46: ObjectiveTracker defers in combat without pkg.InCombat")
+  _G.InCombatLockdown = function() error("lockdown boom") end
+  check(OT.Apply() == "deferred", "B4-46: ObjectiveTracker fails closed when InCombatLockdown throws")
+  _G.InCombatLockdown = function() return combat end
+  combat = false
+  pkg.InCombat = savedInCombat
+end
+
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_tracker_spec: %d failure(s)\n", fails))
   os.exit(1)

@@ -381,6 +381,13 @@ do
   check(effLong:find("...", 1, true) ~= nil and not effLong:find("(1x)", 1, true),
     "3. FormatEffort truncates >16 char sourceName and omits (1x): " .. tostring(effLong))
 
+  -- B4-51: UTF-8 boundary truncation never leaves a trailing orphan lead/continuation byte
+  local effUtf8 = DR.FormatEffort({ sourceName = "AlphaBetaGam\195\169MoreText", count = 1 })
+  local truncatedPart = effUtf8:match("DROP %S+ (.*)%.%.%.$") or ""
+  local lastByte = truncatedPart:byte(#truncatedPart)
+  check(effUtf8:find("...", 1, true) ~= nil and (not lastByte or lastByte < 0x80 or lastByte >= 0xC0),
+    "B4-51: FormatEffort never splits a UTF-8 sequence mid-codepoint (got " .. tostring(effUtf8) .. ")")
+
   local effEmpty = DR.FormatEffort({ sourceName = "" })
   check(effEmpty:find("DROP", 1, true) ~= nil and effEmpty:find("Observed", 1, true) ~= nil,
     "3. FormatEffort falls back to DROP · Observed when sourceName is empty: " .. tostring(effEmpty))

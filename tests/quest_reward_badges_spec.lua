@@ -547,6 +547,22 @@ ca._judgeQuestReward = origJudge
 ca.buildSpec = origBuildSpec
 ca._readWornLinks = origReadWorn
 
+-- B4-48: throwing C_Timer.After falls back to immediate refresh
+do
+  OS.Set("holy")
+  local savedTimer = rawget(_G, "C_Timer")
+  rawset(_G, "C_Timer", { After = function() error("timer boom") end })
+  local evF = QR._eventFrame()
+  local before = QR.State().refreshed
+  if evF and evF.scripts and evF.scripts["OnEvent"] then
+    evF.scripts["OnEvent"](evF, "QUEST_DETAIL")
+  end
+  rawset(_G, "C_Timer", savedTimer)
+  OS.Set("off")
+  check(QR.State().refreshed > before,
+    "B4-48: QuestRewards falls back to immediate refresh when C_Timer.After throws")
+end
+
 if failed == 0 then
   print(("quest_reward_badges_spec: ok (%d/%d checks)"):format(passed, passed))
 else

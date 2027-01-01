@@ -404,11 +404,18 @@ do
   local count = CR.ScanOpenProfession()
   check(count == 2, "2. Classic GetTradeSkill* fallback records 2 combat gear recipes (got " .. tostring(count) .. ")")
   local stored = CR.GetRecipes()
-  local rec407 = stored["item:407"]
+  local rec407 = nil
+  for k, v in pairs(stored) do
+    if k:match("^item:407:") then rec407 = v end
+  end
   check(rec407 ~= nil and rec407.profession == "Classic Blacksmithing"
     and #rec407.reagents == 1 and rec407.reagents[1].itemID == 604 and rec407.reagents[1].required == 12,
-    "2. Classic recipe keyed by item:407 with reagent Truesilver Bar x12")
-  check(stored["item:501"] == nil, "2. Classic fallback skips non-gear consumable")
+    "2. Classic recipe keyed by item:407:<name> with reagent Truesilver Bar x12")
+  local rec501 = nil
+  for k in pairs(stored) do
+    if k:match("^item:501:") then rec501 = true end
+  end
+  check(rec501 == nil, "2. Classic fallback skips non-gear consumable")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -734,6 +741,7 @@ do
   -- Case B: Stronger +6% Craft helm outranks +4% Bag helm
   mockVerdicts[makeLink(101)].reason = "+4.0% DPS"
   mockJudgements[401] = { verdict = "UPGRADE", reason = "+6.0% DPS" }
+  PL._dirty = true
   local planB = PL.BuildPlan()
   check(#planB.upgrades == 2 and planB.upgrades[1].route == "craft" and planB.upgrades[1].itemID == 401
     and planB.upgrades[2].route == "bag" and planB.upgrades[2].itemID == 101,
@@ -753,6 +761,7 @@ do
   mockJudgements = {
     [401] = { verdict = "UPGRADE", reason = "+6.0% DPS" },
   }
+  PL._dirty = true
   local plan = PL.BuildPlan()
   local row = plan.rows[1]
   check(row ~= nil and row.route == "craft" and row.action == "forager"
@@ -766,6 +775,7 @@ do
 
   -- Also verify ExecuteAction on craftableNow row (action == 'craft', material == nil)
   bagCounts[601] = 10
+  PL._dirty = true
   local planNow = PL.BuildPlan()
   local rowNow = planNow.rows[1]
   check(rowNow ~= nil and rowNow.action == "craft" and rowNow.material == nil
@@ -781,6 +791,43 @@ do
   end
   check(execNow == true and sawCraftMsg,
     "9. PL.ExecuteAction on craftable-now row prints profession & recipe guidance")
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- 10. B4-49: Bronze Bar maps both Copper Ore & Tin Ore; TRADE_SKILL_LIST_UPDATE throttled
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local savedAnswer = FG.Answer
+  local queried = {}
+  FG.Answer = function(mat)
+    queried[#queried + 1] = mat
+    if mat == "Tin Ore" then return { material = "Tin Ore", hits = {} } end
+    return nil
+  end
+  local found = CR.FindForagerMaterial({ { name = "Bronze Bar", itemID = 2841, missing = 4 } })
+  FG.Answer = savedAnswer
+  check(found == "Tin Ore",
+    "B4-49: Bronze Bar resolves Tin Ore when Copper Ore has no Forager answer (got " .. tostring(found) .. ")")
+
+  -- TRADE_SKILL_LIST_UPDATE coalesces rapid events via C_Timer.After
+  local evf = CR._eventFrame
+  local onEvent = type(evf) == "table" and evf.GetScript and evf:GetScript("OnEvent") or nil
+  local savedTimer = rawget(_G, "C_Timer")
+  local savedScan = CR.ScanOpenProfession
+  local queuedTimers, scanCount = {}, 0
+  rawset(_G, "C_Timer", { After = function(_, fn) queuedTimers[#queuedTimers + 1] = fn end })
+  CR.ScanOpenProfession = function() scanCount = scanCount + 1 return 1 end
+  if type(onEvent) == "function" then
+    onEvent(evf, "TRADE_SKILL_LIST_UPDATE")
+    onEvent(evf, "TRADE_SKILL_LIST_UPDATE")
+    onEvent(evf, "TRADE_SKILL_LIST_UPDATE")
+    check(#queuedTimers == 1 and scanCount == 0,
+      "B4-49: rapid TRADE_SKILL_LIST_UPDATE events coalesce into one timer")
+    queuedTimers[1]()
+    check(scanCount == 1, "B4-49: coalesced timer runs scan once")
+  end
+  CR.ScanOpenProfession = savedScan
+  rawset(_G, "C_Timer", savedTimer)
 end
 
 print(("planner_craft_route_spec: %d check(s), %d failed"):format(checks, failed))

@@ -549,6 +549,15 @@ do
 
   -- Dragging headerBar saves MightiePackDB.proofPos
   local f = Panel.GetFrame()
+  -- B4-53: headerBar OnDragStart does not call StartMoving in combat
+  local moveCalls = 0
+  local origStartMoving = f.StartMoving
+  f.StartMoving = function(...) moveCalls = moveCalls + 1 if origStartMoving then return origStartMoving(...) end end
+  IN_COMBAT = true
+  f.headerBar:GetScript("OnDragStart")(f.headerBar)
+  check(moveCalls == 0, "B4-53: headerBar OnDragStart does not call StartMoving in combat")
+  IN_COMBAT = false
+  f.StartMoving = origStartMoving
   f:ClearAllPoints()
   f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 140, -90)
   f.headerBar:GetScript("OnDragStart")(f.headerBar)

@@ -451,13 +451,13 @@ local function scheduleRefresh(delay)
   local myGen = QR._refreshGen
   local ct = rawget(_G, "C_Timer")
   if type(ct) == "table" and type(ct.After) == "function" then
-    pcall(ct.After, delay or 0.05, function()
+    local ok = pcall(ct.After, delay or 0.05, function()
       if myGen ~= QR._refreshGen then return end
       QR.Refresh()
     end)
-  else
-    QR.Refresh()
+    if ok then return end
   end
+  QR.Refresh()
 end
 
 -- ── Frame & global hooks ──────────────────────────────────────────────────
