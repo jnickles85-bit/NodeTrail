@@ -914,17 +914,18 @@ do
     "Standalone Whispers: whisperRose is #D96B8A (got " .. hex(wr, wg, wb) .. ")")
 
   local STANDALONE = {
-    bgCanvas = { "#14100E", 0.96 },
-    bgSidebar = { "#191411", 1 },
-    bgHeader = { "#1C1613", 1 },
-    bgBubbleIn = { "#1F1916", 1 },
-    bgBubbleOut = { "#2B1C22", 1 },
-    bgInput = { "#110D0B", 1 },
+    bgCanvas = { "#16120F", 0.99 },
+    bgSidebar = { "#1D1713", 0.99 },
+    bgHeader = { "#221B16", 0.99 },
+    tabActiveFill = { "#2E241A", 1 },
+    bgBubbleIn = { "#28201B", 1 },
+    bgBubbleOut = { "#3B242D", 1 },
+    bgInput = { "#120E0C", 1 },
     bgToast = { "#161210", 0.94 },
-    borderFrame = { "#8C6D3F", 1 },
-    borderSubtle = { "#3A2E24", 1 },
+    borderFrame = { "#A8844A", 1 },
+    borderSubtle = { "#4E3E30", 1 },
     borderFocus = { "#C8A45D", 1 },
-    borderBubbleOut = { "#6E4454", 1 },
+    borderBubbleOut = { "#8C586A", 1 },
     goldActive = { "#D4AF5A", 1 },
     goldEyebrow = { "#A88A52", 1 },
     whisperTextPrimary = { "#EDE4D5", 1 },
@@ -932,7 +933,7 @@ do
     whisperTextMuted = { "#857868", 1 },
     statusOnline = { "#4ADE80", 1 },
     statusSeen = { "#6BAF7B", 1 },
-    rowSelectedGrad = { "#D4AF5A", 0.22 },
+    rowSelectedGrad = { "#D4AF5A", 0.30 },
     orbBg = { "#161210", 1 },
   }
   for name, spec in pairs(STANDALONE) do
@@ -962,7 +963,13 @@ do
     send = "whisper-send.tga",
     orbSpeech = "whisper-orb-speech.tga",
     rivet = "whisper-rivet.tga",
+    roundFill = "whisper-round-fill.tga",
+    roundBorder = "whisper-round-border.tga",
+    frameEdge = "whisper-frame-edge.tga",
+    emojiAtlas = "whisper-emoji-atlas.tga",
   }
+  check(T.tex.raidIcons == "Interface\\TargetingFrame\\UI-RaidTargetingIcons",
+    "Standalone Whispers: T.tex.raidIcons names Blizzard's raid target icon sheet")
   local licence = readFile(root .. "/MightiePack/Modules/Whispers/LICENSE_WHISPERS") or ""
   local tocText = readFile(root .. "/MightiePack/MightiePack.toc") or ""
   for key, file in pairs(newMedia) do

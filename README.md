@@ -288,6 +288,8 @@ MightiePack/Modules/Whispers/Media/whisper-bubble.tga
 MightiePack/Modules/Whispers/Media/whisper-compose.tga
 MightiePack/Modules/Whispers/Media/whisper-disc.tga
 MightiePack/Modules/Whispers/Media/whisper-emoji.tga
+MightiePack/Modules/Whispers/Media/whisper-emoji-atlas.tga
+MightiePack/Modules/Whispers/Media/whisper-frame-edge.tga
 MightiePack/Modules/Whispers/Media/whisper-gear.tga
 MightiePack/Modules/Whispers/Media/whisper-glyph-back.tga
 MightiePack/Modules/Whispers/Media/whisper-glyph-front.tga
@@ -297,6 +299,8 @@ MightiePack/Modules/Whispers/Media/whisper-orb-speech.tga
 MightiePack/Modules/Whispers/Media/whisper-pencil.tga
 MightiePack/Modules/Whispers/Media/whisper-rivet.tga
 MightiePack/Modules/Whispers/Media/whisper-roster.tga
+MightiePack/Modules/Whispers/Media/whisper-round-border.tga
+MightiePack/Modules/Whispers/Media/whisper-round-fill.tga
 MightiePack/Modules/Whispers/Media/whisper-search.tga
 MightiePack/Modules/Whispers/Media/whisper-send.tga
 MightiePack/Modules/Whispers/Media/whisper-trash.tga

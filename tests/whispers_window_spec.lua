@@ -229,7 +229,7 @@ end
 
 -- ── A fresh copy of the pack's Whispers module (Theme + engine + window) ────
 local ENGINE_FILES = {
-  "Identity.lua", "Mention.lua", "TextLimits.lua", "MessageSplit.lua", "Retention.lua",
+  "Identity.lua", "Mention.lua", "TextLimits.lua", "MessageSplit.lua", "Emoji.lua", "Retention.lua",
   "Moderation.lua",
   "Store.lua", "Transport.lua", "Comm.lua", "Who.lua", "Pending.lua", "Ingest.lua", "Send.lua",
   "Filters.lua", "Core.lua", "Actions.lua",
@@ -460,8 +460,12 @@ do
     "the frame drags")
   check(type(f:GetScript("OnKeyDown")) == "function", "the frame handles Esc (OnKeyDown)")
   check(f.hasBackdrop == true, "the frame is a Theme fill (backdrop)")
-  check(type(f.backdropColor) == "table" and type(f.backdropBorderColor) == "table",
-    "the frame paints bgCanvas + borderFrame from Theme tokens")
+  check(type(f.backdropColor) == "table" and math.abs(f.backdropColor[4] - 0.99) < 0.002,
+    "the frame paints opaque bgCanvas (alpha 0.99) from Theme tokens")
+  check(type(world.W.chromeOverlay) == "table" and type(world.W.chromeOverlay.edge) == "table",
+    "outer burnished-gold border renders on W.chromeOverlay above child regions")
+  check(type(world.W.lodgeCorners) == "table" and #world.W.lodgeCorners == 4,
+    "W.chromeOverlay carries Home's 4 curled brass filigree corners")
 
   Win.Show()
   local layout = world.W.layout
@@ -1794,9 +1798,10 @@ do
   for _ in pairs(painted70) do paintedCount = paintedCount + 1 end
   check(paintedCount == 70, "one painted row per stored message (got " .. paintedCount .. ")")
   local content70 = W.transcriptList.child:GetHeight()
-  check(W.transcriptList.max == content70 - viewHeight,
+  local scrollViewH = viewHeight - Win.METRICS.TRANSCRIPT_TOP_CLIP
+  check(W.transcriptList.max == content70 - scrollViewH,
     "the scroll range covers every descriptor (max " .. tostring(W.transcriptList.max)
-      .. " vs " .. tostring(content70 - viewHeight) .. ")")
+      .. " vs " .. tostring(content70 - scrollViewH) .. ")")
   check(W.transcriptList:GetOffset() == W.transcriptList.max,
     "the 70-line thread opens pinned to the bottom")
   check(visibleAt(W.transcriptList:GetOffset(), viewHeight)["o70"] == true,
@@ -1825,7 +1830,7 @@ do
   check(W.transcriptRows[200] ~= nil and W.transcriptRows[201] == nil,
     "the pool grows to the stored count and no further")
   local content200 = W.transcriptList.child:GetHeight()
-  check(W.transcriptList.max == content200 - viewHeight,
+  check(W.transcriptList.max == content200 - scrollViewH,
     "the scroll range covers all 200 descriptors")
   check(W.transcriptList:GetOffset() == W.transcriptList.max,
     "the 200-line thread opens pinned to the bottom")
@@ -2742,23 +2747,25 @@ do
     and math.abs(clusterHead._seen.color[3] - gb) < 0.002,
     "W18. the Seen label is muted sage statusSeen")
 
-  -- Native backdrop bubbles: neutral bgBubbleIn + borderSubtle, bgBubbleOut + borderBubbleOut.
+  -- Rounded 9-slice bubbles (6px corners): neutral bgBubbleIn + borderSubtle, bgBubbleOut + borderBubbleOut.
   check(pool[1]._text.size == M.BODY_SIZE, "W18. bubble body type is 12px")
   local pr, _, pb = T.R("whisperTextPrimary")
   check(math.abs(pool[1]._text.color[1] - pr) < 0.002
     and math.abs(pool[1]._text.color[3] - pb) < 0.002, "W18. bubble body is whisperTextPrimary")
   local inR, inG, inB = T.R("bgBubbleIn")
   local outR, outG, outB = T.R("bgBubbleOut")
-  check(pool[1]._bubble.hasBackdrop == true
-    and math.abs(pool[1]._bubble.backdropColor[1] - inR) < 0.002
-    and math.abs(pool[1]._bubble.backdropColor[2] - inG) < 0.002
-    and math.abs(pool[1]._bubble.backdropColor[3] - inB) < 0.002,
-    "W18. incoming bubble uses neutral bgBubbleIn backdrop (no class tint)")
-  check(pool[4]._bubble.hasBackdrop == true
-    and math.abs(pool[4]._bubble.backdropColor[1] - outR) < 0.002
-    and math.abs(pool[4]._bubble.backdropColor[2] - outG) < 0.002
-    and math.abs(pool[4]._bubble.backdropColor[3] - outB) < 0.002,
-    "W18. outgoing bubble uses deepened whisperRose bgBubbleOut backdrop")
+  check(type(pool[1]._bubble._roundedSurface) == "table"
+    and pool[1]._bubble._roundedSurface.corner == 6
+    and math.abs(pool[1]._bubble._roundedSurface.fillColor[1] - inR) < 0.002
+    and math.abs(pool[1]._bubble._roundedSurface.fillColor[2] - inG) < 0.002
+    and math.abs(pool[1]._bubble._roundedSurface.fillColor[3] - inB) < 0.002,
+    "W18. incoming bubble uses neutral bgBubbleIn 9-slice fill (no class tint)")
+  check(type(pool[4]._bubble._roundedSurface) == "table"
+    and pool[4]._bubble._roundedSurface.corner == 6
+    and math.abs(pool[4]._bubble._roundedSurface.fillColor[1] - outR) < 0.002
+    and math.abs(pool[4]._bubble._roundedSurface.fillColor[2] - outG) < 0.002
+    and math.abs(pool[4]._bubble._roundedSurface.fillColor[3] - outB) < 0.002,
+    "W18. outgoing bubble uses rich whisperRose bgBubbleOut 9-slice fill")
   check(pool[1]._sender.size == M.LABEL_SIZE and pool[1]._time.size == M.LABEL_SIZE,
     "W18. the meta line is 11px")
   _G.RAID_CLASS_COLORS = nil
@@ -2965,7 +2972,10 @@ do
     "W21. the toast card is 260 × 104 (got " .. tostring(toast:GetWidth()) .. " × "
       .. tostring(toast:GetHeight()) .. ")")
   local tr = T.R("bgToast")
-  check(near(toast.backdropColor[1], tr) and near(toast.backdropColor[4], 0.94),
+  local tSurf = toast._roundedSurface
+  check(type(tSurf) == "table" and tSurf.corner == 4 and toast.hasBackdrop ~= true,
+    "W21. the toast uses a 4px rounded 9-slice surface (no WHITE8X8 backdrop)")
+  check(type(tSurf) == "table" and near(tSurf.fillColor[1], tr) and near(tSurf.fillColor[4], 0.94),
     "W21. the toast is filled bgToast @0.94")
   local ga = T.R("goldActive")
   check(W.toastTitle ~= nil and W.toastTitle:GetText() == "Whispers"
@@ -2975,15 +2985,17 @@ do
     and W.toastFooter:GetText():find("Shift-click: mark all as read", 1, true) ~= nil,
     "W21. the toast footer carries the hotkey and shift-click hints")
   local bf = T.R("borderFocus")
-  check(near(toast.backdropBorderColor[1], gr), "W21. the toast border rests borderFrame")
+  check(type(tSurf) == "table" and near(tSurf.borderColor[1], gr),
+    "W21. the toast border rests borderFrame")
   toast:GetScript("OnEnter")(toast)
-  check(near(toast.backdropBorderColor[1], bf),
+  check(type(tSurf) == "table" and near(tSurf.borderColor[1], bf),
     "W21. hovering the toast highlights borderFocus")
   local remBefore = W._toastRemaining
   check(Win.UpdateToast(2) == remBefore and toast:GetAlpha() == 1,
     "W21. hovering the toast pauses the auto-dismiss timer")
   toast:GetScript("OnLeave")(toast)
-  check(near(toast.backdropBorderColor[1], gr), "W21. leaving the toast restores borderFrame")
+  check(type(tSurf) == "table" and near(tSurf.borderColor[1], gr),
+    "W21. leaving the toast restores borderFrame")
   Win.HideToast()
   _G.RAID_CLASS_COLORS = nil
 end
@@ -3452,16 +3464,16 @@ do
     local _, _, _, fa = T.R("bubbleWashFailed")
     dmR, dmG, dmB = T.Wash("bgBubbleOut", "dangerMuted", fa)
   end
-  local failedFill = pool[1]._bubble.backdropColor
+  local failedFill = pool[1]._bubble._roundedSurface and pool[1]._bubble._roundedSurface.fillColor
   check(failedFill ~= nil and math.abs(failedFill[1] - dmR) < 0.002
     and math.abs(failedFill[2] - dmG) < 0.002 and math.abs(failedFill[3] - dmB) < 0.002
     and failedFill[4] == 1,
     "W-01b. a failed bubble wears the dangerMuted wash over bgBubbleOut")
   local deR, deG, deB = T.R("dangerEdge")
-  local failedEdge = pool[1]._bubble.backdropBorderColor
+  local failedEdge = pool[1]._bubble._roundedSurface and pool[1]._bubble._roundedSurface.borderColor
   check(failedEdge ~= nil and math.abs(failedEdge[1] - deR) < 0.002
     and math.abs(failedEdge[2] - deG) < 0.002 and math.abs(failedEdge[3] - deB) < 0.002,
-    "W-01b. a failed bubble wears the dangerEdge native border")
+    "W-01b. a failed bubble wears the dangerEdge rounded 9-slice border")
   check(pool[1]._notSent:IsShown() == true
     and pool[1]._notSent:GetText() == "Not sent — Send failed",
     "W-01b. the failed line says 'Not sent' with its stored reason (got "
@@ -3482,13 +3494,13 @@ do
     and pool[2]._retry:IsShown() == false,
     "W-01b. a blocked line keeps Discard alone, with no Not sent caption")
   local outR, outG, outB = T.R("bgBubbleOut")
-  local blockedFill = pool[2]._bubble.backdropColor
+  local blockedFill = pool[2]._bubble._roundedSurface and pool[2]._bubble._roundedSurface.fillColor
   check(blockedFill ~= nil and math.abs(blockedFill[1] - outR) < 0.002
     and math.abs(blockedFill[2] - outG) < 0.002 and math.abs(blockedFill[3] - outB) < 0.002
     and blockedFill[4] == 1,
     "W-01b. a blocked line keeps the bgBubbleOut fill")
   local bboR, bboG, bboB = T.R("borderBubbleOut")
-  local blockedEdge = pool[2]._bubble.backdropBorderColor
+  local blockedEdge = pool[2]._bubble._roundedSurface and pool[2]._bubble._roundedSurface.borderColor
   check(blockedEdge ~= nil and math.abs(blockedEdge[1] - bboR) < 0.002
     and math.abs(blockedEdge[2] - bboG) < 0.002 and math.abs(blockedEdge[3] - bboB) < 0.002,
     "W-01b. a blocked line keeps the borderBubbleOut hairline")
@@ -4081,8 +4093,13 @@ do
     local _, _, _, _, y = row:GetPoint(1)
     return -(tonumber(y) or 0)
   end
-  local viewHeight = W.layout.threadHeight
+  local viewHeight = W.layout.threadHeight - M.TRANSCRIPT_TOP_CLIP
   local contentHeight = W.transcriptList.child:GetHeight()
+  local sp1, sRel1, sRelPt1, sx1, sy1 = W.transcriptList.frame:GetPoint(1)
+  local sp2, sRel2, sRelPt2, sx2, sy2 = W.transcriptList.frame:GetPoint(2)
+  check(sp1 == "TOPLEFT" and sRel1 == W.transcriptPane and sRelPt1 == "TOPLEFT" and sx1 == 0 and sy1 == -8
+    and sp2 == "TOPRIGHT" and sRel2 == W.transcriptPane and sRelPt2 == "TOPRIGHT" and sx2 == 0 and sy2 == -8,
+    "W30. transcript ScrollFrame offsets 8px below contactHeaderRule on TOPLEFT and TOPRIGHT")
   check(W.transcriptList.max > 0,
     "W30. precondition: the 24-line thread overflows the well (max " .. tostring(W.transcriptList.max) .. ")")
   check(rowTop(pool[1]) == M.TRANSCRIPT_PAD,
@@ -4135,24 +4152,31 @@ do
   local followRow = W.transcriptRows[2]
   local outRow = W.transcriptRows[3]
   check(row ~= nil and type(row._bubble) == "table", "precondition: row 1 carries its bubble frame")
-  check(row._bubblePlate == nil, "W31. legacy 9-slice bubble plate is retired")
-  check(row._bubble.hasBackdrop == true and row._bubble.backdrop ~= nil,
-    "W31. bubble frame uses native BackdropTemplate")
-  check(M.BUBBLE_CORNER == 4, "W31. bubble corner metric is 4px")
+  check(row._bubblePlate == nil, "W31. legacy single-layer bubble plate is retired")
+  local rSurf = row._bubble._roundedSurface
+  local oSurf = outRow._bubble._roundedSurface
+  check(type(rSurf) == "table" and row._bubble.hasBackdrop ~= true,
+    "W31. bubble frame uses rounded 9-slice textures (no WHITE8X8 backdrop)")
+  check(M.BUBBLE_CORNER == 6 and rSurf.corner == 6, "W31. bubble corner radius is 6px")
+  local fc, bcCount = 0, 0
+  for _ in pairs(rSurf.fill or {}) do fc = fc + 1 end
+  for _ in pairs(rSurf.border or {}) do bcCount = bcCount + 1 end
+  check(fc == 9 and bcCount == 8,
+    "W31. rounded surface builds 9 fill slices and 8 border slices (got " .. fc .. "/" .. bcCount .. ")")
   local inR, inG, inB = T.R("bgBubbleIn")
   local bsR, bsG, bsB = T.R("borderSubtle")
   local outR, outG, outB = T.R("bgBubbleOut")
   local bboR, bboG, bboB = T.R("borderBubbleOut")
-  local bc = row._bubble.backdropColor
-  local bbc = row._bubble.backdropBorderColor
+  local bc = rSurf.fillColor
+  local bbc = rSurf.borderColor
   check(bc ~= nil and math.abs(bc[1] - inR) < 0.002 and math.abs(bc[2] - inG) < 0.002
     and math.abs(bc[3] - inB) < 0.002,
     "W31. incoming bubble fill is bgBubbleIn")
   check(bbc ~= nil and math.abs(bbc[1] - bsR) < 0.002 and math.abs(bbc[2] - bsG) < 0.002
     and math.abs(bbc[3] - bsB) < 0.002,
     "W31. incoming bubble border is borderSubtle")
-  local obc = outRow._bubble.backdropColor
-  local obbc = outRow._bubble.backdropBorderColor
+  local obc = oSurf.fillColor
+  local obbc = oSurf.borderColor
   check(obc ~= nil and math.abs(obc[1] - outR) < 0.002 and math.abs(obc[2] - outG) < 0.002
     and math.abs(obc[3] - outB) < 0.002,
     "W31. outgoing bubble fill is bgBubbleOut")
@@ -4363,28 +4387,28 @@ do
   local outR, outG, outB = T.R("bgBubbleOut")
   local bboR, bboG, bboB = T.R("borderBubbleOut")
   for i = 1, 4 do
-    check(pool[i]._bubble.hasBackdrop == true,
-      "W33. row " .. i .. " bubble uses native BackdropTemplate")
+    check(type(pool[i]._bubble._roundedSurface) == "table" and pool[i]._bubble.hasBackdrop ~= true,
+      "W33. row " .. i .. " bubble uses rounded 9-slice surface")
   end
   -- Incoming bubbles stay neutral bgBubbleIn regardless of sender class;
   -- class color stays strictly on the sender name.
-  near3(pool[1]._bubble.backdropColor, inR, inG, inB,
+  near3(pool[1]._bubble._roundedSurface.fillColor, inR, inG, inB,
     "W33. incoming MAGE bubble uses neutral bgBubbleIn fill")
-  near3(pool[1]._bubble.backdropBorderColor, bsR, bsG, bsB,
+  near3(pool[1]._bubble._roundedSurface.borderColor, bsR, bsG, bsB,
     "W33. incoming MAGE bubble uses borderSubtle stroke")
-  near3(pool[3]._bubble.backdropColor, inR, inG, inB,
+  near3(pool[3]._bubble._roundedSurface.fillColor, inR, inG, inB,
     "W33. incoming PRIEST bubble uses neutral bgBubbleIn fill")
   local mageR, mageG, mageB = ALL_CLASSES.MAGE.r, ALL_CLASSES.MAGE.g, ALL_CLASSES.MAGE.b
   check(pool[1]._sender.color ~= nil and math.abs(pool[1]._sender.color[1] - mageR) < 0.01
     and math.abs(pool[1]._sender.color[2] - mageG) < 0.01
     and math.abs(pool[1]._sender.color[3] - mageB) < 0.01,
     "W33. incoming sender name carries the MAGE class color")
-  -- Outgoing bubbles use deepened whisperRose bgBubbleOut + borderBubbleOut.
-  near3(pool[2]._bubble.backdropColor, outR, outG, outB,
+  -- Outgoing bubbles use rich whisperRose bgBubbleOut + borderBubbleOut.
+  near3(pool[2]._bubble._roundedSurface.fillColor, outR, outG, outB,
     "W33. outgoing bubble uses bgBubbleOut")
-  near3(pool[2]._bubble.backdropBorderColor, bboR, bboG, bboB,
+  near3(pool[2]._bubble._roundedSurface.borderColor, bboR, bboG, bboB,
     "W33. outgoing bubble uses borderBubbleOut")
-  near3(pool[4]._bubble.backdropColor, outR, outG, outB,
+  near3(pool[4]._bubble._roundedSurface.fillColor, outR, outG, outB,
     "W33. second outgoing bubble also uses bgBubbleOut")
 
   -- Every class on incoming still gets neutral bgBubbleIn.
@@ -4393,7 +4417,7 @@ do
     local cConv = addConversation(world, cKey, { channel = "WOW", displayName = name, classTag = name })
     cConv.messages = { { id = "m_" .. name, direction = "in", kind = "user", text = "hi", sentAt = 100, playerName = name } }
     Win.Select(cKey)
-    local bc = W.transcriptRows[1]._bubble.backdropColor
+    local bc = W.transcriptRows[1]._bubble._roundedSurface.fillColor
     check(bc ~= nil and math.abs(bc[1] - inR) < 0.002 and math.abs(bc[2] - inG) < 0.002
       and math.abs(bc[3] - inB) < 0.002,
       "W33. incoming " .. name .. " bubble stays neutral bgBubbleIn (no class fill)")
@@ -4572,8 +4596,10 @@ do
   check(cp == "RIGHT" and crel == W2.header and cx == -M.HEADER_PAD_X and cy == 0,
     "W34. the close x is at the top bar's right edge, vertically centred")
   check(W2.closeBtn._faces == Win2.BUTTON_FACES.close
-    and W2.closeBtn.backdropColor ~= nil and near(W2.closeBtn.backdropColor[4], 1),
-    "W34. the close x is a real framed button at rest (bgHeader fill + borderSubtle edge)")
+    and type(W2.closeBtn._roundedSurface) == "table"
+    and near(W2.closeBtn._roundedSurface.fillColor[1], rgb("crimsonBg")[1])
+    and near(W2.closeBtn._roundedSurface.borderColor[1], rgb("borderFrame")[1]),
+    "W34. the close x is Home's rounded crimson/gold button (crimsonBg + borderFrame + hearthCream)")
   check(W2.headerBadge == nil, "W34. (Uses MP)/(Invite) text badge is excluded from contact header")
   local lp, lrel, lrelPoint, lx = W2.title:GetPoint(1)
   check(lp == "LEFT" and lrel == W2.contactHeader and lx == M.CONTACT_HEADER_PAD_X,
@@ -5033,13 +5059,13 @@ do
     "W35. standalone: a ghost hover wears the pack nav's tabHover leather plate @0.55")
   check(ghost.rest.bg == "bgHeader" and ghost.rest.bgAlpha == 0,
     "W35. standalone: a ghost rests transparent on bgHeader")
-  check(Win.BUTTON_FACES.close.rest.bg == "bgHeader"
-    and Win.BUTTON_FACES.close.rest.edge == "borderSubtle"
-    and Win.BUTTON_FACES.close.rest.label == "whisperTextPrimary",
-    "W35. standalone: the close x is a single framed dark button (bgHeader + borderSubtle)")
-  check(Win.BUTTON_FACES.close.hover.bg == "dangerMuted"
-    and near(Win.BUTTON_FACES.close.hover.bgAlpha, 0.22),
-    "W35. standalone: the close x turns danger under the mouse")
+  check(Win.BUTTON_FACES.close.rest.bg == "crimsonBg"
+    and Win.BUTTON_FACES.close.rest.edge == "borderFrame"
+    and Win.BUTTON_FACES.close.rest.label == "hearthCream",
+    "W35. standalone: the close x is a single framed crimson/gold button matching Home")
+  check(Win.BUTTON_FACES.close.hover.bg == "crimsonBgHover"
+    and Win.BUTTON_FACES.close.hover.edge == "borderFocus",
+    "W35. standalone: the close x brightens to crimsonBgHover + borderFocus under the mouse")
   check(Win.BUTTON_FACES.send.rest.label == "goldEyebrow"
     and Win.BUTTON_FACES.send.active.label == "goldActive",
     "W35. standalone: inline Send arrow shifts from goldEyebrow to goldActive when ready")
@@ -6446,6 +6472,7 @@ do
   local world = freshWorld()
   local Win, rt, W = world.Win, world.rt, world.W
   local M = Win.METRICS
+  local T = world.pkg.Theme
   Win.Bind(rt)
   Win.Show()
   -- Whispers: no search pencil, no channel pick strip.
@@ -6467,19 +6494,123 @@ do
   check(W.composeBtn ~= nil and W.rosterBtn ~= nil and W.clearBtn ~= nil
     and W.railToggle ~= nil and W.settingsBtn ~= nil and W.closeBtn ~= nil,
     "UI: top bar carries compose, roster, clear, railToggle, settings, and single close button")
-  check(W.titlePill ~= nil and W.titlePill:GetHeight() == M.TITLE_PILL_HEIGHT,
-    "UI: overlapping top-center Whispers title pill exists")
-  check(W.contactHeader:GetHeight() == 56 and W.inviteBtn ~= nil and W.headerBadge == nil,
-    "UI: 56px contact header has compact Invite button and no (Uses MP) badge")
+  check(W.titlePill ~= nil and W.titlePill:GetHeight() == M.TITLE_PILL_HEIGHT
+    and W.titlePill.bg ~= nil and W.titlePill.bg:GetTexture() == T.MediaPath(T.media.plaqueBg)
+    and W.titlePill.label ~= nil and math.abs(W.titlePill.label.color[1] - T.R("hearthCream")) < 0.002,
+    "UI: overlapping top-center Whispers title pill reuses Home's plaqueBg + hearthCream")
+  check(W.chromeOverlay ~= nil and W.chromeOverlay.edge ~= nil and W.lodgeCorners ~= nil
+    and #W.lodgeCorners == 4,
+    "UI: outer gold frame border renders on W.chromeOverlay with Home's filigree corners")
+  check(W.searchBg._roundedSurface ~= nil and W.searchBg._roundedSurface.corner == 4
+    and W.composerBg._roundedSurface ~= nil and W.composerBg._roundedSurface.corner == 4
+    and W.inviteBtn._roundedSurface ~= nil and W.inviteBtn._roundedSurface.corner == 4
+    and W.closeBtn._roundedSurface ~= nil and W.closeBtn._roundedSurface.corner == 4,
+    "UI: search, composer, Invite, and close button all use 4px rounded 9-slice surfaces")
+  -- Verify rounded mode tabs & both Whispers and Groups views.
+  local tafR = T.R("tabActiveFill")
+  local bfR = T.R("borderFocus")
+  local bgHR = T.R("bgHeader")
+  local bsR = T.R("borderSubtle")
   Win.SelectTab("whispers")
-  local alice = addConversation(world, "wow::WOW::ui_alice", { channel = "WOW", displayName = "Alice" })
-  Win.Select("wow::WOW::ui_alice")
-  Win.PaintHeaderThread()
-  check(W.inviteBtn:IsShown() == true, "UI: Invite button shows on whisper conversation")
+  Win.PaintTabs()
+  check(W.tabs.whispers.button._roundedSurface ~= nil
+    and math.abs(W.tabs.whispers.button._roundedSurface.fillColor[1] - tafR) < 0.002
+    and math.abs(W.tabs.whispers.button._roundedSurface.borderColor[1] - bfR) < 0.002
+    and math.abs(W.tabs.groups.button._roundedSurface.fillColor[1] - bgHR) < 0.002
+    and math.abs(W.tabs.groups.button._roundedSurface.borderColor[1] - bsR) < 0.002,
+    "UI: Whispers tab active wears tabActiveFill + borderFocus; Groups inactive wears bgHeader + borderSubtle")
+  Win.SelectTab("groups")
+  Win.PaintTabs()
+  check(math.abs(W.tabs.groups.button._roundedSurface.fillColor[1] - tafR) < 0.002
+    and math.abs(W.tabs.groups.button._roundedSurface.borderColor[1] - bfR) < 0.002
+    and math.abs(W.tabs.whispers.button._roundedSurface.fillColor[1] - bgHR) < 0.002,
+    "UI: Groups tab active switches rounded 9-slice highlight cleanly")
   local gconv = addConversation(world, "thread::GUILD", { channel = "GUILD", family = "group", title = "Guild", displayName = "Guild" })
+  gconv.messages = {
+    { id = "gm1", direction = "in", kind = "user", text = "-__-", sentAt = 100, playerName = "Guildmate" },
+    { id = "gm2", direction = "out", kind = "user", text = "lol", sentAt = 110 },
+  }
   Win.Select("thread::GUILD")
   Win.PaintHeaderThread()
   check(W.inviteBtn:IsShown() == false, "UI: Invite button hides on group/channel thread")
+  local gRow1, gRow2 = W.transcriptRows[1], W.transcriptRows[2]
+  check(gRow1._bubble._roundedSurface ~= nil and gRow1._bubble._roundedSurface.corner == 6
+    and gRow2._bubble._roundedSurface ~= nil and gRow2._bubble._roundedSurface.corner == 6,
+    "UI: Groups thread renders 6px rounded 9-slice incoming/outgoing bubbles")
+  check(gRow2._seen:IsShown() == false, "UI: Groups thread omits Seen receipt")
+  -- Short bubble text alignment: strictly LEFT-aligned at 12px pad, min bubble width 44px.
+  check(M.BUBBLE_MIN_INNER == 20 and Win.BubbleWidth(1, 500) == 44,
+    "UI: short bubble min width is 44px (20px inner + 2x12 pad)")
+  check(gRow1._text.justify == "LEFT" and gRow2._text.justify == "LEFT",
+    "UI: short messages ('-__-', 'lol') are strictly left-aligned")
+  local g1p, _, g1r, g1x, g1y = gRow1._text:GetPoint(1)
+  local g2p, _, g2r, g2x, g2y = gRow2._text:GetPoint(1)
+  check(g1p == "TOPLEFT" and g1r == "TOPLEFT" and g1x == 12 and g1y == -8
+    and g2p == "TOPLEFT" and g2r == "TOPLEFT" and g2x == 12 and g2y == -8,
+    "UI: short messages anchor TOPLEFT cleanly at (12, -8)")
+  check(gRow1._bubble:GetWidth() >= 44 and gRow1._bubble:GetWidth() <= 60
+    and gRow2._bubble:GetWidth() >= 44 and gRow2._bubble:GetWidth() <= 60,
+    "UI: short messages stay snug (got " .. tostring(gRow1._bubble:GetWidth())
+      .. ", " .. tostring(gRow2._bubble:GetWidth()) .. ")")
+  Win.SelectTab("whispers")
+  local alice = addConversation(world, "wow::WOW::ui_alice", { channel = "WOW", displayName = "Alice" })
+  local linkSample = "|cff1eff00|Hitem:2002:0:0:0:0:0:0:0|h[Wool :fire: {rt1} Cloth]|h|r"
+  alice.messages = {
+    { id = "em1", direction = "in", kind = "user",
+      text = "Focus {rt8} " .. linkSample .. " <3", sentAt = 120, playerName = "Alice" },
+  }
+  Win.Select("wow::WOW::ui_alice")
+  Win.PaintHeaderThread()
+  check(W.inviteBtn:IsShown() == true, "UI: Invite button shows on whisper conversation")
+  check(W.contactHeader:GetHeight() == 56 and W.inviteBtn ~= nil and W.headerBadge == nil,
+    "UI: 56px contact header has compact Invite button and no (Uses MP) badge")
+  -- Disabled Invite button contrast: whisperTextMuted at 0.85 alpha, borderSubtle at 1.0.
+  W.inviteBtn:Disable()
+  local wmR, wmG, wmB = T.R("whisperTextMuted")
+  local bsR2, bsG2, bsB2 = T.R("borderSubtle")
+  check(W.inviteBtn._label.color ~= nil
+    and math.abs(W.inviteBtn._label.color[1] - wmR) < 0.002
+    and math.abs(W.inviteBtn._label.color[2] - wmG) < 0.002
+    and math.abs(W.inviteBtn._label.color[3] - wmB) < 0.002
+    and math.abs(W.inviteBtn._label.color[4] - 0.85) < 0.002,
+    "UI: disabled Invite label lifts to whisperTextMuted at 0.85 alpha")
+  check(W.inviteBtn._roundedSurface ~= nil
+    and math.abs(W.inviteBtn._roundedSurface.borderColor[1] - bsR2) < 0.002
+    and math.abs(W.inviteBtn._roundedSurface.borderColor[4] - 1.0) < 0.002,
+    "UI: disabled Invite button keeps borderSubtle at full alpha")
+  -- Emoji bubble render-time |T...|t substitution (stored text & hyperlinks untouched).
+  local emText = W.transcriptRows[1]._text:GetText()
+  check(emText:find("UI%-RaidTargetingIcons:16:16:0:0:256:256:192:256:64:128|t", 1, false) ~= nil
+    and emText:find("whisper%-emoji%-atlas%.tga:16:16:0:0:128:128:", 1, false) ~= nil
+    and emText:find(linkSample, 1, true) ~= nil,
+    "UI: bubble renders {rt8} and <3 as |T...|t escapes without corrupting |Hitem:...|h")
+  check(alice.messages[1].text == "Focus {rt8} " .. linkSample .. " <3",
+    "UI: bubble rendering never mutates stored message text")
+  -- Emoji popover anchor (BOTTOMRIGHT -> W.emojiBtn TOPRIGHT, 0, 12), rounded 9-slice
+  -- with no residual square backdrop, graphical textures on rows 1-3 and pure ASCII on row 4.
+  Win.ToggleEmojiPalette()
+  local ep, eRel, eRelPt, ex, ey = W.emojiPalette:GetPoint(1)
+  check(ep == "BOTTOMRIGHT" and eRel == W.emojiBtn and eRelPt == "TOPRIGHT" and ex == 0 and ey == 12,
+    "UI: emoji popover anchors BOTTOMRIGHT to W.emojiBtn TOPRIGHT at (0, 12) (got "
+      .. tostring(ep) .. "/" .. tostring(eRelPt) .. " " .. tostring(ex) .. "," .. tostring(ey) .. ")")
+  check(type(W.emojiPalette._roundedSurface) == "table"
+    and W.emojiPalette._roundedSurface.corner == M.EMOJI_POPOVER_CORNER
+    and W.emojiPalette.backdrop == nil,
+    "UI: emoji popover uses rounded 9-slice surface with cleared square backdrop")
+  local texCells, asciiCells = 0, 0
+  for _, child in ipairs(W.emojiPalette.children or {}) do
+    if type(child) == "table" and type(child._entry) == "table" then
+      if child._entry.kind == "raid" or child._entry.kind == "atlas" then
+        if type(child._iconTex) == "table" then texCells = texCells + 1 end
+      elseif child._entry.kind == "ascii" then
+        if type(child._glyphText) == "table" then asciiCells = asciiCells + 1 end
+      end
+    end
+  end
+  check(texCells == 24 and asciiCells == 8,
+    "UI: emoji popover builds 24 graphical texture cells (8 raid + 16 atlas) and 8 ASCII cells (got "
+      .. texCells .. "/" .. asciiCells .. ")")
+  Win.CloseEmojiPalette()
   -- Orb right-click quick menu options & select.
   local orbOpts = Win.OrbMenuOptions()
   check(type(orbOpts) == "table" and #orbOpts == 4

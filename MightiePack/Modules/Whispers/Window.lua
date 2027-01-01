@@ -383,8 +383,8 @@ local M = {
   LAYOUT_VERSION = 3,
   -- Top window bar (36px) & overlapping center title pill.
   TOP_BAR_HEIGHT = 36,
-  TITLE_PILL_WIDTH = 156,
-  TITLE_PILL_HEIGHT = 26,
+  TITLE_PILL_WIDTH = 176,
+  TITLE_PILL_HEIGHT = 28,
   UTIL_BTN_SIZE = 20,
   UTIL_ICON_SIZE = 16,
   UTIL_GAP = 8,
@@ -461,7 +461,11 @@ local M = {
   EMOJI_CELL = 28,
   EMOJI_PAD = 8,
   EMOJI_HEADER_HEIGHT = 24,
-  EMOJI_GLYPH_SIZE = 16,
+  EMOJI_GLYPH_SIZE = 20,
+  EMOJI_ASCII_SIZE = 10,
+  EMOJI_INLINE_SIZE = 16,
+  EMOJI_POPOVER_GAP = 12,
+  EMOJI_POPOVER_CORNER = 6,
   QUICK_BUTTON_WIDTH = 18,
   QUICK_MENU_WIDTH = 220,
   REACTION_GAP = 4,
@@ -496,11 +500,12 @@ local M = {
   STATUS_LINE_HEIGHT = 16,
   -- Transcript thread (Carbon scale: 16px viewport insets, 4px/16px rhythm).
   TRANSCRIPT_PAD = 16,
-  BUBBLE_CORNER = 4,
+  TRANSCRIPT_TOP_CLIP = 8,
+  BUBBLE_CORNER = 6,
   BUBBLE_MAX_FRACTION = 0.72,
   BUBBLE_PAD_H = 12,
   BUBBLE_PAD_V = 8,
-  BUBBLE_MIN_INNER = 24,
+  BUBBLE_MIN_INNER = 20,
   BUBBLE_GAP = 16,
   BUBBLE_GAP_IN_GROUP = 4,
   BUBBLE_AVATAR_SIZE = 24,
@@ -1485,7 +1490,14 @@ local function reactionsText(reactions)
   local parts = {}
   for _, reaction in ipairs(reactions) do
     local label = isOwnReactionSender(reaction.sender) and "You" or reaction.sender
-    parts[#parts + 1] = reaction.text .. " " .. label
+    local badge = reaction.text
+    if Emoji ~= nil and type(Emoji.ByKey) == "function" and type(Emoji.InlineMarkup) == "function" then
+      local entry = Emoji.ByKey(reaction.key)
+      if entry ~= nil then
+        badge = Emoji.InlineMarkup(entry, 14)
+      end
+    end
+    parts[#parts + 1] = badge .. " " .. label
   end
   return table.concat(parts, "  ")
 end
@@ -2502,6 +2514,221 @@ end
 -- Neon's.
 --   faces: { rest = {...}, hover = {...}, active = {...}, activeHover = {...} }
 --   face:  { bg, bgAlpha, edge, edgeAlpha, label }
+-- ── Rounded 9-slice surface helpers (no WHITE8X8 on rounded widgets) ────────
+local function resolveSurfaceColor(spec, alphaOverride)
+  if type(spec) == "table" then
+    local r = tonumber(spec[1]) or 1
+    local g = tonumber(spec[2]) or 1
+    local b = tonumber(spec[3]) or 1
+    local a = alphaOverride
+    if a == nil then
+      a = tonumber(spec[4])
+    end
+    if a == nil then
+      a = 1
+    end
+    return r, g, b, a
+  end
+  return T.R(spec or "bgHeader", alphaOverride)
+end
+
+local function slice9Pieces(host, path, layer, sublevel, corner, withCenter, inset)
+  if type(host) ~= "table" or type(host.CreateTexture) ~= "function"
+    or type(path) ~= "string" or path == "" then
+    return nil
+  end
+  local I = tonumber(inset) or 0
+  local C = tonumber(corner) or 4
+  local T3 = 1 / 3
+  local pieces = {}
+  local function make(name, coords, p1, r1, x1, y1, w, h, p2, r2, x2, y2)
+    local ok, tex = pcall(host.CreateTexture, host, nil, layer or "ARTWORK", nil, sublevel or 0)
+    if not ok or type(tex) ~= "table" then
+      return nil
+    end
+    call(tex, "SetSnapToPixelGrid", false)
+    call(tex, "SetTexelSnappingBias", 0)
+    call(tex, "SetTexture", path)
+    call(tex, "SetTexCoord", coords[1], coords[2], coords[3], coords[4])
+    if w then
+      call(tex, "SetSize", w, h)
+    end
+    call(tex, "SetPoint", p1, host, r1, x1, y1)
+    if p2 then
+      call(tex, "SetPoint", p2, host, r2, x2, y2)
+    end
+    pieces[name] = tex
+    return tex
+  end
+  make("tl", { 0, T3, 0, T3 }, "TOPLEFT", "TOPLEFT", I, -I, C, C)
+  make("tr", { 2 * T3, 1, 0, T3 }, "TOPRIGHT", "TOPRIGHT", -I, -I, C, C)
+  make("bl", { 0, T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", I, I, C, C)
+  make("br", { 2 * T3, 1, 2 * T3, 1 }, "BOTTOMRIGHT", "BOTTOMRIGHT", -I, I, C, C)
+  local top = make("top", { T3, 2 * T3, 0, T3 }, "TOPLEFT", "TOPLEFT", I + C, -I, nil, nil,
+    "TOPRIGHT", "TOPRIGHT", -I - C, -I)
+  if type(top) == "table" then call(top, "SetHeight", C) end
+  local bottom = make("bottom", { T3, 2 * T3, 2 * T3, 1 }, "BOTTOMLEFT", "BOTTOMLEFT", I + C, I, nil, nil,
+    "BOTTOMRIGHT", "BOTTOMRIGHT", -I - C, I)
+  if type(bottom) == "table" then call(bottom, "SetHeight", C) end
+  local left = make("left", { 0, T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", I, -I - C, nil, nil,
+    "BOTTOMLEFT", "BOTTOMLEFT", I, I + C)
+  if type(left) == "table" then call(left, "SetWidth", C) end
+  local right = make("right", { 2 * T3, 1, T3, 2 * T3 }, "TOPRIGHT", "TOPRIGHT", -I, -I - C, nil, nil,
+    "BOTTOMRIGHT", "BOTTOMRIGHT", -I, I + C)
+  if type(right) == "table" then call(right, "SetWidth", C) end
+  if withCenter then
+    make("center", { T3, 2 * T3, T3, 2 * T3 }, "TOPLEFT", "TOPLEFT", I + C, -I - C, nil, nil,
+      "BOTTOMRIGHT", "BOTTOMRIGHT", -I - C, I + C)
+  end
+  return pieces
+end
+
+local function buildRoundedSurface(host, corner, opts)
+  if type(host) ~= "table" then
+    return nil
+  end
+  opts = opts or {}
+  local c = tonumber(corner) or 4
+  local fillLayer = opts.fillLayer or opts.layer or "BACKGROUND"
+  local borderLayer = opts.borderLayer or opts.layer or "BORDER"
+  local fillSub = opts.fillSublevel or 0
+  local borderSub = opts.borderSublevel or 1
+  local fillPath = T.WhispersMediaPath(T.whispersMedia.roundFill)
+  local borderPath = T.WhispersMediaPath(T.whispersMedia.roundBorder)
+  local surface = {
+    corner = c,
+    fill = slice9Pieces(host, fillPath, fillLayer, fillSub, c, true, 0),
+    border = slice9Pieces(host, borderPath, borderLayer, borderSub, c, false, 0),
+    sheen = nil,
+  }
+  if opts.sheen == true and type(host.CreateTexture) == "function" then
+    local sheenPath = T.MediaPath(T.media.barFill)
+    local okS, stex = pcall(host.CreateTexture, host, nil, "ARTWORK", nil, 0)
+    if okS and type(stex) == "table" and type(sheenPath) == "string" then
+      call(stex, "SetSnapToPixelGrid", false)
+      call(stex, "SetTexelSnappingBias", 0)
+      call(stex, "SetTexture", sheenPath)
+      call(stex, "SetAlpha", T.alpha.sheen)
+      call(stex, "SetPoint", "TOPLEFT", host, "TOPLEFT", 1, -1)
+      call(stex, "SetPoint", "BOTTOMRIGHT", host, "BOTTOMRIGHT", -1, 1)
+      surface.sheen = stex
+    end
+  end
+  host._roundedSurface = surface
+  return surface
+end
+
+local function paintRoundedSurface(host, fillSpec, edgeSpec, fillAlpha, edgeAlpha)
+  local surface = type(host) == "table" and host._roundedSurface or nil
+  if type(surface) ~= "table" then
+    return false
+  end
+  if fillSpec ~= nil and type(surface.fill) == "table" then
+    local r, g, b, a = resolveSurfaceColor(fillSpec, fillAlpha)
+    for _, tex in pairs(surface.fill) do
+      call(tex, "SetVertexColor", r, g, b, a)
+    end
+    surface.fillColor = { r, g, b, a }
+  end
+  if edgeSpec ~= nil and type(surface.border) == "table" then
+    local er, eg, eb, ea = resolveSurfaceColor(edgeSpec, edgeAlpha)
+    for _, tex in pairs(surface.border) do
+      call(tex, "SetVertexColor", er, eg, eb, ea)
+    end
+    surface.borderColor = { er, eg, eb, ea }
+  end
+  return true
+end
+
+local function buildRoundedButton(parent, text, opts)
+  opts = opts or {}
+  local btn = T.NewFrame("Button", opts.name, parent)
+  if type(btn) ~= "table" then
+    return nil
+  end
+  local baseBg    = opts.bg        or "bgHeader"
+  local hoverBg   = opts.bgHover   or "cardBgHover"
+  local baseEdge  = opts.edge      or "borderSubtle"
+  local hoverEdge = opts.edgeHover or "borderFocus"
+  local baseText          = opts.textColor         or "whisperTextPrimary"
+  local hoverText         = opts.textHover         or "goldActive"
+  local disabledText      = opts.disabledTextColor or "whisperTextMuted"
+  local disabledTextAlpha = opts.disabledTextAlpha or 0.85
+  local disabledEdgeAlpha = opts.disabledEdgeAlpha or 1
+  local surface = buildRoundedSurface(btn, opts.corner or 4, { sheen = opts.sheen ~= false })
+  local fs = T.Text(btn, opts.font or "small", baseText, text or "")
+  if type(fs) == "table" then
+    sizeText(fs, opts.textSize or M.LABEL_SIZE)
+    call(fs, "SetPoint", "CENTER", btn, "CENTER", 0, 0)
+    call(fs, "SetJustifyH", "CENTER")
+    call(btn, "SetFontString", fs)
+    btn._label = fs
+  end
+  call(btn, "SetText", text or "")
+  local state = { hovered = false, pressed = false, disabled = false }
+  local function paint(bgTok, edgeTok, textTok, alphaScale, textAlphaOverride, edgeAlphaOverride)
+    local k = alphaScale or 1
+    local _, _, _, ba = T.R(bgTok)
+    local _, _, _, ea = T.R(edgeTok)
+    paintRoundedSurface(btn, bgTok, edgeTok, ba * k, edgeAlphaOverride or (ea * k))
+    if type(fs) == "table" then
+      local tr, tg, tb, ta = T.R(textTok)
+      call(fs, "SetTextColor", tr, tg, tb, textAlphaOverride or (ta * k))
+    end
+    if type(surface) == "table" and type(surface.sheen) == "table" then
+      call(surface.sheen, "SetAlpha", T.alpha.sheen * k)
+    end
+  end
+  local function repaint()
+    if state.disabled then
+      paint(baseBg, baseEdge, disabledText, T.alpha.disabled, disabledTextAlpha, disabledEdgeAlpha)
+    elseif state.pressed then
+      paint(baseBg, hoverEdge, hoverText)
+    elseif state.hovered then
+      paint(hoverBg, hoverEdge, hoverText)
+    else
+      paint(baseBg, baseEdge, baseText)
+    end
+  end
+  if type(opts.onClick) == "function" then
+    call(btn, "SetScript", "OnClick", opts.onClick)
+  end
+  call(btn, "SetScript", "OnEnter", function(self)
+    state.hovered = true
+    repaint()
+    if type(opts.onEnter) == "function" then opts.onEnter(self) end
+  end)
+  call(btn, "SetScript", "OnLeave", function(self)
+    state.hovered = false
+    state.pressed = false
+    repaint()
+    if type(opts.onLeave) == "function" then opts.onLeave(self) end
+  end)
+  call(btn, "SetScript", "OnMouseDown", function()
+    state.pressed = true
+    repaint()
+  end)
+  call(btn, "SetScript", "OnMouseUp", function()
+    state.pressed = false
+    repaint()
+  end)
+  call(btn, "SetScript", "OnHide", function()
+    state.pressed = false
+    state.hovered = false
+    repaint()
+  end)
+  call(btn, "SetScript", "OnDisable", function()
+    state.disabled = true
+    repaint()
+  end)
+  call(btn, "SetScript", "OnEnable", function()
+    state.disabled = false
+    repaint()
+  end)
+  repaint()
+  return btn
+end
+
 local function paintHeaderButton(btn)
   if type(btn) ~= "table" or type(btn._faces) ~= "table" then
     return
@@ -2516,21 +2743,35 @@ local function paintHeaderButton(btn)
   if type(face) ~= "table" then
     return
   end
-  local br, bg, bb = T.R(face.bg or "panel")
-  call(btn, "SetBackdropColor", br, bg, bb, face.bgAlpha or 0)
-  local er, eg, eb = T.R(face.edge or "panel")
-  call(btn, "SetBackdropBorderColor", er, eg, eb, face.edgeAlpha or 0)
+  if type(btn._roundedSurface) == "table" then
+    paintRoundedSurface(btn, face.bg or "panel", face.edge or "panel",
+      face.bgAlpha or 0, face.edgeAlpha or 0)
+  else
+    local br, bg, bb = T.R(face.bg or "panel")
+    call(btn, "SetBackdropColor", br, bg, bb, face.bgAlpha or 0)
+    local er, eg, eb = T.R(face.edge or "panel")
+    call(btn, "SetBackdropBorderColor", er, eg, eb, face.edgeAlpha or 0)
+  end
   if type(btn._label) == "table" then
     local tr, tg, tb = T.R(face.label or "textSecondary")
     call(btn._label, "SetTextColor", tr, tg, tb, 1)
   end
 end
 
-local function headerButton(parent, label, width, faces, onClick, height, tip)
-  -- Transparent at rest (fill alpha 0), but the backdrop still carries its
-  -- edge file: without one SetBackdropBorderColor has nothing to paint on and
-  -- the hover border would never show in the client.
-  local btn = T.Fill(parent, "bgHeader", { kind = "Button", edge = "borderSubtle", alpha = 0 })
+local function headerButton(parent, label, width, faces, onClick, height, tip, opts)
+  opts = opts or {}
+  local btn
+  if opts.rounded == true then
+    btn = T.NewFrame("Button", nil, parent)
+    if type(btn) == "table" then
+      buildRoundedSurface(btn, opts.corner or 4, { sheen = opts.sheen == true })
+    end
+  else
+    -- Transparent at rest (fill alpha 0), but the backdrop still carries its
+    -- edge file: without one SetBackdropBorderColor has nothing to paint on and
+    -- the hover border would never show in the client.
+    btn = T.Fill(parent, "bgHeader", { kind = "Button", edge = "borderSubtle", alpha = 0 })
+  end
   if type(btn) ~= "table" then
     return nil
   end
@@ -2663,37 +2904,6 @@ local function utilityIconButton(parent, mediaName, hitSize, glyphSize, onClick,
   return btn
 end
 
--- Place subtle chamfered rivet studs at the four corners of a frame.
-local function buildCornerRivets(host, size, offset)
-  if type(host) ~= "table" or type(host.CreateTexture) ~= "function" then
-    return nil
-  end
-  local path = T.WhispersMediaPath(T.whispersMedia.rivet)
-  if type(path) ~= "string" then
-    return nil
-  end
-  local r, g, b = T.R("borderFrame")
-  local off = offset or 2
-  local defs = {
-    { "TOPLEFT", off, -off },
-    { "TOPRIGHT", -off, -off },
-    { "BOTTOMLEFT", off, off },
-    { "BOTTOMRIGHT", -off, off },
-  }
-  local out = {}
-  for _, d in ipairs(defs) do
-    local ok, tex = pcall(host.CreateTexture, host, nil, "OVERLAY", nil, 3)
-    if ok and type(tex) == "table" then
-      call(tex, "SetTexture", path)
-      call(tex, "SetSize", size, size)
-      call(tex, "SetPoint", d[1], host, d[1], d[2], d[3])
-      call(tex, "SetVertexColor", r, g, b, 0.85)
-      out[#out + 1] = tex
-    end
-  end
-  return out
-end
-
 -- Helper to paint a framed 1-letter initial fallback when no class icon exists.
 local function setAvatarDisplay(box, iconTex, initialFs, classTag, displayName, isThread)
   if type(box) ~= "table" then
@@ -2731,10 +2941,10 @@ local BUTTON_FACES = {
     rest = GHOST_REST,
     hover = { bg = "dangerMuted", bgAlpha = 0.14, edge = "dangerMuted", edgeAlpha = 0.65, label = "whisperTextPrimary" },
   },
-  -- Single framed dark X close button in the top-right bar.
+  -- Single framed crimson/gold X close button matching MightiePack Home.
   close = {
-    rest = { bg = "bgHeader", bgAlpha = 1, edge = "borderSubtle", edgeAlpha = 1, label = "whisperTextPrimary" },
-    hover = { bg = "dangerMuted", bgAlpha = 0.22, edge = "dangerMuted", edgeAlpha = 0.85, label = "whisperTextPrimary" },
+    rest = { bg = "crimsonBg", bgAlpha = 1, edge = "borderFrame", edgeAlpha = 1, label = "hearthCream" },
+    hover = { bg = "crimsonBgHover", bgAlpha = 1, edge = "borderFocus", edgeAlpha = 1, label = "hearthCream" },
   },
   -- Send icon face (unused for boxed text, kept on BUTTON_FACES for contrast specs).
   send = {
@@ -4110,30 +4320,51 @@ local function focusRosterSidebar()
   end
 end
 
+local function buildChromeOverlay(f)
+  local overlay = T.NewFrame("Frame", nil, f)
+  if type(overlay) ~= "table" then
+    return nil
+  end
+  call(overlay, "SetAllPoints", f)
+  call(overlay, "EnableMouse", false)
+  local okLvl, baseLvl = call(f, "GetFrameLevel")
+  local topLvl = (okLvl and type(baseLvl) == "number") and baseLvl or 10
+  call(overlay, "SetFrameLevel", topLvl + 20)
+  local edgePath = T.WhispersMediaPath(T.whispersMedia.frameEdge)
+  local pieces = slice9Pieces(overlay, edgePath, "OVERLAY", 1, 12, false, 0)
+  if type(pieces) == "table" then
+    local er, eg, eb, ea = T.R("borderFrame")
+    for _, tex in pairs(pieces) do
+      call(tex, "SetVertexColor", er, eg, eb, ea)
+    end
+  end
+  overlay.edge = pieces
+  if type(T.FiligreeCorners) == "function" then
+    W.lodgeCorners = T.FiligreeCorners(overlay, "borderFrame", 18)
+  end
+  W.chromeOverlay = overlay
+  return overlay
+end
+
 local function buildTitlePill(f)
   local okLvl, baseLvl = call(f, "GetFrameLevel")
   local topLvl = (okLvl and type(baseLvl) == "number") and baseLvl or 10
-  local pill = T.Fill(f, "bgHeader", { kind = "Frame", edge = "borderFrame" })
+  local pill = T.NewFrame("Frame", nil, f)
   if type(pill) ~= "table" then
     return nil
   end
   call(pill, "SetSize", M.TITLE_PILL_WIDTH, M.TITLE_PILL_HEIGHT)
   call(pill, "SetPoint", "CENTER", f, "TOP", 0, 2)
   call(pill, "SetFrameLevel", topLvl + 24)
-  local rivetPath = T.WhispersMediaPath(T.whispersMedia.rivet)
-  if type(rivetPath) == "string" and type(pill.CreateTexture) == "function" then
-    local rr, rg, rb = T.R("borderFrame")
-    for _, side in ipairs({ { "LEFT", 6 }, { "RIGHT", -6 } }) do
-      local okR, rtex = pcall(pill.CreateTexture, pill, nil, "OVERLAY", nil, 2)
-      if okR and type(rtex) == "table" then
-        call(rtex, "SetTexture", rivetPath)
-        call(rtex, "SetSize", M.PILL_RIVET_SIZE, M.PILL_RIVET_SIZE)
-        call(rtex, "SetPoint", side[1], pill, side[1], side[2], 0)
-        call(rtex, "SetVertexColor", rr, rg, rb, 0.9)
-      end
+  if type(pill.CreateTexture) == "function" and type(T.MediaPath) == "function" then
+    local okBg, pbg = pcall(pill.CreateTexture, pill, nil, "ARTWORK")
+    if okBg and type(pbg) == "table" then
+      call(pbg, "SetAllPoints", pill)
+      call(pbg, "SetTexture", T.MediaPath(T.media.plaqueBg))
+      pill.bg = pbg
     end
   end
-  local pfs = T.Text(pill, "heading", "goldEyebrow", "Whispers")
+  local pfs = T.Text(pill, "heading", "hearthCream", "Whispers")
   if type(pfs) == "table" then
     sizeText(pfs, 14)
     if type(T.HeadingFont) == "function" then
@@ -4219,12 +4450,19 @@ local function buildTopBar(f)
     end
   end
 
-  -- Right utility cluster (12px inset, 8px gap): Settings gear + SINGLE framed X close button.
+  -- Right utility cluster (12px inset, 8px gap): Settings gear + SINGLE framed crimson/gold X close button.
+  local okLvl, baseLvl = call(f, "GetFrameLevel")
+  local topLvl = (okLvl and type(baseLvl) == "number") and baseLvl or 10
   W.closeBtn = headerButton(header, M.GLYPH_CLOSE, M.BUTTON_CLOSE_WIDTH, BUTTON_FACES.close,
     function() Win.Hide() end, M.BUTTON_CLOSE_WIDTH,
-    { title = "Close", body = "Close the Whispers window. /mpw opens it again." })
+    { title = "Close", body = "Close the Whispers window. /mpw opens it again." },
+    { rounded = true, corner = 4, sheen = true })
   if type(W.closeBtn) == "table" then
     call(W.closeBtn, "SetPoint", "RIGHT", header, "RIGHT", -M.HEADER_PAD_X, 0)
+    call(W.closeBtn, "SetFrameLevel", topLvl + 22)
+    if type(W.closeBtn._label) == "table" and type(T.TextShadow) == "function" then
+      T.TextShadow(W.closeBtn._label, true)
+    end
   end
   W.settingsBtn = utilityIconButton(header, T.whispersMedia.gear,
     M.UTIL_BTN_SIZE, M.UTIL_ICON_SIZE, openWhispersSettings,
@@ -4315,16 +4553,21 @@ local function buildContactHeader(f)
     call(W.headerTyping, "Hide")
   end
 
-  -- Right block: compact dark Invite button matching MightiePack Home's Refresh button,
+  -- Right block: compact dark rounded Invite button matching MightiePack Home's Refresh button,
   -- plus friend note (hidden when empty) 12px to its left.
-  W.inviteBtn = T.Button(ch, "Invite", {
+  W.inviteBtn = buildRoundedButton(ch, "Invite", {
     font = "small",
+    corner = 4,
+    sheen = true,
     bg = "bgHeader",
     bgHover = "cardBgHover",
     edge = "borderSubtle",
     edgeHover = "borderFocus",
     textColor = "whisperTextPrimary",
     textHover = "goldActive",
+    disabledTextColor = "whisperTextMuted",
+    disabledTextAlpha = 0.85,
+    disabledEdgeAlpha = 1,
     onClick = function()
       local key = Win.ActiveKey()
       if key ~= nil and type(W.Actions) == "table" and type(W.Actions.SelectGame) == "function" then
@@ -4383,8 +4626,9 @@ local function buildSidebar(f)
     end
   end
   for index, tab in ipairs(M.TAB_ORDER) do
-    local btn = T.Fill(W.tabBar, "bgHeader", { kind = "Button", edge = "borderSubtle" })
+    local btn = T.NewFrame("Button", nil, W.tabBar)
     if type(btn) == "table" then
+      buildRoundedSurface(btn, 4, { sheen = true })
       local tabLabel = T.Text(btn, "small", "whisperTextSecondary", M.TAB_LABELS[tab])
       if type(tabLabel) == "table" then
         sizeText(tabLabel, M.TAB_LABEL_SIZE)
@@ -4402,29 +4646,26 @@ local function buildSidebar(f)
         call(pill, "SetWordWrap", false)
         call(pill, "Hide")
       end
-      local underline = nil
-      if type(btn.CreateTexture) == "function" then
-        local okU, under = pcall(btn.CreateTexture, btn, nil, "OVERLAY")
-        if okU and type(under) == "table" then
-          call(under, "SetHeight", M.TAB_UNDERLINE)
-          call(under, "SetPoint", "BOTTOMLEFT", btn, "BOTTOMLEFT", 0, 0)
-          call(under, "SetPoint", "BOTTOMRIGHT", btn, "BOTTOMRIGHT", 0, 0)
-          local ur, ug, ub = T.R("goldActive")
-          call(under, "SetColorTexture", ur, ug, ub, 1)
-          call(under, "Hide")
-          underline = under
-        end
-      end
-      W.tabs[tab] = { button = btn, label = tabLabel, pill = pill, underline = underline, index = index }
+      W.tabs[tab] = { button = btn, label = tabLabel, pill = pill, underline = nil, index = index, hover = false }
       call(btn, "SetScript", "OnClick", function() Win.SelectTab(tab) end)
+      call(btn, "SetScript", "OnEnter", function()
+        W.tabs[tab].hover = true
+        Win.PaintTabs()
+      end)
+      call(btn, "SetScript", "OnLeave", function()
+        W.tabs[tab].hover = false
+        Win.PaintTabs()
+      end)
     end
   end
 
   -- Clean Search Bar (28px, 12px h-margin, 8px v-margin): magnifying glass left,
   -- optional clear x right only when text is entered. No duplicate New Whisper icon!
-  local searchBg = T.Panel(contacts, { bg = "bgInput", edge = "borderSubtle" })
+  local searchBg = T.NewFrame("Frame", nil, contacts)
   W.searchBg = searchBg
   if type(searchBg) == "table" then
+    buildRoundedSurface(searchBg, 4)
+    paintRoundedSurface(searchBg, "bgInput", "borderSubtle")
     local searchPath = T.WhispersMediaPath(T.whispersMedia.search)
     if type(searchPath) == "string" and type(searchBg.CreateTexture) == "function" then
       local okS, stex = pcall(searchBg.CreateTexture, searchBg, nil, "ARTWORK")
@@ -4486,15 +4727,13 @@ local function buildSidebar(f)
     call(search, "SetScript", "OnEditFocusGained", function()
       consumeEditKeyboard(search)
       if type(searchBg) == "table" then
-        local er, eg, eb = T.R("borderFocus")
-        call(searchBg, "SetBackdropBorderColor", er, eg, eb, 1)
+        paintRoundedSurface(searchBg, nil, "borderFocus")
       end
     end)
     call(search, "SetScript", "OnEditFocusLost", function()
       consumeEditKeyboard(search)
       if type(searchBg) == "table" then
-        local er, eg, eb = T.R("borderSubtle")
-        call(searchBg, "SetBackdropBorderColor", er, eg, eb, 1)
+        paintRoundedSurface(searchBg, nil, "borderSubtle")
       end
     end)
     call(search, "SetScript", "OnTextChanged", function(self)
@@ -4512,8 +4751,10 @@ local function buildSidebar(f)
   W.searchPencilGlyph = nil
 
   -- Channels tab picker button (below search bar, shown ONLY on Channels tab).
-  local channelPick = T.Button(contacts, M.GLYPH_CHANNELS_PICK, {
+  local channelPick = buildRoundedButton(contacts, M.GLYPH_CHANNELS_PICK, {
     font = "small",
+    corner = 4,
+    sheen = true,
     bg = "bgHeader",
     bgHover = "cardBgHover",
     edge = "borderSubtle",
@@ -4588,9 +4829,11 @@ local function buildComposer(f)
     call(footerRule, "SetPoint", "TOPLEFT", footer, "TOPLEFT", 0, 0)
     call(footerRule, "SetPoint", "TOPRIGHT", footer, "TOPRIGHT", 0, 0)
   end
-  local composerBg = T.Panel(footer, { bg = "bgInput", edge = "borderSubtle" })
+  local composerBg = T.NewFrame("Frame", nil, footer)
   W.composerBg = composerBg
   if type(composerBg) == "table" then
+    buildRoundedSurface(composerBg, 4)
+    paintRoundedSurface(composerBg, "bgInput", "borderSubtle")
     W.composerPlaceholder = T.Text(composerBg, "small", "whisperTextSecondary", Win.COMPOSER_PLACEHOLDER)
     if type(W.composerPlaceholder) == "table" then
       sizeText(W.composerPlaceholder, M.LABEL_SIZE)
@@ -4617,16 +4860,14 @@ local function buildComposer(f)
     call(composer, "SetScript", "OnEditFocusGained", function()
       consumeEditKeyboard(composer)
       if type(composerBg) == "table" then
-        local er, eg, eb = T.R("borderFocus")
-        call(composerBg, "SetBackdropBorderColor", er, eg, eb, 1)
+        paintRoundedSurface(composerBg, nil, "borderFocus")
       end
     end)
     call(composer, "SetScript", "OnEditFocusLost", function()
       consumeEditKeyboard(composer)
       commCall("StopTyping", W.rt)
       if type(composerBg) == "table" then
-        local er, eg, eb = T.R("borderSubtle")
-        call(composerBg, "SetBackdropBorderColor", er, eg, eb, 1)
+        paintRoundedSurface(composerBg, nil, "borderSubtle")
       end
     end)
   end
@@ -4722,13 +4963,14 @@ local function ensureFrame()
     return W.frame
   end
   local parent = rawget(_G, "UIParent")
-  -- Standalone frame: bgCanvas fill (alpha 0.96) + 1px borderFrame (#8C6D3F) outer stroke.
-  local f = T.Fill(parent, "bgCanvas", { name = "MightiePackWhispers", kind = "Frame", edge = "borderFrame" })
+  -- Standalone frame: opaque bgCanvas fill (alpha 0.99). Outer burnished-gold
+  -- frame border renders on W.chromeOverlay above all child regions.
+  local f = T.Fill(parent, "bgCanvas", { name = "MightiePackWhispers", kind = "Frame" })
   if type(f) ~= "table" then
     return nil
   end
   W.frame = f
-  W.cornerRivets = buildCornerRivets(f, M.RIVET_SIZE, 2)
+  W.cornerRivets = nil
 
   local state = activeState() or {}
   local defaults = (type(W.CHARACTER_DEFAULTS) == "table" and W.CHARACTER_DEFAULTS.window) or {}
@@ -4775,8 +5017,9 @@ local function ensureFrame()
   call(f, "EnableKeyboard", true)
   setPropagate(f, true)
 
-  -- Top window chrome (36px), overlapping title pill, and right-pane contact header (56px).
+  -- Top window chrome (36px), outer gold chrome overlay, Home-matched plaque, and contact header (56px).
   buildTopBar(f)
+  buildChromeOverlay(f)
   buildTitlePill(f)
   buildContactHeader(f)
 
@@ -4812,8 +5055,8 @@ local function ensureFrame()
     end
   end
 
-  -- Right pane message thread viewport (bgCanvas).
-  W.transcriptPane = T.Fill(f, "bgCanvas", { kind = "Frame", alpha = 0 })
+  -- Right pane message thread viewport (opaque bgCanvas so world frames never bleed through).
+  W.transcriptPane = T.Fill(f, "bgCanvas", { kind = "Frame" })
   local transcriptList = T.ScrollList(W.transcriptPane, { step = M.TRANSCRIPT_SCROLL_STEP })
   W.transcriptList = transcriptList
   W.transcriptRows = {}
@@ -4879,9 +5122,11 @@ local function ensureFrame()
   end
 
   -- New-whisper target entry (revealed by top-left New Whisper compose icon).
-  local targetBg = T.Panel(f, { bg = "bgInput", edge = "borderFocus" })
+  local targetBg = T.NewFrame("Frame", nil, f)
   W.newTargetBg = targetBg
   if type(targetBg) == "table" then
+    buildRoundedSurface(targetBg, 4)
+    paintRoundedSurface(targetBg, "bgInput", "borderFocus")
     W.newTargetHint = T.Text(targetBg, "small", "whisperTextSecondary", "Name or BattleTag")
     if type(W.newTargetHint) == "table" then
       sizeText(W.newTargetHint, M.LABEL_SIZE)
@@ -5191,8 +5436,11 @@ function Win.Relayout()
   local transcriptList = W.transcriptList
   if type(transcriptList) == "table" and type(transcriptList.frame) == "table" then
     call(transcriptList.frame, "ClearAllPoints")
-    call(transcriptList.frame, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, 0)
-    call(transcriptList.frame, "SetSize", layout.columnWidth, layout.threadHeight)
+    call(transcriptList.frame, "SetPoint", "TOPLEFT", pane, "TOPLEFT", 0, -M.TRANSCRIPT_TOP_CLIP)
+    call(transcriptList.frame, "SetPoint", "TOPRIGHT", pane, "TOPRIGHT", 0, -M.TRANSCRIPT_TOP_CLIP)
+    call(transcriptList.frame, "SetPoint", "BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
+    call(transcriptList.frame, "SetPoint", "BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 0)
+    call(transcriptList.frame, "SetSize", layout.columnWidth, math.max(1, layout.threadHeight - M.TRANSCRIPT_TOP_CLIP))
   end
   if type(W.emptyHost) == "table" then
     call(W.emptyHost, "ClearAllPoints")
@@ -5407,6 +5655,12 @@ local function stringWidthOf(fs, fallbackText)
   if type(fs) ~= "table" then
     return 0
   end
+  if type(fs.GetUnboundedStringWidth) == "function" then
+    local okU, uwidth = call(fs, "GetUnboundedStringWidth")
+    if okU and type(uwidth) == "number" and uwidth >= 0 then
+      return uwidth
+    end
+  end
   local ok, width = call(fs, "GetStringWidth")
   if ok and type(width) == "number" then
     return width
@@ -5474,13 +5728,15 @@ local function buildTranscriptRow(parent)
     call(avatarBox, "Hide")
   end
 
-  -- Native WoW BackdropTemplate message bubble: neutral bgBubbleIn + borderSubtle
-  -- for all incoming senders; deepened whisperRose bgBubbleOut + borderBubbleOut
-  -- for outgoing ("You") bubbles. No class-tinted bubble fills.
-  local bubble = T.Fill(row, "bgBubbleIn", { kind = "Frame", edge = "borderSubtle" })
+  -- Rounded 9-slice message bubble (6px corner radius, crisp 1px stroke):
+  -- neutral bgBubbleIn + borderSubtle for all incoming senders; rich whisperRose
+  -- bgBubbleOut + borderBubbleOut for outgoing ("You") bubbles.
+  local bubble = T.NewFrame("Frame", nil, row)
   row._bubble = bubble
   row._bubblePlate = nil
   if type(bubble) == "table" then
+    buildRoundedSurface(bubble, M.BUBBLE_CORNER, { layer = "ARTWORK", fillSublevel = 0, borderSublevel = 1 })
+    paintRoundedSurface(bubble, "bgBubbleIn", "borderSubtle")
     call(bubble, "EnableMouse", true)
     call(bubble, "SetScript", "OnMouseDown", function(_, button)
       if button == "RightButton" then
@@ -5640,6 +5896,11 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     end
     text = W.Mention.HighlightText(text, W.rt.localPlayerName, byte(ar) .. byte(ag) .. byte(ab), W.rt.localPlayerFullName)
   end
+  -- Render-time-only |T...|t substitution for {rt1}..{rt8} and whole-token
+  -- atlas emoticons/shortcodes (never mutates stored history or hyperlinks).
+  if Emoji ~= nil and type(Emoji.RenderText) == "function" then
+    text = Emoji.RenderText(text, M.EMOJI_INLINE_SIZE)
+  end
   local bubbleHeight = 0
   if type(bubble) == "table" and type(textFs) == "table" then
     local side = outgoing and "out" or "in"
@@ -5650,21 +5911,15 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
       if failed then
         local _, _, _, washA = T.R("bubbleWashFailed")
         local r, g, b = T.Wash(outgoing and "bgBubbleOut" or "bgBubbleIn", "dangerMuted", washA)
-        call(bubble, "SetBackdropColor", r, g, b, 1)
-        local er, eg, eb, ea = T.R("dangerEdge")
-        call(bubble, "SetBackdropBorderColor", er, eg, eb, ea)
+        paintRoundedSurface(bubble, { r, g, b, 1 }, "dangerEdge")
       elseif outgoing then
-        local r, g, b, a = T.R("bgBubbleOut")
-        call(bubble, "SetBackdropColor", r, g, b, a)
-        local er, eg, eb, ea = T.R("borderBubbleOut")
-        call(bubble, "SetBackdropBorderColor", er, eg, eb, ea)
+        paintRoundedSurface(bubble, "bgBubbleOut", "borderBubbleOut")
       else
-        local r, g, b, a = T.R("bgBubbleIn")
-        call(bubble, "SetBackdropColor", r, g, b, a)
-        local er, eg, eb, ea = T.R("borderSubtle")
-        call(bubble, "SetBackdropBorderColor", er, eg, eb, ea)
+        paintRoundedSurface(bubble, "bgBubbleIn", "borderSubtle")
       end
     end
+    call(textFs, "SetJustifyH", "LEFT")
+    call(textFs, "SetJustifyV", "TOP")
     call(textFs, "SetWidth", 0)
     call(textFs, "SetWordWrap", false)
     setText(textFs, text)
@@ -5911,12 +6166,14 @@ function Win.PaintTranscript()
   end
 
   -- Item 1: the content is top pad + rows + the same pad at the foot, so the
-  -- scroll range and the bottom pin both honour the trailing air.
+  -- scroll range and the bottom pin both honour the trailing air inside the
+  -- clipped scroll viewport (which sits TRANSCRIPT_TOP_CLIP below contactHeaderRule).
+  local scrollViewHeight = math.max(1, viewHeight - M.TRANSCRIPT_TOP_CLIP)
   local contentHeight = math.max(1, y + M.TRANSCRIPT_PAD)
   if type(list.SetContent) == "function" then
     call(list, "SetContent", columnWidth, contentHeight)
   end
-  local range = math.max(0, contentHeight - viewHeight)
+  local range = math.max(0, contentHeight - scrollViewHeight)
   if type(list.SetRange) == "function" then
     call(list, "SetRange", range)
   end
@@ -6059,12 +6316,16 @@ function Win.PaintTabs()
   for tab, entry in pairs(W.tabs) do
     if type(entry) == "table" and type(entry.button) == "table" then
       local isActive = tab == active
-      local br, bg, bb, ba = T.R("bgHeader")
-      call(entry.button, "SetBackdropColor", br, bg, bb, ba)
-      local er, eg, eb, ea = T.R(isActive and "borderFocus" or "borderSubtle")
-      call(entry.button, "SetBackdropBorderColor", er, eg, eb, ea)
+      local isHover = entry.hover == true
+      local bgTok = isActive and "tabActiveFill" or "bgHeader"
+      local edgeTok = isActive and "borderFocus" or (isHover and "borderFrame" or "borderSubtle")
+      paintRoundedSurface(entry.button, bgTok, edgeTok)
+      local surface = entry.button._roundedSurface
+      if type(surface) == "table" and type(surface.sheen) == "table" then
+        call(surface.sheen, "SetAlpha", isActive and T.alpha.sheen or (T.alpha.sheen * 0.5))
+      end
       if type(entry.label) == "table" then
-        local r, g, b = T.R(isActive and "whisperTextPrimary" or "whisperTextSecondary")
+        local r, g, b = T.R((isActive or isHover) and "whisperTextPrimary" or "whisperTextSecondary")
         call(entry.label, "SetTextColor", r, g, b, 1)
       end
       local unread = Win.TabUnread(tab)
@@ -6078,9 +6339,7 @@ function Win.PaintTabs()
         end
       end
       if entry.underline ~= nil then
-        local ur, ug, ub = T.R("goldActive")
-        call(entry.underline, "SetColorTexture", ur, ug, ub, 1)
-        call(entry.underline, isActive and "Show" or "Hide")
+        call(entry.underline, "Hide")
       end
     end
   end
@@ -7665,6 +7924,18 @@ local function layerEmojiPalette(palette, parent)
   call(palette, "SetFrameLevel", base + 10)
 end
 
+local function anchorEmojiPalette(palette)
+  if type(palette) ~= "table" then
+    return
+  end
+  call(palette, "ClearAllPoints")
+  if type(W.emojiBtn) == "table" then
+    call(palette, "SetPoint", "BOTTOMRIGHT", W.emojiBtn, "TOPRIGHT", 0, M.EMOJI_POPOVER_GAP)
+  elseif type(W.composerFooter) == "table" then
+    call(palette, "SetPoint", "BOTTOMRIGHT", W.composerFooter, "TOPRIGHT", -M.COMPOSER_PAD_X, M.EMOJI_POPOVER_GAP)
+  end
+end
+
 local function ensureEmojiPalette()
   if type(W.emojiPalette) == "table" then
     return W.emojiPalette
@@ -7676,41 +7947,82 @@ local function ensureEmojiPalette()
   local cols = Emoji.COLUMNS or 8
   local rows = math.ceil(#Emoji.LIST / cols)
   local width = cols * M.EMOJI_CELL + M.EMOJI_PAD * 2
-  local height = M.EMOJI_HEADER_HEIGHT + rows * M.EMOJI_CELL + M.EMOJI_PAD
-  local palette = T.Panel(footer, { bg = "panelDeep", edge = "cardLine" })
+  local height = M.EMOJI_HEADER_HEIGHT + rows * M.EMOJI_CELL + M.EMOJI_PAD * 2
+  local palette = T.NewFrame("Frame", nil, footer)
   if type(palette) ~= "table" then
     return nil
   end
+  call(palette, "SetBackdrop", nil)
+  buildRoundedSurface(palette, M.EMOJI_POPOVER_CORNER)
+  paintRoundedSurface(palette, "bgToast", "borderFrame")
   W.emojiPalette = palette
   call(palette, "SetSize", width, height)
-  call(palette, "SetPoint", "BOTTOMLEFT", footer, "BOTTOMLEFT", M.COMPOSER_PAD_X, 8)
+  call(palette, "SetClampedToScreen", true)
+  anchorEmojiPalette(palette)
   -- Same strata as the catcher, one level above it (see
   -- layerEmojiPalette) — set before the cells so they are born above it.
   layerEmojiPalette(palette, footer)
-  -- M-07 (Dec 29 2026): the palette carries NO EnableKeyboard — a
-  -- keyboard-enabled frame captures the keyboard, so typing while the palette
-  -- was open swallowed movement keys (W/A/S/D, arrows). ESC is handled by the
-  -- WINDOW frame (onKeyDown closes the palette first and consumes the press),
-  -- and the outside-click catcher closes the palette on any other click.
-  local header = T.Text(palette, "small", "textMeta", "Emoji")
+  -- M-07 (Dec 29 2026): the palette carries NO EnableKeyboard — ESC is handled
+  -- by the WINDOW frame's OnKeyDown, and outside clicks hit the catcher.
+  local header = T.Text(palette, "heading", "goldActive", "Emoji")
   if type(header) == "table" then
-    sizeText(header, M.LABEL_SIZE)
+    sizeText(header, 13)
+    if type(T.HeadingFont) == "function" then
+      T.HeadingFont(header)
+    end
+    if type(T.TextShadow) == "function" then
+      T.TextShadow(header, true)
+    end
     call(header, "SetPoint", "TOPLEFT", palette, "TOPLEFT", M.EMOJI_PAD, -M.EMOJI_PAD)
     call(header, "SetJustifyH", "LEFT")
   end
+  local hoverPath = T.WhispersMediaPath(T.whispersMedia.roundFill)
+  local hr, hg, hb = T.R("cardBgHover")
   for index, entry in ipairs(Emoji.LIST) do
     local col = (index - 1) % cols
     local row = math.floor((index - 1) / cols)
-    local cell = T.Fill(palette, "windowBg", { kind = "Button", alpha = 0 })
+    local cell = T.NewFrame("Button", nil, palette)
     if type(cell) == "table" then
       call(cell, "SetSize", M.EMOJI_CELL, M.EMOJI_CELL)
       call(cell, "SetPoint", "TOPLEFT", palette, "TOPLEFT",
         M.EMOJI_PAD + col * M.EMOJI_CELL, -(M.EMOJI_PAD + M.EMOJI_HEADER_HEIGHT + row * M.EMOJI_CELL))
-      local glyph = T.Text(cell, "small", "textPrimary", entry.text)
-      if type(glyph) == "table" then
-        sizeText(glyph, M.EMOJI_GLYPH_SIZE)
-        call(glyph, "SetPoint", "CENTER", cell, "CENTER", 0, 0)
-        call(glyph, "SetJustifyH", "CENTER")
+      -- Subtle rounded hover highlight behind the icon/emoticon.
+      local hoverTex = nil
+      if type(hoverPath) == "string" and type(cell.CreateTexture) == "function" then
+        local okH, htex = pcall(cell.CreateTexture, cell, nil, "BACKGROUND", nil, 0)
+        if okH and type(htex) == "table" then
+          call(htex, "SetTexture", hoverPath)
+          call(htex, "SetPoint", "TOPLEFT", cell, "TOPLEFT", 1, -1)
+          call(htex, "SetPoint", "BOTTOMRIGHT", cell, "BOTTOMRIGHT", -1, 1)
+          call(htex, "SetVertexColor", hr, hg, hb, 0.95)
+          call(htex, "Hide")
+          hoverTex = htex
+        end
+      end
+      cell._hoverTex = hoverTex
+      cell._entry = entry
+      -- Rows 1-3: graphical textures (raid icons or atlas sprite); Row 4: pure ASCII text.
+      if (entry.kind == "raid" or entry.kind == "atlas") and type(Emoji.TexSpec) == "function" then
+        local texPath, u1, u2, v1, v2 = Emoji.TexSpec(entry)
+        if type(texPath) == "string" and type(cell.CreateTexture) == "function" then
+          local okI, itex = pcall(cell.CreateTexture, cell, nil, "ARTWORK", nil, 1)
+          if okI and type(itex) == "table" then
+            call(itex, "SetTexture", texPath)
+            call(itex, "SetTexCoord", u1, u2, v1, v2)
+            call(itex, "SetSize", M.EMOJI_GLYPH_SIZE, M.EMOJI_GLYPH_SIZE)
+            call(itex, "SetPoint", "CENTER", cell, "CENTER", 0, 0)
+            cell._iconTex = itex
+          end
+        end
+      else
+        local glyph = T.Text(cell, "small", "whisperTextPrimary", entry.text)
+        if type(glyph) == "table" then
+          sizeText(glyph, M.EMOJI_ASCII_SIZE)
+          call(glyph, "SetPoint", "CENTER", cell, "CENTER", 0, 0)
+          call(glyph, "SetJustifyH", "CENTER")
+          call(glyph, "SetWordWrap", false)
+          cell._glyphText = glyph
+        end
       end
       local emojiText = entry.text
       local emojiEntry = entry
@@ -7722,13 +8034,24 @@ local function ensureEmojiPalette()
         end
       end)
       call(cell, "SetScript", "OnEnter", function(self)
+        if type(hoverTex) == "table" then
+          call(hoverTex, "Show")
+        end
         if type(T.Tooltip) == "function" and type(entry.label) == "string" then
-          T.Tooltip(self, entry.label, "")
+          T.Tooltip(self, entry.label, entry.text)
         end
       end)
       call(cell, "SetScript", "OnLeave", function()
+        if type(hoverTex) == "table" then
+          call(hoverTex, "Hide")
+        end
         if type(T.HideTooltip) == "function" then
           T.HideTooltip()
+        end
+      end)
+      call(cell, "SetScript", "OnHide", function()
+        if type(hoverTex) == "table" then
+          call(hoverTex, "Hide")
         end
       end)
     end
@@ -7783,6 +8106,7 @@ function Win.ToggleEmojiPalette()
     end
     call(W.emojiCatcher, "Show")
   end
+  anchorEmojiPalette(palette)
   call(palette, "Show")
   W._emojiOpen = true
   return true
@@ -8263,12 +8587,12 @@ local function ensureToast()
   if type(parent) ~= "table" then
     return nil
   end
-  local toast = T.Fill(parent, "bgToast", {
-    name = "MightiePackWhispersToast", kind = "Button", edge = "borderFrame",
-  })
+  local toast = T.NewFrame("Button", "MightiePackWhispersToast", parent)
   if type(toast) ~= "table" then
     return nil
   end
+  buildRoundedSurface(toast, 4)
+  paintRoundedSurface(toast, "bgToast", "borderFrame")
   W.toast = toast
   local pad = M.TOAST_PAD
   local textWidth = M.TOAST_WIDTH - pad * 2
@@ -8282,13 +8606,11 @@ local function ensureToast()
   call(toast, "SetScript", "OnEnter", function(self)
     W._toastHovered = true
     call(self, "SetAlpha", 1)
-    local er, eg, eb = T.R("borderFocus")
-    call(self, "SetBackdropBorderColor", er, eg, eb, 1)
+    paintRoundedSurface(self, nil, "borderFocus")
   end)
   call(toast, "SetScript", "OnLeave", function(self)
     W._toastHovered = false
-    local er, eg, eb = T.R("borderFrame")
-    call(self, "SetBackdropBorderColor", er, eg, eb, 1)
+    paintRoundedSurface(self, nil, "borderFrame")
   end)
 
   W.toastBar = nil

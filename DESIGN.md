@@ -69,18 +69,19 @@ colors:
   ledgerRaised: "#322A1F"
   # Module accents
   whisperRose: "#D96B8A"
-  # Whispers standalone shell tokens (v3 refactor)
-  bgCanvas: "#14100EF5"
-  bgSidebar: "#191411"
-  bgHeader: "#1C1613"
-  bgBubbleIn: "#1F1916"
-  bgBubbleOut: "#2B1C22"
-  bgInput: "#110D0B"
+  # Whispers standalone shell tokens (v3 polish pass)
+  bgCanvas: "#16120FFC"
+  bgSidebar: "#1D1713FC"
+  bgHeader: "#221B16FC"
+  tabActiveFill: "#2E241A"
+  bgBubbleIn: "#28201B"
+  bgBubbleOut: "#3B242D"
+  bgInput: "#120E0C"
   bgToast: "#161210F0"
-  borderFrame: "#8C6D3F"
-  borderSubtle: "#3A2E24"
+  borderFrame: "#A8844A"
+  borderSubtle: "#4E3E30"
   borderFocus: "#C8A45D"
-  borderBubbleOut: "#6E4454"
+  borderBubbleOut: "#8C586A"
   goldActive: "#D4AF5A"
   goldEyebrow: "#A88A52"
   whisperTextPrimary: "#EDE4D5"
@@ -88,7 +89,7 @@ colors:
   whisperTextMuted: "#857868"
   statusOnline: "#4ADE80"
   statusSeen: "#6BAF7B"
-  rowSelectedGrad: "#D4AF5A38"
+  rowSelectedGrad: "#D4AF5A4D"
   orbBg: "#161210"
   goldDim: "#7A6233"
   tabUnder: "#DAB05D"
@@ -1111,20 +1112,22 @@ footer) — it is a `height` in the component table, never a spacing step.
 
 **Window geometry (Standalone Whispers v3 refactor — supersedes Layout B below).**
 
-The standalone **MightiePack Whispers** floating frame renders independently of the main MightiePack frame using dedicated espresso-charcoal, burnished-gold, and deepened `whisperRose` tokens (`bgCanvas` α `0.96`, `bgSidebar`, `bgHeader`, `bgBubbleIn`, `bgBubbleOut`, `bgInput`, `bgToast` α `0.94`, `borderFrame`, `borderSubtle`, `borderFocus`, `borderBubbleOut`, `goldActive`, `goldEyebrow`, `whisperTextPrimary`, `whisperTextSecondary`, `whisperTextMuted`, `statusOnline`, `statusSeen`, `rowSelectedGrad` α `0.22`, `orbBg`):
+The standalone **MightiePack Whispers** floating frame renders independently of the main MightiePack frame using dedicated warm espresso-charcoal, burnished-gold, and `whisperRose` tokens lifted for WoW gamma (`bgCanvas` `#16120F` α `0.99`, `bgSidebar` `#1D1713` α `0.99`, `bgHeader` `#221B16` α `0.99`, `tabActiveFill` `#2E241A`, `bgBubbleIn` `#28201B`, `bgBubbleOut` `#3B242D`, `bgInput` `#120E0C`, `bgToast` `#161210` α `0.94`, `borderFrame` `#A8844A`, `borderSubtle` `#4E3E30`, `borderFocus` `#C8A45D`, `borderBubbleOut` `#8C586A`, `goldActive` `#D4AF5A`, `goldEyebrow` `#A88A52`, `whisperTextPrimary` `#EDE4D5`, `whisperTextSecondary` `#9E9080`, `whisperTextMuted` `#857868`, `statusOnline` `#4ADE80`, `statusSeen` `#6BAF7B`, `rowSelectedGrad` α `0.30`, `orbBg` `#161210`):
 
 | Surface | Value |
 |---|---|
 | Default / minimum / max | `760 × 520` open (`220` sidebar + `1` divider + `539` column) · `539 × 520` closed; min `600 × 400` open (`379` column) · `379 × 400` closed; max `1200` wide and `85%` of `UIParent:GetHeight()` tall; `LAYOUT_VERSION = 3` |
-| Top window bar (`36px`) | `bgHeader` + `1px borderSubtle` bottom rule; left cluster (`compose`, `roster`, `trash`, divider, `<`/`>` collapse toggle with unread pill); overlapping top-center serif `Whispers` title pill (`borderFrame` + rivets); right cluster (`gear` + single framed `X` close button) |
-| Left sidebar (`220px`) | `bgSidebar` + `1px borderSubtle` right divider; `36px` top mode switcher (`Whispers` / `Groups` / `Channels`); clean `28px` search bar (`12px` h-margin / `8px` v-margin, `bgInput`, left `whisper-search.tga`, optional clear `×` only when non-empty); `52px` contact rows (`32×32` framed avatar + monogram fallback + `8px` presence dot, `3px solid goldActive` left bar + `rowSelectedGrad` wash) |
-| Contact header (`56px`) | `bgHeader` + `1px borderSubtle` bottom divider; `36×36` framed avatar, class-colored warm serif name (DK/Shaman/DH/classless fall back to `whisperTextPrimary`), `·`-separated metadata subline (`Level 60 Dwarf Paladin · Offline · Last online 57m` or `Online · <Zone>`), right-aligned friend note (hidden when empty) + compact dark `Invite` button (`bgHeader`, `borderSubtle`, hover `borderFocus`, hidden on threads/empty); no `(Uses MP)` or `(Invite)` text badges |
-| Message thread (`bgCanvas` α `0.96`) | `16px` viewport insets, `4px` intra-cluster / `16px` inter-cluster rhythm, `8px` v / `12px` h bubble padding, `72%` max width; native `BackdropTemplate` bubbles (`bgBubbleIn` + `borderSubtle` neutral for ALL incoming senders; `bgBubbleOut` + `borderBubbleOut` outgoing); class colors strictly on sender names; `24×24` framed cluster avatar on `groupStart` only (`32px` follow-up indent); outgoing read receipt right-aligned **above** the first bubble of an answered outgoing cluster (`Seen ` in `statusSeen` + `<Time> · You` in `whisperTextMuted`, omitted when unread) |
-| Composer bar (`52px`) | `bgHeader` + `1px borderSubtle` top divider; full-width `bgInput` well (`36px` tall at 1 line, grows to 3 lines, `12px` h-margins, `borderSubtle`/`borderFocus`, `Enter to send...` placeholder); inline right-aligned `18×18` icons (`whisper-link.tga`, `whisper-emoji.tga`, `goldActive` `whisper-send.tga`) |
-| Floating orb & toast | `40×40` draggable orb (`orbBg`, `whisper-orb-speech.tga`, `2px` `borderFrame` idle / `whisperRose` unread ring + unread badge, left-click toggle, shift-click mark all read, right-click quick menu); `260px` max-width toast anchored `8px` above-left (`bgToast` α `0.94`, `1px borderFrame`, hover pauses auto-dismiss fade) |
+| Outer window chrome | Opaque `bgCanvas` (`0.99` α) base + non-interactive `W.chromeOverlay` (`frameLvl + 20`) carrying 8-slice `whisper-frame-edge.tga` (`borderFrame` `#A8844A`) + `T.FiligreeCorners` (`18px`) so child regions never cover the gold frame |
+| Top window bar (`36px`) | `bgHeader` + `1px borderSubtle` bottom rule; left cluster (`compose`, `roster`, `trash`, divider, `<`/`>` collapse toggle with unread pill); overlapping top-center carved plaque (`plaque-bg.tga`, `176×28`) with `hearthCream` serif `Whispers` title; right cluster (`gear` + single framed crimson/gold `X` close button matching Home) |
+| Left sidebar (`220px`) | `bgSidebar` + `1px borderSubtle` right divider; `36px` top mode switcher (`Whispers` / `Groups` / `Channels` as `4px` rounded 9-slice pills: active `tabActiveFill` + `borderFocus`, inactive `bgHeader` + `borderSubtle`); clean `28px` rounded `4px` search bar (`12px` h-margin / `8px` v-margin, `bgInput`, left `whisper-search.tga`, optional clear `×` only when non-empty); `52px` contact rows (`32×32` framed avatar + monogram fallback + `8px` presence dot, `3px solid goldActive` left bar + `rowSelectedGrad` α `0.30` wash) |
+| Contact header (`56px`) | `bgHeader` + `1px borderSubtle` bottom divider; `36×36` framed avatar, class-colored warm serif name (DK/Shaman/DH/classless fall back to `whisperTextPrimary`), `·`-separated metadata subline (`Level 60 Dwarf Paladin · Offline · Last online 57m` or `Online · <Zone>`), right-aligned friend note (hidden when empty) + compact `4px` rounded `Invite` button (`bgHeader`, `borderSubtle`, hover `borderFocus`, hidden on threads/empty); no `(Uses MP)` or `(Invite)` text badges |
+| Message thread (`bgCanvas` α `0.99`) | `16px` viewport insets, `4px` intra-cluster / `16px` inter-cluster rhythm, `8px` v / `12px` h bubble padding, `72%` max width, `44px` min bubble width (`20px` inner + `2×12` pad); **`6px` rounded 9-slice bubbles** (`whisper-round-fill.tga` + `whisper-round-border.tga`: `bgBubbleIn` + `borderSubtle` neutral for ALL incoming senders; `bgBubbleOut` + `borderBubbleOut` outgoing); strictly left-aligned text (`GetUnboundedStringWidth` fallback to `GetStringWidth`); class colors strictly on sender names; `24×24` framed cluster avatar on `groupStart` only (`32px` follow-up indent); outgoing read receipt right-aligned **above** the first bubble of an answered outgoing cluster (`Seen ` in `statusSeen` + `<Time> · You` in `whisperTextMuted`, omitted when unread) |
+| Composer bar (`52px`) | `bgHeader` + `1px borderSubtle` top divider; full-width `4px` rounded `bgInput` well (`36px` tall at 1 line, grows to 3 lines, `12px` h-margins, `borderSubtle`/`borderFocus`, `Enter to send...` placeholder); inline right-aligned `18×18` icons (`whisper-link.tga`, `whisper-emoji.tga`, `goldActive` `whisper-send.tga`) |
+| Floating orb & toast | `40×40` draggable orb (`orbBg`, `whisper-orb-speech.tga`, `2px` `borderFrame` idle / `whisperRose` unread ring + unread badge, left-click toggle, shift-click mark all read, right-click quick menu); `260px` max-width `4px` rounded toast anchored `8px` above-left (`bgToast` α `0.94`, `borderFrame`, hover pauses auto-dismiss fade) |
 
-- **Vendored monochrome icon assets (`Modules/Whispers/Media/`):** `whisper-compose.tga`, `whisper-roster.tga`, `whisper-trash.tga`, `whisper-gear.tga`, `whisper-search.tga`, `whisper-link.tga`, `whisper-emoji.tga`, `whisper-send.tga`, `whisper-orb-speech.tga`, `whisper-rivet.tga` (registered in `T.whispersMedia`, `MightiePack.toc` `## Assets:`, and `LICENSE_WHISPERS`).
-- **Contrast note (`whisperTextMuted` below-floor delta):** On the standalone surfaces (`bgSidebar` / `bgHeader` / `bgCanvas` / `bgBubbleIn` / `bgBubbleOut` / `bgInput` / `bgToast`), `whisperTextPrimary` measures 12.88–15.33:1, `whisperTextSecondary` 5.23–6.22:1, `goldEyebrow` 4.97–5.91:1, `goldActive` 7.79–9.27:1, and `statusSeen` 6.22–7.40:1. **`whisperTextMuted` (`#857868`, 3.78–4.50:1)** is a design-specified muted delta reserved strictly for timestamps. Text people read — placeholders, the new-target hint, the empty-transcript line, and hotkey hints — renders in `whisperTextSecondary`.
+- **Vendored monochrome & 9-slice icon assets (`Modules/Whispers/Media/`):** `whisper-compose.tga`, `whisper-roster.tga`, `whisper-trash.tga`, `whisper-gear.tga`, `whisper-search.tga`, `whisper-link.tga`, `whisper-emoji.tga`, `whisper-send.tga`, `whisper-orb-speech.tga`, `whisper-rivet.tga`, `whisper-round-fill.tga`, `whisper-round-border.tga`, `whisper-frame-edge.tga`, `whisper-emoji-atlas.tga` (registered in `T.whispersMedia`, `MightiePack.toc` `## Assets:`, `LICENSE_WHISPERS`, and `README.md`).
+- **Emoji wire format & rendering (`Modules/Whispers/Emoji.lua`):** Strictly printable 7-bit ASCII insert strings (bytes `32..126`; zero raw UTF-8 emoji tofu). Row 1 uses native WoW raid icons (`{rt1}`–`{rt8}` via `T.tex.raidIcons`), Rows 2–3 use `whisper-emoji-atlas.tga` (`128×128`, 4×4 `32×32` icons), and Row 4 uses pure ASCII emoticons (`^_^`, `-__-`, `:/`, `T_T`, `o/`, `\o/`, `o7`, `>_<`). Bubbles substitute `{rt1}`–`{rt8}` and exact whole-token atlas codes with `|T...|t` at render time only (preserving hyperlinks, URLs, timestamps, and stored history verbatim). Popover is a `4px` rounded 9-slice card (`bgToast` / `borderFrame`) anchored `BOTTOMRIGHT` to `TOPRIGHT` of `W.emojiBtn` (`0, 8`).
+- **Contrast note (`whisperTextMuted` below-floor delta):** On the lifted standalone surfaces, `whisperTextPrimary` clears 11.29–14.50:1, `whisperTextSecondary` clears 5.23–5.90:1, and **`whisperTextMuted` (`#857868`, 3.78–4.50:1)** is a design-specified muted delta reserved strictly for timestamps. Text people read — placeholders, the new-target hint, the empty-transcript line, and hotkey hints — renders in `whisperTextSecondary`.
 
 **Historical Layout B note (superseded by v3 above).**
 
