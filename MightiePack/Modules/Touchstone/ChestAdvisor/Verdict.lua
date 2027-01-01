@@ -16285,6 +16285,43 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 	local promotionNote = ""
 
 	local function answer(v, r, d)
+		-- Batch 5 shield give-up guard (owner-ruled): on any TANK-role spec,
+		-- swapping a 2H weapon over a proven shield whose Armor/Block lines
+		-- were set aside caps an UPGRADE at TRADE_OFF with ONE merged reason
+		-- line. Losses, non-tank specs, and non-shield off-hands are untouched.
+		if v == "UPGRADE"
+			and type(ctx) == "table"
+			and ctx.candLoc == "INVTYPE_2HWEAPON"
+			and ctx.shieldSetAside == true
+			and type(ctx.setAsideLines) == "table"
+			and #ctx.setAsideLines > 0 then
+			local isTankRole = false
+			if type(spec) == "table" then
+				if type(spec.clientRole) == "string" and spec.clientRole ~= "" then
+					isTankRole = (spec.clientRole:upper() == "TANK")
+				else
+					isTankRole = weaponReliefTankProfile(spec)
+				end
+			end
+			if isTankRole then
+				local joined = tostring(ctx.setAsideLines[1])
+				for i = 2, #ctx.setAsideLines do
+					joined = joined .. " and " .. tostring(ctx.setAsideLines[i])
+				end
+				local mergedNote = "gives up your shield (armor, block and shield abilities) — set aside from this comparison: " .. joined
+				v = TRADE_OFF
+				local baseR = type(r) == "string" and r:gsub("^%s*[Uu]pgrade:%s*", "") or ""
+				if baseR ~= "" then
+					r = baseR .. " — " .. mergedNote
+				else
+					r = mergedNote
+				end
+				if type(d) ~= "table" then d = {} end
+				d.orderOutcome = "trade-off"
+				d.tradeOffText = mergedNote
+				d.shieldGiveUp = mergedNote
+			end
+		end
 		-- (card t_fc11dd1c) ONLY A JUDGED VERDICT CARRIES THE CLAUSE. The note means
 		-- "and here is what I judged it on", which is true of a decision and false
 		-- of a refusal: the owner's first live hover printed
@@ -16614,8 +16651,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				wAuthorityOwned = true
 				local ht, hr, hd, hfb = HA.decide(wandCand, wandEq, spec, totals, "wand", wTieCtx)
 				if ht ~= nil then
-					local av, ar = answer(ht, hr, hd)
-					return av, ar, hd
+					local av, ar, ad = answer(ht, hr, hd)
+					return av, ar, ad
 				end
 				wAuthorityFallback, wAuthorityKey = hfb, "healerFallback"
 			else
@@ -16625,8 +16662,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					wAuthorityOwned = true
 					local ct, cr, cd, cfb = CA.decide(wandCand, wandEq, spec, totals, "wand", wTieCtx)
 					if ct ~= nil then
-						local av, ar = answer(ct, cr, cd)
-						return av, ar, cd
+						local av, ar, ad = answer(ct, cr, cd)
+						return av, ar, ad
 					end
 					wAuthorityFallback, wAuthorityKey = cfb, "casterFallback"
 				end
@@ -16638,8 +16675,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				wAuthorityOwned = true
 				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, "thrown", wTieCtx)
 				if at ~= nil then
-					local av, ar2 = answer(at, ar, ad)
-					return av, ar2, ad
+					local av, ar2, ad2 = answer(at, ar, ad)
+					return av, ar2, ad2
 				end
 				wAuthorityFallback, wAuthorityKey = afb, "tankFallback"
 			else
@@ -16649,8 +16686,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					wAuthorityOwned = true
 					local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, "thrown", nil, wTieCtx)
 					if pt ~= nil then
-						local av, ar = answer(pt, pr, pd)
-						return av, ar, pd
+						local av, ar, ad = answer(pt, pr, pd)
+						return av, ar, ad
 					end
 					wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
 				end
@@ -16662,8 +16699,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				wAuthorityOwned = true
 				local at, ar, ad, afb = TA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 				if at ~= nil then
-					local av, ar2 = answer(at, ar, ad)
-					return av, ar2, ad
+					local av, ar2, ad2 = answer(at, ar, ad)
+					return av, ar2, ad2
 				end
 				wAuthorityFallback, wAuthorityKey = afb, "tankFallback"
 			else
@@ -16673,8 +16710,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 					wAuthorityOwned = true
 					local ht, hr, hd, hfb = HA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 					if ht ~= nil then
-						local av, ar = answer(ht, hr, hd)
-						return av, ar, hd
+						local av, ar, ad = answer(ht, hr, hd)
+						return av, ar, ad
 					end
 					wAuthorityFallback, wAuthorityKey = hfb, "healerFallback"
 				else
@@ -16684,8 +16721,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 						wAuthorityOwned = true
 						local ct, cr, cd, cfb = CA.decide(tierCand, tierEq, spec, totals, wSlotWord, wTieCtx)
 						if ct ~= nil then
-							local av, ar = answer(ct, cr, cd)
-							return av, ar, cd
+							local av, ar, ad = answer(ct, cr, cd)
+							return av, ar, ad
 						end
 						wAuthorityFallback, wAuthorityKey = cfb, "casterFallback"
 					else
@@ -16695,8 +16732,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 							wAuthorityOwned = true
 							local pt, pr, pd, pfb = PY.decide(tierCand, tierEq, spec, totals, wSlotWord, weaponMeta, wTieCtx)
 							if pt ~= nil then
-								local av, ar = answer(pt, pr, pd)
-								return av, ar, pd
+								local av, ar, ad = answer(pt, pr, pd)
+								return av, ar, ad
 							end
 							wAuthorityFallback, wAuthorityKey = pfb, "physicalFallback"
 						end
@@ -16816,8 +16853,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				if lopV ~= nil then td = lopD end
 				td = (type(td) == "table") and td or {}
 				td.arbitration = mDetail
-				local av, ar = answer(mv, mReason, td)
-				return av, ar, td
+				local av, ar, ad = answer(mv, mReason, td)
+				return av, ar, ad
 			end
 		end
 		if lopV ~= nil then
@@ -16865,8 +16902,8 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				if cn and tb.loserItem == "candidate" then tb.loserItem = cn end
 			end
 		end
-		local av, ar = answer(tv, tr, td)
-		return av, ar, td
+		local av, ar, ad = answer(tv, tr, td)
+		return av, ar, ad
 	end
 	local statLed = type(spec) == "table"
 		and Verdict.weaponStatLed(spec.class, spec.role, spec.clientRole)
