@@ -553,7 +553,7 @@ do
   bare.Win.Show()
   addConversation(bare, "wow::WOW::alice", {})
   bare.Win.Select("wow::WOW::alice")
-  check(bare.W.quickBtn:IsShown() == false, "X7/N3: the Quick button hides at zero saved replies")
+  check(bare.W.quickBtn:IsShown() == true, "X7/N3: the inline Link / Quick icon stays visible in the composer")
 end
 
 -- ── X8: draft restore sends no typing frame (Hark Pro round t_e56e1c36) ────

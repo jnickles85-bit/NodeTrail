@@ -598,7 +598,7 @@ eq(M.TAB_ORDER[1] .. "|" .. M.TAB_ORDER[2] .. "|" .. M.TAB_ORDER[3], "whispers|g
 eq(M.TAB_LABELS.requests, nil, "N1. no Requests tab label")
 eq(M.RAIL_CAPTIONS.requests, nil, "N1. no Requests rail caption")
 eq(M.TAB_COUNT, 3, "N1. TAB_COUNT is 3")
-eq(Win.TabWidth(420), 122, "N1. the three-tab width at the 420 column is 122 as on main")
+eq(Win.TabWidth(220), 65, "N1. the three-tab width inside the 220px sidebar is 65")
 check(Win.TabOrder == nil and Win.TabCount == nil and Win.TabEnabled == nil,
   "N1. the Requests-era tab helpers are gone (TabOrder / TabCount / TabEnabled)")
 Win.Show()

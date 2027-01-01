@@ -983,27 +983,24 @@ do
   end
   check(hellos >= 1, "C9: opening the thread sends the MPWH hello to Alice")
 
-  -- The header's badge before any answer: "(Invite)".
+  -- Standalone refactor: (Uses MP) and bare (Invite) text badges are excluded
+  -- from the contact header; Invite is now a compact dark button and comm
+  -- presence stays tracked silently on rt.commPresence.
   Win.Refresh()
-  check(type(W2.headerBadge) == "table", "C9: the header carries the comm badge")
-  check(W2.headerBadge:GetText() == "(Invite)", "C9: an unanswered contact shows the (Invite) hint (got "
-    .. tostring(W2.headerBadge:GetText()) .. ")")
-  check(W2.headerBadge:IsShown() == true, "C9: the (Invite) hint is shown")
+  check(W2.headerBadge == nil, "C9: header omits (Uses MP)/(Invite) text badges")
+  check(type(W2.inviteBtn) == "table" and W2.inviteBtn:IsShown() == true,
+    "C9: the header renders the compact Invite button for a whisper contact")
 
-  -- Alice's client answers the hello on the comm frame: the badge flips.
+  -- Alice's client answers the hello on the comm frame: presence is tracked.
   local commFrame = _G.MightiePackWhispersComm
   check(type(commFrame) == "table", "C9: the comm event frame is named and published")
   C.FireScript(commFrame, "OnEvent", "CHAT_MSG_ADDON", "MPWH", "1|H|31", "WHISPER", "Alice")
   check(rt.commPresence[key] ~= nil, "C9: the frame's OnEvent routed the addon message to Comm")
   Win.Refresh()
-  check(W2.headerBadge:GetText() == "(Uses MP)", "C9: the peer's answer shows the (Uses MP) badge (got "
-    .. tostring(W2.headerBadge:GetText()) .. ")")
+  check(W2.Comm.IsPeerKey(rt, key) == true, "C9: peer presence is live after hello reply")
 
-  -- Presence TTL: silent past PRESENCE_TTL, the badge drops back to (Invite)
-  -- on the window's OWN OnUpdate tick — no unrelated event, no manual
-  -- Refresh. m-07.4 / KI-4a: drive the frame's registered OnUpdate
-  -- handler (the one the client runs), not UpdatePresenceExpiry/Flush
-  -- internals, so a tick that stops calling the prune fails here.
+  -- Presence TTL: silent past PRESENCE_TTL, the presence drops on the window's
+  -- OWN OnUpdate tick — no unrelated event, no manual Refresh.
   clock = clock + W2.Comm.PRESENCE_TTL + 1
   local onUpdate = type(W2.frame) == "table" and W2.frame:GetScript("OnUpdate") or nil
   check(type(onUpdate) == "function", "C9: the window frame carries a registered OnUpdate handler")
@@ -1011,31 +1008,29 @@ do
     onUpdate(W2.frame, W2.Comm.PRESENCE_TTL + 1)
   end
   check(rt.commPresence[key] == nil, "C9: the expired presence entry is dropped by the OnUpdate tick")
-  -- The handler flushes first and prunes second, so the repaint the
-  -- prune requests lands on the following tick — drive that too.
   if type(onUpdate) == "function" then
     onUpdate(W2.frame, 0.016)
   end
-  check(W2.headerBadge:GetText() == "(Invite)",
-    "C9: after the presence TTL the badge drops back to (Invite) without another event (got "
-      .. tostring(W2.headerBadge:GetText()) .. ")")
+  check(W2.Comm.IsPeerKey(rt, key) == false,
+    "C9: after the presence TTL peer presence expires without another event")
   if type(onUpdate) == "function" then
     onUpdate(W2.frame, 0.016)
   end
-  check(rt.commPresence[key] == nil and W2.headerBadge:GetText() == "(Invite)",
+  check(rt.commPresence[key] == nil and W2.Comm.IsPeerKey(rt, key) == false,
     "C9: a second OnUpdate tick leaves the dropped presence alone")
   -- Answer again for the typing block.
   C.FireScript(commFrame, "OnEvent", "CHAT_MSG_ADDON", "MPWH", "1|H|31", "WHISPER", "Alice")
   Win.Refresh()
-  check(W2.headerBadge:GetText() == "(Uses MP)", "C9: a fresh answer brings the badge back")
+  check(W2.Comm.IsPeerKey(rt, key) == true, "C9: a fresh answer restores peer presence")
 
-  -- Typing: the header's typing line and the rail's preview word.
+  -- Typing: the header's subline shows typing… and the rail's preview reads typing….
   C.FireScript(commFrame, "OnEvent", "CHAT_MSG_ADDON", "MPWH", "1|T|1", "WHISPER", "Alice")
   Win.Refresh()
-  check(type(W2.headerTyping) == "table" and W2.headerTyping:IsShown() == true,
-    "C9: the header shows the typing line while Alice types")
-  check(W2.headerTyping:GetText() == "typing…", "C9: the header word is typing… (got "
-    .. tostring(W2.headerTyping:GetText()) .. ")")
+  check(type(W2.headerTyping) == "table" and W2.headerTyping:GetText() == "typing…",
+    "C9: the header typing word is typing… (got " .. tostring(W2.headerTyping and W2.headerTyping:GetText()) .. ")")
+  check(type(W2.headerSub) == "table" and W2.headerSub:IsShown() == true
+    and W2.headerSub:GetText():find("typing…", 1, true) ~= nil,
+    "C9: the header subline shows typing… while Alice types")
   local railTyping = false
   for _, row in ipairs(W2.railRows or {}) do
     if type(row) == "table" and row._key == key and type(row._preview) == "table"

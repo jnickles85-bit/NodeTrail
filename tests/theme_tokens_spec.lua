@@ -903,6 +903,81 @@ else
   check(false, "N-02. T.pack carries the whisperRoseEdge token")
 end
 
+-- ── Standalone Whispers shell tokens & 10 monochrome icons ─────────────────
+do
+  local function hex(r, g, b)
+    return string.format("#%02X%02X%02X", math.floor(r * 255 + 0.5),
+      math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+  end
+  local wr, wg, wb = T.R("whisperRose")
+  check(hex(wr, wg, wb) == "#D96B8A",
+    "Standalone Whispers: whisperRose is #D96B8A (got " .. hex(wr, wg, wb) .. ")")
+
+  local STANDALONE = {
+    bgCanvas = { "#14100E", 0.96 },
+    bgSidebar = { "#191411", 1 },
+    bgHeader = { "#1C1613", 1 },
+    bgBubbleIn = { "#1F1916", 1 },
+    bgBubbleOut = { "#2B1C22", 1 },
+    bgInput = { "#110D0B", 1 },
+    bgToast = { "#161210", 0.94 },
+    borderFrame = { "#8C6D3F", 1 },
+    borderSubtle = { "#3A2E24", 1 },
+    borderFocus = { "#C8A45D", 1 },
+    borderBubbleOut = { "#6E4454", 1 },
+    goldActive = { "#D4AF5A", 1 },
+    goldEyebrow = { "#A88A52", 1 },
+    whisperTextPrimary = { "#EDE4D5", 1 },
+    whisperTextSecondary = { "#9E9080", 1 },
+    whisperTextMuted = { "#857868", 1 },
+    statusOnline = { "#4ADE80", 1 },
+    statusSeen = { "#6BAF7B", 1 },
+    rowSelectedGrad = { "#D4AF5A", 0.22 },
+    orbBg = { "#161210", 1 },
+  }
+  for name, spec in pairs(STANDALONE) do
+    check(type(T.pack[name]) == "table",
+      "Standalone Whispers: T.pack." .. name .. " is a declared token")
+    local r, g, b, a = T.R(name)
+    local got = hex(r, g, b)
+    check(got == spec[1],
+      "Standalone Whispers: T.R('" .. name .. "') is " .. spec[1] .. " (got " .. got .. ")")
+    check(math.abs(a - spec[2]) < 0.001,
+      "Standalone Whispers: T.R('" .. name .. "') alpha is " .. tostring(spec[2])
+        .. " (got " .. tostring(a) .. ")")
+  end
+  check(T.pack.textMuted == nil,
+    "Standalone Whispers: T.pack.textMuted stays nil (brand StatForge.Colors.textMuted not shadowed)")
+  check(T.pack.danger == nil,
+    "Standalone Whispers: T.pack.danger stays nil (brand StatForge.Colors.danger not shadowed)")
+
+  local newMedia = {
+    compose = "whisper-compose.tga",
+    roster = "whisper-roster.tga",
+    trash = "whisper-trash.tga",
+    gear = "whisper-gear.tga",
+    search = "whisper-search.tga",
+    link = "whisper-link.tga",
+    emoji = "whisper-emoji.tga",
+    send = "whisper-send.tga",
+    orbSpeech = "whisper-orb-speech.tga",
+    rivet = "whisper-rivet.tga",
+  }
+  local licence = readFile(root .. "/MightiePack/Modules/Whispers/LICENSE_WHISPERS") or ""
+  local tocText = readFile(root .. "/MightiePack/MightiePack.toc") or ""
+  for key, file in pairs(newMedia) do
+    check(T.whispersMedia[key] == file,
+      "Standalone Whispers: T.whispersMedia." .. key .. " names " .. file)
+    local fh = io.open(root .. "/MightiePack/Modules/Whispers/Media/" .. file, "rb")
+    check(fh ~= nil, "Standalone Whispers: " .. file .. " exists on disk")
+    if fh then fh:close() end
+    check(tocText:find("Modules/Whispers/Media/" .. file, 1, true) ~= nil,
+      "Standalone Whispers: MightiePack.toc lists Modules/Whispers/Media/" .. file)
+    check(licence:find(file, 1, true) ~= nil,
+      "Standalone Whispers: LICENSE_WHISPERS notices " .. file)
+  end
+end
+
 if failed == 0 then
   print("theme_tokens_spec: ok")
 else

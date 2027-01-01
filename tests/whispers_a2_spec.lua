@@ -553,12 +553,12 @@ do
   local noteText = W.headerNote:GetText()
   check(noteText:find("Note:", 1, true) ~= nil and noteText:find("Brother", 1, true) ~= nil,
     "S4: the note reads Note: <text>, got " .. tostring(noteText))
-  check(noteText:find("|cff", 1, true) ~= nil and noteText:find("|r", 1, true) ~= nil,
-    "S4: the Note: label wears a token colour escape, got " .. tostring(noteText))
+  check(noteText == "Note: Brother",
+    "S4: the note reads Note: <text> in muted secondary text, got " .. tostring(noteText))
   local p, rel, relPoint, x = W.headerNote:GetPoint(1)
-  check(p == "RIGHT" and rel == W.header and relPoint == "RIGHT"
-    and x == -(layout.width - hl.noteRight),
-    "S4: the note is right-aligned at the thread row's right edge, got "
+  check(p == "RIGHT" and rel == W.inviteBtn and relPoint == "LEFT"
+    and x == -M.HEADER_NOTE_GAP,
+    "S4: the note sits left of the Invite button with 12px gap, got "
       .. tostring(p) .. " " .. tostring(x))
   check(W.headerNote:GetWidth() == hl.noteWidth,
     "S4: the note's box takes the capped width")
@@ -786,8 +786,8 @@ do
       .. tostring(Who.PresenceText(rt, bob)))
   Win.Select(bobKey)
   Win.Refresh()
-  check(W.headerSub:IsShown() == true and W.headerSub:GetText():find("Offline – last online 2h", 1, true) ~= nil,
-    "S7: the header paints Offline – last online <duration>, got " .. tostring(W.headerSub:GetText()))
+  check(W.headerSub:IsShown() == true and W.headerSub:GetText():find("Offline \194\183 Last online 2h", 1, true) ~= nil,
+    "S7: the header paints Offline · Last online <duration>, got " .. tostring(W.headerSub:GetText()))
 
   -- The cache TTL: past STALE_SECONDS the cached line is stale-out.
   world.clock.now = world.clock.now + 601
@@ -877,8 +877,8 @@ do
   state.who = { { fullName = "Frank", level = 42, race = "Human", class = "Mage" } }
   fireWho(world, "WHO_LIST_UPDATE")
   Win.Refresh()
-  check(W.headerSub:GetText():find("|cffff0000Level 42|r", 1, true) ~= nil,
-    "S7: the level wears its own difficulty colour, got " .. tostring(W.headerSub:GetText()))
+  check(W.headerSub:GetText():find("Level 42", 1, true) ~= nil,
+    "S7: the level renders in the contact header subline, got " .. tostring(W.headerSub:GetText()))
   check(W.headerSub:GetText():find("Human", 1, true) ~= nil
     and W.headerSub:GetText():find("Mage", 1, true) ~= nil,
     "S7: race and class follow the level")
@@ -922,13 +922,16 @@ do
   for _, row in ipairs(W.transcriptRows or {}) do
     if type(row) == "table" and row._messageId == "o1" then painted = row end
   end
-  check(painted ~= nil and painted._seen:IsShown() == true, "S8: the Seen line paints under the bubble")
-  local wantSeen = "Seen " .. Win.FormatClock(2000) .. " — You – Mightie"
-  check(painted ~= nil and painted._seen:GetText() == wantSeen,
-    "S8: the Seen line reads 'Seen <time> — You – <character>', got "
-      .. tostring(painted and painted._seen:GetText()))
+  check(painted ~= nil and painted._seen:IsShown() == true, "S8: the Seen label paints above the first outgoing bubble")
+  check(painted ~= nil and painted._seen:GetText() == "Seen "
+    and painted._time:GetText() == Win.FormatClock(2000)
+    and painted._sender:GetText() == " \194\183 You",
+    "S8: outgoing read header reads 'Seen <time> · You', got "
+      .. tostring(painted and painted._seen:GetText())
+      .. tostring(painted and painted._time:GetText())
+      .. tostring(painted and painted._sender:GetText()))
 
-  -- A legacy line (no senderName) keeps the old Seen text with no guess.
+  -- A legacy line (no senderName) renders the same clean header format.
   local legacyKey = "wow::WOW::legacy"
   local legacy = addConversation(world, legacyKey, { channel = "WOW", displayName = "Legacy" }, {
     { id = "l-o", direction = "out", kind = "user", text = "old line", sentAt = 500 },
@@ -942,9 +945,13 @@ do
     if type(row) == "table" and row._messageId == "l-o" then legacyPainted = row end
   end
   check(legacyPainted ~= nil
-    and legacyPainted._seen:GetText() == "Seen " .. Win.FormatClock(600),
-    "S8: a line with no senderName keeps 'Seen <time>' (no guessed character), got "
-      .. tostring(legacyPainted and legacyPainted._seen:GetText()))
+    and legacyPainted._seen:GetText() == "Seen "
+    and legacyPainted._time:GetText() == Win.FormatClock(600)
+    and legacyPainted._sender:GetText() == " \194\183 You",
+    "S8: a legacy read outgoing line renders 'Seen <time> · You', got "
+      .. tostring(legacyPainted and legacyPainted._seen:GetText())
+      .. tostring(legacyPainted and legacyPainted._time:GetText())
+      .. tostring(legacyPainted and legacyPainted._sender:GetText()))
 end
 
 -- ── S9: cross-character history read-only ───────────────────────────────────

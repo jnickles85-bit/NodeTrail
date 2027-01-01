@@ -68,7 +68,28 @@ colors:
   ledgerSurface: "#262019"
   ledgerRaised: "#322A1F"
   # Module accents
-  whisperRose: "#F27AA9"
+  whisperRose: "#D96B8A"
+  # Whispers standalone shell tokens (v3 refactor)
+  bgCanvas: "#14100EF5"
+  bgSidebar: "#191411"
+  bgHeader: "#1C1613"
+  bgBubbleIn: "#1F1916"
+  bgBubbleOut: "#2B1C22"
+  bgInput: "#110D0B"
+  bgToast: "#161210F0"
+  borderFrame: "#8C6D3F"
+  borderSubtle: "#3A2E24"
+  borderFocus: "#C8A45D"
+  borderBubbleOut: "#6E4454"
+  goldActive: "#D4AF5A"
+  goldEyebrow: "#A88A52"
+  whisperTextPrimary: "#EDE4D5"
+  whisperTextSecondary: "#9E9080"
+  whisperTextMuted: "#857868"
+  statusOnline: "#4ADE80"
+  statusSeen: "#6BAF7B"
+  rowSelectedGrad: "#D4AF5A38"
+  orbBg: "#161210"
   goldDim: "#7A6233"
   tabUnder: "#DAB05D"
   tabGlow: "#DAB05D3D"
@@ -901,7 +922,7 @@ read through `T.Ledger(name)`), not derived from the brand.
 
 | Token | Hex | Lua floats (r, g, b) | α | Role |
 |---|---|---|---|---|
-| `whisperRose` | `#F27AA9` | 0.949, 0.478, 0.663 | 1 | Whispers: unread wash / bar / pill, badge, toast sender name and bar, the medallion's back glyph, the focus ring — no longer the outgoing bubble tint (superseded by the class wash, PR #460) and no longer the Send hover (Amendment A1). |
+| `whisperRose` | `#D96B8A` | 0.851, 0.42, 0.541 | 1 | Whispers: unread launcher orb ring, unread indicator badge, unread row wash/bar. |
 | `goldDim` | `#7A6233` | 0.48, 0.385, 0.2 | 1 | Restrained selection accent: selected bar, active Pin wash, card edge at rest. |
 | `tabUnder` | `#DAB05D` | 0.855, 0.69, 0.365 | 1 | The active nav entry's underline (craft `gold`). |
 | `tabGlow` | `#DAB05D` | 0.855, 0.69, 0.365 | 0.24 | The active nav entry's flat gold wash (craft `gold` @0.24). |
@@ -1088,7 +1109,24 @@ footer) — it is a `height` in the component table, never a spacing step.
   inset), `T.size.editInset = 6` (EditBox text inset), and `T.list.cardGap = 6` /
   `cardPad = 10`.
 
-**Window geometry (Layout B + Amendment A1 — PR #461, `da7a712`).**
+**Window geometry (Standalone Whispers v3 refactor — supersedes Layout B below).**
+
+The standalone **MightiePack Whispers** floating frame renders independently of the main MightiePack frame using dedicated espresso-charcoal, burnished-gold, and deepened `whisperRose` tokens (`bgCanvas` α `0.96`, `bgSidebar`, `bgHeader`, `bgBubbleIn`, `bgBubbleOut`, `bgInput`, `bgToast` α `0.94`, `borderFrame`, `borderSubtle`, `borderFocus`, `borderBubbleOut`, `goldActive`, `goldEyebrow`, `whisperTextPrimary`, `whisperTextSecondary`, `whisperTextMuted`, `statusOnline`, `statusSeen`, `rowSelectedGrad` α `0.22`, `orbBg`):
+
+| Surface | Value |
+|---|---|
+| Default / minimum / max | `760 × 520` open (`220` sidebar + `1` divider + `539` column) · `539 × 520` closed; min `600 × 400` open (`379` column) · `379 × 400` closed; max `1200` wide and `85%` of `UIParent:GetHeight()` tall; `LAYOUT_VERSION = 3` |
+| Top window bar (`36px`) | `bgHeader` + `1px borderSubtle` bottom rule; left cluster (`compose`, `roster`, `trash`, divider, `<`/`>` collapse toggle with unread pill); overlapping top-center serif `Whispers` title pill (`borderFrame` + rivets); right cluster (`gear` + single framed `X` close button) |
+| Left sidebar (`220px`) | `bgSidebar` + `1px borderSubtle` right divider; `36px` top mode switcher (`Whispers` / `Groups` / `Channels`); clean `28px` search bar (`12px` h-margin / `8px` v-margin, `bgInput`, left `whisper-search.tga`, optional clear `×` only when non-empty); `52px` contact rows (`32×32` framed avatar + monogram fallback + `8px` presence dot, `3px solid goldActive` left bar + `rowSelectedGrad` wash) |
+| Contact header (`56px`) | `bgHeader` + `1px borderSubtle` bottom divider; `36×36` framed avatar, class-colored warm serif name (DK/Shaman/DH/classless fall back to `whisperTextPrimary`), `·`-separated metadata subline (`Level 60 Dwarf Paladin · Offline · Last online 57m` or `Online · <Zone>`), right-aligned friend note (hidden when empty) + compact dark `Invite` button (`bgHeader`, `borderSubtle`, hover `borderFocus`, hidden on threads/empty); no `(Uses MP)` or `(Invite)` text badges |
+| Message thread (`bgCanvas` α `0.96`) | `16px` viewport insets, `4px` intra-cluster / `16px` inter-cluster rhythm, `8px` v / `12px` h bubble padding, `72%` max width; native `BackdropTemplate` bubbles (`bgBubbleIn` + `borderSubtle` neutral for ALL incoming senders; `bgBubbleOut` + `borderBubbleOut` outgoing); class colors strictly on sender names; `24×24` framed cluster avatar on `groupStart` only (`32px` follow-up indent); outgoing read receipt right-aligned **above** the first bubble of an answered outgoing cluster (`Seen ` in `statusSeen` + `<Time> · You` in `whisperTextMuted`, omitted when unread) |
+| Composer bar (`52px`) | `bgHeader` + `1px borderSubtle` top divider; full-width `bgInput` well (`36px` tall at 1 line, grows to 3 lines, `12px` h-margins, `borderSubtle`/`borderFocus`, `Enter to send...` placeholder); inline right-aligned `18×18` icons (`whisper-link.tga`, `whisper-emoji.tga`, `goldActive` `whisper-send.tga`) |
+| Floating orb & toast | `40×40` draggable orb (`orbBg`, `whisper-orb-speech.tga`, `2px` `borderFrame` idle / `whisperRose` unread ring + unread badge, left-click toggle, shift-click mark all read, right-click quick menu); `260px` max-width toast anchored `8px` above-left (`bgToast` α `0.94`, `1px borderFrame`, hover pauses auto-dismiss fade) |
+
+- **Vendored monochrome icon assets (`Modules/Whispers/Media/`):** `whisper-compose.tga`, `whisper-roster.tga`, `whisper-trash.tga`, `whisper-gear.tga`, `whisper-search.tga`, `whisper-link.tga`, `whisper-emoji.tga`, `whisper-send.tga`, `whisper-orb-speech.tga`, `whisper-rivet.tga` (registered in `T.whispersMedia`, `MightiePack.toc` `## Assets:`, and `LICENSE_WHISPERS`).
+- **Contrast note (`whisperTextMuted` below-floor delta):** On the standalone surfaces (`bgSidebar` / `bgHeader` / `bgCanvas` / `bgBubbleIn` / `bgBubbleOut` / `bgInput` / `bgToast`), `whisperTextPrimary` measures 12.88–15.33:1, `whisperTextSecondary` 5.23–6.22:1, `goldEyebrow` 4.97–5.91:1, `goldActive` 7.79–9.27:1, and `statusSeen` 6.22–7.40:1. **`whisperTextMuted` (`#857868`, 3.78–4.50:1)** is a design-specified muted delta reserved strictly for timestamps. Text people read — placeholders, the new-target hint, the empty-transcript line, and hotkey hints — renders in `whisperTextSecondary`.
+
+**Historical Layout B note (superseded by v3 above).**
 
 Whispers is no longer a 900 × 560 two-pane desktop. It is a **conversation
 column** (420 default, floor 360) with a **collapsible contacts rail** — the
