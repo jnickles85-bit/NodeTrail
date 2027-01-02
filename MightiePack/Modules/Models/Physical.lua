@@ -176,10 +176,12 @@ P.SPEC_PROFILES = {
     -- are priced for this profile on the same term. THE ASSUMPTIONS, same
     -- as marksmanship's: max ranks baked because the comparator sees no
     -- talents; an Enhancement build with fewer points reads high here.
-    -- ANCESTRAL KNOWLEDGE (+10% Intellect at 5/5) DOES scale item deltas
-    -- (an item's +10 Int yields 1.10 AP / 0.33 SP, not 1.0 / 0.30); it is
-    -- NOT grossed up -- house convention for %-stat talents: deltas price
-    -- at face value, a known ~10% undercount on Int deltas for AK builds.
+    -- ANCESTRAL KNOWLEDGE (B5-16, spell 17485, +2%/rank Int up to 5/5):
+    -- when spec.ancestralKnowledgeRank arrives, effProf.intMult scales raw
+    -- Intellect deltas once inside buildCandDelta on every path (TruthLayer
+    -- slopes are per sheet/effective stat, so item->sheet intMult applies
+    -- there too). Sheet totals are untouched. Absent rank keeps intMult = 1.0
+    -- (zero drift from earlier baselines).
     -- The healing leg of Mental Quickness is deliberately NOT priced (an
     -- Enhancement shaman's off-healing is judged nowhere in this pack).
     -- NaturePower and FirePower are priced through the declared school shares
@@ -497,6 +499,15 @@ local function effectiveOhPenalty(prof, physOrSpec)
     if r < 0 then r = 0 elseif r > 5 then r = 5 end
     return P.DW_OH_PENALTY * (1 + 0.10 * r)
   end
+  -- B5-08: Rogue DW Spec (Forever: 2 ranks, +25/+50% OH damage:
+  -- 0.50 -> rank 1 0.625, rank 2 0.75). Separate field rogueDwSpecRank.
+  if type(prof) == "table" and type(prof.weaponProfile) == "string"
+    and prof.weaponProfile:sub(1, 6) == "rogue_"
+    and type(physOrSpec) == "table" and num(physOrSpec.rogueDwSpecRank) then
+    local r = math.floor(physOrSpec.rogueDwSpecRank)
+    if r < 0 then r = 0 elseif r > 2 then r = 2 end
+    return P.DW_OH_PENALTY * (1 + 0.25 * r)
+  end
   return base
 end
 
@@ -519,6 +530,17 @@ local function effectiveCritMult(prof, physOrSpec)
       local r = math.floor(physOrSpec.predatorsEdgeRank)
       if r < 0 then r = 0 elseif r > 5 then r = 5 end
       return 2.0 + 0.06 * r
+    end
+    -- B5-09: Rogue Lethality (Forever: 2 ranks, +10/+20% builder crit damage).
+    -- Pack modelling choice: critMult(r) = baked - builderShare * 0.10 * (2 - r),
+    -- where builderShare = 1 - whiteShare - poisonShare (Assassination 0.30,
+    -- Combat 0.32, Subtlety 0.48). At r = 2 nothing moves from baked critMult.
+    if type(prof.weaponProfile) == "string" and prof.weaponProfile:sub(1, 6) == "rogue_"
+      and num(physOrSpec.lethalityRank) then
+      local r = math.floor(physOrSpec.lethalityRank)
+      if r < 0 then r = 0 elseif r > 2 then r = 2 end
+      local builderShare = 1 - (prof.whiteShare or 0) - (prof.poisonShare or 0)
+      return base - builderShare * 0.10 * (2 - r)
     end
   end
   return base
@@ -1602,10 +1624,10 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
 
   local baseSpellCrit = num(phys.spellCrit) and phys.spellCrit or 0
   local spellCritFromInt = 0
-  if (d.dIntRaw or 0) ~= 0 and num(prof.intPerCrit60) and prof.intPerCrit60 > 0 then
+  if (d.dInt or d.dIntRaw or 0) ~= 0 and num(prof.intPerCrit60) and prof.intPerCrit60 > 0 then
     local intPerCrit = prof.intPerCrit60 * (level / 60)
     if intPerCrit < 1 then intPerCrit = 1 end
-    spellCritFromInt = d.dIntRaw / intPerCrit
+    spellCritFromInt = (d.dInt or d.dIntRaw) / intPerCrit
   end
   local effSpellCritPct = baseSpellCrit + spellCritFromInt + d.dCritPct
   if effSpellCritPct < 0 then effSpellCritPct = 0 end
@@ -1620,7 +1642,9 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
     edBonus = (3 * edRank) * (effSpellCritPct / 100)
   end
 
-  local critPct = phys.crit + d.dCritPct + d.dAgi * agiCritSlope + edBonus
+  local critPct = phys.crit + d.dCritPct
+    + d.dAgi * agiCritSlope
+    + edBonus
   if critPct < 0 then critPct = 0 end
   if critPct > 100 then critPct = 100 end
   -- WHITE-SWING CRIT CAP: a dual-wielder's white swings glance, and glancing
@@ -1968,7 +1992,10 @@ local CONDITIONAL_PRICED_WORDS = {
 
 local function buildCandDelta(cand, eq, prof, mode)
   local dStr = delta(cand, eq, "Strength")
-  local dAgi = delta(cand, eq, "Agility")
+  -- B5-17 (B5-C1): %-stat multiplier (Lightning Reflexes agiMult) applied to
+  -- raw item-stat deltas exactly once here; sheet totals stay untouched.
+  local agiMult = (type(prof.agiMult) == "number" and prof.agiMult > 0) and prof.agiMult or 1.0
+  local dAgi = delta(cand, eq, "Agility") * agiMult
   local dAPDirect = delta(cand, eq, "AttackPower")
   if prof.ranged then
     dAPDirect = dAPDirect + delta(cand, eq, "RangedAttackPower")
@@ -1983,9 +2010,15 @@ local function buildCandDelta(cand, eq, prof, mode)
   -- at that rate and folds into dAP the same way. Profiles without apPerInt
   -- never reach here with a priced Intellect word (wordPricedFor gates it),
   -- so their dAP is unchanged.
+  -- B5-16 (B5-C1): %-stat multiplier (Ancestral Knowledge intMult) applied
+  -- once to raw Intellect deltas on every path (TruthLayer slopes are per
+  -- sheet/effective stat, so item->sheet intMult applies there too).
+  local dIntRaw = delta(cand, eq, "Intellect")
+  local intMult = (type(prof.intMult) == "number" and prof.intMult > 0) and prof.intMult or 1.0
+  local dIntEff = dIntRaw * intMult
   local dIntAP = 0
   if type(prof.apPerInt) == "number" then
-    dIntAP = delta(cand, eq, "Intellect") * prof.apPerInt
+    dIntAP = dIntEff * prof.apPerInt
   end
   -- Spell component (enhancement via Mental Quickness; ret via Champion of the
   -- Light + the SoR/JoR/Holy Strike spell coefficients): the effective
@@ -1994,7 +2027,6 @@ local function buildCandDelta(cand, eq, prof, mode)
   -- all slots (armour, jewellery, and weapons). It feeds computeOutput's spell component
   -- (totals spellPower + dSpellEff), never dAP. Computed below, after the
   -- mode/stat-stick flags are known.
-  local dIntRaw = delta(cand, eq, "Intellect")
   -- Verdict.lua parses bows/guns/crossbows onto "WeaponDps", so a Hunter's
   -- weapon move usually lands there. "RangedDps" stays as the fallback for a
   -- caller that spells it that way, consulted only when WeaponDps did not move.
@@ -2043,7 +2075,7 @@ local function buildCandDelta(cand, eq, prof, mode)
   local dIntSpell = 0
   local dSpellEff = 0
   if hasSpellComponent(prof) then
-    dIntSpell = dIntRaw * (prof.spPerInt or 0)
+    dIntSpell = dIntEff * (prof.spPerInt or 0)
     dSpellEff = dSpellWords + dIntSpell
   end
   local weaponCfg = (type(cand) == "table" and type(cand._weaponCfg) == "table") and cand._weaponCfg or nil
@@ -2059,6 +2091,7 @@ local function buildCandDelta(cand, eq, prof, mode)
     dWeaponSpeed   = dWeaponSpeed,
     dOhWeaponDps   = dOhWeaponDps,
     dOhWeaponSpeed = dOhWeaponSpeed,
+    dInt           = dIntEff,
     dIntRaw        = dIntRaw,
     dIntSpell      = dIntSpell,
     dSpellEff      = dSpellEff,
@@ -2216,6 +2249,21 @@ local function resolvePhysicalSetup(spec, totals)
     end
   end
 
+  -- Rogue talent overrides (B5-08, B5-09): Dual Wield Specialization
+  -- (rogueDwSpecRank, 0..2) and Lethality (lethalityRank, 0..2).
+  if spec.class == "ROGUE" then
+    if num(spec.rogueDwSpecRank) then
+      local dwRank = math.floor(spec.rogueDwSpecRank)
+      if dwRank < 0 then dwRank = 0 elseif dwRank > 2 then dwRank = 2 end
+      effPhys.rogueDwSpecRank = dwRank
+    end
+    if num(spec.lethalityRank) then
+      local lRank = math.floor(spec.lethalityRank)
+      if lRank < 0 then lRank = 0 elseif lRank > 2 then lRank = 2 end
+      effPhys.lethalityRank = lRank
+    end
+  end
+
   -- Enhancement Shaman talent overrides: Maelstrom Weapon (spell hit offset
   -- D-5 + base scale when explicit < 5), Tidal Focus (melee + spell hit
   -- offset D-5), Elemental Devastation (melee crit weighted by spell-crit
@@ -2290,10 +2338,18 @@ local function resolvePhysicalSetup(spec, totals)
   local spPerInt = truthSlope(totals, "spPerInt", nil, nil)
   local apPerInt = truthSlope(totals, "apPerInt", "apPerIntChannel", channel)
   local cotlExplicit = prof.retSpell == true and num(spec.cotlRank)
+  local mdExplicit = (spec.class == "SHAMAN" and prof.weaponProfile == "enhancement" and num(spec.mentalDexterityRank))
+  local mqExplicit = (spec.class == "SHAMAN" and prof.weaponProfile == "enhancement" and num(spec.mentalQuicknessRank))
+  local akExplicit = (spec.class == "SHAMAN" and prof.weaponProfile == "enhancement" and num(spec.ancestralKnowledgeRank))
+  local lrExplicit = (spec.class == "HUNTER" and num(spec.lightningReflexesRank))
   local isSvCarefulAim = (spec.class == "HUNTER" and key == "survival" and caExplicit and caRank > 0)
   local effProf = prof
   if cotlExplicit
     or caExplicit
+    or mdExplicit
+    or mqExplicit
+    or akExplicit
+    or lrExplicit
     or (spPerInt ~= nil and type(prof.spPerInt) == "number")
     or (apPerInt ~= nil and type(prof.apPerInt) == "number") then
     effProf = {}
@@ -2310,13 +2366,43 @@ local function resolvePhysicalSetup(spec, totals)
         effProf.apPerInt = 0.20 * caRank
       end
     end
-    if spPerInt ~= nil and type(prof.spPerInt) == "number" then
-      effProf.spPerInt = spPerInt
-      effProf.spPerIntMeasured = true
+    -- B5-10/11: Mental Dexterity (0..3 -> 0/0.33/0.66/1.0) + Mental Quickness
+    -- (0..2 -> 0/0.15/0.30). Coupled: spPerInt is always derived from the
+    -- effective apPerInt * MQ rank, never set independently.
+    if mdExplicit then
+      local mdRank = math.floor(spec.mentalDexterityRank)
+      if mdRank < 0 then mdRank = 0 elseif mdRank > 3 then mdRank = 3 end
+      effProf.apPerInt = (mdRank == 3 and 1.0) or (mdRank == 2 and 0.66) or (mdRank == 1 and 0.33) or 0.0
     end
+    -- Apply measured apPerInt BEFORE Mental Quickness so MQ derives spPerInt
+    -- from the effective (measured when present) apPerInt; measured spPerInt
+    -- stays AFTER MQ so it still wins when present.
     if apPerInt ~= nil and (type(effProf.apPerInt) == "number" or isSvCarefulAim) then
       effProf.apPerInt = apPerInt
       effProf.apPerIntMeasured = true
+    end
+    if mdExplicit or mqExplicit then
+      local mqRank = 2
+      if mqExplicit then
+        mqRank = math.floor(spec.mentalQuicknessRank)
+        if mqRank < 0 then mqRank = 0 elseif mqRank > 2 then mqRank = 2 end
+      end
+      effProf.spPerInt = (effProf.apPerInt or 0) * (0.15 * mqRank)
+    end
+    -- B5-16/17 (B5-C1): %-stat multipliers read inside buildCandDelta.
+    if akExplicit then
+      local akRank = math.floor(spec.ancestralKnowledgeRank)
+      if akRank < 0 then akRank = 0 elseif akRank > 5 then akRank = 5 end
+      effProf.intMult = 1.0 + 0.02 * akRank
+    end
+    if lrExplicit then
+      local lrRank = math.floor(spec.lightningReflexesRank)
+      if lrRank < 0 then lrRank = 0 elseif lrRank > 5 then lrRank = 5 end
+      effProf.agiMult = 1.0 + 0.03 * lrRank
+    end
+    if spPerInt ~= nil and type(prof.spPerInt) == "number" then
+      effProf.spPerInt = spPerInt
+      effProf.spPerIntMeasured = true
     end
   end
 

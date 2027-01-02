@@ -49,8 +49,12 @@ end
 -- baseDmg60: representative L60 main nuke unbuffed average base damage.
 -- coeff: effective spell-power coefficient per cast.
 -- castTime: representative cast time in seconds.
--- critMult: effective spell crit damage multiplier (1.5 base; 2.0 with Ele Fury /
--- Vengeance / Arcane Mind / Ice Shards / Ruin / Pandemic 3/3 + Ruin 5/5; 2.10 Ignite).
+-- critMult: effective spell crit damage multiplier (1.5 base; 2.0 with Ele Fury
+-- [rank-aware 0..1], Vengeance, Arcane Mind [rank-aware 0..5, also intMult
+-- 1.00..1.10], Ice Shards [rank-aware 0..5], Shadowform [rank-aware 0..1],
+-- Ruin / Pandemic 3/3 + Ruin 5/5; 2.10 Ignite [rank-aware 0..5, pack modelling
+-- choice 2.00 + 0.02*r so rank 0 reads 2.00, not 1.50]). When no explicit
+-- rank arrives on spec, each profile falls back to its baked default below.
 -- dotFrac: fraction of DPS from DoT ticks/durations and channels, which haste
 -- does not speed (Affliction, Shadow). DoT ticks DO crit in Forever 1.60.1
 -- (Pandemic / Ruin), so crit applies to the whole mix (audit 2026-12-15, F-D1).
@@ -583,9 +587,13 @@ local function delta(cand, eq, word)
   return (num(cand[word]) and cand[word] or 0) - (num(eq[word]) and eq[word] or 0)
 end
 
--- Shadowform (L40): Priest shadow gets critMult 2.00 only at/above L40 or
--- when explicit shadowformRank >= 1; below L40 (or explicit rank 0) it stays
--- at the 1.50 base spell crit multiplier. The profile table stays at 2.00.
+-- Rank-aware spell crit multipliers (absent rank falls back to prof.critMult):
+--   - Priest shadow (Shadowform, L40): 2.00 only at/above L40 or rank >= 1.
+--   - Shaman elemental (Elemental Fury, 0..1): 1.50 + 0.50 * r.
+--   - Mage frost (Ice Shards, 0..5): 1.50 + 0.10 * r.
+--   - Mage arcane (Arcane Mind, 0..5): 1.50 + 0.10 * r.
+--   - Mage fire (Ignite, 0..5): 2.00 + 0.02 * r. Pack modelling choice:
+--     rank 0 reads 2.00, not the 1.50 spell base.
 local function effectiveCritMult(prof, cs)
   if prof == C.SPEC_PROFILES.PRIEST.shadow then
     if type(cs) == "table" and type(cs.shadowformRank) == "number" then
@@ -593,8 +601,38 @@ local function effectiveCritMult(prof, cs)
     end
     local level = (type(cs) == "table" and num(cs.level)) and cs.level or 60
     if level < 40 then return 1.50 end
+  elseif type(cs) == "table" then
+    if prof == C.SPEC_PROFILES.SHAMAN.elemental and num(cs.elementalFuryRank) then
+      local r = math.floor(cs.elementalFuryRank)
+      if r < 0 then r = 0 elseif r > 1 then r = 1 end
+      return (r >= 1) and 2.00 or 1.50
+    elseif prof == C.SPEC_PROFILES.MAGE.frost and num(cs.iceShardsRank) then
+      local r = math.floor(cs.iceShardsRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      return 1.50 + 0.10 * r
+    elseif prof == C.SPEC_PROFILES.MAGE.arcane and num(cs.arcaneMindRank) then
+      local r = math.floor(cs.arcaneMindRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      return 1.50 + 0.10 * r
+    elseif prof == C.SPEC_PROFILES.MAGE.fire and num(cs.igniteRank) then
+      local r = math.floor(cs.igniteRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      -- Pack modelling choice: rank 0 reads 2.00, not the 1.50 spell base.
+      return 2.00 + 0.02 * r
+    end
   end
   return prof.critMult
+end
+
+-- Arcane Mind intMult (0..5 -> 1.00..1.10); routed through effCs because
+-- Caster has no effProf copy.
+local function effectiveIntMult(prof, cs)
+  if prof == C.SPEC_PROFILES.MAGE.arcane and type(cs) == "table" and num(cs.arcaneMindRank) then
+    local r = math.floor(cs.arcaneMindRank)
+    if r < 0 then r = 0 elseif r > 5 then r = 5 end
+    return 1.0 + 0.02 * r
+  end
+  return prof.intMult or 1.0
 end
 
 local function computeOutput(cs, prof, ctx, d, p, wandCtx)
@@ -622,7 +660,7 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   end
 
   local effSpPerInt = (p.spPerInt ~= nil) and p.spPerInt or (cs.spPerInt or prof.spPerInt or 0)
-  local dIntSp = d.dInt * (prof.intMult or 1.0)
+  local dIntSp = d.dInt * effectiveIntMult(prof, cs)
   local effSP = cs.spellPower + d.dSpellPower + dSchoolSP + dIntSp * effSpPerInt
   if effSP < 0 then effSP = 0 end
   local hitDmg = baseDmg + effSP * prof.coeff
@@ -646,7 +684,7 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   local intCritScale = p.intCritScale or 1.0
   local dIntCrit
   if num(cs.intCritSlope) and cs.intCritSlope > 0 then
-    dIntCrit = d.dInt * cs.intCritSlope * intCritScale
+    dIntCrit = dIntSp * cs.intCritSlope * intCritScale
   else
     local intPerCrit = prof.intPerCrit60 * (level / 60)
     if intPerCrit < 10 then intPerCrit = 10 end
@@ -871,6 +909,26 @@ local function resolveCasterSetup(spec, totals)
   if type(spec.shadowformRank) == "number" then
     effCs.shadowformRank = spec.shadowformRank
   end
+  if num(spec.elementalFuryRank) then
+    local r = math.floor(spec.elementalFuryRank)
+    if r < 0 then r = 0 elseif r > 1 then r = 1 end
+    effCs.elementalFuryRank = r
+  end
+  if num(spec.iceShardsRank) then
+    local r = math.floor(spec.iceShardsRank)
+    if r < 0 then r = 0 elseif r > 5 then r = 5 end
+    effCs.iceShardsRank = r
+  end
+  if num(spec.arcaneMindRank) then
+    local r = math.floor(spec.arcaneMindRank)
+    if r < 0 then r = 0 elseif r > 5 then r = 5 end
+    effCs.arcaneMindRank = r
+  end
+  if num(spec.igniteRank) then
+    local r = math.floor(spec.igniteRank)
+    if r < 0 then r = 0 elseif r > 5 then r = 5 end
+    effCs.igniteRank = r
+  end
 
   local slope = nil
   if type(cs) == "table" and not safeIsSecret(cs.intCritSlope)
@@ -898,7 +956,7 @@ local function resolveCasterSetup(spec, totals)
 
   -- C1-5 (D-5 / D-7): Mage Precision (spell 29438, +2% spell hit per rank, max 3).
   -- Never subtract from sheet cs.hit; when cs.hitIncludesPrecision is true the
-  -- sheet hit already includes Precision so the offset stays 0.
+  -- sheet hit already includes Precision so the offset stays 0. D-5 check owed.
   effCs.precisionHitOffset = 0
   if prof == C.SPEC_PROFILES.MAGE.arcane
     or prof == C.SPEC_PROFILES.MAGE.fire

@@ -2629,7 +2629,8 @@ local function resolveBearTotals(spec, totals, sheet)
     return nil, "threat totals are incomplete: level is not a number", "incomplete_totals"
   end
   -- C1-6: live Bear trait overrides from PlayerTraits (non-mutating).
-  if type(spec) == "table" and (num(spec.predatoryStrikesRank) or num(spec.hotwRank)) then
+  if type(spec) == "table" and (num(spec.predatoryStrikesRank) or num(spec.hotwRank)
+    or num(spec.naturalistRank) or num(spec.genesisRank)) then
     local effTal = {}
     for k, v in pairs(sheet.talentProfile or {}) do effTal[k] = v end
     if num(spec.predatoryStrikesRank) then
@@ -2641,6 +2642,16 @@ local function resolveBearTotals(spec, totals, sheet)
       local r = math.floor(spec.hotwRank)
       if r < 0 then r = 0 elseif r > 5 then r = 5 end
       effTal.hotw = r
+    end
+    if num(spec.naturalistRank) then
+      local r = math.floor(spec.naturalistRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      effTal.naturalist = r
+    end
+    if num(spec.genesisRank) then
+      local r = math.floor(spec.genesisRank)
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      effTal.genesis = r
     end
     snap.tal = effTal
   end
