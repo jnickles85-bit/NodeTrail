@@ -4,7 +4,7 @@
 --   B5-06 Genesis (1223081): Threat periodic override ONLY (Caster half is no-op)
 --   B5-08 Rogue DW Spec (13715): rogueDwSpecRank 0/1/2 -> 0.50/0.625/0.75, no Warrior collision
 --   B5-09 Lethality (14128): builderShare decomposition, r=2 matches baked
---   B5-10/11 Mental Dexterity + Mental Quickness (415140/30812): coupled spPerInt = apPerInt * MQ, truth wins, B12-03 order
+--   B5-10/11 Mental Dexterity + Mental Quickness (415140/30812): MD owns apPerInt, MQ owns spPerInt (decoupled), truth wins, B12-03 order
 --   B5-12/13 Elemental Fury + Ice Shards (16089/11207): Caster effectiveCritMult
 --   B5-14 Arcane Mind (11232): critMult 1.50..2.00 + intMult 1.00..1.10 via effCs, intCritSlope applies intMult (B12-02)
 --   B5-15 Ignite (11119): 1.50 * (1 + 0.08 * r) — 1.50..2.10 over 0..5
@@ -310,21 +310,31 @@ do
   local sc00   = enhScorer({ md = 0, mq = 0 })
   local sc02   = enhScorer({ md = 0, mq = 2 })
   local sc21   = enhScorer({ md = 2, mq = 1 })
+  local sc22   = enhScorer({ md = 2, mq = 2 })
+  local sc20   = enhScorer({ md = 2, mq = 0 })
   local sc30   = enhScorer({ md = 3, mq = 0 })
 
   check(near(scNil.evaluateDelta({ Intellect = 10 }).margin, sc32.evaluateDelta({ Intellect = 10 }).margin, 1e-9),
     "B5-10/11: Enhancement nil matches MD 3/3 + MQ 2/2")
-  check(near(sc02.evaluateDelta({ Intellect = 10 }).margin, sc00.evaluateDelta({ Intellect = 10 }).margin, 1e-9),
-    "B5-10/11: MD 0/3 + MQ 2/2 == MD 0/3 + MQ 0/2 (coupled spPerInt=0.0, never independent)")
+  -- Mental Quickness stands alone: spPerInt = 0.15 * mqRank, independent of MD.
+  check(near(sc02.evaluateDelta({ Intellect = 10 }).margin,
+    sc00.evaluateDelta({ Intellect = 10, SpellPower = 3.0 }).margin, 1e-9),
+    "B5-10/11: MD 0/3 + MQ 2/2 -> spPerInt 0.30 (independent of MD)")
+  check(near(sc22.evaluateDelta({ Intellect = 10 }).margin,
+    sc00.evaluateDelta({ Intellect = 10, AttackPower = 6.6, SpellPower = 3.0 }).margin, 1e-9),
+    "B5-10/11: MD 2/3 + MQ 2/2 -> apPerInt 0.66, spPerInt 0.30")
+  check(near(sc20.evaluateDelta({ Intellect = 10 }).margin,
+    sc00.evaluateDelta({ Intellect = 10, AttackPower = 6.6 }).margin, 1e-9),
+    "B5-10/11: MD 2/3 + MQ 0/2 -> apPerInt 0.66, spPerInt 0.0")
   check(sc30.evaluateDelta({ Intellect = 10 }).margin > sc00.evaluateDelta({ Intellect = 10 }).margin
       and sc32.evaluateDelta({ Intellect = 10 }).margin > sc30.evaluateDelta({ Intellect = 10 }).margin,
     "B5-10/11: MD 3/3 + MQ 0/2 has AP-only Int gain < MD 3/3 + MQ 2/2")
-  -- Coupled numeric check: MD 2/3 + MQ 1/2 -> AP=6.6, SP=6.6*0.15=0.99 per 10 Int
+  -- Decoupled numeric check: MD 2/3 + MQ 1/2 -> AP=6.6, SP=1.5 per 10 Int
   -- (Intellect = 10 on sc00 contributes the identical intPerCrit60 leg).
   local m21 = sc21.evaluateDelta({ Intellect = 10 }).margin
-  local m21Equiv = sc00.evaluateDelta({ Intellect = 10, AttackPower = 6.6, SpellPower = 6.6 * 0.15 }).margin
+  local m21Equiv = sc00.evaluateDelta({ Intellect = 10, AttackPower = 6.6, SpellPower = 1.5 }).margin
   check(near(m21, m21Equiv, 1e-9),
-    "B5-10/11: MD 2/3 + MQ 1/2 -> coupled AP=0.66/Int, SP=0.66*0.15/Int")
+    "B5-10/11: MD 2/3 + MQ 1/2 -> apPerInt 0.66/Int, spPerInt 0.15/Int (decoupled)")
   -- Measured truth slopes still win.
   local scTruth = enhScorer({ md = 0, mq = 0 }, { apPerInt = 0.88, apPerIntChannel = "melee", spPerInt = 0.22 })
   local mTruth = scTruth.evaluateDelta({ Intellect = 10 }).margin
@@ -365,13 +375,13 @@ do
   check(near(mSp5, mSp0_11, 1e-9),
     "B12-01: measured spPerInt applies AK intMult (+10 Int at 5/5 == +11 Int at 0/5)")
 
-  -- B12-03: Measured apPerInt (0.80, no measured spPerInt) with MQ rank 1 (0.15)
-  -- derives spPerInt = 0.80 * 0.15 = 0.12 (not 1.0 * 0.15 = 0.15).
+  -- B12-03 (decoupled): Measured apPerInt (0.80, no measured spPerInt) with
+  -- MQ rank 1 gives spPerInt = 0.15 directly, NOT 0.80 * 0.15 = 0.12.
   local scB1203 = enhScorer({ mq = 1 }, { apPerInt = 0.80, apPerIntChannel = "melee" })
   local mB1203 = scB1203.evaluateDelta({ Intellect = 10 }).margin
-  local mB1203Equiv = sc00.evaluateDelta({ Intellect = 10, AttackPower = 8.0, SpellPower = 1.2 }).margin
+  local mB1203Equiv = sc00.evaluateDelta({ Intellect = 10, AttackPower = 8.0, SpellPower = 1.5 }).margin
   check(near(mB1203, mB1203Equiv, 1e-9),
-    "B12-03: MQ=1 derives spPerInt from measured apPerInt=0.80 (0.80*0.15=0.12)")
+    "B12-03: MQ=1 gives spPerInt 0.15 directly, independent of measured apPerInt=0.80")
 end
 
 -- ── 6. B5-17 Hunter Lightning Reflexes (+3%/rank Agi delta, single site) ──
