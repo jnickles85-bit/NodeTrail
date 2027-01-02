@@ -261,8 +261,8 @@ do
       end
     end
   end
-  check(classCount == 9 and totalDefs == 32 and not badKey and not badRank and not badSpell,
-    "9. PT.TRAIT_DEFS covers 9 classes / 32 spellID-keyed traits with zero # keys (classes="
+  check(classCount == 9 and totalDefs == 45 and not badKey and not badRank and not badSpell,
+    "9. PT.TRAIT_DEFS covers 9 classes / 45 spellID-keyed traits with zero # keys (classes="
       .. tostring(classCount) .. ", defs=" .. tostring(totalDefs) .. ")")
 end
 
@@ -537,7 +537,7 @@ do
 
   -- Explicit rank wins without scanning.
   clearFake(); PT.InvalidateCache()
-  local spExp = PT.EnrichSpec({ class = "ROGUE", efficientStrikesRank = 0 })
+  local spExp = PT.EnrichSpec({ class = "ROGUE", efficientStrikesRank = 0, rogueDwSpecRank = 0, lethalityRank = 0 })
   check(type(spExp._traitMeta) == "table"
       and spExp._traitMeta.state == "explicit"
       and spExp._traitMeta.explicit.efficientStrikesRank == true

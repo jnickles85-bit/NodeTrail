@@ -20,21 +20,39 @@
 -- multi-entry nodes resolve cleanly.
 --
 -- PROBE STATUS (in-client C_Traits probe run Dec 31, 2026): every held
--- anchor spellID was captured live. The defs below wire the talents
--- whose models already consume an explicit rank field. The remaining
--- captured talents are omitted until their models take rank inputs —
--- their defs land with those model changes: Priest Shadow Focus
--- (15260); Mage Arcane Mind (11232), Ice Shards (11207), Ignite
--- (11119), Shatter (11170); Rogue Dual Wield Specialization (13715),
--- Lethality (14128), Seal Fate (14186); Hunter Lightning Reflexes
--- (19168); Shaman Ancestral Knowledge (17485), Mental Dexterity
--- (415140), Mental Quickness (30812), Elemental Fury (16089); Druid
--- Naturalist (17069), Natural Reaction (417051), Genesis (1223081),
--- Eclipse (408248), Reflection (17106), Living Spirit (1309631),
--- Nature's Reach (16819). Hunter Surefooted (19290) stays held on
--- the D-5 sheet check, not on data. The probe also confirmed every
--- talent is a single-entry node whose ranks scale on the one anchor
--- spell — Paladin Reckoning needs no per-rank spell set.
+-- anchor spellID was captured live. The defs below wire every talent
+-- whose model consumes an explicit rank field (including Batch 5 Part A:
+-- Priest Shadow Focus 15260; Mage Arcane Mind 11232, Ice Shards 11207,
+-- Ignite 11119; Rogue Dual Wield Specialization 13715, Lethality 14128;
+-- Hunter Lightning Reflexes 19168; Shaman Ancestral Knowledge 17485,
+-- Mental Dexterity 415140, Mental Quickness 30812, Elemental Fury 16089;
+-- Druid Naturalist 17069, Genesis 1223081 [Threat Bear half only]).
+--
+-- Deliberate no-ops (no def, no model branch):
+--   - B5-06 (Caster half) Druid Genesis (1223081) on Balance: a uniform
+--     periodic factor cancels in the margin (same argument as Shadowform).
+--     The Threat Bear periodic half IS wired.
+--   - B5-18 Druid Natural Reaction (417051): Tank.lua reads live total
+--     dodge via GetDodgeChance(); wiring it anywhere double-counts.
+--   - B5-19 Druid Reflection (17106): Healer.lua reads casting regen live
+--     via GetManaRegen() and prices Spirit from a measured slope by design.
+--
+-- Parked (no def, no model change — awaiting design/data):
+--   - B5-20 Druid Living Spirit (1309631): per-rank Spirit % unsettled in
+--     the corpus; sheet totals already carry it, so parking costs nothing.
+--   - B5-21 Druid Eclipse (408248): Caster.lua has no per-spell/Wrath
+--     share; flat application overstates ~3x. Needs a declared wrathShare.
+--   - B5-22 Druid Nature's Reach (16819): hit scope (spells-only vs all
+--     attacks) unsettled; the Caster seam is ready once it settles.
+--   - B5-23 Rogue Seal Fate (14186): Physical.lua has no combo-point or
+--     energy representation, and per-rank values are unsettled.
+--   - B5-24 Mage Shatter (11170): no frozen-target state exists in the
+--     models; parked per B5-C2 rather than inventing a frozen uptime.
+--
+-- Hunter Surefooted (19290) stays held on the D-5 sheet check, not on
+-- data. The probe also confirmed every talent is a single-entry node
+-- whose ranks scale on the one anchor spell — Paladin Reckoning needs
+-- no per-rank spell set.
 --
 -- FAILURE IS NIL, NEVER A GUESS. Any missing API, error, secret value,
 -- or node that cannot be matched returns nil, and EnrichSpec leaves that
@@ -72,6 +90,8 @@ PT.TRAIT_DEFS = {
       sourceField = "efficientStrikesSource",
       skipIf = "ssEnergyCost",
     },
+    { field = "rogueDwSpecRank",      maxRank = 2, spellIDs = { 13715 } },
+    { field = "lethalityRank",        maxRank = 2, spellIDs = { 14128 } },
   },
   WARRIOR = {
     { field = "dwSpecRank",           maxRank = 5, spellIDs = { 23584 } },
@@ -93,9 +113,14 @@ PT.TRAIT_DEFS = {
     { field = "hotwRank",             maxRank = 5, spellIDs = { 17003 } },
     { field = "predatoryStrikesRank", maxRank = 3, spellIDs = { 16972 } },
     { field = "moonkinFormRank",      maxRank = 1, spellIDs = { 24858 } },
+    { field = "naturalistRank",       maxRank = 5, spellIDs = { 17069 } },
+    { field = "genesisRank",          maxRank = 5, spellIDs = { 1223081 } },
   },
   MAGE = {
     { field = "magePrecisionRank",    maxRank = 3, spellIDs = { 29438 } },
+    { field = "arcaneMindRank",       maxRank = 5, spellIDs = { 11232 } },
+    { field = "iceShardsRank",        maxRank = 5, spellIDs = { 11207 } },
+    { field = "igniteRank",           maxRank = 5, spellIDs = { 11119 } },
   },
   WARLOCK = {
     { field = "suppressionRank",      maxRank = 5, spellIDs = { 18174 } },
@@ -108,17 +133,23 @@ PT.TRAIT_DEFS = {
     { field = "maelstromWeaponRank",     maxRank = 5, spellIDs = { 408498 } },
     { field = "waterShieldRank",         maxRank = 1, spellIDs = { 408510 } },
     { field = "elementalDevastationRank", maxRank = 3, spellIDs = { 30160 } },
+    { field = "ancestralKnowledgeRank",   maxRank = 5, spellIDs = { 17485 } },
+    { field = "mentalDexterityRank",      maxRank = 3, spellIDs = { 415140 } },
+    { field = "mentalQuicknessRank",      maxRank = 2, spellIDs = { 30812 } },
+    { field = "elementalFuryRank",        maxRank = 1, spellIDs = { 16089 } },
   },
   PRIEST = {
     { field = "divineAegisRank",      maxRank = 3, spellIDs = { 431622 } },
     { field = "shadowformRank",       maxRank = 1, spellIDs = { 15473 } },
     { field = "spiritualGuidanceRank", maxRank = 5, spellIDs = { 14901 } },
+    { field = "shadowFocusRank",      maxRank = 5, spellIDs = { 15260 } },
   },
   HUNTER = {
-    { field = "carefulAimRank",    maxRank = 5, spellIDs = { 1223984 } },
-    { field = "mortalShotsRank",   maxRank = 5, spellIDs = { 19485 } },
-    { field = "predatorsEdgeRank", maxRank = 5, spellIDs = { 1310627 } },
-    { field = "loneWolfRank",      maxRank = 1, spellIDs = { 415370 } },
+    { field = "carefulAimRank",        maxRank = 5, spellIDs = { 1223984 } },
+    { field = "mortalShotsRank",       maxRank = 5, spellIDs = { 19485 } },
+    { field = "predatorsEdgeRank",     maxRank = 5, spellIDs = { 1310627 } },
+    { field = "loneWolfRank",          maxRank = 1, spellIDs = { 415370 } },
+    { field = "lightningReflexesRank", maxRank = 5, spellIDs = { 19168 } },
   },
 }
 
