@@ -235,6 +235,19 @@ do
   check(deliver(rt, "1|H|31", "Nobody Here") == false
     and ((rt.commStats and rt.commStats.unresolvedSender) or 0) == before + 2,
     "N4: an unknown two-word sender is dropped and counted too")
+
+  -- B5-43: Ambiguate("Name-Realm", "none") strips -Realm before lookup.
+  local savedAmbiguate = _G.Ambiguate
+  _G.Ambiguate = function(name, kind)
+    if kind == "none" and type(name) == "string" then
+      return (string.gsub(name, "%-.*$", ""))
+    end
+    return name
+  end
+  local okAmb = deliver(rt, "1|T|1", "Alice Smith-TestRealm")
+  _G.Ambiguate = savedAmbiguate
+  check(okAmb == true and key == "wow::WOW::alice smith" and Comm.IsTyping(rt, "wow::WOW::alice smith") == true,
+    "N4/B5-43: Alice Smith-TestRealm resolves to wow::WOW::alice smith via Ambiguate")
 end
 
 -- ── N5: isOwnSpeaker — full "First Surname" event name ──────────────────────
@@ -368,6 +381,44 @@ do
   local near = { kind = "user", direction = "in", text = "hey @Alice Smythe" }
   check(Mention.Mark(near, "Alice", "Alice Carter") == false and near.mention == nil,
     "N6: Mark does not flag a near-name line")
+
+  -- B5-42 / B9-01: accented and ASCII names respect UTF-8 punctuation boundaries under Lua 5.1.
+  check(Mention.Matches("hey Zo\195\171!", "Zo\195\171") == true,
+    "B5-42: accented mention matches 'hey Zoë!'")
+  check(Mention.Matches("@Zo\195\171,", "Zo\195\171") == true,
+    "B5-42: accented mention matches '@Zoë,'")
+  check(Mention.Matches("Zo\195\171", "Zo\195\171") == true,
+    "B5-42: accented mention matches standalone 'Zoë'")
+  check(Mention.Matches("\226\128\156Zo\195\171\226\128\157", "Zo\195\171") == true,
+    "B9-01: accented mention matches curly-quoted '“Zoë”'")
+  check(Mention.Matches("Zo\195\171\226\128\153s", "Zo\195\171") == true,
+    "B9-01: accented mention matches possessive 'Zoë’s'")
+  check(Mention.Matches("Zo\195\171\240\159\152\128", "Zo\195\171") == true,
+    "B9-01: accented mention matches emoji boundary 'Zoë😀'")
+  check(Mention.Matches("Alice\226\128\153s", "Alice") == true,
+    "B9-01: ASCII mention matches curly apostrophe 'Alice’s'")
+  check(Mention.Matches("\226\128\156Alice\226\128\157", "Alice") == true,
+    "B9-01: ASCII mention matches curly quotes '“Alice”'")
+  check(Mention.Matches("Alice\226\128\148ok", "Alice") == true,
+    "B9-01: ASCII mention matches em-dash 'Alice—ok'")
+  check(Mention.Matches("Alice\226\128\166", "Alice") == true,
+    "B9-01: ASCII mention matches ellipsis 'Alice…'")
+  check(Mention.Matches("Alice\194\160hi", "Alice") == true,
+    "B9-01: ASCII mention matches NBSP 'Alice\\194\\160hi'")
+  check(Mention.Matches("Alice\240\159\152\128", "Alice") == true,
+    "B9-01: ASCII mention matches emoji 'Alice😀'")
+  check(Mention.Matches("Zo\195\171s", "Zo\195\171") == false,
+    "B5-42: accented mention rejects trailing letter 'Zoës'")
+  check(Mention.Matches("xZo\195\171", "Zo\195\171") == false,
+    "B5-42: accented mention rejects leading letter 'xZoë'")
+  check(Mention.Matches("AliceSmith", "Alice") == false,
+    "B9-01: ASCII mention rejects trailing letter 'AliceSmith'")
+  check(Mention.Matches("Alice1", "Alice") == false,
+    "B9-01: ASCII mention rejects trailing digit 'Alice1'")
+  check(Mention.Matches("xAlice", "Alice") == false,
+    "B9-01: ASCII mention rejects leading letter 'xAlice'")
+  check(Mention.Matches("Jos\195\169\195\169", "Jos\195\169") == false,
+    "B9-01: accented mention rejects trailing accented letter 'Joséé'")
 end
 
 -- ── N3-render: own reaction renders as "You" ────────────────────────────────

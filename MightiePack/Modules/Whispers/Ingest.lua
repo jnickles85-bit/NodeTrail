@@ -708,9 +708,10 @@ function Ingest.BuildMessage(rt, payload, contact, direction, kind, sentAt)
   local senderClassTag
   local senderName
   if direction == "out" then
-    -- The sending character, so "You — <char>" survives relogging.
+    -- The sending character, so "You – <char>" survives relogging.
     senderClassTag = rt and rt.localPlayerClassTag
-    senderName = rt and rt.localPlayerName
+    senderName = (rt and type(rt.localPlayerFullName) == "string" and rt.localPlayerFullName ~= ""
+      and rt.localPlayerFullName) or (rt and rt.localPlayerName)
   end
   local message = {
     id = tostring(payload.lineID or sentAt),
@@ -1466,11 +1467,11 @@ function Ingest.Dispatch(rt, eventName, ...)
     return Ingest.HandleEvent(rt, eventName, unpack(args, 1, args.n))
   end, reportError))
   if ok then
-    -- #486 note 8: the BN friend events are no-op successes (guid-map
-    -- invalidation only, HandlePayload) — they do not reset the count.
-    -- Counting one as a recovery let routine friend traffic (a friend
-    -- coming online between two errors) defeat the failsafe entirely.
-    if eventName ~= "BN_FRIEND_INFO_CHANGED" and eventName ~= "BN_FRIEND_ACCOUNT_ONLINE" then
+    -- #486 note 8: no-op events (BN friend guid-map invalidation and channel
+    -- UI/count refreshes) return a 3rd value isNoOp = true — they do not
+    -- reset the count. Counting one as a recovery let routine background
+    -- traffic between two errors defeat the failsafe entirely.
+    if results[3] ~= true then
       rt.ingestErrorCount = 0
     end
     return unpack(results, 1, results.n)
@@ -1500,7 +1501,7 @@ function Ingest.HandlePayload(rt, eventName, payload)
   -- map so the next lookup re-walks it once and sees new friends.
   if eventName == "BN_FRIEND_INFO_CHANGED" or eventName == "BN_FRIEND_ACCOUNT_ONLINE" then
     Ingest.InvalidateBnetGuidMap(rt)
-    return nil, nil
+    return nil, nil, true
   end
 
   if eventName == "PLAYER_ENTERING_WORLD" then
@@ -1554,6 +1555,9 @@ function Ingest.HandlePayload(rt, eventName, payload)
   -- Card 4: group + channel capture. CHANNEL_UI_UPDATE / CHANNEL_COUNT_UPDATED
   -- never store a message; they only refresh the + checklist (Window reads
   -- the live channel list on open), so they are a no-op here.
+  if eventName == "CHANNEL_UI_UPDATE" or eventName == "CHANNEL_COUNT_UPDATED" then
+    return nil, nil, true
+  end
   if Ingest.GROUP_EVENT_MAP ~= nil and Ingest.GROUP_EVENT_MAP[eventName] ~= nil then
     return Ingest.HandleGroupLine(rt, eventName, payload)
   end

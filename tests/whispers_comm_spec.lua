@@ -1458,6 +1458,134 @@ do
     "B4-61 leg 3: merging 3 unread parts reduces unreadCount to 1 (got " .. tostring(convU2.unreadCount) .. ")")
 end
 
+-- ── B5-36: rt.reservedWireIds pruning and collision protection ──────────────
+do
+  local Send = W.Send
+  local function countKeys(t)
+    local n = 0
+    if type(t) == "table" then
+      for _ in pairs(t) do n = n + 1 end
+    end
+    return n
+  end
+  local function base36(value)
+    local digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    local n = math.floor(tonumber(value) or 0)
+    if n == 0 then return "0" end
+    local out = {}
+    while n > 0 do
+      out[#out + 1] = string.sub(digits, (n % 36) + 1, (n % 36) + 1)
+      n = math.floor(n / 36)
+    end
+    return string.reverse(table.concat(out))
+  end
+
+  local rt, clock = seedRig()
+  local key = incoming(rt, "hello there", "Alice", 1)
+  -- Repeated paired identity announcements leave reservedWireIds empty.
+  for i = 1, 5 do
+    local wid = "pair-" .. i
+    local txt = "paired msg " .. i
+    check(deliver(rt, Comm.EncodeIdentity(wid, txt), "Alice") == true,
+      "B5-36: identity " .. wid .. " accepted")
+    check(countKeys(rt.reservedWireIds) == 1,
+      "B5-36: pending identity " .. wid .. " is reserved (got " .. countKeys(rt.reservedWireIds) .. ")")
+    clock.now = clock.now + 1
+    W.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs(txt, "Alice", 10 + i, "Player-1-1"))
+    check(countKeys(rt.reservedWireIds) == 0,
+      "B5-36: paired identity " .. wid .. " releases its reservation (got " .. countKeys(rt.reservedWireIds) .. ")")
+  end
+
+  -- TTL-expired expectation releases its reservation on prune.
+  check(deliver(rt, Comm.EncodeIdentity("exp-1", "never arrives"), "Alice") == true,
+    "B5-36: expiring identity accepted")
+  check(countKeys(rt.reservedWireIds) == 1, "B5-36: expiring identity is reserved while pending")
+  clock.now = clock.now + Comm.PART_TTL + 5
+  deliver(rt, Comm.EncodeIdentity("after-exp", "fresh line"), "Alice")
+  check(rt.reservedWireIds["exp-1"] == nil and rt.reservedWireIds["after-exp"] == true,
+    "B5-36: TTL expiry releases exp-1 while keeping active after-exp")
+
+  -- Paired manifest releases its reservation once the final part lands.
+  check(deliver(rt, Comm.EncodeManifest("m-rel", { "part one", "part two" }, "s"), "Alice") == true,
+    "B5-36: manifest accepted")
+  check(rt.reservedWireIds["m-rel"] == true, "B5-36: manifest wireId reserved while pending")
+  W.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("part one", "Alice", 30, "Player-1-1"))
+  check(rt.reservedWireIds["m-rel"] == true, "B5-36: manifest stays reserved after part 1 of 2")
+  W.Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("part two", "Alice", 31, "Player-1-1"))
+  check(rt.reservedWireIds["m-rel"] == nil, "B5-36: manifest releases reservation after final part")
+
+  -- Warm RememberWireId without reserve flag does not grow reservedWireIds.
+  local beforeRes = countKeys(rt.reservedWireIds)
+  Send.NewWireId(rt) -- warm up usedWireIds
+  Send.RememberWireId(rt, "warm-only-1")
+  check(countKeys(rt.reservedWireIds) == beforeRes,
+    "B5-36: warm RememberWireId without reserve does not grow reservedWireIds")
+
+  -- Store swap keeps active commExpect reservations while pruning persisted ids.
+  local swapRt, swapClock = seedRig()
+  incoming(swapRt, "seed", "Alice", 1)
+  Send.RememberWireId(swapRt, "persisted-id")
+  Send.NewWireId(swapRt) -- warm on store A first (sets usedWireIdsStore = store A, seq = 1)
+  local activeId = base36(swapClock.now) .. "-" .. base36((swapRt.messageReactionWireSequence or 0) + 1)
+  check(deliver(swapRt, Comm.EncodeIdentity(activeId, "still pending"), "Alice") == true,
+    "B5-36 swap: active identity queued after warm")
+  local newStore = {
+    conversations = {
+      ["wow::WOW::alice"] = {
+        channel = "WOW",
+        displayName = "Alice",
+        messages = {
+          { id = "s1", direction = "in", kind = "user", text = "old", sentAt = swapClock.now, wireId = "persisted-id" },
+        },
+      },
+    },
+    threads = {},
+  }
+  swapRt.store = newStore
+  local minted = Send.NewWireId(swapRt)
+  check(swapRt.reservedWireIds["persisted-id"] == nil,
+    "B5-36 swap: already-persisted id is pruned from reservedWireIds")
+  check(swapRt.reservedWireIds[activeId] == true and minted ~= activeId,
+    "B5-36 swap: active expectation reservation survives store swap and blocks collision (minted "
+      .. tostring(minted) .. ", active " .. tostring(activeId) .. ")")
+end
+
+-- ── B5-44: isSenderToken ASCII controls + case-insensitive reaction keys ────
+do
+  -- UTF-8 accented and 0x80-0x9F continuation bytes pass; ASCII controls and pipe fail.
+  check(Comm.EncodeReaction("set", "m-1", "heart", "Zo\195\171") ~= nil,
+    "B5-44: EncodeReaction admits accented UTF-8 sender")
+  check(Comm.EncodeReaction("set", "m-1", "heart", "A\128b\159c") ~= nil,
+    "B5-44: EncodeReaction admits 0x80-0x9F UTF-8 continuation bytes")
+  check(Comm.EncodeReaction("set", "m-1", "heart", "a|b") == nil,
+    "B5-44: EncodeReaction rejects pipe delimiter in sender")
+  check(Comm.EncodeReaction("set", "m-1", "heart", "a\000b") == nil,
+    "B5-44: EncodeReaction rejects NUL in sender")
+  check(Comm.EncodeReaction("set", "m-1", "heart", "a\nb") == nil,
+    "B5-44: EncodeReaction rejects LF control in sender")
+  check(Comm.EncodeReaction("set", "m-1", "heart", "a\127b") == nil,
+    "B5-44: EncodeReaction rejects DEL control in sender")
+
+  -- Case-insensitive reaction matching on set and remove.
+  local rt = seedRig()
+  local key = incoming(rt, "react target", "Alice", 1)
+  local msg = W.Store.Find(rt.store, key).messages[1]
+  msg.wireId = "rx-ci-1"
+  check(Comm.ApplyReaction(rt, key, "rx-ci-1", "set", "heart", "Alice") == true,
+    "B5-44: initial reaction set")
+  check(Comm.ApplyReaction(rt, key, "rx-ci-1", "set", "heart", "alice") == false,
+    "B5-44: same emoji with different casing is a no-op")
+  check(Comm.ApplyReaction(rt, key, "rx-ci-1", "set", "joy", "ALICE") == true,
+    "B5-44: changed emoji with different casing replaces existing entry")
+  local reactionCount = 0
+  for _ in pairs(msg.reactions) do reactionCount = reactionCount + 1 end
+  check(reactionCount == 1 and msg.reactions["ALICE"] == "joy" and msg.reactions["Alice"] == nil,
+    "B5-44: case-insensitive set keeps a single entry without duplicates")
+  check(Comm.ApplyReaction(rt, key, "rx-ci-1", "remove", "joy", "alice") == true,
+    "B5-44: remove matches existing reaction case-insensitively")
+  check(msg.reactions == nil, "B5-44: removing the sole reaction clears message.reactions")
+end
+
 if failed == 0 then
   print("whispers_comm_spec: ok (" .. checks .. " checks)")
 else

@@ -26,11 +26,6 @@ local function isSecret(value)
   return false
 end
 
--- Escape a literal name for use inside a Lua pattern.
-local function escapePattern(s)
-  return (string.gsub(s, "([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
-end
-
 local function lowerOrNil(s)
   if type(s) ~= "string" or s == "" then
     return nil
@@ -42,7 +37,7 @@ local function lowerOrNil(s)
   return nil
 end
 
--- Candidate name patterns, longest first. When the runtime knows the
+-- Candidate name entries, longest first. When the runtime knows the
 -- full "First Surname" (fullName), the full name is the primary
 -- candidate and the first name is a bare-mention fallback only: a
 -- first-name hit followed by another word ("Alice Smythe") is a
@@ -54,7 +49,7 @@ local function candidatePatterns(playerName, fullName)
     local lowered = lowerOrNil(name)
     if lowered ~= nil and not seen[lowered] then
       seen[lowered] = true
-      out[#out + 1] = { pattern = "%f[%w]" .. escapePattern(lowered) .. "%f[%W]", bare = bare }
+      out[#out + 1] = { needle = lowered, bare = bare }
     end
   end
   if fullName ~= nil then
@@ -62,6 +57,67 @@ local function candidatePatterns(playerName, fullName)
   end
   add(playerName, fullName ~= nil)
   return out
+end
+
+-- True when the UTF-8 character starting at lead byte index `idx` counts as
+-- a word character for mention boundaries. Non-word punctuation/symbols
+-- (ASCII non-alnum, 2-byte 0xC2 such as NBSP/«/»/·/¡/¿, 3-byte General
+-- Punctuation U+2000..U+206F, and 4-byte emoji/symbols) act as boundaries.
+local function isWordCharAtLead(str, idx)
+  if idx == nil or idx < 1 or idx > #str then
+    return false
+  end
+  local b1 = string.byte(str, idx)
+  if b1 < 128 then
+    return (b1 >= 48 and b1 <= 57) or (b1 >= 65 and b1 <= 90) or (b1 >= 97 and b1 <= 122)
+  end
+  if b1 <= 191 then
+    -- Continuation byte: inside a multi-byte character, not a boundary.
+    return true
+  end
+  if b1 >= 194 and b1 <= 223 then
+    if b1 == 194 then
+      return false
+    end
+    return true
+  end
+  if b1 >= 224 and b1 <= 239 then
+    if b1 == 226 then
+      local b2, b3 = string.byte(str, idx + 1, idx + 2)
+      if b2 == 128 and b3 ~= nil and b3 >= 128 and b3 <= 191 then
+        return false
+      end
+      if b2 == 129 and b3 ~= nil and b3 >= 128 and b3 <= 175 then
+        return false
+      end
+    end
+    return true
+  end
+  if b1 >= 240 then
+    return false
+  end
+  return false
+end
+
+local function isWordCharBefore(str, s)
+  local i = s - 1
+  if i < 1 then
+    return false
+  end
+  local steps = 0
+  while i >= 1 and steps < 3 do
+    local b = string.byte(str, i)
+    if b < 128 or b >= 192 then
+      break
+    end
+    i = i - 1
+    steps = steps + 1
+  end
+  return isWordCharAtLead(str, i)
+end
+
+local function isWordCharAfter(str, e)
+  return isWordCharAtLead(str, e + 1)
 end
 
 -- The escape segment starting at `pos` (text:sub(pos, pos) == "|"), or nil
@@ -132,11 +188,13 @@ end
 -- accepted tradeoff.
 local function findCandidate(text, loweredText, candidate, pos)
   while pos <= #loweredText do
-    local ok, s, e = pcall(string.find, loweredText, candidate.pattern, pos)
+    local ok, s, e = pcall(string.find, loweredText, candidate.needle, pos, true)
     if not ok or s == nil then
       return nil, nil
     end
-    if candidate.bare and string.sub(text, e + 1):match("^%s%u%l") ~= nil then
+    if isWordCharBefore(loweredText, s) or isWordCharAfter(loweredText, e) then
+      pos = s + 1
+    elseif candidate.bare and string.sub(text, e + 1):match("^%s%u%l") ~= nil then
       pos = e + 1
     else
       return s, e

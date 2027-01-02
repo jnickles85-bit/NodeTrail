@@ -219,11 +219,42 @@ local function ensureUsedWireIds(rt)
       end
     end)
   end
+  -- Collect wireIds currently referenced by active expectations so a store
+  -- swap never drops an in-flight reservation even if its id happens to exist
+  -- in the new store, and already-persisted ids can be pruned cleanly.
+  local activeExpect = nil
+  if type(rt.commExpect) == "table" then
+    for _, list in pairs(rt.commExpect) do
+      if type(list) == "table" then
+        for _, item in ipairs(list) do
+          if type(item) == "table" and type(item.wireId) == "string" then
+            if activeExpect == nil then
+              activeExpect = {}
+            end
+            activeExpect[item.wireId] = true
+          end
+        end
+      end
+    end
+  end
   -- #486 note 3: ids reserved before their line exists (a queued Comm
   -- announcement) are folded in — the store scan cannot see them.
+  -- Ids already persisted in rt.store (and not held by an active expectation)
+  -- are pruned from rt.reservedWireIds so the table stays bounded.
   if type(rt.reservedWireIds) == "table" then
     for reservedId in pairs(rt.reservedWireIds) do
-      used[reservedId] = true
+      if used[reservedId] then
+        if activeExpect == nil or not activeExpect[reservedId] then
+          rt.reservedWireIds[reservedId] = nil
+        end
+      else
+        used[reservedId] = true
+      end
+    end
+  end
+  if activeExpect ~= nil then
+    for expectId in pairs(activeExpect) do
+      used[expectId] = true
     end
   end
   rt.usedWireIds = used
@@ -231,21 +262,35 @@ local function ensureUsedWireIds(rt)
   return used
 end
 
--- Records a wireId in the warm set. While the set is cold the id is kept
--- as a reservation (rt.reservedWireIds) and folded into the next build —
--- a stamped line would be found by the build's store scan anyway, but an
--- announced id whose whisper has not arrived yet is in no stored line, so
--- without the reservation a mint in between could reissue it.
-function Send.RememberWireId(rt, wireId)
+-- Records a wireId in the warm set. When the set is cold (or `reserve` is
+-- true for an announced expectation whose whisper has not landed yet), the id
+-- is also kept in rt.reservedWireIds so the next build folds it in and a mint
+-- in between cannot reissue it.
+function Send.RememberWireId(rt, wireId, reserve)
   if type(rt) ~= "table" or type(wireId) ~= "string" then
     return
   end
-  if type(rt.reservedWireIds) ~= "table" then
-    rt.reservedWireIds = {}
-  end
-  rt.reservedWireIds[wireId] = true
-  if type(rt.usedWireIds) == "table" and rt.usedWireIdsStore == rt.store then
+  local warm = type(rt.usedWireIds) == "table" and rt.usedWireIdsStore == rt.store
+  if warm then
     rt.usedWireIds[wireId] = true
+  end
+  if reserve == true or not warm then
+    if type(rt.reservedWireIds) ~= "table" then
+      rt.reservedWireIds = {}
+    end
+    rt.reservedWireIds[wireId] = true
+  end
+end
+
+-- Releases a reservation from rt.reservedWireIds once the expectation pairs
+-- onto a stored line or expires. Leaves rt.usedWireIds intact so an id seen
+-- in this session is still guarded against collision while the set is warm.
+function Send.ReleaseWireId(rt, wireId)
+  if type(rt) ~= "table" or type(wireId) ~= "string" then
+    return
+  end
+  if type(rt.reservedWireIds) == "table" then
+    rt.reservedWireIds[wireId] = nil
   end
 end
 

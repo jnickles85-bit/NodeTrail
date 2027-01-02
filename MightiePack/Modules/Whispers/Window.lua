@@ -8745,14 +8745,28 @@ function Win.Toast(conversationKey, message, isActive)
   local hasStore = type(rt.store) == "table"
   local conversation = (conversationKey ~= nil and hasStore) and Store.Find(rt.store, conversationKey) or nil
   local clashes = hasStore and Win.CollectClashingBattleTags(rt.store) or {}
-  local rawName = message.playerName
-  if type(rawName) ~= "string" or rawName == "" then
-    rawName = (type(conversation) == "table"
-      and (conversation.displayName or conversation.contactDisplayName or conversation.battleTag))
-      or "Whisper"
+  local rawName
+  local candidates = {
+    message.playerName,
+    type(conversation) == "table" and conversation.displayName or nil,
+    type(conversation) == "table" and conversation.contactDisplayName or nil,
+    type(conversation) == "table" and conversation.battleTag or nil,
+  }
+  for i = 1, 4 do
+    local candidate = candidates[i]
+    if type(candidate) == "string" and candidate ~= "" then
+      rawName = candidate
+      break
+    end
+  end
+  if rawName == nil then
+    rawName = "Whisper"
   end
   local threadTitle = type(conversation) == "table" and Win.ThreadTitle(conversation) or nil
   local name = Win.DisplayName(rawName, clashes)
+  if type(name) ~= "string" or name == "" then
+    name = rawName
+  end
   W._toastKey = conversationKey
   W._toastRemaining = M.TOAST_SECONDS
   W._toastHovered = false

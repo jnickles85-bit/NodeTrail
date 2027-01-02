@@ -665,6 +665,21 @@ function W.GuardStores()
   return MightiePackWhisperDB, MightiePackWhisperCharDB
 end
 
+local function putCorruptUnique(bucket, key, record)
+  if bucket[key] == nil then
+    bucket[key] = record
+    return key
+  end
+  local base = tostring(key)
+  local n = 2
+  while bucket[base .. "#" .. n] ~= nil do
+    n = n + 1
+  end
+  local slot = base .. "#" .. n
+  bucket[slot] = record
+  return slot
+end
+
 -- A saved conversation record must be a usable record (a table carrying a
 -- messages table — Store.IsUsableConversation). A hand-edited or truncated
 -- record (a bare string, or a table with no messages table) raises inside the
@@ -692,7 +707,9 @@ function W.QuarantineMalformedConversations(account)
           -- the batch): an embedded NUL in a SavedVariables key risks the
           -- client serializer truncating or mangling it on save, which
           -- would collide the records on reload — the exact loss this
-          -- fixes. "#" cannot appear in a store key.
+          -- fixes. BattleTags themselves contain "#", so collision-safety
+          -- comes from the "threads#" prefix combined with unique-slot
+          -- quarantine (putCorruptUnique).
           local storeKey = key
           if seen[storeKey] and type(key) == "string" then
             storeKey = bucketName .. "#" .. key
@@ -715,7 +732,7 @@ function W.QuarantineMalformedConversations(account)
     account._corrupt.conversationRecords = {}
   end
   for key, conversation in pairs(bad) do
-    account._corrupt.conversationRecords[key] = conversation
+    putCorruptUnique(account._corrupt.conversationRecords, key, conversation)
   end
   pkg.Print("MightiePackWhisperDB.conversations / threads held " .. count
     .. " malformed record(s); each was kept under "
@@ -849,7 +866,7 @@ function W.RepairMisplacedThreads(account)
     if type(account._corrupt.misplacedThreads) ~= "table" then
       account._corrupt.misplacedThreads = {}
     end
-    account._corrupt.misplacedThreads[key] = record
+    putCorruptUnique(account._corrupt.misplacedThreads, key, record)
   end
   local function isEphemeral(key)
     return type(Identity.IsEphemeralKey) == "function" and Identity.IsEphemeralKey(key) == true
@@ -1377,7 +1394,7 @@ function W.BuildRuntime(opts)
     if type(account._corrupt.conversationRecords) ~= "table" then
       account._corrupt.conversationRecords = {}
     end
-    account._corrupt.conversationRecords[key] = record
+    putCorruptUnique(account._corrupt.conversationRecords, key, record)
   end
   -- A bad message entry met at run time (a record that reached the store
   -- without the Enable sweep) is kept under the same _corrupt.messageEntries

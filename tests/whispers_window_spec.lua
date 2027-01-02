@@ -2216,6 +2216,42 @@ do
     "a system line never toasts")
   check(Win.Toast("wow::WOW::eve", { kind = "user", direction = "in", text = "x" }, true) == false,
     "isActive=true never toasts")
+
+  -- B5-40: empty/non-string rawName candidates fall through cleanly, and a
+  -- non-string or empty Win.DisplayName result never throws in string.lower.
+  local fallKey = "group::guild::toast-fallback"
+  world.Store.EnsureConversation(rt.store, fallKey, {
+    family = "group",
+    title = "Guild",
+    displayName = "",
+    contactDisplayName = "Fallback Contact",
+    battleTag = "Fallback#1234",
+  })
+  check(Win.Toast(fallKey, { kind = "user", direction = "in", playerName = "", text = "hi", mention = true }, false) == true
+    and W.toastName:GetText() == "Guild: Fallback Contact",
+    "B5-40: empty playerName and displayName fall through to contactDisplayName (got "
+      .. tostring(W.toastName:GetText()) .. ")")
+  local fallConv = world.Store.Find(rt.store, fallKey)
+  fallConv.contactDisplayName = ""
+  check(Win.Toast(fallKey, { kind = "user", direction = "in", text = "hi", mention = true }, false) == true
+    and W.toastName:GetText() == "Guild: Fallback",
+    "B5-40: empty contactDisplayName falls through to battleTag (got " .. tostring(W.toastName:GetText()) .. ")")
+  fallConv.battleTag = ""
+  check(Win.Toast(fallKey, { kind = "user", direction = "in", text = "hi", mention = true }, false) == true
+    and W.toastName:GetText() == "Guild: Whisper",
+    "B5-40: all empty candidates fall back to Whisper (got " .. tostring(W.toastName:GetText()) .. ")")
+  local savedDisplayName = Win.DisplayName
+  Win.DisplayName = function() return nil end
+  local okNilName = pcall(Win.Toast, fallKey, { kind = "user", direction = "in", playerName = "Alice", text = "hi", mention = true }, false)
+  check(okNilName == true and W.toastName:GetText() == "Guild: Alice",
+    "B5-40: nil Win.DisplayName return falls back to rawName without throwing (got "
+      .. tostring(W.toastName:GetText()) .. ")")
+  Win.DisplayName = function() return "" end
+  local okEmptyName = pcall(Win.Toast, fallKey, { kind = "user", direction = "in", playerName = "Alice", text = "hi", mention = true }, false)
+  check(okEmptyName == true and W.toastName:GetText() == "Guild: Alice",
+    "B5-40: empty Win.DisplayName return falls back to rawName without throwing (got "
+      .. tostring(W.toastName:GetText()) .. ")")
+  Win.DisplayName = savedDisplayName
 end
 
 -- ── W13b: the icon toggle retires the toast of the conversation it opens (F5) ─
