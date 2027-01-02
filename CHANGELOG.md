@@ -8,6 +8,18 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.52] - 2027-01-02
+
+### Fixed
+
+- **Touchstone — a leveling Protection Warrior's weapon verdicts no longer understate threat (PR #547).** Weapon damage and attack power carried an endgame share of modeled threat at leveling levels, where a rage-starved tank's threat mostly comes from white swings and weapon-fed hits — so a low-DPS caster dagger with Stamina (Kris of Orgrimmar) could read as an Upgrade over a real tanking blade while its threat figure showed only −4.3%. Below level 60 in the Leveling context, the weapon+AP share of Prot Warrior threat is now a declared 50%, and the weapon-pair "about even" band is capped at a declared 2.5%, so the dagger now reads Not an upgrade at −13.4% threat. Level-60 output in every context, and Bear and Paladin verdicts at every level, are unchanged.
+
+- **Touchstone — HP5 is now priced for tanks (PR #548).** On this client, gear health regeneration ticks in combat at HP5/5 health per second (measured), but the Tank model priced it at zero at every level — a +5 HP5 cape read as a net loss on its other stats alone. HP5 now counts in the sustained survival term over a declared 60-second window, with no burst (effective-health) credit, at all levels and for every tank kit. The same cape now reads as the Upgrade it is.
+
+### Internal
+
+- The "regeneration" driving term gained its tooltip phrase ("the health regeneration it adds"), a stale TankAuthority scope comment was corrected, and the S5 spec gained a pure-HP5 row pinning the priced behaviour (PR #549).
+
 ## [0.4.51] - 2027-01-02
 
 ### Fixed
