@@ -1,5 +1,5 @@
 -- batch5_talent_wiring_spec.lua — Targeted tests for Batch 5 PR 1 (Part A):
---   PlayerTraits: 12 new TRAIT_DEFS (total 44; B5-07 Shadow Focus held) + EnrichSpec live rank 0 vs max vs nil
+--   PlayerTraits: 12 new TRAIT_DEFS (total 45 with Living Spirit; B5-07 Shadow Focus held) + EnrichSpec live rank 0 vs max vs nil
 --   B5-05 Naturalist (17069): Threat C1-6 override, clamp 0..5, non-mutating
 --   B5-06 Genesis (1223081): Threat periodic override ONLY (Caster half is no-op)
 --   B5-08 Rogue DW Spec (13715): rogueDwSpecRank 0/1/2 -> 0.50/0.625/0.75, no Warrior collision
@@ -44,7 +44,7 @@ local C = assert(loadfile(MODELS .. "Caster.lua"))("MightiePack", pkg)
 local T = assert(loadfile(MODELS .. "Threat.lua"))("MightiePack", pkg)
 local PT = assert(loadfile(MODELS .. "PlayerTraits.lua"))("MightiePack", pkg)
 
--- ── 1. PlayerTraits defs (12 new defs, total 44) & EnrichSpec ──────────────
+-- ── 1. PlayerTraits defs (12 Batch 5 defs + Living Spirit = 45) & EnrichSpec ──
 do
   local expected = {
     DRUID  = { naturalistRank = { 17069, 5 }, genesisRank = { 1223081, 5 } },
@@ -79,7 +79,7 @@ do
   -- Ensure no-op, held, and parked talents have NO defs.
   local omitted = {
     [15260] = true,
-    [417051] = true, [17106] = true, [1309631] = true, [408248] = true,
+    [417051] = true, [17106] = true, [408248] = true,
     [16819] = true, [14186] = true, [11170] = true, [19290] = true,
   }
   for cls, defs in pairs(PT.TRAIT_DEFS) do
