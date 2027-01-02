@@ -5192,7 +5192,7 @@ local WEIGHTS_META_MAP = {
 			prot           = { key = "tank",  bridged = false }, -- Weights.lua:500 (SRC)
 			prot_defensive = { key = "tank",  bridged = false }, -- Weights.lua:500 (Prot posture variant)
 			prot_offensive = { key = "tank",  bridged = false }, -- Weights.lua:500 (Prot posture variant)
-			shockadin      = { key = "melee", bridged = false }, -- ChestAdvisor.lua GEAR_SPECS.PALADIN (card t_42499400: role DAMAGER, orderWord melee -> PALADIN.melee); owner ruling Jan 1 (map follows resolver; no Weights ledger row)
+			shockadin      = { key = "melee", bridged = true },  -- ChestAdvisor.lua GEAR_SPECS.PALADIN (card t_42499400: role DAMAGER, orderWord melee -> PALADIN.melee); owner rulings Jan 1 (map follows resolver; bridged per B8-02 — an order-only kit borrowing Ret's table, like the other bridged specs; no Weights ledger row)
 		},
 		SHAMAN = {
 			elemental   = { key = "spell",  bridged = false }, -- Weights.lua:501 (SRC)

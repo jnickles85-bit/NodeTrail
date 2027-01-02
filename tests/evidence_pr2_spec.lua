@@ -122,7 +122,7 @@ do
     local tShock, mShock = V.weightsFor("PALADIN", "melee", "DAMAGER", "shockadin")
     eq(tShock, SF_W.PALADIN.melee, "A1/B7-02: Shockadin resolves PALADIN.melee")
     eq(mShock and mShock.key, "melee", "A1/B7-02: Shockadin meta.key is melee")
-    eq(mShock and mShock.bridged, nil, "A1/B7-02: Shockadin not bridged")
+    eq(mShock and mShock.bridged, true, "A1/B7-02/B8-02: Shockadin bridged (order-only kit borrowing Ret's table)")
     eq(mShock and mShock.f17Fallback, nil, "A3/B7-02: Shockadin canonical -> f17Fallback=nil")
   end
 
