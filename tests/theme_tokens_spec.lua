@@ -962,7 +962,6 @@ do
     emoji = "whisper-emoji.tga",
     send = "whisper-send.tga",
     orbSpeech = "whisper-orb-speech.tga",
-    rivet = "whisper-rivet.tga",
     roundFill = "whisper-round-fill.tga",
     roundBorder = "whisper-round-border.tga",
     frameEdge = "whisper-frame-edge.tga",
@@ -975,14 +974,19 @@ do
   for key, file in pairs(newMedia) do
     check(T.whispersMedia[key] == file,
       "Standalone Whispers: T.whispersMedia." .. key .. " names " .. file)
+  end
+  local whispersMediaCount = 0
+  for key, file in pairs(T.whispersMedia) do
+    whispersMediaCount = whispersMediaCount + 1
     local fh = io.open(root .. "/MightiePack/Modules/Whispers/Media/" .. file, "rb")
-    check(fh ~= nil, "Standalone Whispers: " .. file .. " exists on disk")
+    check(fh ~= nil, "Standalone Whispers: " .. key .. " (" .. file .. ") exists on disk")
     if fh then fh:close() end
     check(tocText:find("Modules/Whispers/Media/" .. file, 1, true) ~= nil,
       "Standalone Whispers: MightiePack.toc lists Modules/Whispers/Media/" .. file)
     check(licence:find(file, 1, true) ~= nil,
       "Standalone Whispers: LICENSE_WHISPERS notices " .. file)
   end
+  check(whispersMediaCount > 0, "Standalone Whispers: T.whispersMedia is non-empty")
 end
 
 if failed == 0 then

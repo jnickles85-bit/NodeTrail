@@ -298,7 +298,6 @@ MightiePack/Modules/Whispers/Media/whisper-grip.tga
 MightiePack/Modules/Whispers/Media/whisper-link.tga
 MightiePack/Modules/Whispers/Media/whisper-orb-speech.tga
 MightiePack/Modules/Whispers/Media/whisper-pencil.tga
-MightiePack/Modules/Whispers/Media/whisper-rivet.tga
 MightiePack/Modules/Whispers/Media/whisper-roster.tga
 MightiePack/Modules/Whispers/Media/whisper-round-border.tga
 MightiePack/Modules/Whispers/Media/whisper-round-fill.tga

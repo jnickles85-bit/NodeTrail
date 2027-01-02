@@ -429,7 +429,7 @@ T.craftPalette = {
   goldEyebrow          = { 0.659, 0.541, 0.322 },  -- #A88A52  title pill & utility icons
   whisperTextPrimary   = { 0.929, 0.894, 0.835 },  -- #EDE4D5  message body & active labels
   whisperTextSecondary = { 0.620, 0.565, 0.502 },  -- #9E9080  previews, sublines, notes
-  whisperTextMuted     = { 0.522, 0.471, 0.408 },  -- #857868  timestamps only (3.78-4.50:1)
+  whisperTextMuted     = { 0.522, 0.471, 0.408 },  -- #857868  timestamps, disabled labels, rail stamp/glyph, search icons, resize grip, offline dot, system line, "· You" (3.78-4.50:1)
   statusOnline         = { 0.290, 0.871, 0.502 },  -- #4ADE80  online presence dot
   statusSeen           = { 0.420, 0.686, 0.482 },  -- #6BAF7B  muted sage Seen label
   -- Whispers visual polish (Card B, Dec 27 2026) — Neon's tonal-elevation set
@@ -1341,7 +1341,6 @@ T.whispersMedia = {
   emoji = "whisper-emoji.tga",
   send = "whisper-send.tga",
   orbSpeech = "whisper-orb-speech.tga",
-  rivet = "whisper-rivet.tga",
   -- 9-slice rounded-corner masks (white RGB + AA alpha, tinted from tokens).
   roundFill = "whisper-round-fill.tga",
   roundBorder = "whisper-round-border.tga",

@@ -2,3 +2,6 @@
 # endings LF on every platform so a Windows checkout cannot rewrite the
 # tree (and the vendored pin's hashes) by checking it out.
 *.lua text eol=lf
+LICENSE* text eol=lf
+*.md text eol=lf
+*.toc text eol=lf
