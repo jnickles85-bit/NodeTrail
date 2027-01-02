@@ -8,6 +8,10 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Touchstone Upgrades tab — equip verifies the item actually landed on the cursor before swapping.** After `PickupContainerItem` succeeds, `equipRow` now checks that `CursorHasItem()` returns a non-secret `true` before calling `PickupInventoryItem`, refusing as `pickupfailed` instead of swapping an empty cursor or unintended item into the destination slot (B4-15).
+
 ## [0.4.49] - 2027-01-01
 
 ### Added

@@ -940,7 +940,7 @@ function TL.StoreMetric(metricId, value, meta)
   if type(metric) ~= "table" then return false end
   if not num(value) or value < metric.minSlope or value > metric.maxSlope then return false end
   meta = type(meta) == "table" and meta or {}
-  if not num(meta.level) or type(meta.talents) ~= "string" or meta.talents == "" then
+  if not num(meta.level) or safeIsSecret(meta.talents) or type(meta.talents) ~= "string" or meta.talents == "" or meta.talents == "none" then
     return false
   end
 

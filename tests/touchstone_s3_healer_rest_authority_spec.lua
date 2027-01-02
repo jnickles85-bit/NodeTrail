@@ -534,10 +534,7 @@ do
     local a = type(d) == "table" and d.healerAuthority or nil
     local wantIgnored = "Armor,Block,SpellDamage,Spirit"
     local wantNote = "Armor, Block, Spell Damage, Spirit not measured for healers"
-    if p.tag == "druid" then
-      wantIgnored = "Armor,Block,SpellDamage"
-      wantNote = "Armor, Block, Spell Damage not measured for healers"
-    elseif p.tag == "holy" then
+    if p.tag == "druid" or p.tag == "holy" then
       wantIgnored = "Armor,Block,SpellDamage"
       wantNote = "Armor, Block, Spell Damage, Spirit regen not measured for healers"
     end
@@ -853,8 +850,8 @@ local OWNER_NOTE = "Armor, Block, Spell Damage, Spirit not measured for healers"
 local OWNER_IGNORED = "Armor,Block,SpellDamage,Spirit"
 -- BLOOM RE-PIN (Dec 22, 2026): the druid's tail drops Spirit — Bloom
 -- prices it, so it is not named unmeasured on a druid row.
-local DRUID_TAIL = " (Armor, Block, Spell Damage not measured for healers)"
-local DRUID_NOTE = "Armor, Block, Spell Damage not measured for healers"
+local DRUID_TAIL = " (Armor, Block, Spell Damage, Spirit regen not measured for healers)"
+local DRUID_NOTE = "Armor, Block, Spell Damage, Spirit regen not measured for healers"
 local DRUID_IGNORED = "Armor,Block,SpellDamage"
 local HOLY_TAIL = " (Armor, Block, Spell Damage, Spirit regen not measured for healers)"
 local HOLY_NOTE = "Armor, Block, Spell Damage, Spirit regen not measured for healers"
@@ -1312,8 +1309,8 @@ end
 do
   -- Druid no-slope expectations per context: { clause, margin%, band% }.
   local DRUID_NOSLOPE = {
-    leveling = { "healing +0.1%", 0.0662, 0.0329 },
-    dungeon  = { "healing +0.1%", 0.0964, 0.0478 },
+    leveling = { "healing +0.1% (Spirit regen not measured for healers)", 0.0662, 0.0329 },
+    dungeon  = { "healing +0.1% (Spirit regen not measured for healers)", 0.0964, 0.0478 },
   }
   for _, p in ipairs(PROFILES) do
     -- No slope: unmeasured-named, dSpirit zeroed (margin 0, band 0) — except
@@ -1324,7 +1321,7 @@ do
       if p.tag == "druid" then
         local want = DRUID_NOSLOPE[ctx]
         check(t == "UPGRADE" and c == want[1],
-          "G. DRUID resto Spirit 5 no slope " .. ctx .. ": Bloom-priced " .. want[1] .. ", no tail (got " .. fmt(t, c) .. ")")
+          "G. DRUID resto Spirit 5 no slope " .. ctx .. ": Bloom-priced " .. want[1] .. " (got " .. fmt(t, c) .. ")")
         check(type(a) == "table" and near(a.margin * 100, want[2], 5e-4) and near(a.band * 100, want[3], 5e-4)
           and join(a.ignored) == "",
           "G. DRUID resto " .. ctx .. ": dSpirit preserved -> margin " .. want[2] .. "%, band " .. want[3] .. "%, ignored {}")

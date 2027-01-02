@@ -499,5 +499,83 @@ end
 C_Container.PickupContainerItem = savedCPickup
 PickupContainerItem = nil
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- H. B5-29 (B4-H-08): equipRow pickup failure + B4-15 post-pickup verification.
+-- ═══════════════════════════════════════════════════════════════════════════════
+print("== H. pickup failure and B4-15 post-pickup cursor verification")
+do
+  local savedPickup = C_Container.PickupContainerItem
+  local savedCursor = rawget(_G, "CursorHasItem")
+  local savedIsSec = rawget(_G, "issecretvalue")
+  local rItem = {
+    verdict = "UPGRADE", bag = 0, slot = 1, equipSlot = 12,
+    link = R_CAND, invSlot = 11,
+  }
+
+  -- (a) PickupContainerItem throws -> refused == "pickupfailed", slotFn not called.
+  resetEquipLog()
+  C_Container.PickupContainerItem = function()
+    error("simulated pickup throw")
+  end
+  local okA = SF.UpgradesTabEquipRow(rItem)
+  local lastA = SF.UpgradesTabLastEquip()
+  eq(okA, false, "H(a): throwing PickupContainerItem returns false")
+  eq(lastA and lastA.refused, "pickupfailed", "H(a): refused == 'pickupfailed'")
+  eq(#EQUIP_LOG, 0, "H(a): PickupInventoryItem is never called when pickup throws")
+
+  -- (b) B4-15 post-pickup verification: bagFn succeeds, CursorHasItem returns
+  --     false / nil / secret / throws -> refused == "pickupfailed", slotFn never called.
+  local SEC = setmetatable({ __secret = true }, {
+    __eq = function() error("compared secret sentinel", 2) end,
+  })
+  rawset(_G, "issecretvalue", function(v) return rawequal(v, SEC) end)
+  local cases = {
+    { label = "false",  fn = function() return false end },
+    { label = "nil",    fn = function() return nil end },
+    { label = "secret", fn = function() return SEC end },
+    { label = "throws", fn = function() error("cursor error") end },
+  }
+  for _, c in ipairs(cases) do
+    resetEquipLog()
+    local picked = false
+    C_Container.PickupContainerItem = function(bag, slot)
+      picked = true
+      EQUIP_LOG[#EQUIP_LOG + 1] = { api = "C_Container.PickupContainerItem", bag = bag, slot = slot }
+    end
+    rawset(_G, "CursorHasItem", function()
+      if not picked then return false end
+      return c.fn()
+    end)
+    local okB = SF.UpgradesTabEquipRow(rItem)
+    local lastB = SF.UpgradesTabLastEquip()
+    eq(okB, false, ("H(b:%s): returns false"):format(c.label))
+    eq(lastB and lastB.refused, "pickupfailed", ("H(b:%s): refused == 'pickupfailed'"):format(c.label))
+    eq(#EQUIP_LOG, 1, ("H(b:%s): only bag pickup ran; PickupInventoryItem never called"):format(c.label))
+    eq(EQUIP_LOG[1] and EQUIP_LOG[1].api, "C_Container.PickupContainerItem",
+      ("H(b:%s): logged call is bag pickup"):format(c.label))
+  end
+
+  -- Sanity: when CursorHasItem returns true after pickup, equip completes.
+  resetEquipLog()
+  local pickedOk = false
+  C_Container.PickupContainerItem = function(bag, slot)
+    pickedOk = true
+    EQUIP_LOG[#EQUIP_LOG + 1] = { api = "C_Container.PickupContainerItem", bag = bag, slot = slot }
+  end
+  rawset(_G, "CursorHasItem", function()
+    if not pickedOk then return false end
+    pickedOk = false
+    return true
+  end)
+  local okC = SF.UpgradesTabEquipRow(rItem)
+  eq(okC, true, "H(c): non-secret true after pickup allows equip to complete")
+  eq(#EQUIP_LOG, 2, "H(c): both pickup and slot click ran")
+  eq(EQUIP_LOG[2] and EQUIP_LOG[2].api, "PickupInventoryItem", "H(c): second call is PickupInventoryItem")
+
+  C_Container.PickupContainerItem = savedPickup
+  rawset(_G, "CursorHasItem", savedCursor)
+  rawset(_G, "issecretvalue", savedIsSec)
+end
+
 print(("upgrades_equip_button_spec: %d checks, %d failures"):format(checks, failed))
 if failed > 0 then os.exit(1) end

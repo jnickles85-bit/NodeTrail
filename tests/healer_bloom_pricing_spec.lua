@@ -304,16 +304,16 @@ do
   check(type(aHN) == "table" and aHN.ignoredNote == nil and aHN.spiritRegenUnmeasured == nil,
     "G3. Holy Priest on non-Spirit pair has nil ignoredNote and nil spiritRegenUnmeasured")
 
-  -- 4. Druid Resto without measured slope: untouched.
+  -- 4. Druid Resto without measured slope: Bloom prices throughput, regen leg disclosed.
   local jD = H.judge({ Spirit = 40 }, {}, DRUID_AUTH, totNil, { unmeasured = true })
-  check(type(jD) == "table" and jD.spiritRegenUnmeasured == nil,
-    "G4. Druid Resto without slope keeps spiritRegenUnmeasured == nil")
+  check(type(jD) == "table" and jD.spiritRegenUnmeasured == true,
+    "G4. Druid Resto without slope sets spiritRegenUnmeasured == true")
   local _, clauseD, detD = HA.decide({ Spirit = 40 }, {}, DRUID_AUTH, totNil, "Shoulder")
   local aD = type(detD) == "table" and detD.healerAuthority or nil
-  check(type(clauseD) == "string" and clauseD:find("Spirit regen", 1, true) == nil,
-    "G4. Druid Resto without slope emits no 'Spirit regen' in clause")
-  check(type(aD) == "table" and aD.spiritRegenUnmeasured == nil,
-    "G4. Druid Resto without slope keeps detail.spiritRegenUnmeasured == nil")
+  check(type(clauseD) == "string" and clauseD:find("Spirit regen", 1, true) ~= nil,
+    "G4. Druid Resto without slope emits 'Spirit regen' in clause")
+  check(type(aD) == "table" and aD.spiritRegenUnmeasured == true,
+    "G4. Druid Resto without slope sets detail.spiritRegenUnmeasured == true")
 
   -- 5. prepareScorer for Holy Priest without slope.
   local scH = H.prepareScorer(HOLY_RAID, totNil, { unmeasured = true })
@@ -323,8 +323,8 @@ do
   check(type(scHS) == "table" and scHS.spiritUnmeasured == false and scHS.spiritRegenUnmeasured == false,
     "G5. Holy Priest prepareScorer with slope keeps spiritRegenUnmeasured == false")
   local scD = H.prepareScorer(DRUID_RAID, totNil, { unmeasured = true })
-  check(type(scD) == "table" and scD.spiritUnmeasured == false and scD.spiritRegenUnmeasured == false,
-    "G5. Druid Resto prepareScorer without slope keeps spiritRegenUnmeasured == false")
+  check(type(scD) == "table" and scD.spiritUnmeasured == false and scD.spiritRegenUnmeasured == true,
+    "G5. Druid Resto prepareScorer without slope keeps spiritUnmeasured == false and sets spiritRegenUnmeasured == true")
 end
 
 if failed == 0 then
