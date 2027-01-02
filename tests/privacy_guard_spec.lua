@@ -629,6 +629,7 @@ do
       [h("zyxwordx")] = true,
       [h("shortzz")] = true,
       [h("alphafoobetabar")] = true,
+      [h("quuxfooxplughbar")] = true,
     },
     substrMinLen = SUBSTR_MIN_LEN,
     substrMaxLen = SUBSTR_MAX_LEN,
@@ -699,6 +700,10 @@ do
     "self-test: lowercase substr hit (joined pair embedded in filename)")
   check(countRule(scanBuffer("alphafoobetabares", "a.lua", synth), "denylist substr hash") == 1,
     "self-test: lowercase substr hit (joined pair '-es' plural)")
+  check(countRule(scanBuffer("quuxfooxplughbar", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: B22-02 16-letter two-word joined name denied at SUBSTR_MAX_LEN=16")
+  check(countRule(scanBuffer("myquuxfooxplughbarreport.md", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: B22-02 16-letter two-word joined name denied when embedded")
   check(countRule(scanBuffer("Gammabaz99", "a.lua", synth), "denylist word hash") == 1,
     "self-test: DENY_WORD hit across letter/digit boundary")
   check(countRule(scanBuffer("myGammabaz", "a.lua", synth), "denylist word hash") == 1,
