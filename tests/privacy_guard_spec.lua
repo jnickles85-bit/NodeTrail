@@ -39,9 +39,20 @@
 --       runs when the preceding `%w+` token is a known first word). Two
 --       redundant full-name entries whose first words are already covered by
 --       single-word entries were dropped during the hash migration.
+--       Rule 4 splits raw `%w+` tokens at camelCase and letter/digit
+--       boundaries before lowercasing (plus `-s`/`-es` plural stripping on
+--       tokens and pairs, B18-01), which also flags the HASH_DENY_WORD entry
+--       inside camelCase identifiers (B18-02/04).
 --       (Whitemane is deliberately NOT listed — it is a realm name.)
+--       plus a lowercase substring scan (HASH_DENY_SUBSTR, 18 hashes covering
+--       the 4 single-word entries + 14 space-stripped joined pairs, gated by
+--       HASH_SUBSTR_PREFIX3 at the exact known lengths with SUBSTR_MIN_LEN = 8)
+--       over `%a+` tokens to catch all-lowercase joins (`myname`, `namething`,
+--       `namereport.md`) and `-es` plurals (B18-05); HASH_DENY_WORD is NOT
+--       included in HASH_DENY_SUBSTR;
 --       plus 1 word-boundary token (HASH_DENY_WORD), matched per `%w+` token
---       so `IsTankRole`, `specTank`, `totalsTank` never match;
+--       and camelCase/digit sub-token so `IsTankRole`, `specTank`, `totalsTank`
+--       never match;
 --       plus the OS username (DENY_OSUSER): stays SUBSTRING matching per
 --       owner ruling (hex-encoded needle decoded at load), EXCEPT the public
 --       repo slug `jnickles85-bit` (GitHub owner in URLs/repo tables), which
@@ -115,6 +126,16 @@ local function memoSha256(tok)
   return h
 end
 
+local prefix3Cache = {}
+local function memoPrefix3(p3)
+  local h = prefix3Cache[p3]
+  if not h then
+    h = sha256(SALT .. "p3:" .. p3)
+    prefix3Cache[p3] = h
+  end
+  return h
+end
+
 local function unhex(h)
   return (h:gsub("%x%x", function(cc)
     return string.char(tonumber(cc, 16))
@@ -184,6 +205,50 @@ local HASH_PAIR_FIRST = {
   ["f02710d27929d0ee999ac02b91fae20bdf457e583aee756e3fca1f99618851a1"] = true,
 }
 
+-- Lowercase substring denylist (B18-05): 4 single-word + 14 space-stripped
+-- joined pairs (HASH_DENY_WORD is intentionally excluded). Gated by salted
+-- 3-char prefix hashes mapped to the exact known target lengths.
+local SUBSTR_MIN_LEN = 8
+
+local HASH_DENY_SUBSTR = {
+  ["04a7517e16d0e9499f56aeb846b2d82146ecfbe98365c4b55620b0fe1f410613"] = true,
+  ["1140355001b18f8b6857b74bf7519af246b90dd4c0beba763b670a4025ad04ff"] = true,
+  ["134d2ae6f82bdd41f5f228da0150cd4d6003c5f94ac9884b7b1b816fda0e8780"] = true,
+  ["1a0500caeacf1813d1c7c78244a663a627cbae7af9df5cc61845d06170655b09"] = true,
+  ["1d67e509bd989a58044a1549acafe2e7fd7ee77b15730f462c84d575b318c628"] = true,
+  ["26b5b21586e01d3a5eb5b594df8c3a71d57578347f1ef933c203c9039d493aa7"] = true,
+  ["2ed5221f9ddad17bd299470c78affb95d28a57820ff8935a4ad78959e3e97664"] = true,
+  ["37c4bf91a532a068034fa344985bcf100373430be38824a9794f22e3138cbd63"] = true,
+  ["4af05c2e132f0cc4725bbc241e8a3dbfb2b304cee6de5bbfd84ecb4626b69a7f"] = true,
+  ["4b73fb21088d0d429bf4899d1924d11445c05db5fa448c878ac18751a5754309"] = true,
+  ["4c7310f857813f3195747c67327c94cccdf1c9d91d4b1dca82f5e660287e9f5d"] = true,
+  ["4dc5438f73acf9b5c08b9937ae7d3cbc853e50037d8fcab249e7efedf55f18aa"] = true,
+  ["58a3f39bad6c9f2e84b664e47f2c2608886195c60310670a8f63b1bba4422b54"] = true,
+  ["6d2ef50279be438776a6aafdcd3738b7d7a10cb82f6c5f3cc2772f7fb3f06670"] = true,
+  ["7243e4a5ac7a65fe6872269262fba3d27ad814b48c1f55254fc8adac4eebf756"] = true,
+  ["ad6aa06793b57a7fb73d3990fabab917e8e5fa83ac31378e0d5325e1707a26cd"] = true,
+  ["d77bad987ec2777950a4ffdbf08c763068205a6189b5dca0222d5f2947edc56b"] = true,
+  ["efd39da0a4b963aded2fc22cd582ae237639ad4d9e48b8cd8d671838196e8e59"] = true,
+}
+
+local HASH_SUBSTR_PREFIX3 = {
+  ["0d80f9dd03f76d417b787964261e1f53fbf4e58fe8d69b97b50ba3cbd4adbb59"] = { 15 },
+  ["1e72872f6a4679c3fef5ce3dda52ab94c447c9567212fcac9f38afb8d99c5fe2"] = { 15 },
+  ["2f00936f1639d7f8281678563abcc7591a76ffe116dcd4988adda0a8484a1e82"] = { 9 },
+  ["5f56265536d5f0f8bdc6d6e71ac646ff8fa467dd7025e7f022a6ea9eb634f468"] = { 16 },
+  ["5ff13ef0b88015b409741b0b59a54361b0ad52769b8fec4ce862dc6eff18e1bf"] = { 14 },
+  ["8007d8d59459485b0141a9f7e7a98acb3b678b2ae757a1c76af08e170a9b5a0d"] = { 12 },
+  ["a9d09feaa6e446486810ba77f3211be320b6d2c95e69d89527a9c7a2546a6d0d"] = { 11, 12 },
+  ["b49da8002d94ef22564b72e5a1ca1206c612199764638c85d485684d2e9debf2"] = { 11 },
+  ["b5b034ab5ecab0e0ae31063bd419a745868a13778109449112918739d99e1438"] = { 15 },
+  ["b996c8b0da0235e890147d0a4fb11a524e89c9f47b9a27e838e5dbd0d9ff5b72"] = { 9 },
+  ["bfb9bed6a4ea4ff874914acab26eea67fa2ac0750521b3adaab82ca58e4eff3b"] = { 13 },
+  ["ec8a5c033cc36406a6a146ead8e8d3e2fb48e4e7333fa169c2b7a98808c11494"] = { 13 },
+  ["f58cfb4b9b21307771bac2cb628ba7421eaac086d35d500e9d75fda16b15c1cf"] = { 15 },
+  ["f6a4d5499ec917dfe893d799287a9bd2802e8a03d739730acf6b685354d92901"] = { 11 },
+  ["fda5e66fe1e216c06fd5ddcd4e6a3bd180a0806a4964bd08fa7dad593f57778b"] = { 8 },
+}
+
 -- Word-boundary denylist entry: never matches IsTankRole / specTank / totalsTank.
 local HASH_DENY_WORD = {
   ["b74f3583bd1e91cf382be56c9cd0a344ce8214b51910eeabc21828889dc24ad6"] = true,
@@ -200,6 +265,9 @@ local LIVE_MATCHERS = {
   hashSingle = HASH_DENY_SINGLE,
   hashPair = HASH_DENY_PAIR,
   hashPairFirst = HASH_PAIR_FIRST,
+  hashDenySubstr = HASH_DENY_SUBSTR,
+  hashSubstrPrefix3 = HASH_SUBSTR_PREFIX3,
+  substrMinLen = SUBSTR_MIN_LEN,
   hashWord = HASH_DENY_WORD,
   denyOsuser = DENY_OSUSER,
   allowedSlug = ALLOWED_SLUG,
@@ -282,6 +350,37 @@ local function scanHyphenTokens(text, hashOldFixture, hits)
   end
 end
 
+local pluralFormsCache = {}
+local function pluralForms(tok)
+  local list = pluralFormsCache[tok]
+  if list then
+    return list
+  end
+  list = { tok }
+  if #tok >= 4 and tok:sub(-1) == "s" then
+    list[#list + 1] = tok:sub(1, -2)
+  end
+  if #tok >= 5 and tok:sub(-2) == "es" then
+    list[#list + 1] = tok:sub(1, -3)
+  end
+  pluralFormsCache[tok] = list
+  return list
+end
+
+local function addPluralForms(list, seenSet, v)
+  if not v then
+    return
+  end
+  local forms = pluralForms(v)
+  for i = 1, #forms do
+    local f = forms[i]
+    if not seenSet[f] then
+      seenSet[f] = true
+      list[#list + 1] = f
+    end
+  end
+end
+
 local subtokCache = {}
 local function rawTokenSubtokens(rawTok)
   local entry = subtokCache[rawTok]
@@ -305,17 +404,7 @@ local function rawTokenSubtokens(rawTok)
   end
   local seen, cands = {}, {}
   local function addCand(c)
-    if not seen[c] then
-      seen[c] = true
-      cands[#cands + 1] = c
-    end
-    if #c >= 4 and c:sub(-1) == "s" then
-      local stripped = c:sub(1, -2)
-      if not seen[stripped] then
-        seen[stripped] = true
-        cands[#cands + 1] = stripped
-      end
-    end
+    addPluralForms(cands, seen, c)
   end
   addCand(full)
   for i = 1, #subs do
@@ -333,18 +422,12 @@ local function rawTokenSubtokens(rawTok)
   end
   local startToks, endToks = {}, {}
   local seenS, seenE = {}, {}
-  local function addUniq(list, seenSet, v)
-    if v and not seenSet[v] then
-      seenSet[v] = true
-      list[#list + 1] = v
-    end
-  end
-  addUniq(startToks, seenS, full)
-  addUniq(startToks, seenS, subs[1])
-  addUniq(startToks, seenS, firstAlpha)
-  addUniq(endToks, seenE, full)
-  addUniq(endToks, seenE, subs[#subs])
-  addUniq(endToks, seenE, lastAlpha)
+  addPluralForms(startToks, seenS, full)
+  addPluralForms(startToks, seenS, subs[1])
+  addPluralForms(startToks, seenS, firstAlpha)
+  addPluralForms(endToks, seenE, full)
+  addPluralForms(endToks, seenE, subs[#subs])
+  addPluralForms(endToks, seenE, lastAlpha)
   entry = {
     full = full,
     subs = subs,
@@ -362,6 +445,24 @@ local function scanWordTokens(text, m, singleHits, wordHits, pairHits)
   local hashWord = m.hashWord
   local hashPairFirst = m.hashPairFirst
   local hashPair = m.hashPair
+  local function checkPairForms(firstTok, secondTok)
+    local fForms = pluralForms(firstTok)
+    local sForms
+    for i = 1, #fForms do
+      local ff = fForms[i]
+      if hashPairFirst[memoSha256(ff)] then
+        if not sForms then
+          sForms = pluralForms(secondTok)
+        end
+        for j = 1, #sForms do
+          local ph = memoSha256(ff .. " " .. sForms[j])
+          if hashPair[ph] then
+            pairHits[ph] = (pairHits[ph] or 0) + 1
+          end
+        end
+      end
+    end
+  end
   for rawTok in text:gmatch("%w+") do
     local info = rawTokenSubtokens(rawTok)
     local cands = info.cands
@@ -395,29 +496,20 @@ local function scanWordTokens(text, m, singleHits, wordHits, pairHits)
     local subs = info.subs
     local n = #subs
     if n > 1 then
-      local prevAlpha, prevAlphaHash
-      local prevSub, prevSubHash = subs[1], memoSha256(subs[1])
+      local prevAlpha
+      local prevSub = subs[1]
       if prevSub:find("%a") then
-        prevAlpha, prevAlphaHash = prevSub, prevSubHash
+        prevAlpha = prevSub
       end
       for i = 2, n do
         local sub = subs[i]
-        local sh = memoSha256(sub)
-        if hashPairFirst[prevSubHash] then
-          local ph = memoSha256(prevSub .. " " .. sub)
-          if hashPair[ph] then
-            pairHits[ph] = (pairHits[ph] or 0) + 1
-          end
+        checkPairForms(prevSub, sub)
+        if prevAlpha and prevAlpha ~= prevSub and sub:find("%a") then
+          checkPairForms(prevAlpha, sub)
         end
-        if prevAlpha and prevAlpha ~= prevSub and hashPairFirst[prevAlphaHash] and sub:find("%a") then
-          local ph = memoSha256(prevAlpha .. " " .. sub)
-          if hashPair[ph] then
-            pairHits[ph] = (pairHits[ph] or 0) + 1
-          end
-        end
-        prevSub, prevSubHash = sub, sh
+        prevSub = sub
         if sub:find("%a") then
-          prevAlpha, prevAlphaHash = sub, sh
+          prevAlpha = sub
         end
       end
     end
@@ -429,6 +521,52 @@ local function scanWordTokens(text, m, singleHits, wordHits, pairHits)
     end
     prevEndToks = endToks
     prevEndHashes = endHashes
+  end
+end
+
+local substrTokChecked = setmetatable({}, { __mode = "k" })
+local function scanLowerSubstrings(lowerText, m, subHits)
+  local minLen = m.substrMinLen
+  local p3map = m.hashSubstrPrefix3
+  local denySub = m.hashDenySubstr
+  local tokCache = substrTokChecked[m]
+  if not tokCache then
+    tokCache = {}
+    substrTokChecked[m] = tokCache
+  end
+  for tok in lowerText:gmatch("%a+") do
+    local tlen = #tok
+    if tlen >= minLen then
+      local found = tokCache[tok]
+      if found == nil then
+        local hits
+        for i = 1, tlen - minLen + 1 do
+          local lens = p3map[memoPrefix3(tok:sub(i, i + 2))]
+          if lens then
+            for j = 1, #lens do
+              local L = lens[j]
+              if i + L - 1 <= tlen then
+                local h = memoSha256(tok:sub(i, i + L - 1))
+                if denySub[h] then
+                  if not hits then
+                    hits = {}
+                  end
+                  hits[#hits + 1] = h
+                end
+              end
+            end
+          end
+        end
+        found = hits or false
+        tokCache[tok] = found
+      end
+      if found then
+        for i = 1, #found do
+          local h = found[i]
+          subHits[h] = (subHits[h] or 0) + 1
+        end
+      end
+    end
   end
 end
 
@@ -471,6 +609,12 @@ local function scanBuffer(content, rel, m)
   noteHashHits(rules, "denylist word hash", wordHits)
   noteHashHits(rules, "denylist pair hash", pairHits)
 
+  -- Rule 4 (B18-05): lowercase substring scan for all-lowercase joins and -es plurals.
+  local subHits = {}
+  scanLowerSubstrings(lower, m, subHits)
+  scanLowerSubstrings(relLower, m, subHits)
+  noteHashHits(rules, "denylist substr hash", subHits)
+
   -- Rule 4 (OS username): owner ruling keeps substring matching after
   -- stripping ALLOWED_SLUG.
   local osuserText = stripPlain(lower, m.allowedSlug)
@@ -510,6 +654,15 @@ do
     hashSingle = { [h("zyxword")] = true },
     hashPair = { [h("alphafoo betabar")] = true },
     hashPairFirst = { [h("alphafoo")] = true },
+    hashDenySubstr = {
+      [h("zyxword")] = true,
+      [h("alphafoobetabar")] = true,
+    },
+    hashSubstrPrefix3 = {
+      [h("p3:zyx")] = { 7 },
+      [h("p3:alp")] = { 15 },
+    },
+    substrMinLen = 7,
     hashWord = { [h("gammabaz")] = true },
     denyOsuser = "fakeuser",
     allowedSlug = "fake-slug",
@@ -549,6 +702,30 @@ do
     "self-test: 2-word pair hash hit across camelCase boundary")
   check(countRule(scanBuffer("Alphafoo85 Betabar", "a.lua", synth), "denylist pair hash") == 1,
     "self-test: 2-word pair hash hit across digit boundary before space")
+  check(countRule(scanBuffer("Alphafoo Betabars", "a.lua", synth), "denylist pair hash") == 1,
+    "self-test: cross-token pair hit with last-word '-s' plural")
+  check(countRule(scanBuffer("AlphafooBetabars", "a.lua", synth), "denylist pair hash") == 1,
+    "self-test: camelCase pair hit with last-word '-s' plural")
+  check(countRule(scanBuffer("Alphafoo Betabares", "a.lua", synth), "denylist pair hash") == 1,
+    "self-test: cross-token pair hit with last-word '-es' plural")
+  check(countRule(scanBuffer("AlphafooBetabares", "a.lua", synth), "denylist pair hash") == 1,
+    "self-test: camelCase pair hit with last-word '-es' plural")
+  check(#scanBuffer("-- Alphafoo Betabars", "a.lua", synth) > 0,
+    "self-test: comment with pluralized spaced pair fails cleanly")
+  check(#scanBuffer("-- AlphafooBetabars", "a.lua", synth) > 0,
+    "self-test: comment with pluralized camelCase pair fails cleanly")
+  check(countRule(scanBuffer("myzyxword", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (prefix join)")
+  check(countRule(scanBuffer("zyxwordthing", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (suffix join)")
+  check(countRule(scanBuffer("zyxwordreport.md", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (filename stem)")
+  check(countRule(scanBuffer("zyxwordes", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit ('-es' plural)")
+  check(countRule(scanBuffer("myalphafoobetabarreport.md", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (joined pair embedded in filename)")
+  check(countRule(scanBuffer("alphafoobetabares", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (joined pair '-es' plural)")
   check(countRule(scanBuffer("Gammabaz99", "a.lua", synth), "denylist word hash") == 1,
     "self-test: DENY_WORD hit across letter/digit boundary")
   check(countRule(scanBuffer("myGammabaz", "a.lua", synth), "denylist word hash") == 1,
