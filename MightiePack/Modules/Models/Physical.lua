@@ -178,9 +178,10 @@ P.SPEC_PROFILES = {
     -- talents; an Enhancement build with fewer points reads high here.
     -- ANCESTRAL KNOWLEDGE (B5-16, spell 17485, +2%/rank Int up to 5/5):
     -- when spec.ancestralKnowledgeRank arrives, effProf.intMult scales raw
-    -- Intellect deltas once inside buildCandDelta (unless TruthLayer measured
-    -- slopes already reflect it). Sheet totals are untouched. Absent rank keeps
-    -- intMult = 1.0 (zero drift from earlier baselines).
+    -- Intellect deltas once inside buildCandDelta on every path (TruthLayer
+    -- slopes are per sheet/effective stat, so item->sheet intMult applies
+    -- there too). Sheet totals are untouched. Absent rank keeps intMult = 1.0
+    -- (zero drift from earlier baselines).
     -- The healing leg of Mental Quickness is deliberately NOT priced (an
     -- Enhancement shaman's off-healing is judged nowhere in this pack).
     -- NaturePower and FirePower are priced through the declared school shares
@@ -1642,7 +1643,7 @@ local function computeOutput(phys, prof, ctx, d, p, weaponCtx, isBase)
   end
 
   local critPct = phys.crit + d.dCritPct
-    + ((num(phys.agiCritSlope) and phys.agiCritSlope > 0) and (d.dAgiRaw or d.dAgi) or d.dAgi) * agiCritSlope
+    + d.dAgi * agiCritSlope
     + edBonus
   if critPct < 0 then critPct = 0 end
   if critPct > 100 then critPct = 100 end
@@ -1991,11 +1992,10 @@ local CONDITIONAL_PRICED_WORDS = {
 
 local function buildCandDelta(cand, eq, prof, mode)
   local dStr = delta(cand, eq, "Strength")
-  local dAgiRaw = delta(cand, eq, "Agility")
   -- B5-17 (B5-C1): %-stat multiplier (Lightning Reflexes agiMult) applied to
   -- raw item-stat deltas exactly once here; sheet totals stay untouched.
   local agiMult = (type(prof.agiMult) == "number" and prof.agiMult > 0) and prof.agiMult or 1.0
-  local dAgi = dAgiRaw * agiMult
+  local dAgi = delta(cand, eq, "Agility") * agiMult
   local dAPDirect = delta(cand, eq, "AttackPower")
   if prof.ranged then
     dAPDirect = dAPDirect + delta(cand, eq, "RangedAttackPower")
@@ -2011,12 +2011,14 @@ local function buildCandDelta(cand, eq, prof, mode)
   -- never reach here with a priced Intellect word (wordPricedFor gates it),
   -- so their dAP is unchanged.
   -- B5-16 (B5-C1): %-stat multiplier (Ancestral Knowledge intMult) applied
-  -- once to raw Intellect deltas unless TruthLayer measured slope wins.
+  -- once to raw Intellect deltas on every path (TruthLayer slopes are per
+  -- sheet/effective stat, so item->sheet intMult applies there too).
   local dIntRaw = delta(cand, eq, "Intellect")
   local intMult = (type(prof.intMult) == "number" and prof.intMult > 0) and prof.intMult or 1.0
+  local dIntEff = dIntRaw * intMult
   local dIntAP = 0
   if type(prof.apPerInt) == "number" then
-    dIntAP = (prof.apPerIntMeasured and dIntRaw or (dIntRaw * intMult)) * prof.apPerInt
+    dIntAP = dIntEff * prof.apPerInt
   end
   -- Spell component (enhancement via Mental Quickness; ret via Champion of the
   -- Light + the SoR/JoR/Holy Strike spell coefficients): the effective
@@ -2073,7 +2075,7 @@ local function buildCandDelta(cand, eq, prof, mode)
   local dIntSpell = 0
   local dSpellEff = 0
   if hasSpellComponent(prof) then
-    dIntSpell = (prof.spPerIntMeasured and dIntRaw or (dIntRaw * intMult)) * (prof.spPerInt or 0)
+    dIntSpell = dIntEff * (prof.spPerInt or 0)
     dSpellEff = dSpellWords + dIntSpell
   end
   local weaponCfg = (type(cand) == "table" and type(cand._weaponCfg) == "table") and cand._weaponCfg or nil
@@ -2081,7 +2083,6 @@ local function buildCandDelta(cand, eq, prof, mode)
     dAP            = dStr * prof.apPerStr + dAgi * prof.apPerAgi + dAPDirect,
     dIntAP         = dIntAP,
     dAgi           = dAgi,
-    dAgiRaw        = dAgiRaw,
     dHitPct        = delta(cand, eq, "Hit") / P.HIT_RATING_PER_PCT,
     dCritPct       = delta(cand, eq, "Crit") / P.CRIT_RATING_PER_PCT,
     dExpPct        = delta(cand, eq, "Expertise"),
@@ -2090,7 +2091,7 @@ local function buildCandDelta(cand, eq, prof, mode)
     dWeaponSpeed   = dWeaponSpeed,
     dOhWeaponDps   = dOhWeaponDps,
     dOhWeaponSpeed = dOhWeaponSpeed,
-    dInt           = dIntRaw * intMult,
+    dInt           = dIntEff,
     dIntRaw        = dIntRaw,
     dIntSpell      = dIntSpell,
     dSpellEff      = dSpellEff,
@@ -2373,6 +2374,13 @@ local function resolvePhysicalSetup(spec, totals)
       if mdRank < 0 then mdRank = 0 elseif mdRank > 3 then mdRank = 3 end
       effProf.apPerInt = (mdRank == 3 and 1.0) or (mdRank == 2 and 0.66) or (mdRank == 1 and 0.33) or 0.0
     end
+    -- Apply measured apPerInt BEFORE Mental Quickness so MQ derives spPerInt
+    -- from the effective (measured when present) apPerInt; measured spPerInt
+    -- stays AFTER MQ so it still wins when present.
+    if apPerInt ~= nil and (type(effProf.apPerInt) == "number" or isSvCarefulAim) then
+      effProf.apPerInt = apPerInt
+      effProf.apPerIntMeasured = true
+    end
     if mdExplicit or mqExplicit then
       local mqRank = 2
       if mqExplicit then
@@ -2395,10 +2403,6 @@ local function resolvePhysicalSetup(spec, totals)
     if spPerInt ~= nil and type(prof.spPerInt) == "number" then
       effProf.spPerInt = spPerInt
       effProf.spPerIntMeasured = true
-    end
-    if apPerInt ~= nil and (type(effProf.apPerInt) == "number" or isSvCarefulAim) then
-      effProf.apPerInt = apPerInt
-      effProf.apPerIntMeasured = true
     end
   end
 

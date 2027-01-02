@@ -670,8 +670,7 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   -- caps ARE the context miss rates (17% raid / 6% dungeon / 4% leveling) and
   -- hit at or past the cap adds exactly nothing. The 1% floor this used to
   -- carry made every cap 3%->4%, 5%->6%, 16%->17% short of the live client.
-  local hitPct = (num(cs.hit) and cs.hit or 0) + (cs.precisionHitOffset or 0)
-    + (cs.shadowFocusHitOffset or 0) + d.dHitPct
+  local hitPct = (num(cs.hit) and cs.hit or 0) + (cs.precisionHitOffset or 0) + d.dHitPct
   if hitPct < 0 then hitPct = 0 end
   local missPct = ctx.baseMiss - hitPct
   if missPct < 0.0 then missPct = 0.0 elseif missPct > 99.0 then missPct = 99.0 end
@@ -685,7 +684,7 @@ local function computeOutput(cs, prof, ctx, d, p, wandCtx)
   local intCritScale = p.intCritScale or 1.0
   local dIntCrit
   if num(cs.intCritSlope) and cs.intCritSlope > 0 then
-    dIntCrit = d.dInt * cs.intCritSlope * intCritScale
+    dIntCrit = dIntSp * cs.intCritSlope * intCritScale
   else
     local intPerCrit = prof.intPerCrit60 * (level / 60)
     if intPerCrit < 10 then intPerCrit = 10 end
@@ -966,18 +965,6 @@ local function resolveCasterSetup(spec, totals)
       local r = math.floor(spec.magePrecisionRank)
       if r < 0 then r = 0 elseif r > 3 then r = 3 end
       effCs.precisionHitOffset = r * 2.0
-    end
-  end
-
-  -- B5-07 (D-5 check owed alongside Precision): Priest Shadow Focus (spell
-  -- 15260, +1% spell hit per rank, max 5). Uses its own offset field (never
-  -- reuses precisionHitOffset); suppressed when cs.hitIncludesShadowFocus is true.
-  effCs.shadowFocusHitOffset = 0
-  if prof == C.SPEC_PROFILES.PRIEST.shadow then
-    if effCs.hitIncludesShadowFocus ~= true and num(spec.shadowFocusRank) then
-      local r = math.floor(spec.shadowFocusRank)
-      if r < 0 then r = 0 elseif r > 5 then r = 5 end
-      effCs.shadowFocusHitOffset = r * 1.0
     end
   end
 

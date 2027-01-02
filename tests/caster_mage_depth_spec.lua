@@ -179,17 +179,17 @@ do
   check(near(evArc.maxMargin, spRatioHigh * critRatioUncal - 1, 1e-6),
     "B3-20: arcane maxMargin uses spPerIntHigh=0.48 (got " .. tostring(evArc.maxMargin) .. ")")
 
-  -- CRITICAL: With TruthLayer's measured intCritSlope, intMult MUST NOT double-apply to dIntCrit!
-  -- intCritSlope = 0.02 (% crit per Int, already includes Arcane Mind in client measurement):
-  --   dIntCrit = 59.5 * 0.02 = 1.19% (NOT 1.19% * 1.10!)
-  --   dIntSp   = 59.5 * 1.10 * 0.36 = 23.562 (SP still uses intMult!)
+  -- TruthLayer's measured intCritSlope is per SHEET (effective) Intellect, so
+  -- Arcane Mind's item->sheet intMult=1.10 applies to BOTH dIntSp and dIntCrit:
+  --   dIntCrit = 59.5 * 1.10 * 0.02 = 1.309%
+  --   dIntSp   = 59.5 * 1.10 * 0.36 = 23.562
   local slope = 0.02
   local totCal = tot60({ spellPower = 400, crit = 15, hit = 17, intCritSlope = slope })
   local scCal = C.prepareScorer(mageSpec("arcane"), totCal)
   local evCal = scCal.evaluateDelta({ Intellect = 59.5 })
-  local critRatioCal = (1 + (15 + 59.5 * slope) / 100) / 1.15
+  local critRatioCal = (1 + (15 + 59.5 * 1.10 * slope) / 100) / 1.15
   check(near(evCal.margin, spRatio * critRatioCal - 1, 1e-6),
-    "B3-20: intCritSlope path does NOT double-apply intMult=1.10 (got " .. tostring(evCal.margin) .. ")")
+    "B3-20: intCritSlope path applies intMult=1.10 to dIntCrit (got " .. tostring(evCal.margin) .. ")")
 
   -- Calibrated truth.spPerInt pass-through (overrides profile default, ignores <= 0 / secret).
   local totTruth = tot60({ spellPower = 400, crit = 15, hit = 17, truth = { spPerInt = 0.48 } })

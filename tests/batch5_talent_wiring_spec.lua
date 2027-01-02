@@ -1,15 +1,14 @@
 -- batch5_talent_wiring_spec.lua — Targeted tests for Batch 5 PR 1 (Part A):
---   PlayerTraits: 13 new TRAIT_DEFS (total 45) + EnrichSpec live rank 0 vs max vs nil
+--   PlayerTraits: 12 new TRAIT_DEFS (total 44; B5-07 Shadow Focus held) + EnrichSpec live rank 0 vs max vs nil
 --   B5-05 Naturalist (17069): Threat C1-6 override, clamp 0..5, non-mutating
 --   B5-06 Genesis (1223081): Threat periodic override ONLY (Caster half is no-op)
---   B5-07 Shadow Focus (15260): Caster own offset field, PRIEST.shadow gated, hitIncludesShadowFocus
 --   B5-08 Rogue DW Spec (13715): rogueDwSpecRank 0/1/2 -> 0.50/0.625/0.75, no Warrior collision
 --   B5-09 Lethality (14128): builderShare decomposition, r=2 matches baked
---   B5-10/11 Mental Dexterity + Mental Quickness (415140/30812): coupled spPerInt = apPerInt * MQ, truth wins
+--   B5-10/11 Mental Dexterity + Mental Quickness (415140/30812): coupled spPerInt = apPerInt * MQ, truth wins, B12-03 order
 --   B5-12/13 Elemental Fury + Ice Shards (16089/11207): Caster effectiveCritMult
---   B5-14 Arcane Mind (11232): critMult 1.50..2.00 + intMult 1.00..1.10 via effCs, intCritSlope no-double
+--   B5-14 Arcane Mind (11232): critMult 1.50..2.00 + intMult 1.00..1.10 via effCs, intCritSlope applies intMult (B12-02)
 --   B5-15 Ignite (11119): 2.00..2.10 (rank 0 reads 2.00, not 1.50)
---   B5-16/17 Ancestral Knowledge + Lightning Reflexes (17485/19168): B5-C1 single delta scaling
+--   B5-16/17 Ancestral Knowledge + Lightning Reflexes (17485/19168): B5-C1/B12-01 single delta scaling on every path
 --
 -- Run from the repo root: lua tests/batch5_talent_wiring_spec.lua
 
@@ -45,11 +44,10 @@ local C = assert(loadfile(MODELS .. "Caster.lua"))("MightiePack", pkg)
 local T = assert(loadfile(MODELS .. "Threat.lua"))("MightiePack", pkg)
 local PT = assert(loadfile(MODELS .. "PlayerTraits.lua"))("MightiePack", pkg)
 
--- ── 1. PlayerTraits defs (13 new defs, total 45) & EnrichSpec ──────────────
+-- ── 1. PlayerTraits defs (12 new defs, total 44) & EnrichSpec ──────────────
 do
   local expected = {
     DRUID  = { naturalistRank = { 17069, 5 }, genesisRank = { 1223081, 5 } },
-    PRIEST = { shadowFocusRank = { 15260, 5 } },
     ROGUE  = { rogueDwSpecRank = { 13715, 2 }, lethalityRank = { 14128, 2 } },
     SHAMAN = {
       mentalDexterityRank = { 415140, 3 },
@@ -76,10 +74,11 @@ do
       found = found + 1
     end
   end
-  check(found == 13, "PT: verified all 13 new TRAIT_DEFS")
+  check(found == 12, "PT: verified all 12 new TRAIT_DEFS")
 
-  -- Ensure no-op and parked talents have NO defs.
+  -- Ensure no-op, held, and parked talents have NO defs.
   local omitted = {
+    [15260] = true,
     [417051] = true, [17106] = true, [1309631] = true, [408248] = true,
     [16819] = true, [14186] = true, [11170] = true, [19290] = true,
   }
@@ -153,7 +152,7 @@ do
     "B5-05/06: nil falls back to bracket default without mutating template")
 end
 
--- ── 3. B5-07 Shadow Focus + B5-12/13/14/15 Caster rank-awareness ───────────
+-- ── 3. B5-12/13/14/15 Caster rank-awareness ────────────────────────────────
 do
   local function cTot(opts)
     opts = opts or {}
@@ -167,37 +166,10 @@ do
         haste = opts.haste or 0.0,
         level = opts.level or 60,
         intCritSlope = opts.intCritSlope,
-        hitIncludesShadowFocus = opts.hitIncludesShadowFocus,
         hitIncludesPrecision = opts.hitIncludesPrecision,
       },
     }
   end
-
-  -- B5-07 Shadow Focus: +1%/rank hit on PRIEST.shadow, own field, flag guard.
-  local spBase = { class = "PRIEST", weightsKey = "shadow", context = "raid", level = 60 }
-  local spSF0  = { class = "PRIEST", weightsKey = "shadow", context = "raid", level = 60, shadowFocusRank = 0 }
-  local spSF5  = { class = "PRIEST", weightsKey = "shadow", context = "raid", level = 60, shadowFocusRank = 5 }
-  local jHit0 = C.judge({ Hit = 10 }, {}, spSF0, cTot({ hit = 12 }))
-  local jHit5 = C.judge({ Hit = 10 }, {}, spSF5, cTot({ hit = 12 }))
-  -- At sheet hit = 12 + SF 5 = 17% (raid cap), +1% Hit adds 0.
-  check(jHit0.margin > 0 and near(jHit5.margin, 0, 1e-9),
-    "B5-07: shadowFocusRank=5 caps raid hit at sheet 12% (12 + 5 = 17%)")
-  local jIncl = C.judge({ Hit = 10 }, {}, spSF5, cTot({ hit = 12, hitIncludesShadowFocus = true }))
-  check(near(jIncl.margin, jHit0.margin, 1e-9),
-    "B5-07: hitIncludesShadowFocus=true suppresses shadowFocusHitOffset")
-  local jOtherGuard = C.judge({ Hit = 10 }, {}, spSF5, cTot({ hit = 12, hitIncludesPrecision = true }))
-  check(near(jOtherGuard.margin, 0, 1e-9),
-    "B5-07: Shadow Focus uses its own flag/field, independent of Precision")
-  -- Non-shadow spec ignores shadowFocusRank.
-  local mHit = C.judge({ Hit = 10 }, {}, { class = "MAGE", weightsKey = "frost", context = "raid", level = 60, shadowFocusRank = 5 }, cTot({ hit = 12 }))
-  local mHit0 = C.judge({ Hit = 10 }, {}, { class = "MAGE", weightsKey = "frost", context = "raid", level = 60 }, cTot({ hit = 12 }))
-  check(near(mHit.margin, mHit0.margin, 1e-9),
-    "B5-07: non-shadow profile ignores shadowFocusRank")
-  -- Clamping
-  local jSF9 = C.judge({ Hit = 10 }, {}, { class = "PRIEST", weightsKey = "shadow", context = "raid", level = 60, shadowFocusRank = 9 }, cTot({ hit = 12 }))
-  check(near(jSF9.margin, 0, 1e-9), "B5-07: shadowFocusRank clamped to 5")
-  local jSpNil = C.judge({ Hit = 10 }, {}, spBase, cTot({ hit = 12 }))
-  check(near(jSpNil.margin, jHit0.margin, 1e-9), "B5-07: nil shadowFocusRank adds 0 offset")
 
   -- B5-12 Elemental Fury (0 -> 1.50, 1 -> 2.00)
   local efNil = C.judge({ Crit = 14 }, {}, { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60 }, cTot())
@@ -224,14 +196,15 @@ do
   local amCrit5 = C.judge({ Crit = 14 }, {}, { class = "MAGE", weightsKey = "arcane", context = "raid", level = 60, arcaneMindRank = 5 }, cTot())
   check(amCrit5.margin > amCrit0.margin,
     "B5-14: Arcane Mind rank scales critMult (pure +1% Crit)")
-  -- With measured intCritSlope, intMult must not double-apply to crit leg.
+  -- B12-02: TruthLayer measured intCritSlope is per sheet stat, so intMult IS
+  -- applied to the crit leg (100 * 1.10 * 0.02 = 2.20pp at r=5, 2.00pp at r=0).
   local amSlope0 = C.judge({ Intellect = 100 }, {}, { class = "MAGE", weightsKey = "arcane", context = "raid", level = 60, arcaneMindRank = 0 }, cTot({ intCritSlope = 0.02 }))
   local amSlope5 = C.judge({ Intellect = 100 }, {}, { class = "MAGE", weightsKey = "arcane", context = "raid", level = 60, arcaneMindRank = 5 }, cTot({ intCritSlope = 0.02 }))
   local baseHitDmg = 480 + 400 * 0.85
   local wantR0 = ((baseHitDmg + 100 * 1.00 * 0.36 * 0.85) * (1 + 0.17 * 0.50)) / (baseHitDmg * (1 + 0.15 * 0.50)) - 1
-  local wantR5 = ((baseHitDmg + 100 * 1.10 * 0.36 * 0.85) * (1 + 0.17 * 1.00)) / (baseHitDmg * (1 + 0.15 * 1.00)) - 1
+  local wantR5 = ((baseHitDmg + 100 * 1.10 * 0.36 * 0.85) * (1 + 0.172 * 1.00)) / (baseHitDmg * (1 + 0.15 * 1.00)) - 1
   check(near(amSlope0.margin, wantR0, 1e-6) and near(amSlope5.margin, wantR5, 1e-6),
-    "B5-14: measured intCritSlope does not double-apply intMult (got "
+    "B5-14/B12-02: measured intCritSlope applies intMult (got "
       .. tostring(amSlope0.margin) .. "/" .. tostring(amSlope5.margin) .. ")")
 
   -- B5-15 Ignite (2.00 + 0.02 * r; rank 0 reads 2.00, NOT 1.50!)
@@ -368,6 +341,28 @@ do
   }, eTot())
   check(near(jAK5.margin, jAK0_11.margin, 1e-9),
     "B5-16: judge path matches prepareScorer path (single delta builder)")
+
+  -- B12-01: TruthLayer slopes are per sheet stat, so AK intMult (+10% at 5/5)
+  -- applies identically under measured apPerInt and measured spPerInt.
+  local truthAp = { apPerInt = 0.80, apPerIntChannel = "melee" }
+  local mAp5 = enhScorer({ md = 3, mq = 2, ak = 5 }, truthAp).evaluateDelta({ Intellect = 10 }).margin
+  local mAp0_11 = enhScorer({ md = 3, mq = 2, ak = 0 }, truthAp).evaluateDelta({ Intellect = 11 }).margin
+  check(near(mAp5, mAp0_11, 1e-9),
+    "B12-01: measured apPerInt applies AK intMult (+10 Int at 5/5 == +11 Int at 0/5)")
+
+  local truthSp = { spPerInt = 0.25 }
+  local mSp5 = enhScorer({ md = 3, mq = 2, ak = 5 }, truthSp).evaluateDelta({ Intellect = 10 }).margin
+  local mSp0_11 = enhScorer({ md = 3, mq = 2, ak = 0 }, truthSp).evaluateDelta({ Intellect = 11 }).margin
+  check(near(mSp5, mSp0_11, 1e-9),
+    "B12-01: measured spPerInt applies AK intMult (+10 Int at 5/5 == +11 Int at 0/5)")
+
+  -- B12-03: Measured apPerInt (0.80, no measured spPerInt) with MQ rank 1 (0.15)
+  -- derives spPerInt = 0.80 * 0.15 = 0.12 (not 1.0 * 0.15 = 0.15).
+  local scB1203 = enhScorer({ mq = 1 }, { apPerInt = 0.80, apPerIntChannel = "melee" })
+  local mB1203 = scB1203.evaluateDelta({ Intellect = 10 }).margin
+  local mB1203Equiv = sc00.evaluateDelta({ Intellect = 10, AttackPower = 8.0, SpellPower = 1.2 }).margin
+  check(near(mB1203, mB1203Equiv, 1e-9),
+    "B12-03: MQ=1 derives spPerInt from measured apPerInt=0.80 (0.80*0.15=0.12)")
 end
 
 -- ── 6. B5-17 Hunter Lightning Reflexes (+3%/rank Agi delta, single site) ──
@@ -398,13 +393,13 @@ do
   check(tot.physical.attackPower == 1000 and tot.physical.crit == 20,
     "B5-17: totals/sheet untouched")
 
-  -- Measured agiCritSlope must NOT double-apply agiMult to crit leg.
+  -- B12-01: Measured agiCritSlope is per sheet stat, so agiMult applies once
+  -- to both AP and crit legs (+100 Agi at LR 5/5 == +115 Agi at LR 0/5).
   local totM = hTot({ agiCritSlope = 0.02, agiCritChannel = "ranged" })
   local jM5 = P.judge({ Agility = 100 }, {}, { class = "HUNTER", weightsKey = "marksmanship", context = "raid", level = 60, lightningReflexesRank = 5 }, totM)
-  local jM0 = P.judge({ Agility = 100 }, {}, { class = "HUNTER", weightsKey = "marksmanship", context = "raid", level = 60, lightningReflexesRank = 0 }, totM)
-  -- AP leg DOES grow by +30 AP (15 * 2), crit leg stays at 100 * 0.02 = 2.0pp.
-  check(jM5.margin > jM0.margin and jM5.margin < P.judge({ Agility = 115 }, {}, { class = "HUNTER", weightsKey = "marksmanship", context = "raid", level = 60, lightningReflexesRank = 0 }, totM).margin,
-    "B5-17: measured agiCritSlope does not double-apply agiMult to crit leg")
+  local jM0_115 = P.judge({ Agility = 115 }, {}, { class = "HUNTER", weightsKey = "marksmanship", context = "raid", level = 60, lightningReflexesRank = 0 }, totM)
+  check(near(jM5.margin, jM0_115.margin, 1e-9),
+    "B5-17/B12-01: measured agiCritSlope applies agiMult once (+100 Agi at 5/5 == +115 Agi at 0/5)")
 end
 
 if failed == 0 then

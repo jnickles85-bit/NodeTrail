@@ -22,11 +22,11 @@
 -- PROBE STATUS (in-client C_Traits probe run Dec 31, 2026): every held
 -- anchor spellID was captured live. The defs below wire every talent
 -- whose model consumes an explicit rank field (including Batch 5 Part A:
--- Priest Shadow Focus 15260; Mage Arcane Mind 11232, Ice Shards 11207,
--- Ignite 11119; Rogue Dual Wield Specialization 13715, Lethality 14128;
--- Hunter Lightning Reflexes 19168; Shaman Ancestral Knowledge 17485,
--- Mental Dexterity 415140, Mental Quickness 30812, Elemental Fury 16089;
--- Druid Naturalist 17069, Genesis 1223081 [Threat Bear half only]).
+-- Mage Arcane Mind 11232, Ice Shards 11207, Ignite 11119; Rogue Dual Wield
+-- Specialization 13715, Lethality 14128; Hunter Lightning Reflexes 19168;
+-- Shaman Ancestral Knowledge 17485, Mental Dexterity 415140, Mental
+-- Quickness 30812, Elemental Fury 16089; Druid Naturalist 17069, Genesis
+-- 1223081 [Threat Bear half only]).
 --
 -- Deliberate no-ops (no def, no model branch):
 --   - B5-06 (Caster half) Druid Genesis (1223081) on Balance: a uniform
@@ -50,7 +50,8 @@
 --     models; parked per B5-C2 rather than inventing a frozen uptime.
 --
 -- Hunter Surefooted (19290) stays held on the D-5 sheet check, not on
--- data. The probe also confirmed every talent is a single-entry node
+-- data. B5-07 Priest Shadow Focus (15260): held pending D-5 (owner ruling).
+-- The probe also confirmed every talent is a single-entry node
 -- whose ranks scale on the one anchor spell — Paladin Reckoning needs
 -- no per-rank spell set.
 --
@@ -142,7 +143,6 @@ PT.TRAIT_DEFS = {
     { field = "divineAegisRank",      maxRank = 3, spellIDs = { 431622 } },
     { field = "shadowformRank",       maxRank = 1, spellIDs = { 15473 } },
     { field = "spiritualGuidanceRank", maxRank = 5, spellIDs = { 14901 } },
-    { field = "shadowFocusRank",      maxRank = 5, spellIDs = { 15260 } },
   },
   HUNTER = {
     { field = "carefulAimRank",        maxRank = 5, spellIDs = { 1223984 } },

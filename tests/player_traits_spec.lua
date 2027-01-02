@@ -261,8 +261,8 @@ do
       end
     end
   end
-  check(classCount == 9 and totalDefs == 45 and not badKey and not badRank and not badSpell,
-    "9. PT.TRAIT_DEFS covers 9 classes / 45 spellID-keyed traits with zero # keys (classes="
+  check(classCount == 9 and totalDefs == 44 and not badKey and not badRank and not badSpell,
+    "9. PT.TRAIT_DEFS covers 9 classes / 44 spellID-keyed traits with zero # keys (classes="
       .. tostring(classCount) .. ", defs=" .. tostring(totalDefs) .. ")")
 end
 
