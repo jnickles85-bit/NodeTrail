@@ -589,11 +589,10 @@ end
 
 -- Rank-aware spell crit multipliers (absent rank falls back to prof.critMult):
 --   - Priest shadow (Shadowform, L40): 2.00 only at/above L40 or rank >= 1.
---   - Shaman elemental (Elemental Fury, 0..1): 1.50 + 0.50 * r.
+--   - Shaman elemental (Elemental Fury, 0..5): 1.50 + 0.10 * r.
 --   - Mage frost (Ice Shards, 0..5): 1.50 + 0.10 * r.
 --   - Mage arcane (Arcane Mind, 0..5): 1.50 + 0.10 * r.
---   - Mage fire (Ignite, 0..5): 2.00 + 0.02 * r. Pack modelling choice:
---     rank 0 reads 2.00, not the 1.50 spell base.
+--   - Mage fire (Ignite, 0..5): 1.50 * (1 + 0.08 * r).
 local function effectiveCritMult(prof, cs)
   if prof == C.SPEC_PROFILES.PRIEST.shadow then
     if type(cs) == "table" and type(cs.shadowformRank) == "number" then
@@ -604,8 +603,8 @@ local function effectiveCritMult(prof, cs)
   elseif type(cs) == "table" then
     if prof == C.SPEC_PROFILES.SHAMAN.elemental and num(cs.elementalFuryRank) then
       local r = math.floor(cs.elementalFuryRank)
-      if r < 0 then r = 0 elseif r > 1 then r = 1 end
-      return (r >= 1) and 2.00 or 1.50
+      if r < 0 then r = 0 elseif r > 5 then r = 5 end
+      return 1.50 + 0.10 * r
     elseif prof == C.SPEC_PROFILES.MAGE.frost and num(cs.iceShardsRank) then
       local r = math.floor(cs.iceShardsRank)
       if r < 0 then r = 0 elseif r > 5 then r = 5 end
@@ -617,8 +616,7 @@ local function effectiveCritMult(prof, cs)
     elseif prof == C.SPEC_PROFILES.MAGE.fire and num(cs.igniteRank) then
       local r = math.floor(cs.igniteRank)
       if r < 0 then r = 0 elseif r > 5 then r = 5 end
-      -- Pack modelling choice: rank 0 reads 2.00, not the 1.50 spell base.
-      return 2.00 + 0.02 * r
+      return 1.50 * (1 + 0.08 * r)
     end
   end
   return prof.critMult
@@ -911,7 +909,7 @@ local function resolveCasterSetup(spec, totals)
   end
   if num(spec.elementalFuryRank) then
     local r = math.floor(spec.elementalFuryRank)
-    if r < 0 then r = 0 elseif r > 1 then r = 1 end
+    if r < 0 then r = 0 elseif r > 5 then r = 5 end
     effCs.elementalFuryRank = r
   end
   if num(spec.iceShardsRank) then

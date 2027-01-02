@@ -137,7 +137,7 @@ PT.TRAIT_DEFS = {
     { field = "ancestralKnowledgeRank",   maxRank = 5, spellIDs = { 17485 } },
     { field = "mentalDexterityRank",      maxRank = 3, spellIDs = { 415140 } },
     { field = "mentalQuicknessRank",      maxRank = 2, spellIDs = { 30812 } },
-    { field = "elementalFuryRank",        maxRank = 1, spellIDs = { 16089 } },
+    { field = "elementalFuryRank",        maxRank = 5, spellIDs = { 16089 } },
   },
   PRIEST = {
     { field = "divineAegisRank",      maxRank = 3, spellIDs = { 431622 } },
