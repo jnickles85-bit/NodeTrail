@@ -1590,7 +1590,11 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
   end
   local addedUnread = math.max(0, (tonumber(source.unreadCount) or 0) - skippedIncoming)
   target.unreadCount = (tonumber(target.unreadCount) or 0) + addedUnread
-  target.unreadActivityCount = (tonumber(target.unreadActivityCount) or 0) + (tonumber(source.unreadActivityCount) or 0)
+  local addedActivity = math.min(
+    addedUnread,
+    math.max(0, (tonumber(source.unreadActivityCount) or 0) - skippedIncoming)
+  )
+  target.unreadActivityCount = (tonumber(target.unreadActivityCount) or 0) + addedActivity
   if source.hasUnreadMention then
     target.hasUnreadMention = true
   end
