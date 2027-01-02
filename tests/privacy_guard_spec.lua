@@ -146,6 +146,7 @@ local SV_DUMP_VARS = {
   NodeTrailDB = true,
   StatForgeDB = true,
   OnTheGrindDB = true,
+  ForagerDB = true,
 }
 
 -- Rule 2/3: salted SHA-256 hashes of old fixture / hang-evidence path tokens.
