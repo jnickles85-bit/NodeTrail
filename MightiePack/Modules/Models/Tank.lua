@@ -108,9 +108,17 @@ T.PERTURB = {
   soFBaseDelta    = 0.30, -- declared-reference rank base x 0.7..1.3 [D]
 }
 
--- A5 three-state stamp: every constant on this sheet is DECLARED — nothing in
--- the tank survivability model is measured on live characters; the character's
--- own totals are inputs, not a calibration.
+-- Owner-ruled Jan 2, 2027 (amended): HP5 sustained-only pricing.
+-- Combat HP5 tick rate (HP5/5 HP/s, in and out of combat) is measured in
+-- wowsims/forever PR #655; the 60 s sustained window is a declared assumption.
+-- Zero burst/spike (EH) credit.
+T.HP5_SUSTAINED_WINDOW_SEC = 60
+T.HP5_PROOF_NOTE = "Sustained only (TTD, zero EH burst credit): measured rate HP5/5 HP/s "
+  .. "(wowsims/forever PR #655), declared " .. T.HP5_SUSTAINED_WINDOW_SEC .. " s sustained window"
+
+-- A5 three-state stamp: sheet constants are DECLARED; HP5 combat tick rate
+-- (HP5/5 HP/s) is sourced from wowsims/forever PR #655 and paired with a
+-- declared 60 s sustained window (TTD only, zero EH burst credit).
 T.STAMP = {
   state = "formula-derived from a declared sheet",
   verified = false,
@@ -120,16 +128,21 @@ T.STAMP = {
     "formula-derived from a declared sheet",
     "unverified",
   },
-  measuredCells = {},
+  measuredCells = {
+    "HP5 combat regen rate: HP5/5 HP/s (wowsims/forever PR #655)",
+  },
   declaredCells = {
     "spec profiles (PALADIN/WARRIOR/DRUID)",
     "contexts (leveling/dungeon/raid)",
     "perturbations (armor/avoidance/block/levelScale)",
     "rating units (Dodge/Parry/Block, HP per Stamina)",
     "Seal of Fury absorb & Bear/Dire Bear multipliers",
+    "HP5 sustained window (HP5_SUSTAINED_WINDOW_SEC = 60 s)",
   },
-  source = "S2 tank design (2026-12-16): Tank.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants",
-  note = "formula-derived from a declared sheet: no cell is measured on live characters; the character's totals are inputs",
+  source = "S2 tank design (2026-12-16): Tank.lua SPEC_PROFILES / CONTEXTS / PERTURB are declared constants; "
+    .. "HP5 rate HP5/5 HP/s from wowsims/forever PR #655",
+  note = "formula-derived from a declared sheet: HP5 combat tick rate (HP5/5 HP/s, wowsims/forever PR #655) "
+    .. "paired with declared 60 s sustained window (TTD only, zero EH burst credit); character totals are inputs",
 }
 
 -- ── Seal of Fury absorb (AM1, re-based 2026-12-19) ────────────────────────
@@ -182,11 +195,11 @@ end
 local PRICED_SHIELD = {
   Stamina = true, Armor = true, BonusArmor = true, Defense = true,
   Dodge = true, Parry = true, Block = true, BlockChance = true,
-  Agility = true, Strength = true,
+  Agility = true, Strength = true, HP5 = true,
 }
 local PRICED_BEAR = {
   Stamina = true, Armor = true, BonusArmor = true, Defense = true,
-  Dodge = true, Agility = true,
+  Dodge = true, Agility = true, HP5 = true,
 }
 
 -- ── Survival-axis word classes (AM1, 2026-12-15) ───────────────────────────
@@ -293,13 +306,13 @@ T.ZERO_BEAR = ZERO_BEAR
 -- call a declared zero (no client-read premise for a zero claim). Under
 -- `mode.unmeasured == true` the survival axis ignores the word and the
 -- authority NAMES it on the verdict line (guardrail 2: no silent judging);
--- it never blocks a pair. A CLOSED 16-word list — every non-weapon word the
+-- it never blocks a pair. A CLOSED 15-word list — every non-weapon word the
 -- Tank shield model refuses — so the weapon family (WeaponDps, WeaponSpeed,
 -- WeaponSkill) and any word not listed here stay REFUSED (fail-closed for a
 -- future weapon word, A7(d)). Precedence: PRICED > ZERO > UNMEASURED > nil.
 -- Canonical order below is also the print order of the authority's tail.
 local UNMEASURED_ORDER = {
-  "Intellect", "Spirit", "MP5", "HP5", "Hit", "Crit", "Haste", "Expertise",
+  "Intellect", "Spirit", "MP5", "Hit", "Crit", "Haste", "Expertise",
   "ExpertiseRating", "SpellPenetration",
   "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
   "ShadowResistance", "ArcaneResistance",
@@ -324,9 +337,9 @@ end
 -- bear profiles carry their own declared-zero columns (AM1 §2.3) and the S5
 -- unmeasured list, and NO `sof` (no Seal of Fury for either class). Counts
 -- over Verdict.KNOWN (54) under the AM1 + unmeasured mode: warrior
--- 10/28/13/3, bear 6/29/16/3. Under `mode.am1` alone the unmeasured words
--- stay refused (10/28/16 and 6/29/19); with no mode nothing changes
--- (10/0/0/44 and 6/0/0/48). No shipped caller passes a mode for these five
+-- 11/28/12/3, bear 7/29/15/3. Under `mode.am1` alone the unmeasured words
+-- stay refused (11/28/15 and 7/29/18); with no mode nothing changes
+-- (11/0/0/43 and 7/0/0/47). No shipped caller passes a mode for these five
 -- keys yet (TankAuthority owns PALADIN only at this base).
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   local prof = T.SPEC_PROFILES.WARRIOR[key]
@@ -750,7 +763,7 @@ end
 
 local ZERO_DELTA = {
   dStamina = 0, dArmor = 0, dArmorItem = 0, dBonusArmor = 0, dDefense = 0, dDodgePct = 0,
-  dParryPct = 0, dBlockChancePct = 0, dBlock = 0, dAgi = 0, dStr = 0,
+  dParryPct = 0, dBlockChancePct = 0, dBlock = 0, dAgi = 0, dStr = 0, dHP5 = 0,
   dSoFPerSwing = 0, dWeaponSpeed = 0,
 }
 
@@ -775,6 +788,7 @@ local function buildCandDelta(cand, eq, soFActive, modeledWeapon)
     dBlock          = delta(cand, eq, "Block"),
     dAgi            = delta(cand, eq, "Agility"),
     dStr            = delta(cand, eq, "Strength"),
+    dHP5            = delta(cand, eq, "HP5"),
     dSoFPerSwing    = dSoFPerSwing,
     dWeaponSpeed    = (soFActive and modeledWeapon) and delta(cand, eq, "WeaponSpeed") or 0,
   }
@@ -934,8 +948,16 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
     if blockFactor <= 0.1 then blockFactor = 0.1 end
   end
 
+  -- HP5 sustained-only credit (owner ruling, Jan 2, 2027, amended):
+  -- measured tick rate HP5/5 HP/s (wowsims/forever PR #655), declared 60 s
+  -- sustained window. Zero burst/spike credit: `eh` is untouched.
+  local hp5Gain = (d.dHP5 or 0) * (T.HP5_SUSTAINED_WINDOW_SEC / 5)
+  local ttdNum = eh + hp5Gain
+  if not num(ttdNum) or ttdNum <= 0 then return nil end
+  local hp5Factor = ttdNum / eh
+
   local absorbTerm = 1.0
-  local ttd = eh / (avoidFactor * blockFactor)
+  local ttd = ttdNum / (avoidFactor * blockFactor)
   -- Seal of Fury absorb (AM1): a damage-rate factor on TTD beside block,
   -- Paladin shield profiles level >= T.SOF.minLevel only (tk.soFActive),
   -- gated on ohIsShield (a shield is required).
@@ -977,7 +999,7 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
       absorbFrac = absorbDps / postDps
       if absorbFrac < 0 then absorbFrac = 0 elseif absorbFrac > S.absorbCap then absorbFrac = S.absorbCap end
     end
-    ttd = eh / (avoidFactor * blockFactor * (1 - absorbFrac))
+    ttd = ttdNum / (avoidFactor * blockFactor * (1 - absorbFrac))
     absorbTerm = 1 / (1 - absorbFrac)
   end
   local wEH = p.ehWeight or prof.ehWeight
@@ -996,6 +1018,7 @@ local function computeOutput(tk, prof, ctx, d, p, mitFn)
     avoidTerm   = 1 / (avoidFactor ^ surviveWeight),
     blockTerm   = 1 / (blockFactor ^ surviveWeight),
     absorbTerm  = absorbTerm ^ surviveWeight,
+    hp5Term     = hp5Factor ^ surviveWeight,
     eh = eh, ttd = ttd, critTakenPct = critTakenPct,
   }
 end
@@ -1077,9 +1100,10 @@ local function drivingTerm(cp, ep)
     { "health",    math.abs(math.log(cp.hpTerm / ep.hpTerm)) },
     { "armor",     math.abs(math.log(cp.armorTerm / ep.armorTerm)) },
     { "defense",   math.abs(math.log(cp.defenseTerm / ep.defenseTerm)) },
-    { "avoidance", math.abs(math.log(cp.avoidTerm / ep.avoidTerm)) },
-    { "block",     math.abs(math.log(cp.blockTerm / ep.blockTerm)) },
-    { "absorb",    math.abs(math.log(cp.absorbTerm / ep.absorbTerm)) },
+    { "avoidance",    math.abs(math.log(cp.avoidTerm / ep.avoidTerm)) },
+    { "block",        math.abs(math.log(cp.blockTerm / ep.blockTerm)) },
+    { "absorb",       math.abs(math.log(cp.absorbTerm / ep.absorbTerm)) },
+    { "regeneration", math.abs(math.log((cp.hp5Term or 1) / (ep.hp5Term or 1))) },
   }
   local bestName, bestVal = "health", -1
   for _, a in ipairs(axes) do

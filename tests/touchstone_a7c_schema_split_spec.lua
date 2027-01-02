@@ -509,10 +509,10 @@ local function specFor(cls, key, lv)
   return { class = cls, weightsKey = key, level = lv or 49, context = "dungeon" }
 end
 local profiles = {
-  -- Batch A (T-01): Healing moved from PRICED_PALADIN_SOF to ZERO_SHIELD -> pricedAm1 = 13.
-  { cls = "PALADIN", keys = { "prot", "prot_defensive", "prot_offensive" }, modes = { "shipped", "am1" }, pricedBase = 10, pricedAm1 = 13 },
-  { cls = "WARRIOR", keys = { "prot", "prot_defensive", "prot_offensive" }, modes = { "shipped" }, pricedBase = 10 },
-  { cls = "DRUID", keys = { "feral_bear", "feral_bear_offensive" }, modes = { "shipped" }, pricedBase = 6 },
+  -- Batch A (T-01): Healing -> ZERO_SHIELD; Jan 2, 2027: HP5 -> PRICED_SHIELD / PRICED_BEAR.
+  { cls = "PALADIN", keys = { "prot", "prot_defensive", "prot_offensive" }, modes = { "shipped", "am1" }, pricedBase = 11, pricedAm1 = 14 },
+  { cls = "WARRIOR", keys = { "prot", "prot_defensive", "prot_offensive" }, modes = { "shipped" }, pricedBase = 11 },
+  { cls = "DRUID", keys = { "feral_bear", "feral_bear_offensive" }, modes = { "shipped" }, pricedBase = 7 },
 }
 local pricedChecked = 0
 for _, prof in ipairs(profiles) do

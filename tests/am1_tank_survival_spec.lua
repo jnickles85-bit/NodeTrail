@@ -133,7 +133,7 @@ check(#vocab == 54, "A. the parser vocabulary is 54 words (got " .. #vocab .. ")
 
 local BASE_PRICED = {
   "Stamina", "Armor", "BonusArmor", "Defense", "Dodge", "Parry", "Block",
-  "BlockChance", "Agility", "Strength",
+  "BlockChance", "Agility", "Strength", "HP5",
 }
 -- Batch A (T-01): Healing moved from PRICED_PALADIN_SOF to ZERO_SHIELD -> 3 SoF priced, 22 paladin zero.
 local SOF_PRICED = { "SpellPower", "HolyPower", "SpellDamage" }
@@ -149,7 +149,7 @@ local PAL_ZERO_WORDS = {}
 for _, w in ipairs(ZERO_WORDS) do PAL_ZERO_WORDS[#PAL_ZERO_WORDS + 1] = w end
 PAL_ZERO_WORDS[#PAL_ZERO_WORDS + 1] = "Healing"
 local REFUSED_WORDS = {
-  "Intellect", "Spirit", "Hit", "Crit", "MP5", "HP5", "WeaponDps", "Haste",
+  "Intellect", "Spirit", "Hit", "Crit", "MP5", "WeaponDps", "Haste",
   "Expertise", "ExpertiseRating", "SpellPenetration", "WeaponSkill",
   "WeaponSpeed",
   "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
@@ -166,9 +166,9 @@ tag(BASE_PRICED, "priced")
 tag(SOF_PRICED, "priced")
 tag(PAL_ZERO_WORDS, "zero")
 tag(REFUSED_WORDS, "refused")
-check(#BASE_PRICED == 10 and #SOF_PRICED == 3 and #PAL_ZERO_WORDS == 22 and #REFUSED_WORDS == 19,
-  "A. class counts 10 + 3 / 22 / 19")
-check(10 + 3 + 22 + 19 == 54, "A. the classes add up to 54")
+check(#BASE_PRICED == 11 and #SOF_PRICED == 3 and #PAL_ZERO_WORDS == 22 and #REFUSED_WORDS == 18,
+  "A. class counts 11 + 3 / 22 / 18")
+check(11 + 3 + 22 + 18 == 54, "A. the classes add up to 54")
 for _, w in ipairs(vocab) do
   check(classOf[w] ~= nil, "A. vocabulary word listed in a class: " .. w)
 end
@@ -182,7 +182,7 @@ for _, w in ipairs(SOF_PRICED) do PAL_BASE[w] = true end
 local WAR_PRICED = {}
 for _, w in ipairs(BASE_PRICED) do WAR_PRICED[w] = true end
 local BEAR_PRICED = {}
-for _, w in ipairs({ "Stamina", "Armor", "BonusArmor", "Defense", "Dodge", "Agility" }) do
+for _, w in ipairs({ "Stamina", "Armor", "BonusArmor", "Defense", "Dodge", "Agility", "HP5" }) do
   BEAR_PRICED[w] = true
 end
 
@@ -239,7 +239,7 @@ for _, w in ipairs(ZERO_WORDS) do WAR_ZERO_WORDS[#WAR_ZERO_WORDS + 1] = w end
 for _, w in ipairs({ "SpellPower", "HolyPower", "SpellDamage", "Healing",
   "Intellect", "Spirit", "MP5" }) do WAR_ZERO_WORDS[#WAR_ZERO_WORDS + 1] = w end
 local WAR_UNMEASURED_WORDS = {
-  "Hit", "Crit", "HP5", "Haste", "Expertise", "ExpertiseRating",
+  "Hit", "Crit", "Haste", "Expertise", "ExpertiseRating",
   "SpellPenetration",
   "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
   "ShadowResistance", "ArcaneResistance",
@@ -250,16 +250,16 @@ for _, w in ipairs(ZERO_WORDS) do BEAR_ZERO_WORDS[#BEAR_ZERO_WORDS + 1] = w end
 for _, w in ipairs({ "SpellPower", "HolyPower", "SpellDamage", "Healing",
   "Strength", "Parry", "Block", "BlockChance" }) do BEAR_ZERO_WORDS[#BEAR_ZERO_WORDS + 1] = w end
 local BEAR_UNMEASURED_WORDS = {
-  "Intellect", "Spirit", "MP5", "HP5", "Hit", "Crit", "Haste", "Expertise",
+  "Intellect", "Spirit", "MP5", "Hit", "Crit", "Haste", "Expertise",
   "ExpertiseRating", "SpellPenetration",
   "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
   "ShadowResistance", "ArcaneResistance",
 }
 local BEAR_REFUSED_P1 = { "WeaponDps", "WeaponSkill", "WeaponSpeed" }
-check(#WAR_ZERO_WORDS == 28 and #WAR_UNMEASURED_WORDS == 13 and #WAR_REFUSED_P1 == 3,
-  "A. P1 warrior zero/unmeasured/refused lists are 28 / 13 / 3")
-check(#BEAR_ZERO_WORDS == 29 and #BEAR_UNMEASURED_WORDS == 16 and #BEAR_REFUSED_P1 == 3,
-  "A. P1 bear zero/unmeasured/refused lists are 29 / 16 / 3")
+check(#WAR_ZERO_WORDS == 28 and #WAR_UNMEASURED_WORDS == 12 and #WAR_REFUSED_P1 == 3,
+  "A. P1 warrior zero/unmeasured/refused lists are 28 / 12 / 3")
+check(#BEAR_ZERO_WORDS == 29 and #BEAR_UNMEASURED_WORDS == 15 and #BEAR_REFUSED_P1 == 3,
+  "A. P1 bear zero/unmeasured/refused lists are 29 / 15 / 3")
 local function setOf(words, cls, errPrefix)
   local out = {}
   for _, w in ipairs(words) do
@@ -357,9 +357,9 @@ local function checkP1Profile(cls, key, priced, kit, unm, ref, wantZero)
         "A. P1 " .. cls .. "." .. key .. " 4-arg refuses " .. w .. " (got " .. tostring(c4) .. ")")
     end
   end
-  check(tally.priced == (cls == "WARRIOR" and 10 or 6)
+  check(tally.priced == (cls == "WARRIOR" and 11 or 7)
       and tally.zero == (cls == "WARRIOR" and 28 or 29)
-      and tally.unmeasured == (cls == "WARRIOR" and 13 or 16)
+      and tally.unmeasured == (cls == "WARRIOR" and 12 or 15)
       and tally.refused == 3,
     "A. P1 " .. cls .. "." .. key .. " counts over the 54 words: "
       .. tally.priced .. "/" .. tally.zero .. "/" .. tally.unmeasured .. "/" .. tally.refused)
@@ -370,7 +370,7 @@ end
 for _, key in ipairs(BEAR_PROFILES) do
   checkP1Profile("DRUID", key, BEAR_PRICED, BEAR_KIT, BEAR_UNM, BEAR_REF, T.ZERO_BEAR)
 end
--- { am1 } alone tallies: warrior 10/28/0/16, bear 6/29/0/19.
+-- { am1 } alone tallies: warrior 11/28/0/15, bear 7/29/0/18.
 do
   local function tallyAm1(cls, key)
     local spec = specFor(cls, key, 49, "dungeon")
@@ -383,14 +383,14 @@ do
   end
   for _, key in ipairs(WAR_PROFILES) do
     local t = tallyAm1("WARRIOR", key)
-    check(t.priced == 10 and t.zero == 28 and t.unmeasured == 0 and t.refused == 16,
-      "A. P1 WARRIOR." .. key .. " under { am1 } alone: 10/28/0/16 (got "
+    check(t.priced == 11 and t.zero == 28 and t.unmeasured == 0 and t.refused == 15,
+      "A. P1 WARRIOR." .. key .. " under { am1 } alone: 11/28/0/15 (got "
         .. t.priced .. "/" .. t.zero .. "/" .. t.unmeasured .. "/" .. t.refused .. ")")
   end
   for _, key in ipairs(BEAR_PROFILES) do
     local t = tallyAm1("DRUID", key)
-    check(t.priced == 6 and t.zero == 29 and t.unmeasured == 0 and t.refused == 19,
-      "A. P1 DRUID." .. key .. " under { am1 } alone: 6/29/0/19 (got "
+    check(t.priced == 7 and t.zero == 29 and t.unmeasured == 0 and t.refused == 18,
+      "A. P1 DRUID." .. key .. " under { am1 } alone: 7/29/0/18 (got "
         .. t.priced .. "/" .. t.zero .. "/" .. t.unmeasured .. "/" .. t.refused .. ")")
   end
 end
@@ -659,8 +659,12 @@ do
       Dodge = 0.0486, Parry = 0.0389, BlockChance = 0.0039, Block = 0.0022,
       Agility = 0.0605, Strength = 0.0001 },
   }
+  local S0_WORDS = {
+    "Stamina", "Armor", "BonusArmor", "Defense", "Dodge", "Parry", "Block",
+    "BlockChance", "Agility", "Strength",
+  }
   for _, ctx in ipairs({ "leveling", "dungeon", "raid" }) do
-    for _, w in ipairs(BASE_PRICED) do
+    for _, w in ipairs(S0_WORDS) do
       local r = T.judge({ [w] = 1 }, {}, specFor("PALADIN", "prot", 49, "leveling"), refTotals(49))
       local got = r.byContext[ctx].margin * 100
       check(math.abs(got - S0[ctx][w]) < 0.00005,
@@ -975,9 +979,11 @@ do
   -- identical on every changed line.
   -- B3-29 re-pin: Bear delta multipliers (Dire Bear 4.6x armor, HotW +20% Stam at L49)
   -- move only the 2 DRUID bear rows in the 8x54 grid (len 60590, hash 607462785).
-  local J4_LEN, J4_HASH = 60590, 607462785
+  -- Jan 2, 2027 owner ruling: HP5 moved to PRICED_SHIELD / PRICED_BEAR (8/3 HP5 rows).
+  local J4_LEN, J4_HASH = 61230, 347129155
   -- Batch A (T-01): Healing -> ZERO and Tank.SOF re-based (84 / 32 / 0.10 / healConversion=0).
-  local PALMODE_LEN, PALMODE_HASH = 26590, 2073372270
+  -- Jan 2, 2027 owner ruling: HP5 moved from UNMEASURED_SHIELD to PRICED_SHIELD.
+  local PALMODE_LEN, PALMODE_HASH = 26719, 1549980791
   local blob4, cells4 = buildGrid(nil)
   check(cells4 == 8 * 54,
     "J. the 4-arg control grid is 8 profiles x 54 words = 432 cells (got " .. cells4 .. ")")

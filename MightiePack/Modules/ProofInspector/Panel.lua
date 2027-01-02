@@ -1258,6 +1258,9 @@ local function renderBody(proof, bodyTop)
         addLine(string.format("Survival%s: %s (\194\177%s band)%s",
           sTag, formatSignedPct(tt.survival.margin), formatAbsPct(tt.survival.band or 0), sDrv),
           (dec == "survival") and "text" or "textMuted", "small", T.space.sm)
+        if safeStr(tt.survival.hp5Note) then
+          addLine("HP5: " .. tt.survival.hp5Note, "textMuted", "small", T.space.sm)
+        end
       end
       if type(tt.threat) == "table" then
         local tTag = (dec == "threat") and " [Deciding]" or ""

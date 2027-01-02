@@ -293,27 +293,27 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 do
   local ORDER = {
-    "Intellect", "Spirit", "MP5", "HP5", "Hit", "Crit", "Haste", "Expertise",
+    "Intellect", "Spirit", "MP5", "Hit", "Crit", "Haste", "Expertise",
     "ExpertiseRating", "SpellPenetration",
     "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
     "ShadowResistance", "ArcaneResistance",
   }
   local LABELS = {
-    "Intellect", "Spirit", "MP5", "HP5", "Hit", "Crit", "Haste", "Expertise",
+    "Intellect", "Spirit", "MP5", "Hit", "Crit", "Haste", "Expertise",
     "Expertise Rating", "Spell Penetration",
     "Holy Resistance", "Fire Resistance", "Nature Resistance", "Frost Resistance",
     "Shadow Resistance", "Arcane Resistance",
   }
   local ORDER_ACTUAL = type(T.UNMEASURED_ORDER) == "table" and T.UNMEASURED_ORDER or {}
   local SHIELD = type(T.UNMEASURED_SHIELD) == "table" and T.UNMEASURED_SHIELD or {}
-  check(type(T.UNMEASURED_ORDER) == "table" and #ORDER_ACTUAL == 16,
-    "A. Tank.UNMEASURED_ORDER is the 16-word list (got " .. tostring(type(T.UNMEASURED_ORDER) == "table" and #T.UNMEASURED_ORDER) .. ")")
+  check(type(T.UNMEASURED_ORDER) == "table" and #ORDER_ACTUAL == 15,
+    "A. Tank.UNMEASURED_ORDER is the 15-word list (got " .. tostring(type(T.UNMEASURED_ORDER) == "table" and #T.UNMEASURED_ORDER) .. ")")
   check(join(ORDER_ACTUAL) == join(ORDER),
     "A. Tank.UNMEASURED_ORDER order is the design §3 canonical order (got " .. join(ORDER_ACTUAL) .. ")")
   local n = 0
   for _ in pairs(SHIELD) do n = n + 1 end
-  check(type(T.UNMEASURED_SHIELD) == "table" and n == 16,
-    "A. Tank.UNMEASURED_SHIELD has exactly 16 keys (got " .. n .. ")")
+  check(type(T.UNMEASURED_SHIELD) == "table" and n == 15,
+    "A. Tank.UNMEASURED_SHIELD has exactly 15 keys (got " .. n .. ")")
   local spec49 = specFor("dungeon", 49)
   for i, w in ipairs(ORDER) do
     check(SHIELD[w] == true, "A. UNMEASURED_SHIELD[" .. w .. "] is true")
@@ -331,11 +331,11 @@ do
   end
   check(T.wordClass("WandDps", spec49, 49, MODE) == "zero", "A. WandDps stays zero")
   check(T.wordClass("Stamina", spec49, 49, MODE) == "priced", "A. Stamina stays priced")
-  -- Batch A (T-01): Healing moved from PRICED_PALADIN_SOF to ZERO_SHIELD -> 13 / 22 / 16 / 3.
+  -- Batch A (T-01): Healing -> ZERO_SHIELD; Jan 2, 2027: HP5 -> PRICED_SHIELD -> 14 / 22 / 15 / 3.
   local tally, total = classTally(MODE)
   check(total == 54, "A. Verdict.KNOWN has 54 words (got " .. total .. ")")
-  check(tally.priced == 13 and tally.zero == 22 and tally.unmeasured == 16 and tally.refused == 3,
-    ("A. L49 classes under the flag: priced 13 / zero 22 / unmeasured 16 / refused 3 (got %s/%s/%s/%s)")
+  check(tally.priced == 14 and tally.zero == 22 and tally.unmeasured == 15 and tally.refused == 3,
+    ("A. L49 classes under the flag: priced 14 / zero 22 / unmeasured 15 / refused 3 (got %s/%s/%s/%s)")
       :format(tostring(tally.priced), tostring(tally.zero), tostring(tally.unmeasured), tostring(tally.refused)))
   -- Profile wiring: the three PALADIN shield profiles; P1 (card t_37ba809b)
   -- wired the three WARRIOR shield keys and the two DRUID bear keys to the
@@ -377,11 +377,11 @@ do
     if c == "priced" then priced[#priced + 1] = w end
     if c == "zero" then zero[#zero + 1] = w end
     if c == "unmeasured" then
-      check(un[w] == true, "B. only the 16 listed words return unmeasured (got " .. w .. ")")
+      check(un[w] == true, "B. only the 15 listed words return unmeasured (got " .. w .. ")")
     end
   end
-  check(#priced == 13 and #zero == 22,
-    "B. the priced (13) and zero (22) sets are disjoint from unmeasured (got " .. #priced .. "/" .. #zero .. ")")
+  check(#priced == 14 and #zero == 22,
+    "B. the priced (14) and zero (22) sets are disjoint from unmeasured (got " .. #priced .. "/" .. #zero .. ")")
   for _, w in ipairs({ "Stamina", "Armor", "BonusArmor", "SpellPower" }) do
     check(T.wordClass(w, spec49, 49, MODE) == "priced", "B. " .. w .. " is priced, never unmeasured")
   end
@@ -427,13 +427,13 @@ do
   check(T.wordClass("Intellect", otherSpec("DRUID", "feral_bear", 49, "melee", "TANK"), 49, { am1 = true }) == nil,
     "B. DRUID bear: Intellect stays refused under { am1 } alone (P1)")
   check(T.wordClass("Intellect", nil, 49, MODE) == nil, "B. nil spec -> nil")
-  -- 4-arg class counts unchanged: priced 10, refused 44.
+  -- 4-arg class counts after HP5 pricing: priced 11, refused 43.
   local off = classTally(nil)
-  check(off.priced == 10 and off.refused == 44,
-    "B. 4-arg classes over KNOWN: priced 10 / refused 44 (got " .. tostring(off.priced) .. "/" .. tostring(off.refused) .. ")")
+  check(off.priced == 11 and off.refused == 43,
+    "B. 4-arg classes over KNOWN: priced 11 / refused 43 (got " .. tostring(off.priced) .. "/" .. tostring(off.refused) .. ")")
   local am1only = classTally({ am1 = true })
-  check(am1only.priced == 13 and am1only.zero == 22 and am1only.refused == 19 and am1only.unmeasured == nil,
-    "B. { am1 = true } classes over KNOWN: 13 / 22 / 19 refused (got "
+  check(am1only.priced == 14 and am1only.zero == 22 and am1only.refused == 18 and am1only.unmeasured == nil,
+    "B. { am1 = true } classes over KNOWN: 14 / 22 / 18 refused (got "
       .. tostring(am1only.priced) .. "/" .. tostring(am1only.zero) .. "/" .. tostring(am1only.refused) .. ")")
 end
 
@@ -753,8 +753,6 @@ do
       "threat +0.5% · survival about even (+0.0%)", "" },
     { "MP5", { MP5 = 5 }, "balanced", "NOT_UPGRADE",
       "about even (survival +0.0% · threat +0.0%) (MP5 not measured for tanks)", "MP5" },
-    { "HP5", { HP5 = 5 }, "balanced", "NOT_UPGRADE",
-      "about even (survival +0.0% · threat +0.0%) (HP5 not measured for tanks)", "HP5" },
     { "Fire Resistance", { FireResistance = 5 }, "balanced", "NOT_UPGRADE",
       "about even (survival +0.0% · threat +0.0%) (Fire Resistance not measured for tanks)", "FireResistance" },
     { "Shadow Resistance", { ShadowResistance = 10 }, "balanced", "NOT_UPGRADE",
@@ -1088,12 +1086,12 @@ do
     { "Hit (no tail)", { Hit = 10 }, {}, spec, T48 },
     { "Hit threat-first (no tail)", { Hit = 10 }, {}, specFor("dungeon", 48, "threat-first"), T48 },
     { "Crit (no tail)", { Crit = 10 }, {}, spec, T48 },
-    { "HP5", { HP5 = 5 }, {}, spec, T48 },
+    { "HP5 (priced, no tail)", { HP5 = 5 }, {}, spec, T48 },
     { "FireResistance", { FireResistance = 5 }, {}, spec, T48 },
     { "Intellect + Hit (no tail)", { Intellect = 5, Hit = 5 }, {}, spec, T48 },
     { "Spirit + MP5", { Spirit = 5, MP5 = 5 }, {}, spec, T48 },
     { "Intellect + Spirit", { Intellect = 5, Spirit = 5 }, {}, spec, T48 },
-    { "Hit + HP5", { Hit = 10, HP5 = 5 }, {}, spec, T48 },
+    { "Hit + HP5 (no tail)", { Hit = 10, HP5 = 5 }, {}, spec, T48 },
     { "Crit + MP5", { Crit = 10, MP5 = 5 }, {}, spec, T48 },
   }
   for _, c in ipairs(decides) do
@@ -1119,7 +1117,7 @@ do
     local a = type(d) == "table" and d.tankAuthority
     sweep(c[1], tok, clause, a and a.ignoredNote, a and a.ignored or {})
   end
-  check(answered >= 13, "J. the sweep covered at least 13 ignored answers (got " .. answered .. ")")
+  check(answered >= 11, "J. the sweep covered at least 11 ignored answers after HP5 pricing (got " .. answered .. ")")
 
   -- The pair fold alt line carries it (through the real quest-fold path).
   local function link(id, name) return ("|cffffffff|Hitem:%d:0:0:0:0:0:0:0|h[%s]|h|r"):format(id, name) end
@@ -1471,7 +1469,6 @@ do
   local kept = {
     { "Spirit", { Spirit = 5 }, "Spirit", 48 },
     { "MP5", { MP5 = 5 }, "MP5", 48 },
-    { "HP5", { HP5 = 5 }, "HP5", 48 },
     { "FireResistance", { FireResistance = 5 }, "FireResistance", 48, "Fire Resistance" },
     { "Spirit L15 (fallback)", { Spirit = 5 }, "Spirit", 15 },
     { "MP5 L15 (fallback)", { MP5 = 5 }, "MP5", 15 },

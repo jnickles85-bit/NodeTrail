@@ -1087,7 +1087,7 @@ do
   -- authority's S5 tail walks. dropThreatPriced (Threat.wordClass with the
   -- warrior spec) must leave the §8.3 10-word tail.
   local P1_UNMEASURED = {
-    "Hit", "Crit", "HP5", "Haste", "Expertise", "ExpertiseRating", "SpellPenetration",
+    "Hit", "Crit", "Haste", "Expertise", "ExpertiseRating", "SpellPenetration",
     "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
     "ShadowResistance", "ArcaneResistance",
   }
@@ -1102,15 +1102,15 @@ do
   check(join(dropped) == "Hit,Crit,Expertise",
     "K. the threat axis drops exactly Hit/Crit/Expertise from P1's unmeasured list (got "
       .. join(dropped) .. ")")
-  check(join(tail) == "HP5,Haste,ExpertiseRating,SpellPenetration,"
+  check(join(tail) == "Haste,ExpertiseRating,SpellPenetration,"
     .. "HolyResistance,FireResistance,NatureResistance,FrostResistance,"
-    .. "ShadowResistance,ArcaneResistance" and #tail == 10,
-    "K. the surviving tail is the §8.3 10-word list (got " .. join(tail) .. ")")
-  check(#P1_UNMEASURED == 13, "K. P1's warrior unmeasured list is 13 words")
-  -- Every word the survival axis prices or zeroes (38) is priced or zero on
+    .. "ShadowResistance,ArcaneResistance" and #tail == 9,
+    "K. the surviving tail is the 9-word list after HP5 pricing (got " .. join(tail) .. ")")
+  check(#P1_UNMEASURED == 12, "K. P1's warrior unmeasured list is 12 words after HP5 pricing")
+  -- Every word the survival axis prices or zeroes (39) is priced or zero on
   -- the threat axis — no word is priced by neither axis (§8.3 item 3).
   local SURV_PRICED_ZERO = {
-    "Agility", "Armor", "Block", "BlockChance", "BonusArmor", "Defense", "Dodge", "Parry",
+    "Agility", "Armor", "Block", "BlockChance", "BonusArmor", "Defense", "Dodge", "HP5", "Parry",
     "Stamina", "Strength",
     "AttackPower", "RangedAttackPower", "FeralAttackPower", "FirePower", "FrostPower",
     "ShadowPower", "NaturePower", "ArcanePower", "WandDps",

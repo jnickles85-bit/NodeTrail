@@ -699,6 +699,12 @@ local function ablateTrack(scorer, statScorer, itemDelta, setBonus, setDelta, wi
   for _, w in ipairs(statWords) do
     local ok, res = pcall(sScorer.evaluateDelta, { [w] = itemDelta[w] })
     if ok and type(res) == "table" and num(res.margin) and math.abs(res.margin) >= BAR_EPS then
+      local barNote = nil
+      if authorityKind == "tank" and w == "HP5" then
+        local Models = modelsTable()
+        barNote = (Models and type(Models.Tank) == "table" and Models.Tank.HP5_PROOF_NOTE)
+          or "Sustained only (TTD, zero EH burst credit): measured rate HP5/5 HP/s (wowsims/forever PR #655), declared 60 s sustained window"
+      end
       statBars[#statBars + 1] = {
         kind = "stat",
         word = w,
@@ -706,7 +712,7 @@ local function ablateTrack(scorer, statScorer, itemDelta, setBonus, setDelta, wi
         delta = itemDelta[w],
         deltaText = formatStatDelta(w, itemDelta[w]),
         margin = res.margin,
-        note = nil,
+        note = barNote,
       }
     end
   end
@@ -1242,6 +1248,12 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
       and snapshot.reason
       or string.format("%s posture decided by %s", posture, decidingTrack)
 
+    local hp5Note = nil
+    if num(totalDelta.HP5) and math.abs(totalDelta.HP5) > ZERO_EPS then
+      hp5Note = (Models and type(Models.Tank) == "table" and Models.Tank.HP5_PROOF_NOTE)
+        or "Sustained only (TTD, zero EH burst credit): measured rate HP5/5 HP/s (wowsims/forever PR #655), declared 60 s sustained window"
+    end
+
     proof.tankTracks = {
       posture = posture,
       postureReason = postureReason,
@@ -1254,6 +1266,7 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
         driving = surv.driving,
         bars = survBars,
         residual = survRes,
+        hp5Note = hp5Note,
       },
       threat = {
         margin = thrt.margin,
