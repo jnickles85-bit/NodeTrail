@@ -1254,6 +1254,20 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
         or "Sustained only (TTD, zero EH burst credit): measured rate HP5/5 HP/s (wowsims/forever PR #655), declared 60 s sustained window"
     end
 
+    local thrtDeclaredNotes = {}
+    if num(thrt.levelingWeaponShare) then
+      thrtDeclaredNotes[#thrtDeclaredNotes + 1] = string.format(
+        "Leveling weapon+AP threat share: declared %d%% (sub-60 Warrior)",
+        math.floor(thrt.levelingWeaponShare * 100 + 0.5)
+      )
+    end
+    if num(thrt.rawBand) and num(thrt.band) and thrt.rawBand > thrt.band then
+      thrtDeclaredNotes[#thrtDeclaredNotes + 1] = string.format(
+        "Weapon-pair threat band capped at declared %.1f%% (raw %.1f%%)",
+        thrt.band * 100, thrt.rawBand * 100
+      )
+    end
+
     proof.tankTracks = {
       posture = posture,
       postureReason = postureReason,
@@ -1276,6 +1290,7 @@ local function buildModeledProof(snapshot, opts, authorityKind, auth)
         driving = thrt.driving,
         bars = thrtBars,
         residual = thrtRes,
+        declaredNote = (#thrtDeclaredNotes > 0) and table.concat(thrtDeclaredNotes, " \194\183 ") or nil,
       },
     }
 

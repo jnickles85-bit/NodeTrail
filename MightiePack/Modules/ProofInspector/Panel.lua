@@ -1268,6 +1268,9 @@ local function renderBody(proof, bodyTop)
         addLine(string.format("Threat%s: %s (\194\177%s band)%s",
           tTag, formatSignedPct(tt.threat.margin), formatAbsPct(tt.threat.band or 0), tDrv),
           (dec == "threat") and "text" or "textMuted", "small", T.space.sm)
+        if safeStr(tt.threat.declaredNote) then
+          addLine(tt.threat.declaredNote, "textMuted", "small", T.space.sm)
+        end
       end
     end
 
