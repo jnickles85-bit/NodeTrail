@@ -753,6 +753,11 @@ do
       "threat +0.5% · survival about even (+0.0%)", "" },
     { "MP5", { MP5 = 5 }, "balanced", "NOT_UPGRADE",
       "about even (survival +0.0% · threat +0.0%) (MP5 not measured for tanks)", "MP5" },
+    -- B24-01 (Jan 2, 2027): HP5 is priced on the survival axis since #548
+    -- (sustained term only) — a pure HP5 pair answers with a positive
+    -- survival margin and NO tail, unlike its unmeasured neighbours above.
+    { "HP5 (priced, sustained only)", { HP5 = 5 }, "balanced", "UPGRADE",
+      "survival +0.7% · threat +0.0% (about even)", "" },
     { "Fire Resistance", { FireResistance = 5 }, "balanced", "NOT_UPGRADE",
       "about even (survival +0.0% · threat +0.0%) (Fire Resistance not measured for tanks)", "FireResistance" },
     { "Shadow Resistance", { ShadowResistance = 10 }, "balanced", "NOT_UPGRADE",

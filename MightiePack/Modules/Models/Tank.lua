@@ -339,8 +339,9 @@ end
 -- over Verdict.KNOWN (54) under the AM1 + unmeasured mode: warrior
 -- 11/28/12/3, bear 7/29/15/3. Under `mode.am1` alone the unmeasured words
 -- stay refused (11/28/15 and 7/29/18); with no mode nothing changes
--- (11/0/0/43 and 7/0/0/47). No shipped caller passes a mode for these five
--- keys yet (TankAuthority owns PALADIN only at this base).
+-- (11/0/0/43 and 7/0/0/47). TankAuthority passes the { am1, unmeasured }
+-- modes for these keys and owns the non-weapon slots for all eight tank
+-- keys.
 for _, key in ipairs({ "prot", "prot_defensive", "prot_offensive" }) do
   local prof = T.SPEC_PROFILES.WARRIOR[key]
   prof.zero = ZERO_WARRIOR
