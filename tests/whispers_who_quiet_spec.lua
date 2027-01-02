@@ -867,8 +867,9 @@ end
 do
   local rt, key = fresh()
   local nameKey = Who.NameKey(rt.store.conversations[key].displayName)
-  rt.whoAsked = { [nameKey] = 100 }
+  rt.whoAsked = { [nameKey] = 100, ["other"] = 999999 }
   rt.whoLastSentAt = 200
+  rt.whoChatDrained = true
   local savedSendWho = h.fl.SendWho
   h.fl.SendWho = function() return false end
   local okSend = Who.MaybeLookup(rt, key)
@@ -876,9 +877,82 @@ do
   check(okSend == false, "B4-55. MaybeLookup returns false when SendWho fails")
   check(rt.whoAsked[nameKey] == 100,
     "B4-55. whoAsked[nameKey] rolls back on SendWho failure (got " .. tostring(rt.whoAsked[nameKey]) .. ")")
+  check(rt.whoAsked["other"] == 999999,
+    "H-18. unrelated whoAsked entries survive SendWho failure rollback")
+  check(rt.whoChatDrained == true,
+    "H-18. whoChatDrained rolls back on SendWho failure")
   check(rt.whoLastSentAt == 200,
     "B4-55. whoLastSentAt rolls back on SendWho failure (got " .. tostring(rt.whoLastSentAt) .. ")")
   check(rt.whoInFlight == nil, "B4-55. whoInFlight cleared on SendWho failure")
+end
+
+-- ── B14-05: rollback restores pruned/wiped whoAsked and whoChatDrained past MAX_ASKED ──
+do
+  -- Case 1: prune path (MAX_ASKED entries including stale ones).
+  local rt, key = fresh()
+  local now = 1000000
+  rt.now = function() return now end
+  local asked = {}
+  local staleCount = 0
+  for i = 1, Who.MAX_ASKED do
+    local k = "peer" .. tostring(i)
+    if i <= 10 then
+      asked[k] = now - Who.STALE_SECONDS - 10 - i
+      staleCount = staleCount + 1
+    else
+      asked[k] = now - 10
+    end
+  end
+  rt.whoAsked = asked
+  rt.whoLastSentAt = now - Who.MIN_GAP_SECONDS - 5
+  rt.whoChatDrained = true
+  local savedSendWho = h.fl.SendWho
+  h.fl.SendWho = function() return false end
+  local okSend = Who.MaybeLookup(rt, key)
+  h.fl.SendWho = savedSendWho
+  check(okSend == false, "B14-05. prune path: MaybeLookup returns false when SendWho fails")
+  local nameKey = Who.NameKey(rt.store.conversations[key].displayName)
+  local restoredCount, restoredStale = 0, 0
+  for k, v in pairs(rt.whoAsked) do
+    restoredCount = restoredCount + 1
+    if v < now - Who.STALE_SECONDS then
+      restoredStale = restoredStale + 1
+    end
+  end
+  check(restoredCount == Who.MAX_ASKED,
+    "B14-05. prune path: all MAX_ASKED whoAsked entries restored (got " .. tostring(restoredCount) .. ")")
+  check(restoredStale == staleCount,
+    "B14-05. prune path: pruned stale whoAsked entries restored (got " .. tostring(restoredStale) .. ")")
+  check(rt.whoAsked[nameKey] == nil,
+    "B14-05. prune path: failed lookup key is not left in whoAsked")
+  check(rt.whoChatDrained == true,
+    "B14-05. prune path: whoChatDrained restored on SendWho failure")
+
+  -- Case 2: wipe-all backstop path (MAX_ASKED fresh entries).
+  local rt2, key2 = fresh()
+  rt2.now = function() return now end
+  local freshAsked = {}
+  for i = 1, Who.MAX_ASKED do
+    freshAsked["fresh" .. tostring(i)] = now - 10
+  end
+  rt2.whoAsked = freshAsked
+  rt2.whoLastSentAt = now - Who.MIN_GAP_SECONDS - 5
+  rt2.whoChatDrained = true
+  local savedSendWho2 = h.fl.SendWho
+  h.fl.SendWho = function() return false end
+  local okSend2 = Who.MaybeLookup(rt2, key2)
+  h.fl.SendWho = savedSendWho2
+  check(okSend2 == false, "B14-05. wipe path: MaybeLookup returns false when SendWho fails")
+  local wipeRestored = 0
+  for _ in pairs(rt2.whoAsked) do
+    wipeRestored = wipeRestored + 1
+  end
+  check(wipeRestored == Who.MAX_ASKED,
+    "B14-05. wipe path: all MAX_ASKED fresh whoAsked entries restored (got " .. tostring(wipeRestored) .. ")")
+  check(rt2.whoAsked[Who.NameKey(rt2.store.conversations[key2].displayName)] == nil,
+    "B14-05. wipe path: failed lookup key is not left in whoAsked")
+  check(rt2.whoChatDrained == true,
+    "B14-05. wipe path: whoChatDrained restored on SendWho failure")
 end
 
 -- ── B4-63: dynamic OnUpdate + ChatFrameUtil via securecall ──────────────────

@@ -903,6 +903,77 @@ do
   local merged5 = Store.MigrateConversation(st5, "wow::WOW::s", "wow::WOW::t")
   check(#merged5.messages == 2 and merged5.messages[2].id == "dw-merge",
     "B4-62: distinct non-nil wireIds survive merge and re-key colliding id")
+
+  -- H-18: trimMessagesWithNotice clamps unreadCount down when messages are dropped,
+  -- and never marks an already-read conversation unread.
+  local st6 = newStore({ maxMessagesPerConversation = 2 })
+  Store.AppendIncoming(st6, "wow::WOW::a", msg({ id = "u1", lineID = 1, sentAt = NOW - 40, text = "1" }), false)
+  Store.AppendIncoming(st6, "wow::WOW::a", msg({ id = "u2", lineID = 2, sentAt = NOW - 30, text = "2" }), false)
+  Store.AppendIncoming(st6, "wow::WOW::b", msg({ id = "u3", lineID = 3, sentAt = NOW - 20, text = "3" }), false)
+  Store.AppendIncoming(st6, "wow::WOW::b", msg({ id = "u4", lineID = 4, sentAt = NOW - 10, text = "4" }), false)
+  local merged6 = Store.MigrateConversation(st6, "wow::WOW::a", "wow::WOW::b")
+  check(#merged6.messages == 2 and merged6.unreadCount == 2,
+    "H-18: trim after merge recounts unread down to surviving lines (got " .. tostring(merged6.unreadCount) .. ")")
+
+  local st7 = newStore({ maxMessagesPerConversation = 2 })
+  Store.AppendIncoming(st7, "wow::WOW::r", msg({ id = "r1", lineID = 1, sentAt = NOW - 30, text = "1" }), true)
+  Store.AppendIncoming(st7, "wow::WOW::r", msg({ id = "r2", lineID = 2, sentAt = NOW - 20, text = "2" }), true)
+  Store.AppendIncoming(st7, "wow::WOW::r", msg({ id = "r3", lineID = 3, sentAt = NOW - 10, text = "3" }), true)
+  local readConv = Store.Find(st7, "wow::WOW::r")
+  check(#readConv.messages == 2 and readConv.unreadCount == 0,
+    "H-18: trimming an already-read conversation does not resurrect unreadCount (got " .. tostring(readConv.unreadCount) .. ")")
+
+  -- B14-04: merge-with-duplicates-and-no-trim must not inflate target.unreadCount,
+  -- while a non-duplicate incoming unread line still adds properly.
+  local st8 = newStore({ maxMessagesPerConversation = 200 })
+  Store.AppendIncoming(st8, "wow::WOW::t8", msg({ id = "d1", lineID = 1, sentAt = NOW - 40, text = "one" }), true)
+  Store.AppendIncoming(st8, "wow::WOW::t8", msg({ id = "d2", lineID = 2, sentAt = NOW - 30, text = "two" }), true)
+  Store.AppendIncoming(st8, "wow::WOW::t8", msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three" }), false)
+  local target8 = Store.Find(st8, "wow::WOW::t8")
+  check(target8.unreadCount == 1 and Store.CountUnansweredIncoming(target8) == 3,
+    "B14-04 precondition: target has unreadCount=1 and CountUnansweredIncoming=3")
+  st8.conversations["wow::WOW::s8"] = {
+    conversationKey = "wow::WOW::s8", channel = "WOW", displayName = "S8",
+    unreadCount = 1, unreadActivityCount = 0, lastActivityAt = NOW - 20,
+    messages = {
+      msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three", unreadCounted = true }),
+    },
+  }
+  local merged8 = Store.MigrateConversation(st8, "wow::WOW::s8", "wow::WOW::t8")
+  check(#merged8.messages == 3 and merged8.unreadCount == 1,
+    "B14-04: duplicate incoming unread line without trim keeps target.unreadCount at 1 (got " .. tostring(merged8.unreadCount) .. ")")
+
+  -- Non-duplicate incoming unread line alongside a duplicate still adds 1 (2 - 1).
+  st8.conversations["wow::WOW::s8b"] = {
+    conversationKey = "wow::WOW::s8b", channel = "WOW", displayName = "S8b",
+    unreadCount = 2, unreadActivityCount = 0, lastActivityAt = NOW - 10,
+    messages = {
+      msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three", unreadCounted = true }),
+      msg({ id = "d4", lineID = 4, sentAt = NOW - 10, text = "four", unreadCounted = true }),
+    },
+  }
+  local merged8b = Store.MigrateConversation(st8, "wow::WOW::s8b", "wow::WOW::t8")
+  check(#merged8b.messages == 4 and merged8b.unreadCount == 2,
+    "B14-04: merge with 1 duplicate + 1 new incoming unread line adds exactly 1 (got " .. tostring(merged8b.unreadCount) .. ")")
+
+  -- B19-01 (Hark reproduction): a read duplicate (unreadCounted = nil) must not
+  -- deduct from source.unreadCount and swallow a new unread incoming line.
+  local st9 = newStore({ maxMessagesPerConversation = 200 })
+  Store.AppendIncoming(st9, "wow::WOW::t9", msg({ id = "e1", lineID = 1, sentAt = NOW - 20, text = "already read" }), true)
+  local target9 = Store.Find(st9, "wow::WOW::t9")
+  check(target9.unreadCount == 0,
+    "B19-01 precondition: target has unreadCount=0")
+  st9.conversations["wow::WOW::s9"] = {
+    conversationKey = "wow::WOW::s9", channel = "WOW", displayName = "S9",
+    unreadCount = 1, unreadActivityCount = 0, lastActivityAt = NOW - 10,
+    messages = {
+      msg({ id = "e1", lineID = 1, sentAt = NOW - 20, text = "already read", unreadCounted = nil }),
+      msg({ id = "e9", lineID = 9, sentAt = NOW - 10, text = "new unread", unreadCounted = true }),
+    },
+  }
+  local merged9 = Store.MigrateConversation(st9, "wow::WOW::s9", "wow::WOW::t9")
+  check(#merged9.messages == 2 and merged9.unreadCount == 1,
+    "B19-01: read duplicate does not deduct new unread whisper (got " .. tostring(merged9.unreadCount) .. ")")
 end
 
 -- ── B4-61 (leg 7): Retention clock fallback returns 0 when os is absent ─────

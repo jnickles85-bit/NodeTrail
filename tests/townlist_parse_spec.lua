@@ -250,6 +250,10 @@ local namedColor = "|cnITEM_RARE_COLOR:|Hitem:2589:0:0:0|h[Linen Cloth]|h|r"
 local ncId, ncName, ncLink, ncStart = Parse.ExtractLink("x " .. namedColor .. " y")
 check(ncId == 2589 and ncName == "Linen Cloth" and ncLink == namedColor and ncStart == 3,
   "B4-43: ExtractLink preserves |cn...: named color prefix")
+local pipeInPrefix = "|cnFOO|bar:|Hitem:2589:0:0:0|h[Linen Cloth]|h|r"
+local _, _, piLink, piStart = Parse.ExtractLink(pipeInPrefix)
+check(piStart > 1 and not piLink:find("^|cnFOO"),
+  "H-15: ExtractLink does not match |cn across a pipe boundary")
 
 if failed == 0 then
   print(("townlist_parse_spec: ok (%d checks)"):format(checks))

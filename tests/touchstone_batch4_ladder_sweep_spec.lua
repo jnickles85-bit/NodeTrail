@@ -138,7 +138,7 @@ end
 -- 5. Resto Druid exact 5-stat Spirit > Healing > MP5 > Intellect > Stamina (no Crit/Haste)
 do
   local rd = V.WEIGHTS.DRUID.resto
-  check(rd.updated == "2026-12-13" and rd.fetched == "2026-12-31", "DRUID.resto dates")
+  check(rd.updated == "2026-12-30" and rd.fetched == "2026-12-31", "DRUID.resto dates")
   check(statSeq(rd) == "Spirit,Healing,MP5,Intellect,Stamina",
     "DRUID.resto raid is exact 5-stat Maxroll list (got " .. statSeq(rd) .. ")")
   check(statSeq(rd.dungeon) == "Spirit,Healing,MP5,Intellect,Stamina",

@@ -447,9 +447,9 @@ end
 
 --- The bag and slot a bag item button stands for, ONLY when the button sits
 --- on a BAG container frame: `ContainerFrame<N>` whose GetID() is a bag id
---- (0..NUM_BAG_SLOTS). Anything else — bank bags (ids above NUM_BAG_SLOTS),
---- the keyring (negative), a button on any other frame — answers nil, and the
---- hook never acts on it.
+--- (0..NUM_BAG_SLOTS), or `ContainerFrameCombinedBags` via `button:GetBagID()`.
+--- Anything else — bank bags (ids above NUM_BAG_SLOTS), the keyring (negative),
+--- a button on any other frame — answers nil, and the hook never acts on it.
 local function bagButtonSlot(button)
   if type(button) ~= "table" or type(button.GetParent) ~= "function" then return nil end
   local okP, parent = pcall(button.GetParent, button)
@@ -463,7 +463,7 @@ local function bagButtonSlot(button)
   if isCombined and type(button.GetBagID) == "function" then
     local okB, b = pcall(button.GetBagID, button)
     bag = tonumber(okB and not safeIsSecret(b) and b or nil)
-  elseif type(parent.GetID) == "function" then
+  elseif not isCombined and type(parent.GetID) == "function" then
     local okB, b = pcall(parent.GetID, parent)
     bag = tonumber(okB and not safeIsSecret(b) and b or nil)
   end

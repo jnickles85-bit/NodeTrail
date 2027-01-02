@@ -72,7 +72,7 @@
         "Weapon Skill is discussed in the body (glancing-blow table) but is not in the numbered priority list.",
         "Impale raises ability crits to 220%. Crit Cap is mentioned as dynamic with Hit; it does not limit racial or ability crit.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
         "Batch 4 (Dec 31, 2026, B4-65 / W-05): re-captured 2026-12-13 page; live 7 items match Dec 13 owner-adopted order unchanged."
       ],
       "leveling_variant": "none",
@@ -137,19 +137,19 @@
       ],
       "caps": {
         "Weapon Skill": "305 (+5 skill)",
-        "Hit Chance": "9% (listed soft cap); body also cites 8% ability miss vs a raid boss and 27% dual-wield white miss, plus 10% off-hand hit from Furious Precision"
+        "Hit Chance": "8% ability miss vs a raid boss (2026-12-19 live list); prior capture listed 9% soft cap; body also cites 27% dual-wield white miss and 10% off-hand hit from Furious Precision"
       },
       "notes": [
         "This Wowhead page has no separate leveling list. Spirit is called valuable while leveling, nearly useless at endgame.",
-        "List says Hit until 9%; body says base 8% ability miss vs a raid boss. Recorded verbatim; this internal mismatch is flagged.",
-        "Body: +5 Weapon Skill (305) reduces the hit cap from 8% to 6% and reduces glancing blows. No Expertise and no Haste on the numbered list.",
+        "Earlier capture listed Hit until 9%; the 2026-12-19 live list matches the body's 8% ability miss vs a raid boss.",
+        "Body: +5 Weapon Skill (305) reduces the hit cap from 8% to 6% and reduces glancing blows. No Haste on the numbered list (Expertise was added at #3 on the 2026-12-19 live page).",
         "Fury talents raise ability crits to 220%. Stamina is last and is described as having no DPS benefit.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #1 'Weapon Skill until 305' and its 9% Hit cap are dropped: Forever's ability cap is 8% and the review keeps no weapon-skill tier on Fury. The page's own order was Weapon Skill > Hit 9% > Crit > Strength > Agility > Stamina.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #1 'Weapon Skill until 305' and the prior capture's 9% Hit cap are dropped: Forever's ability cap is 8% and the review keeps no weapon-skill tier on Fury. The prior Nov 11 page's own order was Weapon Skill > Hit 9% > Crit > Strength > Agility > Stamina; the 2026-12-19 live list updates Hit to 8% and adds Expertise at #3.",
         "Batch 4 (Dec 31, 2026, B4-65 / C2-1, Ruling 2 — Option A): live 2026-12-19 page (Babyhoof) reads verbatim: 1. Weapon Skill until 305, 2. Hit Chance until 8%, 3. Expertise, 4. Critical Strike Chance, 5. Strength, 6. Agility, 7. Stamina. Noted deviation: Weapon Skill 305 at #1 and absent Haste/Attack Power/post-cap Hit are not adopted; Dec 13 owner-adopted order kept unchanged."
       ],
       "leveling_variant": "none",
-      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
+      "change_since_2026_11_11": "Updated 2026-12-19 (Babyhoof): Hit Chance moved from 9% to 8%; Expertise added at #3. Dec 13 owner-adopted order kept unchanged."
     },
     {
       "class": "Warrior",
@@ -1004,7 +1004,7 @@
         "Agility and Strength are explicitly tied. Feral Druids get no Hit from talents, so all 8% comes from gear. Missed abilities do not spend full Energy.",
         "Body does not expand much on Expertise/Haste beyond the list.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
         "Batch 4 (Dec 31, 2026, B4-67 / C2-3 / D-10): elevated Weapon DPS to Tier 1 and stripped Feral AP from the Attack Power tier (Weights.lua DRUID.melee.FAP = 0)."
       ],
       "leveling_variant": "none",
@@ -1129,14 +1129,14 @@
       "spec": "Restoration",
       "profile": null,
       "role": "healer",
-      "url": "https://www.wowhead.com/forever/guide/classes/druid/restoration/stat-priority-pve-healer",
-      "author": "Frankensteak",
+      "url": "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide",
+      "author": null,
       "reviewed_by": null,
-      "updated": "2026-12-13",
+      "updated": "2026-12-30",
       "fetched": "2026-12-31",
       "status": "owner-adopted",
-      "heading": "Restoration Druid Stat Priority in WoW Forever",
-      "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Restoration Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
+      "heading": "Restoration Druid Endgame Stat Priority",
+      "intro": "",
       "verbatim": [
         "1. Spirit",
         "2. Healing Power",
@@ -1165,13 +1165,13 @@
         "GCD": "cannot be reduced below 1.0 seconds"
       },
       "notes": [
-        "This Wowhead page has no separate leveling list. Author says the real job is balancing throughput vs mana, and this ranked list focuses on throughput first because consumables and cooldowns can cover mana. Do not ignore mana stats; a big mana gain for a small Spell Healing loss can still be an upgrade.",
+        "Prior Wowhead reference (Frankensteak, updated 2026-12-13, https://www.wowhead.com/forever/guide/classes/druid/restoration/stat-priority-pve-healer) has no separate leveling list. Author says the real job is balancing throughput vs mana, and this ranked list focuses on throughput first because consumables and cooldowns can cover mana. Do not ignore mana stats; a big mana gain for a small Spell Healing loss can still be an upgrade.",
         "HoTs are intended to crit in Forever. Reflection lets 50% of Spirit regen continue while casting. Living Spirit increases Spirit. Bloom is said to maths out to roughly 1 Spell Healing per point of Spirit if leveraged. 1 Spirit = 0.3 MP5 with Reflection.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
-        "Batch 4 (Dec 31, 2026, B4-68 / C2-4 / D-05, Ruling 5 / B4-C7): adopted Maxroll 2026-12-30 5-stat list as-is: Spirit > Healing Power > MP5 > Intellect > Stamina (Crit and Haste DROPPED from ranked tiers, not parked below Stamina). Wowhead page date kept at 2026-12-13."
+        "Batch 4 (Dec 31, 2026, B4-68 / C2-4 / D-05, Ruling 5 / B4-C7): adopted Maxroll 2026-12-30 5-stat list as-is: Spirit > Healing Power > MP5 > Intellect > Stamina (Crit and Haste DROPPED from ranked tiers, not parked below Stamina). Source updated from Wowhead (2026-12-13) to Maxroll Druid Endgame Guide (2026-12-30)."
       ],
       "leveling_variant": "none",
-      "change_since_2026_11_11": "No change: page date is the same as on Nov 11 and the numbered list matches word for word."
+      "change_since_2026_11_11": "Switched to Maxroll Druid Endgame Guide (2026-12-30) 5-stat list: Spirit > Healing Power > MP5 > Intellect > Stamina (Crit and Haste dropped)."
     },
     {
       "class": "Shaman",
@@ -1255,11 +1255,11 @@
         "2. Expertise to 6.5%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "3. Critical Strike Chance",
-        "7. Haste",
+        "4. Haste",
         "5. Intellect",
-        "4. Strength",
-        "9. Spell Damage",
-        "8. Agility",
+        "6. Strength",
+        "7. Spell Damage",
+        "9. Agility",
         "10. Attack Power",
         "11. Spirit",
         "12. Stamina"
@@ -1310,7 +1310,7 @@
       "notes": [
         "Body text still says 'especially Intelligence has a lot of scaling'; a reader comment by Ztormur says the page 'needs to be updated because of the changes made in November 2026. Strength should now be more valuable than Intellect' (comment undated in the capture).",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
         "Batch 4 (Dec 31, 2026, N-505-3): Spell Piercing — item #8 on the 2026-12-06 page, formerly #6 — removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json.",
         "Batch 4 (Dec 31, 2026, B4-75 / N-505-4): dropped Nature Damage and Fire Damage from the Spell Damage tier so tier 8 ranks Spell Damage alone."
       ],
@@ -1365,14 +1365,14 @@
       ],
       "caps": {},
       "notes": [
-        "Item 7 is tagged '(Only while leveling)'.",
-        "The live page lists 7 items (read Nov 29 twice by Review, and again for this fix); the body text after item 7 starts with the stat explanations. Items 8-11 from an earlier capture (Hit Chance until 17%, Spell Piercing, Strength, Stamina) had no page evidence and were dropped.",
+        "Items 7-10 on the 2026-12-27 live page are tagged '(Only while leveling)'.",
+        "Historical note (Nov 29 capture): the prior page listed 7 items before the 2026-12-27 update expanded the list with leveling-only items 7-10.",
         "DEFECT (owner-adopted, ruling 2026-12-13): the list ended on a 'Spell Damage (Only while leveling)' tail, which is not an endgame stat, and ranked no Stamina at all. The tail is removed and Stamina stands dead last. Nothing else in the captured order is altered.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the shared healer shape — throughput first, then mana regen (MP5) and Spirit, then crit and haste, Intellect, Stamina dead last. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. This record also carries the Dec 13 defect fix (the leveling-only tail removed, Stamina added); the owner order here rearranges the same seven lines.",
         "Batch 4 (Dec 31, 2026, B4-65 / C2-1 / SHM-08): adopted Wowhead 2026-12-27 order (Woah): Spell Healing > Critical Strike Chance > Haste / Cast Speed > Intellect > Spirit > Mp5 > Stamina. Items 7–10 on the 2026-12-27 page are tagged '(Only while leveling)' and are omitted from endgame tiers; Stamina remains dead last."
       ],
       "leveling_variant": "tagged-item-on-endgame-list",
-      "change_since_2026_11_11": "Page date unchanged (2026/11/01). Still 7 items, same as the Nov 11 capture."
+      "change_since_2026_11_11": "Updated 2026-12-27 (Woah): adopted Spell Healing > Critical Strike Chance > Haste / Cast Speed > Intellect > Spirit > Mp5 > Stamina; leveling-only items 7-10 omitted from endgame tiers."
     },
     {
       "class": "Priest",
@@ -1505,9 +1505,9 @@
         "2. Spell Critical Strike Chance",
         "3. Spell Damage (Shadow Damage)",
         "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
-        "4. Intellect",
-        "5. Spirit",
-        "6. Stamina"
+        "5. Intellect",
+        "6. Spirit",
+        "7. Stamina"
       ],
       "tiers": [
         [
@@ -1537,7 +1537,7 @@
         "Hit Chance": "17% (Shadow Focus covers part of this; remaining 12% from gear)"
       },
       "notes": [
-        "This Wowhead page has no separate leveling list. No Haste or Spell Pierce on the list.",
+        "This Wowhead page has no separate leveling list. No Haste on the list; item 4 on the live page is Spell Pierce (named, not ranked — see owner ruling below).",
         "Shadowform raises crits to 200%. Missing long-cooldown spells like Devouring Plague is called a substantial loss; missed spells still cost mana and cooldown.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the caster shape the audit review settled — the spell Hit cap first where the page leads with it, then the school damage the spec actually casts, crit and haste, Intellect and Spell Penetration, Spirit and Stamina last (the Warlocks rank Stamina above Spirit, with Spirit dead last). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's own order was Hit 17% > Spell Crit > Spell Damage (Shadow) > Intellect > Spirit > Stamina; it ranked neither Haste nor Spell Penetration.",
         "OWNER RULING (Jeremy, Dec 22, 2026): Spell Penetration is named, not ranked. Its Dec 13, 2026 owner-adopted tier is retired: the Wowhead page does not rank it, the Caster model names it unmeasured and prices it nowhere, and the compiled tiers now name it in this record and in the profile caveat instead of ranking it. No price is invented for it.",
@@ -2055,7 +2055,7 @@
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #3 'Weapon skill to 308' and #4 'Hit to 17% (Poison cap)' are dropped on Combat: the poison window is Assassination's, and the white-hit window replaces it at the tail. The page's own order was Hit 8% > Expertise > Weapon skill 308 > Hit 17% (poison) > Agility > Crit > Haste > Strength > Attack Power > Stamina.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #3 'Weapon skill to 308' and #4 'Hit to 17% (Poison cap)' are dropped on Combat: the poison window is Assassination's, and the white-hit window replaces it at the tail. The page's own order was Hit 8% > Expertise > Weapon skill 308 > Hit 17% (poison) > Agility > Crit > Haste > Strength > Attack Power > Stamina.",
         "Batch 4 (Dec 31, 2026, B4-65 / C2-1, Ruling 1 — Option A): adopted Wowhead 2026-12-27 order (warstry): Hit Chance (8%) > Expertise (6.5%) > (owner-adopted) Weapon DPS > Agility > Critical Strike Chance > Haste Rating > Strength > Attack Power > Stamina. Weapon Skill 308 (#3) and Hit to 17% Poison cap (#4) remain DROPPED per Dec 13 owner adoption and Batch 3 C1-12."
       ],
       "leveling_variant": "none",
@@ -2127,7 +2127,7 @@
         "Main-hand weapon DPS is called the biggest damage factor but is not itself a numbered list item (unlike Ret and Feral). Auto-attack Hit still has some value up to the 27% dual-wield cap, below the other caps.",
         "Crit and Haste are 'currently equal in value,' with Haste likely much harder to find. Haste does not increase Energy regen. 29 Agility = 1% physical Crit; Agility does not convert to Poison Crit, but secondary Crit on items does.",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #3 'Weapon skill to 308' and #4 'Hit to 17% (Poison cap)' are dropped on Subtlety: the poison window is Assassination's, and the white-hit window replaces it at the tail. The page's own order was Hit 8% > Expertise > Weapon skill 308 > Hit 17% (poison) > Agility > Crit > Haste > Strength > Attack Power > Stamina.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's. The page's #3 'Weapon skill to 308' and #4 'Hit to 17% (Poison cap)' are dropped on Subtlety: the poison window is Assassination's, and the white-hit window replaces it at the tail. The page's own order was Hit 8% > Expertise > Weapon skill 308 > Hit 17% (poison) > Agility > Crit > Haste > Strength > Attack Power > Stamina.",
         "Batch 4 (Dec 31, 2026, B4-65 / C2-1, Ruling 1 — Option A): adopted Wowhead 2026-12-27 order (warstry): Hit Chance (8%) > Expertise (6.5%) > (owner-adopted) Weapon DPS > Agility > Critical Strike Chance > Haste Rating > Strength > Attack Power > Stamina. Weapon Skill 308 (#3) and Hit to 17% Poison cap (#4) remain DROPPED per Dec 13 owner adoption and Batch 3 C1-12."
       ],
       "leveling_variant": "none",
@@ -2150,7 +2150,7 @@
         "1. % Hit Chance until 8%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "4. Agility",
-        "6. Attack Power / (Ranged) Attack Power / Intellect",
+        "(owner-adopted) Attack Power / (Ranged) Attack Power / Intellect — pack construction merging #5 Intellect and #6 (Ranged) Attack Power with Attack Power (Dec 13 / B4-66)",
         "2. % Critical Strike Chance",
         "3. % Haste",
         "7. Spirit",
@@ -2191,7 +2191,7 @@
         "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
         "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked (Ranged) Attack Power only, so the generic Attack Power every sibling physical list carries was never counted. Tier 6 now bundles the two. Nothing else in the captured order is altered.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
         "Batch 4 (Dec 31, 2026, B4-66 / C2-2 / HUN-05 — Option A): Intellect lifted into the Attack Power / Ranged Attack Power bundled tier beside AP/RAP."
       ],
       "leveling_variant": "none",
@@ -2214,7 +2214,7 @@
         "1. % Hit Chance until 8%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "4. Agility",
-        "6. Attack Power / (Ranged) Attack Power / Intellect",
+        "(owner-adopted) Attack Power / (Ranged) Attack Power / Intellect — pack construction merging #5 Intellect and #6 (Ranged) Attack Power with Attack Power (Dec 13 / B4-66)",
         "2. % Critical Strike Chance",
         "3. % Haste",
         "7. Spirit",
@@ -2255,7 +2255,7 @@
         "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
         "DEFECT (owner-adopted, ruling 2026-12-13): the list ranked (Ranged) Attack Power only, so the generic Attack Power every sibling physical list carries was never counted. Tier 6 now bundles the two. Nothing else in the captured order is altered.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
         "Batch 4 (Dec 31, 2026, B4-66 / C2-2 / HUN-05 — Option A): Intellect lifted into the Attack Power / Ranged Attack Power bundled tier beside AP/RAP."
       ],
       "leveling_variant": "none",
@@ -2278,11 +2278,11 @@
         "1. % Hit Chance",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "4. Agility",
-        "6. Attack Power",
+        "7. Attack Power",
         "2. % Critical Strike Chance",
         "3. % Haste",
-        "5. Strength",
-        "7. Intellect",
+        "6. Strength",
+        "5. Intellect",
         "8. Spirit",
         "9. Stamina"
       ],
@@ -2324,7 +2324,7 @@
       "notes": [
         "Page: 'This list ranks every stat per 1% or 1 point, depending on how they show up on gear.'",
         "OWNER-ADOPTED (Jeremy, Dec 13, 2026): Weapon DPS placed after the cap tiers and ahead of crit/stats — the general melee shape — on a list that omitted or buried it. The page's verbatim is kept; the inserted line is marked as the owner's.",
-        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat bundles Feral AP with Attack Power. The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
+        "OWNER-ADOPTED (Jeremy, Dec 13, 2026): the endgame order is the owner's — no published guide prints this ladder — adopted on the audit review's healer/physical/caster checklist (Gemini Neon, Dec 13, 2026). Basis: the physical shape the audit review settled — caps first, then Weapon DPS, then crit and the stat ladder, Stamina dead last; Fury drops Weapon Skill 305 and the 9% Hit cap, Combat/Subtlety drop Weapon Skill 308 and the poison Hit window, Feral Cat originally bundled Feral AP with Attack Power (stripped in Batch 4, B4-67 / D-10; Weights.lua DRUID.melee.FAP = 0). The page's numbered lines are kept verbatim and each stands at its owner position, so the page's own order stays readable from its numbers; inserted lines are marked as the owner's.",
         "Batch 4 (Dec 31, 2026, B4-66 / C2-2 / HUN-05 & Ruling 4): dropped Expertise (live 2026-12-19 page no longer lists it). Intellect stays unlifted statically; Careful Aim conditional is recorded in data/wowhead_profile_caveats.json."
       ],
       "leveling_variant": "none",

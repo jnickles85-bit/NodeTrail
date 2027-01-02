@@ -517,10 +517,12 @@ function PL.RegisterRoute(id, fn)
   for _, entry in ipairs(PL._routeProviders) do
     if entry.id == id then
       entry.collect = fn
+      PL._dirty = true
       return true
     end
   end
   PL._routeProviders[#PL._routeProviders + 1] = { id = id, collect = fn }
+  PL._dirty = true
   return true
 end
 
@@ -529,6 +531,7 @@ function PL.UnregisterRoute(id)
   for i = #PL._routeProviders, 1, -1 do
     if PL._routeProviders[i].id == id then
       table.remove(PL._routeProviders, i)
+      PL._dirty = true
       return true
     end
   end
@@ -1518,8 +1521,41 @@ function PL.BuildPlan(opts)
 
   local maxRows = (type(opts) == "table" and num(opts.maxRows) and opts.maxRows > 0)
     and math.floor(opts.maxRows) or 3
+  local function copyTableShallow(tbl)
+    if type(tbl) ~= "table" then return tbl end
+    local out = {}
+    for k, v in pairs(tbl) do out[k] = v end
+    return out
+  end
+  local function copyPlanEntry(entry)
+    if type(entry) ~= "table" then return entry end
+    local out = {}
+    for k, v in pairs(entry) do
+      out[k] = type(v) == "table" and copyTableShallow(v) or v
+    end
+    return out
+  end
+  local function copyPlanList(list)
+    if type(list) ~= "table" then return list end
+    local out = {}
+    for i = 1, #list do out[i] = copyPlanEntry(list[i]) end
+    return out
+  end
+  local function copyPlan(p)
+    local out = {}
+    for k, v in pairs(p) do
+      if k == "rows" or k == "upgrades" or k == "gaps" or k == "refused" then
+        out[k] = copyPlanList(v)
+      elseif type(v) == "table" then
+        out[k] = copyPlanEntry(v)
+      else
+        out[k] = v
+      end
+    end
+    return out
+  end
   if not PL._dirty and type(PL._cachedPlan) == "table" and PL._cachedPlanMaxRows == maxRows then
-    return PL._cachedPlan
+    return copyPlan(PL._cachedPlan)
   end
   local ctx = PL.BuildEvalContext() or {
     spec = nil, wornLinks = {}, wornIlvlBySlot = {}, radar = nil, focus = nil, truth = nil,
@@ -1682,7 +1718,7 @@ function PL.BuildPlan(opts)
   PL._cachedPlan = plan
   PL._cachedPlanMaxRows = maxRows
   PL._dirty = false
-  return plan
+  return copyPlan(plan)
 end
 
 -- ── Actions, Slash Command, Status Probe & Events ─────────────────────────

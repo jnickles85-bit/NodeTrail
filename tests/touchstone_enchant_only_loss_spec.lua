@@ -70,11 +70,11 @@ local RAGGED = { "Ragged Leather Gloves", "Hands Leather", "17 Armor", "Enchante
 -- Under Batch 4 PR 6 (B4-68 / Maxroll 2026-12-30), Spirit is Tier 1 dominant on
 -- DRUID.resto, so SHOES/GLOVES with +3 Spirit upgrade directly on top-stat
 -- dominance (no minor-loss tag). Non-dominant minor-loss & enchant-only coverage
--- runs below on MP5 (tier 3) vs Intellect (tier 4) / Stamina (tier 5).
+-- runs below on Healing Power (tier 2) vs Intellect (tier 4) / Stamina (tier 5).
 local TOP_DOM = "decided by Spirit [Restoration (talents)]"
 local MINOR = "decided by Healing Power [Restoration (talents)] — small loss on low-priority stat (Stamina)"
 local ENCH = "decided by Healing Power [Restoration (talents)] — the old item is ahead only by its enchant (Intellect)"
-local MP5_SHOE = { "MP5 Shoes", "Feet Leather", "51 Armor", "Equip: Increases healing done by spells and effects by up to 3." }
+local HEAL_SHOE = { "Heal Shoes", "Feet Leather", "51 Armor", "Equip: Increases healing done by spells and effects by up to 3." }
 local SHAM_RESTO = {
   class = "SHAMAN", role = "spell", clientRole = "HEALER", weightsKey = "resto",
   profileSource = "talents", talentTree = "Restoration", level = 60,
@@ -112,35 +112,33 @@ upgrade("case 1, enchant on two lines", SHOES,
 
 -- ---- 2. Now Upgrade (his ruling) --------------------------------------------
 -- 2a. The ITEM carries the Stamina (no enchant).
-upgrade("2a: item-carried Stamina loss", MP5_SHOE, boots({ "+1 Stamina" }), MINOR, "Healing Power")
+upgrade("2a: item-carried Stamina loss", HEAL_SHOE, boots({ "+1 Stamina" }), MINOR, "Healing Power")
 -- 2b. Item Stamina plus enchant Stamina.
-upgrade("2b: item plus enchant Stamina loss", MP5_SHOE, boots({ "+1 Stamina", "Enchanted: Stamina +1" }), MINOR, "Healing Power")
--- 2c. A near-tier loss that is ONLY the enchant (Intellect, one tier below
--- Spirit) is still forgiven by the enchant rule.
-upgrade("2c: enchant-only Intellect loss", MP5_SHOE, boots({ "Enchanted: Intellect +1" }), ENCH, "Healing Power")
+upgrade("2b: item plus enchant Stamina loss", HEAL_SHOE, boots({ "+1 Stamina", "Enchanted: Stamina +1" }), MINOR, "Healing Power")
+-- 2c. A near-tier loss that is ONLY the enchant (Intellect, tier 4, below
+-- Healing Power at tier 2) is still forgiven by the enchant rule.
+upgrade("2c: enchant-only Intellect loss", HEAL_SHOE, boots({ "Enchanted: Intellect +1" }), ENCH, "Healing Power")
 
 -- ---- 3. Guards that must stay Trade-off / Downgrade -------------------------
--- 3a. Intellect (tier 5, one below the Spirit gain) carried by the item.
-local v, r, d = verdictOf(MP5_SHOE, boots({ "+1 Intellect" }))
+-- 3a. Intellect (tier 4, two below the Healing Power gain) carried by the item.
+local v, r, d = verdictOf(HEAL_SHOE, boots({ "+1 Intellect" }))
 check(v == "TRADE_OFF" and d and d.tradeOffText == "+Healing vs −Intellect",
   "3a: an item Intellect loss stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 -- 3b. One minor loss plus one near loss: the near loss still blocks.
-v, r = verdictOf(MP5_SHOE, boots({ "+1 Intellect", "+1 Stamina" }))
+v, r = verdictOf(HEAL_SHOE, boots({ "+1 Intellect", "+1 Stamina" }))
 check(v == "TRADE_OFF", "3b: Intellect + Stamina losses stay Trade-off (got " .. tostring(v) .. ")")
--- 3c. Top-half loss under a gain. The original pair (Crit under a Healing
--- gain) is decided by the top-stat rollout since Nov 30, 2026 — Healing is
--- Resto's top stat, so the Crit loss is set aside and it reads Upgrade;
--- that is asserted first so the change is on record. The guard itself —
--- the minor-loss and enchant reliefs never forgive a top-half loss —
--- now runs on a gain that is NOT the top stat: Crit (tier 2) over a
--- Haste (tier 3) loss.
+-- 3c. Top-half loss under a gain. Since Batch 4 PR 6 (B4-68), Spirit is
+-- DRUID.resto's top stat, so an Intellect loss under a Spirit gain is set
+-- aside and reads Upgrade. The guard itself — the minor-loss and enchant
+-- reliefs never forgive a top-half loss — runs on Resto Shaman with a gain
+-- that is NOT the top stat: Crit (tier 2) over a Haste (tier 3) loss.
 local prof = V.profileFor(RESTO)
 v, r = V.orderVerdict({ Spirit = 4 }, { Intellect = 1 }, RESTO, nil, prof)
 check(v == "UPGRADE", "3c: an Intellect loss under a Spirit gain is an Upgrade (top-stat dominance; got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 local shamProf = V.profileFor(SHAM_RESTO)
 v, r = V.orderVerdict({ Crit = 4 }, { Haste = 1 }, SHAM_RESTO, nil, shamProf)
 check(v == "TRADE_OFF", "3c: a Haste loss under a Crit gain stays Trade-off on Resto Shaman (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
--- 3d. MP5 (tier 6, second from the bottom) still blocks.
+-- 3d. MP5 (tier 3 of 5 on DRUID.resto) still blocks under a Healing gain.
 v, r = V.orderVerdict({ Healing = 3 }, { MP5 = 1 }, RESTO, nil, prof)
 check(v == "TRADE_OFF", "3d: an MP5 loss under a Healing gain stays Trade-off (got " .. tostring(v) .. ")")
 -- 3e. A LARGE bottom-tier loss is not minor, and the boundary is inclusive
@@ -148,8 +146,8 @@ check(v == "TRADE_OFF", "3d: an MP5 loss under a Healing gain stays Trade-off (g
 -- more than it gains, so since Nov 29 it is a Downgrade (it was a Trade-off).
 v, r = V.orderVerdict({ Healing = 1 }, { Stamina = 20 }, RESTO, nil, prof)
 check(v == "NOT_UPGRADE", "3e: +1 Healing vs -20 Stamina is a lopsided Downgrade (got " .. tostring(v) .. ")")
-v = verdictOf(MP5_SHOE, boots({ "+4 Stamina" }))
-check(v == "TRADE_OFF", "3e: +3 MP5 vs +4 Stamina boots stays Trade-off (got " .. tostring(v) .. ")")
+v = verdictOf(HEAL_SHOE, boots({ "+4 Stamina" }))
+check(v == "TRADE_OFF", "3e: +3 Healing vs +4 Stamina boots stays Trade-off (got " .. tostring(v) .. ")")
 v = V.orderVerdict({ MP5 = 3 }, { Stamina = 3 }, RESTO, nil, prof)
 check(v == "UPGRADE", "3e: +3 MP5 vs -3 Stamina is an Upgrade (got " .. tostring(v) .. ")")
 -- 3f. A first-tier loss from an enchant is still a Downgrade.
@@ -185,7 +183,7 @@ local function staff(name, extra)
   return t
 end
 v = V.compareWeapon(staff("A", { "Equip: Increases healing done by spells and effects by up to 3." }), staff("B", { "+1 Stamina" }), true, RESTO, true, nil, nil, nil)
-check(v == "TRADE_OFF", "3l: a weapon MP5 vs Stamina pair stays Trade-off (got " .. tostring(v) .. ")")
+check(v == "TRADE_OFF", "3l: a weapon Healing vs Stamina pair stays Trade-off (got " .. tostring(v) .. ")")
 
 -- ---- 3m-3r. Review round 1 on #69 (cap clamp and surviving mutants) ------
 -- 3m. Over-cap points are not gains in the size check (Review's repro):
@@ -204,7 +202,7 @@ v = judge(HIT2, { "Worn", "Chest Leather", "40 Armor", "+15 Stamina" }, BAL)
 check(v == "UPGRADE", "3m: well below cap, +2% hit (20 usable) covers -15 Stamina (got " .. tostring(v) .. ")")
 -- 3n. The enchant path only takes an Upgrade from its re-walk: an item
 -- Intellect loss with an enchant Stamina loss stays a Trade-off.
-v, r = verdictOf(MP5_SHOE, boots({ "+1 Intellect", "Enchanted: Stamina +1" }))
+v, r = verdictOf(HEAL_SHOE, boots({ "+1 Intellect", "Enchanted: Stamina +1" }))
 check(v == "TRADE_OFF", "3n: item Intellect + enchant Stamina stays Trade-off (got " .. tostring(v) .. ": " .. tostring(r) .. ")")
 -- 3o. Every ranked gain counts toward the size check, not just the first.
 v = V.orderVerdict({ Spirit = 2, Intellect = 2 }, { Stamina = 3 }, RESTO, nil, prof)
@@ -260,9 +258,9 @@ check(v == "TRADE_OFF", "3u: rogue straddle, 10 usable does not cover -11 Stamin
 
 -- ---- 4. The threshold is tunable -------------------------------------------
 V.MINOR_LOSS_BOTTOM_TIERS = 0
-v = verdictOf(MP5_SHOE, boots({ "+1 Stamina" }))
+v = verdictOf(HEAL_SHOE, boots({ "+1 Stamina" }))
 check(v == "TRADE_OFF", "4: 0 restores the Nov 12 rule for item losses (got " .. tostring(v) .. ")")
-v = verdictOf(MP5_SHOE, BOOTS)
+v = verdictOf(HEAL_SHOE, BOOTS)
 check(v == "UPGRADE", "4: the enchant-only rule still forgives the boots at 0 (got " .. tostring(v) .. ")")
 V.MINOR_LOSS_BOTTOM_TIERS = 2
 -- Bottom two tiers on the Maxroll 2026-12-30 list are Intellect then Stamina.

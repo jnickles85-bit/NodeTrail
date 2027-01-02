@@ -213,7 +213,7 @@ function Engine.Ensure(db)
         write = write + 1
         if type(entry.id) == "string" then
           local seq = tonumber(entry.id:match("(%d+)$"))
-          if seq and seq > maxSeq then
+          if seq and seq ~= math.huge and seq > maxSeq then
             maxSeq = seq
           end
         end

@@ -62,8 +62,13 @@ for class, byKey in pairs(V.WEIGHTS) do
     else
       check(pack.fetched == "2026-11-29", id .. " endgame list fetched 2026-11-29 (got " .. tostring(pack.fetched) .. ")")
     end
-    check(type(pack.url) == "string" and pack.url:find("wowhead.com/forever/guide/classes/", 1, true),
-      id .. " endgame list is the Wowhead page")
+    if class == "DRUID" and key == "resto" then
+      check(pack.url == "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide",
+        id .. " endgame list is the Maxroll Druid Endgame Guide page")
+    else
+      check(type(pack.url) == "string" and pack.url:find("wowhead.com/forever/guide/classes/", 1, true),
+        id .. " endgame list is the Wowhead page")
+    end
     check(pack.context == nil, id .. " endgame list carries no context word")
     for i, tier in ipairs(pack.tiers or {}) do
       check(tier.capPercent ~= 1, id .. " tier " .. i .. " (" .. tostring(tier.name) .. ") has no bogus 1% cap")
@@ -125,8 +130,8 @@ for _, key in ipairs({ "beast_mastery", "marksmanship", "survival" }) do
   check(hit and hit.capPercent == 8, "HUNTER." .. key .. " Hit cap is 8% (got " .. tostring(hit and hit.capPercent) .. ")")
 end
 local enh = V.WEIGHTS.SHAMAN.enhancement
-check(enh.caveat == "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
-  "the stale Mental Dexterity caveat is gone from Enhancement and Spell Penetration is noted as unmeasured")
+check(enh.caveat == "Hit past the listed 8% melee minimum is not scored. Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+  "the stale Mental Dexterity caveat is gone from Enhancement and Spell Piercing is noted as unmeasured")
 
 -- ---- 2. the leveling lists -------------------------------------------------
 check(withLeveling == 34, "all 34 packs carry a Leveling list (got " .. withLeveling .. ")")

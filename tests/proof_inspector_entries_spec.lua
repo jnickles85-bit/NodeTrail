@@ -379,11 +379,12 @@ end
 -- ── 5. AuctionUpgrades/Panel.lua: AH row Why? button ────────────────────
 local openInAHCalls = {}
 local ahLink = "|cff0070dd|Hitem:33333::::::::60:1::::::|h[Auction Pauldrons]|h|r"
-local savedCA = rawget(_G, "ChestAdvisor")
+local origCA = rawget(_G, "ChestAdvisor")
+local savedCA = origCA
 local savedJudge = type(savedCA) == "table" and savedCA._judgeQuestReward or nil
 if type(savedCA) ~= "table" then
-  rawset(_G, "ChestAdvisor", {})
-  savedCA = rawget(_G, "ChestAdvisor")
+  savedCA = {}
+  rawset(_G, "ChestAdvisor", savedCA)
 end
 savedCA._judgeQuestReward = function()
   return "UPGRADE", "+3.1%", { equipSlot = 3 }
@@ -393,6 +394,7 @@ local builtAhRow = AU.EvaluateItemLink(ahLink, 33333, "INVTYPE_SHOULDER", {
   wornLinks = {},
 })
 savedCA._judgeQuestReward = savedJudge
+rawset(_G, "ChestAdvisor", origCA)
 check(type(builtAhRow) == "table" and builtAhRow.slot == 3,
   "5: AU.EvaluateItemLink populates entry.slot from resolved inventory slot")
 builtAhRow = builtAhRow or { itemID = 33333, link = ahLink }

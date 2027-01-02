@@ -946,9 +946,16 @@ do
   check(#dwPlan.upgrades == 2 and dwPlan.rows[1].itemID == 391 and dwPlan.rows[2].itemID == 392,
     "B4-49: two INVTYPE_WEAPON upgrades both fit in Top-3 (cap 2)")
 
-  -- BuildPlan returns cached plan out of combat when not dirty and maxRows matches
+  -- BuildPlan returns a copy of the cached plan out of combat when not dirty and maxRows matches
   local cachedSame = PL.BuildPlan({ maxRows = 3 })
-  check(cachedSame == dwPlan, "B4-49: BuildPlan returns cached plan when not _dirty and maxRows matches")
+  check(cachedSame ~= dwPlan and #cachedSame.rows == #dwPlan.rows
+    and cachedSame.rows[1].itemID == dwPlan.rows[1].itemID,
+    "B4-49/H-15: BuildPlan returns a copy of cached plan when not _dirty and maxRows matches")
+  cachedSame.rows[1].itemID = 999999
+  cachedSame.rows[99] = { itemID = 888888 }
+  local cachedAgain = PL.BuildPlan({ maxRows = 3 })
+  check(#cachedAgain.rows == #dwPlan.rows and cachedAgain.rows[1].itemID == 391,
+    "H-15: mutating returned cached plan cannot corrupt cache")
   local differentMax = PL.BuildPlan({ maxRows = 1 })
   check(#differentMax.rows == 1, "B4-49: BuildPlan rebuilds when maxRows changes")
 end
@@ -961,6 +968,7 @@ do
   AU.ClearLastSnapshot()
   C_QuestLog.GetNumQuestLogEntries = function() return 0 end
 
+  PL._dirty = false
   PL.RegisterRoute("custom", function()
     return {
       candidates = {
@@ -1023,6 +1031,7 @@ do
   end
 
   PL.UnregisterRoute("custom")
+  check(PL._dirty == true, "H-15: UnregisterRoute marks _dirty=true")
   plan = PL.BuildPlan()
   check(#plan.upgrades == 0, "8. UnregisterRoute('custom') removes custom provider")
 end

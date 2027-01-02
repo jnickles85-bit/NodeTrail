@@ -86,7 +86,7 @@ check(verdictSrc:find("-- order note: Maxroll Dec 30, 2026 Shaman leveling guide
   "Verdict.lua carries the updated Resto Shaman leveling order note with exact Dec 30, 2026 date")
 
 -- ── 3. Spell Piercing: Enhancement Shaman removal + per-context caveats ────
-local spellPenEnh = "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it."
+local spellPenEnh = "Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it."
 local wantEnhCaveatRaid = "Hit past the listed 8% melee minimum is not scored. " .. spellPenEnh
 for _, ctx in ipairs({ "raid", "dungeon", "leveling" }) do
   local lv = (ctx == "leveling") and 40 or 60

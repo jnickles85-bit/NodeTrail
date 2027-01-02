@@ -164,8 +164,8 @@ do
     "D. Frost ranks no Spell Penetration after Batch 2 Ruling 5")
   local enh = prof("SHAMAN", "enhancement", "raid")
   check(type(enh) == "table" and enh.caveat
-      == "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
-    "D. The Enhancement caveat carries both the Hit note and the Spell Penetration note")
+      == "Hit past the listed 8% melee minimum is not scored. Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+    "D. The Enhancement caveat carries both the Hit note and the Spell Piercing note")
 end
 
 print(string.format("%d checks, %d failed", checks, failed))

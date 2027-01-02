@@ -276,8 +276,13 @@ for class, byRole in pairs(Verdict.WEIGHTS) do
       check(pack.kind == "order" and type(pack.tiers) == "table" and #pack.tiers > 0,
         class .. "." .. tostring(word) .. " is an order-only Wowhead profile")
       check(pack.w == nil, class .. "." .. tostring(word) .. " does not invent numeric weights")
-      check(type(pack.url) == "string" and pack.url:find("wowhead.com/forever/guide/classes/", 1, true),
-        class .. "." .. tostring(word) .. " records the Wowhead URL")
+      if class == "DRUID" and word == "resto" then
+        check(pack.url == "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide",
+          "DRUID.resto records the Maxroll Druid Endgame Guide URL")
+      else
+        check(type(pack.url) == "string" and pack.url:find("wowhead.com/forever/guide/classes/", 1, true),
+          class .. "." .. tostring(word) .. " records the Wowhead URL")
+      end
       check(type(pack.updated) == "string" and pack.updated:find("^%d%d%d%d%-%d%d%-%d%d$"),
         class .. "." .. tostring(word) .. " records the page updated date")
       local RECAPTURED = {
@@ -294,8 +299,14 @@ for class, byRole in pairs(Verdict.WEIGHTS) do
         and "2026-12-31" or "2026-11-29"
       check(pack.fetched == wantFetched,
         class .. "." .. tostring(word) .. " records fetched " .. wantFetched)
-      check(type(pack.source) == "string" and pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
-        class .. "." .. tostring(word) .. " source cites the Wowhead page")
+      if class == "DRUID" and word == "resto" then
+        check(type(pack.source) == "string" and pack.source:find("maxroll.gg/wow-forever/class-guides/druid-endgame-guide", 1, true)
+            and pack.source:find("Maxroll Restoration Druid", 1, true),
+          "DRUID.resto source cites the Maxroll page")
+      else
+        check(type(pack.source) == "string" and pack.source:find("wowhead.com/forever/guide/classes/", 1, true),
+          class .. "." .. tostring(word) .. " source cites the Wowhead page")
+      end
       check(type(pack.source) == "string" and pack.source:find("updated " .. pack.updated, 1, true)
           and pack.source:find("fetched " .. wantFetched, 1, true),
         class .. "." .. tostring(word) .. " source records updated + fetched dates")
@@ -1057,8 +1068,8 @@ expectParse("DRUID", "bear offensive", "feral_bear_offensive")
 -- measured. Other specs have no Enhancement caveat, so their reasons stay exact.
 local enhPack = Verdict.WEIGHTS.SHAMAN.enhancement
 check(enhPack and enhPack.kind == "order" and type(enhPack.caveat) == "string"
-    and enhPack.caveat == "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
-  "Enhancement has the Hit + Spell Penetration caveat as a profile data field")
+    and enhPack.caveat == "Hit past the listed 8% melee minimum is not scored. Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+  "Enhancement has the Hit + Spell Piercing caveat as a profile data field")
 local enhNames = {}
 if type(enhPack) == "table" and type(enhPack.tiers) == "table" then
   for _, tier in ipairs(enhPack.tiers) do enhNames[#enhNames + 1] = tier.name end

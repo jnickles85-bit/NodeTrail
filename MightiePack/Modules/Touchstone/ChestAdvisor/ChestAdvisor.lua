@@ -3675,6 +3675,9 @@ function TOOLTIP_UI.rowText(row)
 			local tot = (j ~= nil and j.tradeOffText) or row.tradeOffText
 			if type(sg) == "string" and sg ~= "" then
 				headline = sg .. "."
+			elseif sg == true and type(tot) == "string" and tot ~= "" then
+				tot = tot:gsub("^%s*[Tt]rade%-off:%s*", ""):gsub("^%s*[Tt]rade%-off —%s*", "")
+				headline = tot .. "."
 			elseif tradeText ~= nil then
 				headline = tradeText .. "."
 				headlineHasTrade = true

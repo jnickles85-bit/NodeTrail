@@ -449,6 +449,19 @@ do
   ContainerFrameItemButton_OnModifiedClick(combinedBtn, "LeftButton")
   check(gotCombined and gotCombined[2] == 2 and gotCombined[3] == 3,
     "B4-42: bagButtonSlot supports ContainerFrameCombinedBags via button:GetBagID()")
+  gotCombined = nil
+  local combinedBtnNoBagID = {
+    GetParent = function()
+      return {
+        GetName = function() return "ContainerFrameCombinedBags" end,
+        GetID = function() return 1 end,
+      }
+    end,
+    GetID = function() return 3 end,
+  }
+  ContainerFrameItemButton_OnModifiedClick(combinedBtnNoBagID, "LeftButton")
+  check(gotCombined == nil,
+    "H-14: ContainerFrameCombinedBags without button:GetBagID() does not fall back to parent:GetID()")
   A.UnhookBagShift()
   clearGlobals()
   hooksecurefunc = nil

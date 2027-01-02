@@ -235,7 +235,11 @@ check(pkg2.Forager.AttachReagentButtons() == true,
 
 -- ── B4-42: secret item name in itemName() is screened safely ───────────
 do
-  local SECRET_NAME = setmetatable({}, { __tostring = function() return "secret-name" end })
+  local function boom() error("secret value touched") end
+  local SECRET_NAME = setmetatable({}, {
+    __tostring = function() return "secret-name" end,
+    __index = boom, __eq = boom, __lt = boom, __le = boom, __concat = boom, __len = boom,
+  })
   local origType = rawget(_G, "type")
   rawset(_G, "issecretvalue", function(v) return v == SECRET_NAME end)
   rawset(_G, "type", function(v)
