@@ -153,24 +153,24 @@ end
 
 -- ── 3. Defensive sidegrade survives inside the 2.5% weapon-pair cap ──────────
 do
-  -- Pure postureVerdict pins:
+  -- Pure postureVerdict pins (B23-01: cap scoped to sub-60 Warrior leveling weapon pairs):
   local gOk = Threat.postureVerdict("balanced",
     { margin = 0.05, band = 0.005 },
     { margin = -0.01, band = 0.06 },
     "leveling",
-    { isWeaponPair = true })
+    { isWeaponPair = true, kit = "prot_warrior", level = 15 })
   check(gOk.upgrade == true and near(gOk.tBand, 0.025, 1e-12)
       and gOk.tBandCapped == true and gOk.tNeg == false,
-    "3. weapon pair -1% threat (raw 6% band) / +5% survival promotes under balanced")
+    "3. sub-60 Warrior leveling weapon pair -1% threat (raw 6% band) / +5% survival promotes under balanced")
 
   local gFail = Threat.postureVerdict("balanced",
     { margin = 0.05, band = 0.005 },
     { margin = -0.03, band = 0.06 },
     "leveling",
-    { isWeaponPair = true })
+    { isWeaponPair = true, kit = "prot_warrior", level = 15 })
   check(gFail.upgrade == false and near(gFail.tBand, 0.025, 1e-12)
       and gFail.tBandCapped == true and gFail.tNeg == true,
-    "3. weapon pair -3% threat (raw 6% band) is rejected under capped 2.5% band")
+    "3. sub-60 Warrior leveling weapon pair -3% threat (raw 6% band) is rejected under capped 2.5% band")
 
   local gNonW = Threat.postureVerdict("balanced",
     { margin = 0.05, band = 0.005 },
@@ -179,6 +179,24 @@ do
   check(gNonW.upgrade == true and near(gNonW.tBand, 0.06, 1e-12)
       and gNonW.tBandCapped == nil and gNonW.tNeg == false,
     "3. non-weapon pair keeps uncapped 6% band untouched")
+
+  -- Negative postureVerdict scope checks (must stay uncapped at 0.06):
+  for _, case in ipairs({
+    { "L60 Warrior leveling", "leveling", { isWeaponPair = true, kit = "prot_warrior", level = 60 } },
+    { "L15 Warrior dungeon",  "dungeon",  { isWeaponPair = true, kit = "prot_warrior", level = 15 } },
+    { "L15 Warrior raid",     "raid",     { isWeaponPair = true, kit = "prot_warrior", level = 15 } },
+    { "L60 Paladin leveling", "leveling", { isWeaponPair = true, kit = "prot_paladin", level = 60 } },
+    { "L15 Paladin leveling", "leveling", { isWeaponPair = true, kit = "prot_paladin", level = 15 } },
+    { "L60 Bear leveling",    "leveling", { isWeaponPair = true, kit = "prot_bear",    level = 60 } },
+    { "L15 Bear leveling",    "leveling", { isWeaponPair = true, kit = "prot_bear",    level = 15 } },
+  }) do
+    local g = Threat.postureVerdict("balanced",
+      { margin = 0.05, band = 0.005 },
+      { margin = -0.03, band = 0.06 },
+      case[2], case[3])
+    check(near(g.tBand, 0.06, 1e-12) and g.tBandCapped == nil and g.tNeg == false and g.upgrade == true,
+      "3. B23-01 uncapped for " .. case[1])
+  end
 
   -- Live TankAuthority weapon-pair sidegrade: small threat dip (~-1%) with
   -- strong survival gain (~+5%) promotes under balanced posture.
@@ -214,7 +232,7 @@ do
     { margin = -0.01, band = 0.005 },
     { margin = j.margin, band = j.band },
     "leveling",
-    { isWeaponPair = true })
+    { isWeaponPair = true, kit = "prot_warrior", level = 15 })
   check(gate.tPos == true,
     string.format("4. slower harder-hitting weapon is tPos under 2.5%% cap (margin=%+.3f%% rawBand=%.3f%%)",
       j.margin * 100, j.band * 100))
@@ -284,6 +302,111 @@ do
     palTot)
   check(type(jp) == "table" and jp.levelingWeaponShareApplied == nil,
     "5. Paladin L15 leveling has no Warrior reweight applied")
+end
+
+-- ── 6. B23-01: Band cap strictly scoped (L60 Paladin/Bear pins + grid sweep) ─
+do
+  local function makeTotals(cls, lv)
+    local sc = lv / 60
+    return {
+      level = lv,
+      tank = {
+        hpMax = math.floor(6500 * sc), armor = math.floor(8000 * sc),
+        defense = 5 * lv, dodge = 10, parry = (cls == "DRUID") and 0 or 10,
+        blockChance = (cls == "DRUID") and 0 or 15,
+        blockValue = (cls == "DRUID") and 0 or math.floor(100 * sc),
+        hpPerStamina = 10, level = lv,
+        spellPower = (cls == "PALADIN") and math.floor(180 * sc) or nil,
+        bonusHealing = (cls == "PALADIN") and math.floor(200 * sc) or nil,
+        weaponSpeed = 2.0, hit = 0,
+      },
+      threat = {
+        spellPower = math.floor(180 * sc), bonusHealing = math.floor(200 * sc),
+        intellect = math.floor(120 * sc), strength = math.floor(180 * sc),
+        agility = math.floor(90 * sc), attackPower = math.floor(360 * sc),
+        weaponDps = 50 * sc, weaponSpeed = 2.0, crit = 5, meleeCrit = 5,
+        hit = 0, expertise = 0, blockChance = 15, blockValue = math.floor(100 * sc),
+        manaPool = math.floor(3000 * sc), level = lv,
+      },
+    }
+  end
+
+  local CLASSES = {
+    { cls = "WARRIOR", key = "prot",       slot = "main hand",
+      cand = { WeaponDps = 12, WeaponSpeed = 1.4, Stamina = 2 },
+      eq   = { WeaponDps = 50, WeaponSpeed = 2.8, Strength = 10 } },
+    { cls = "PALADIN", key = "prot",       slot = "main hand",
+      cand = { WeaponDps = 12, WeaponSpeed = 1.4, Stamina = 2 },
+      eq   = { WeaponDps = 50, WeaponSpeed = 2.8, Strength = 10 } },
+    { cls = "DRUID",   key = "feral_bear", slot = "two-hand",
+      cand = { WeaponDps = 12, WeaponSpeed = 2.5, Stamina = 2 },
+      eq   = { WeaponDps = 50, WeaponSpeed = 2.5, Strength = 10 } },
+  }
+
+  -- Explicit L60 Paladin and L60 Bear pins where raw band exceeds 2.5%.
+  for _, row in ipairs({ CLASSES[2], CLASSES[3] }) do
+    local sp60 = {
+      class = row.cls, role = "TANK", weightsKey = row.key,
+      context = "leveling", level = 60, tankPosture = "balanced",
+    }
+    local tot60 = makeTotals(row.cls, 60)
+    local j = Threat.judge(row.cand, row.eq, sp60, tot60, { modeledWeapon = true })
+    local _, _, det = TA.decide(row.cand, row.eq, sp60, tot60, row.slot)
+    local ta = det.tankAuthority.threat
+    check(j.band > 0.025,
+      string.format("6. B23-01 L60 %s raw band > 2.5%% (got %.4f%%)", row.cls, j.band * 100))
+    check(ta.band == j.band and ta.rawBand == nil and ta.bandSource == j.bandSource
+        and tostring(ta.bandSource):find("capped", 1, true) == nil,
+      string.format("6. B23-01 L60 %s stays RAW/uncapped (j=%.4f%% ta=%.4f%% src=%s)",
+        row.cls, j.band * 100, ta.band * 100, tostring(ta.bandSource)))
+  end
+
+  -- Full 3 classes x 4 levels x 3 contexts sweep (36 cells).
+  local rawOver25Outside, uncappedViolations, cappedWarriorLeveling = 0, 0, 0
+  for _, c in ipairs(CLASSES) do
+    for _, lv in ipairs({ 15, 40, 59, 60 }) do
+      for _, ctx in ipairs({ "leveling", "dungeon", "raid" }) do
+        local sp = {
+          class = c.cls, role = "TANK", weightsKey = c.key,
+          context = ctx, level = lv, tankPosture = "balanced",
+        }
+        local tot = makeTotals(c.cls, lv)
+        local j = Threat.judge(c.cand, c.eq, sp, tot, { modeledWeapon = true })
+        local _, _, det = TA.decide(c.cand, c.eq, sp, tot, c.slot)
+        local ta = det.tankAuthority.threat
+        local inScope = (c.cls == "WARRIOR" and ctx == "leveling" and lv < 60)
+        if not inScope then
+          if j.band > 0.025 then rawOver25Outside = rawOver25Outside + 1 end
+          if ta.band ~= j.band or ta.rawBand ~= nil or ta.bandSource ~= j.bandSource then
+            uncappedViolations = uncappedViolations + 1
+          end
+        elseif j.band > 0.025 and ta.band == 0.025 then
+          cappedWarriorLeveling = cappedWarriorLeveling + 1
+        end
+      end
+    end
+  end
+  check(rawOver25Outside > 0 and uncappedViolations == 0 and cappedWarriorLeveling == 3,
+    string.format("6. B23-01 36-cell sweep: rawOver25Outside=%d uncappedViolations=%d cappedWarriorLeveling=%d",
+      rawOver25Outside, uncappedViolations, cappedWarriorLeveling))
+end
+
+-- ── 7. B23-02: Non-weapon L15 Warrior leveling pin (+6 Str vs +6 Sta ring) ──
+do
+  local _, clL, detL = TA.decide({ Strength = 6 }, { Stamina = 6 },
+    wspec("leveling", 15, "balanced"), tot15, "Finger")
+  local _, _, detD = TA.decide({ Strength = 6 }, { Stamina = 6 },
+    wspec("dungeon", 15, "balanced"), tot15, "Finger")
+  local taL = detL.tankAuthority.threat
+  local taD = detD.tankAuthority.threat
+  print(string.format("NON_WEAPON_PIN_L15: Str6 vs Sta6 Finger leveling=%+.10f (%+.2f%%) vs dungeon=%+.10f (%+.2f%%) | %s",
+    taL.margin, taL.margin * 100, taD.margin, taD.margin * 100, tostring(clL)))
+  check(near(taL.margin, 0.0441909994, 1e-6),
+    string.format("7. B23-02 L15 leveling +6 Str ring margin pinned 0.0441909994 (got %.10f)", taL.margin))
+  check(near(taD.margin, 0.0210001738, 1e-6),
+    string.format("7. B23-02 L15 dungeon +6 Str ring margin pinned 0.0210001738 (got %.10f)", taD.margin))
+  check(taL.margin > taD.margin and taL.levelingWeaponShare == 0.50 and taL.rawBand == nil,
+    "7. B23-02 leveling reweight boosts +6 Str ring vs dungeon with non-weapon band untouched")
 end
 
 print(("tank_leveling_threat_share_spec: %d checks, %d failed"):format(checks, failed))

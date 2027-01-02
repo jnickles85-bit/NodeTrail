@@ -544,7 +544,13 @@ function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
   local okG, gate, gWhy, gCause = pcall(Threat.postureVerdict, posture,
     { margin = s.margin, band = s.band },
     { margin = t.margin, band = t.band }, ctx,
-    { candNoLoss = candNoLoss, eqNoLoss = eqNoLoss, isWeaponPair = modeledWeapon })
+    {
+      candNoLoss = candNoLoss,
+      eqNoLoss = eqNoLoss,
+      isWeaponPair = modeledWeapon,
+      kit = t.kit,
+      level = num(t.level) and t.level or level,
+    })
   if not okG then return fallback(nil, "raise", tostring(gate)) end
   if type(gate) ~= "table" then
     return fallback(nil,

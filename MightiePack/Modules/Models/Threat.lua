@@ -778,7 +778,7 @@ T.WARRIOR_STAMP = {
     "talent profiles", "flat threat values", "threat multipliers",
     "block value coefficient", "target avoidance table", "glancing table",
     "leveling weapon+AP threat share (declared 50%, sub-60 Warrior leveling only)",
-    "weapon-pair threat band cap (declared 2.5%)",
+    "weapon-pair threat band cap (declared 2.5%, sub-60 Warrior leveling only)",
   },
   source = "Forever client build 1.60.1.71346 tooltips/effects (read 2026-12-17) + Blizzard Development Notes "
     .. "Oct 8 / Nov 2 2026 + Classic live threat measurements 1.13.6 (declared Classic baseline) "
@@ -4212,6 +4212,9 @@ function T.postureVerdict(posture, s, t, context, opts)
 
   local tBandCapped = false
   if type(opts) == "table" and opts.isWeaponPair == true
+    and opts.kit == "prot_warrior"
+    and context == "leveling"
+    and num(opts.level) and opts.level < 60
     and num(T.WEAPON_THREAT_BAND_CAP) and tBand > T.WEAPON_THREAT_BAND_CAP then
     tBand = T.WEAPON_THREAT_BAND_CAP
     tBandCapped = true
