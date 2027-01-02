@@ -8,7 +8,25 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.50] - 2027-01-01
+
+### Added
+
+- **Touchstone — the verdict confidence from #524 now shows on the item tooltip itself (PR #527).** Hovering a compared piece tags low-confidence verdicts inline ("· Low confidence") and flags calls that differ from the guide; holding Shift expands the tooltip with the confidence level, what it rests on, and the source behind the weights used — including specs judged on a borrowed table, which now say so. The long "could not be placed" explanation on unpriceable trinkets is trimmed to its point.
+
+- **Touchstone — twelve more talent effects are read live from your character (PR #528).** Naturalist and Genesis (Druid), Dual Wield Specialization and Lethality (Rogue), Ancestral Knowledge, Mental Dexterity, Mental Quickness and Elemental Fury (Shaman), Lightning Reflexes (Hunter), and Arcane Mind, Ice Shards and Ignite (Mage) now feed the models from your actual ranks, joining the seven wired in #518. Shadow Focus (Priest) is deliberately not read yet: whether the character sheet already includes talent spell hit is unverified on this client, and the pack will not risk counting it twice.
+
 ### Fixed
+
+- **Touchstone — percentage stat talents now count on measured characters too (PR #528).** Ancestral Knowledge and Lightning Reflexes raise Intellect and Agility by a percentage; on characters the Truth Layer had calibrated, that multiplier was silently dropped, so the talents did nothing in verdicts. It is now applied exactly once on every path, declared and measured alike.
+
+- **Whispers — accented names, and names next to smart punctuation, highlight as mentions again (PR #529).** Names like Zoë match in full, and a plain name followed by a curly apostrophe, curly quotes, an em dash, an ellipsis or an emoji now counts as a mention, as it did before the boundary widening.
+
+- **Whispers — merging conversations no longer marks unread whispers as read (PR #533).** When two threads for the same contact were merged, already-read duplicates were subtracted from the unread count a second time, which could swallow a genuinely new whisper. Only lines that were actually counted unread are deducted now.
+
+- **Whispers — reactions sent by older versions display again (PR #532).** Twenty-five reaction keys from the pre-facelift set resolve through a legacy alias map, so saved threads show their reactions instead of blanks. The same pass removes the leftover rivet artwork and pins the toast fade the facelift intended.
+
+- **Touchstone — guide priority data corrected (PR #533).** Stale lines in the Fury, Restoration Shaman, Survival, Shadow and Enhancement priority records were corrected against the live guides (including Enhancement's "Spell Piercing" wording); the Restoration Druid record now cites the Maxroll list it actually carries.
 
 - **Documentation catch-up for Batch 4 behaviour — Touchstone Upgrades equip cursor check and `readTotals` secret aura handling.** In the Touchstone Upgrades tab, `equipRow` verifies that `CursorHasItem()` returns a non-secret `true` after `PickupContainerItem` succeeds before calling `PickupInventoryItem`, refusing as `pickupfailed` instead of swapping an empty cursor or unintended item into the destination slot (B4-15). Separately, `readTotals` fails the whole reading closed if any aura name is secret.
 
