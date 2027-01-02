@@ -59,8 +59,7 @@ Modules/Whispers/Media/whisper-pencil.tga is MightiePack's own: a 32x32 white
 alpha mask of a diagonal pencil (barrel, point, ferrule seam, eraser) drawn
 at 16px inside the rail's ghost pencil button (Layout B). No third-party art.
 
-The following monochrome UI icon masks (32x32 white RGB + alpha, except the
-12x12 rivet) are MightiePack's own, generated for the standalone Whispers
+The following monochrome UI icon masks (32x32 white RGB + alpha) are MightiePack's own, generated for the standalone Whispers
 window shell, composer, and floating launcher orb. No third-party art:
 - Modules/Whispers/Media/whisper-compose.tga (new whisper speech bubble)
 - Modules/Whispers/Media/whisper-roster.tga (contacts / roster silhouettes)
@@ -71,7 +70,6 @@ window shell, composer, and floating launcher orb. No third-party art:
 - Modules/Whispers/Media/whisper-emoji.tga (composer emoji picker face)
 - Modules/Whispers/Media/whisper-send.tga (composer send paper plane / arrow)
 - Modules/Whispers/Media/whisper-orb-speech.tga (floating orb speech bubble)
-- Modules/Whispers/Media/whisper-rivet.tga (12x12 corner rivet stud)
 - Modules/Whispers/Media/whisper-round-fill.tga (24x24 rounded 9-slice fill mask, r=6)
 - Modules/Whispers/Media/whisper-round-border.tga (24x24 hollow 1px rounded 9-slice border mask, r=6)
 - Modules/Whispers/Media/whisper-frame-edge.tga (36x36 hollow double-rule outer frame 9-slice mask, r=6)

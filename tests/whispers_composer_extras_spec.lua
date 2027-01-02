@@ -209,6 +209,58 @@ do
   check(byKey("nope") == nil, "X1: ByKey refuses an unknown key")
   check(byKey(42) == nil and byKey(nil) == nil, "X1: ByKey refuses non-strings")
 
+  -- B5-47: all 25 legacy reaction keys dropped in df7d7bb6 resolve via
+  -- Emoji.ByKey to valid current Emoji.LIST entries; Emoji.LIST stays 32.
+  local listByRef = {}
+  for _, entry in ipairs(Emoji.LIST) do listByRef[entry] = true end
+  check(Emoji.Count() == 32 and #Emoji.LIST == 32,
+    "X1/B5-47: Emoji.LIST stays 32 entries (got " .. tostring(#Emoji.LIST) .. ")")
+  local legacyKeys = {
+    "heart_filled", "heart_outline", "love", "frown", "wink_short",
+    "smiley", "smiley_filled", "star", "star_outline", "diamond",
+    "moon", "crescent", "hand", "peace", "fist", "point_up",
+    "lightning", "sun", "music", "flower", "blossom", "cloud",
+    "snowflake", "club", "spade",
+  }
+  local badAliases = {}
+  for _, k in ipairs(legacyKeys) do
+    local entry = byKey(k)
+    if entry == nil or not listByRef[entry] or seen[k] then
+      badAliases[#badAliases + 1] = k
+    end
+  end
+  check(#badAliases == 0,
+    "X1/B5-47: all 25 legacy aliases resolve to valid current entries (bad: "
+      .. table.concat(badAliases, ", ") .. ")")
+  check(byKey("custom_star") == nil, "X1/B5-47: unaliased unknown key still returns nil")
+
+  -- Render all 25 legacy aliases through TranscriptRows (reactionsOf) and ReactionsText.
+  local Win = world.Win
+  Win.Bind(world.rt)
+  local conv = addConversation(world, "wow::WOW::legacy", {})
+  local reactions = {}
+  for i, k in ipairs(legacyKeys) do
+    reactions["Peer" .. string.format("%02d", i)] = k
+  end
+  local legMsg = addMessage(world, "wow::WOW::legacy", { id = "leg1", text = "hi" })
+  legMsg.reactions = reactions
+  local rows = Win.TranscriptRows(conv)
+  local legRow = rows[1]
+  check(legRow ~= nil and type(legRow.reactions) == "table" and #legRow.reactions == 25,
+    "X1/B5-47: TranscriptRows/reactionsOf resolves all 25 legacy reaction keys (got "
+      .. tostring(legRow and legRow.reactions and #legRow.reactions) .. ")")
+  if legRow ~= nil and type(legRow.reactions) == "table" then
+    local rendered = Win.ReactionsText(legRow.reactions)
+    check(type(rendered) == "string" and rendered ~= "",
+      "X1/B5-47: ReactionsText renders legacy aliases to non-empty output")
+    for _, r in ipairs(legRow.reactions) do
+      local entry = byKey(r.key)
+      local expected = Emoji.InlineMarkup(entry, 14)
+      check(rendered:find(expected .. " " .. r.sender, 1, true) ~= nil,
+        "X1/B5-47: legacy alias " .. tostring(r.key) .. " renders as " .. tostring(expected))
+    end
+  end
+
   -- Strict 7-bit printable ASCII guard (no UTF-8 tofu boxes anywhere in picker).
   local nonAscii = {}
   for i, entry in ipairs(Emoji.LIST) do

@@ -92,11 +92,49 @@ for _, entry in ipairs(Emoji.LIST) do
   end
 end
 
+-- Legacy reaction keys dropped in df7d7bb6 mapped to valid current BY_KEY
+-- entries so older persisted reactions continue to resolve and render.
+local LEGACY_KEY_ALIASES = {
+  heart_filled  = "heart",
+  heart_outline = "heart",
+  love          = "heart",
+  frown         = "sad",
+  wink_short    = "wink",
+  smiley        = "smile",
+  smiley_filled = "smile",
+  star          = "rt_star",
+  star_outline  = "rt_star",
+  diamond       = "rt_diamond",
+  moon          = "rt_moon",
+  crescent      = "rt_moon",
+  hand          = "wave",
+  peace         = "thumbs_up",
+  fist          = "thumbs_up",
+  point_up      = "thumbs_up",
+  lightning     = "fire",
+  sun           = "rt_star",
+  music         = "cheer",
+  flower        = "happy",
+  blossom       = "happy",
+  cloud         = "unsure",
+  snowflake     = "rt_diamond",
+  club          = "rt_cross",
+  spade         = "swords",
+}
+
 function Emoji.ByKey(key)
   if type(key) ~= "string" then
     return nil
   end
-  return BY_KEY[key]
+  local entry = BY_KEY[key]
+  if entry ~= nil then
+    return entry
+  end
+  local alias = LEGACY_KEY_ALIASES[key]
+  if alias ~= nil then
+    return BY_KEY[alias]
+  end
+  return nil
 end
 
 function Emoji.Count()

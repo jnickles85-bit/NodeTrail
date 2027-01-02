@@ -2141,7 +2141,7 @@ do
   world.Store.Find(rt.store, groupKey).title = "Guild"
   local tPoint, tRel, tRelPoint, tx, ty = toast:GetPoint(1)
   check(tPoint == "BOTTOMRIGHT" and tRel == W.icon and tRelPoint == "TOPLEFT"
-    and tx == -Win.METRICS.TOAST_GAP and ty == Win.METRICS.TOAST_GAP,
+    and tx == -8 and ty == 8,
     "the toast anchors 8px above-left of a bottom-right launcher orb")
 
   -- × dismisses it.
@@ -2196,11 +2196,12 @@ do
     "A8: the alert sound still plays with hiding on, and the toast still shows")
   _G.PlaySound = nil
 
-  -- Lifetime: TOAST_SECONDS with a fade over the last TOAST_FADE.
-  check(Win.UpdateToast(1) == Win.METRICS.TOAST_SECONDS - 1, "the toast counts down by elapsed")
+  -- Lifetime: 5s with a fade over the last 0.6s (P8-01 literal pins).
+  check(Win.UpdateToast(1) == 4, "the toast counts down by elapsed from 5s")
   check(W.toast:GetAlpha() == 1, "no fade until the tail")
-  local remaining = Win.UpdateToast(Win.METRICS.TOAST_SECONDS - 1 - 0.2)
-  check(remaining > 0 and remaining < Win.METRICS.TOAST_FADE, "the toast fades over its last moments")
+  local remaining = Win.UpdateToast(3.8)
+  check(remaining > 0 and math.abs(remaining - 0.2) < 0.001 and remaining < 0.6,
+    "the toast fades over its last 0.6s")
   check(W.toast:GetAlpha() < 1 and W.toast:GetAlpha() > 0, "the fade dims the frame")
   check(Win.UpdateToast(1) == 0 and W.toast:IsShown() == false, "the toast hides when its time is up")
 
@@ -2968,7 +2969,7 @@ do
   Ingest.HandleEvent(rt, "CHAT_MSG_WHISPER", whisperArgs("well thank you", "Alice", 11, "Player-1-1"))
   local toast = W.toast
   check(type(toast) == "table" and toast:IsShown() == true, "W21. the whisper raised a toast")
-  check(toast:GetWidth() == M.TOAST_WIDTH and toast:GetHeight() == M.TOAST_HEIGHT,
+  check(toast:GetWidth() == 260 and toast:GetHeight() == 104,
     "W21. the toast card is 260 × 104 (got " .. tostring(toast:GetWidth()) .. " × "
       .. tostring(toast:GetHeight()) .. ")")
   local tr = T.R("bgToast")
@@ -6594,9 +6595,9 @@ do
     "UI: emoji popover anchors BOTTOMRIGHT to W.emojiBtn TOPRIGHT at (0, 12) (got "
       .. tostring(ep) .. "/" .. tostring(eRelPt) .. " " .. tostring(ex) .. "," .. tostring(ey) .. ")")
   check(type(W.emojiPalette._roundedSurface) == "table"
-    and W.emojiPalette._roundedSurface.corner == M.EMOJI_POPOVER_CORNER
+    and W.emojiPalette._roundedSurface.corner == 6
     and W.emojiPalette.backdrop == nil,
-    "UI: emoji popover uses rounded 9-slice surface with cleared square backdrop")
+    "UI: emoji popover uses 6px rounded 9-slice surface with cleared square backdrop")
   local texCells, asciiCells = 0, 0
   for _, child in ipairs(W.emojiPalette.children or {}) do
     if type(child) == "table" and type(child._entry) == "table" then
@@ -6626,6 +6627,149 @@ do
   alice.unreadCount = 2
   check(Win.OrbMenuSelect({ value = "mark_all_read" }) == 1 and alice.unreadCount == 0,
     "UI: OrbMenuSelect mark_all_read clears unread counts")
+
+  -- P8-02: orb OnClick dispatches RightButton -> orbMenu:OpenAt (no toggle),
+  -- MiddleButton -> neither orbMenu:OpenAt nor Win.Toggle.
+  local orbOpenCalls, orbToggleCalls = 0, 0
+  local origOpenAt = W.orbMenu.OpenAt
+  local origToggle = Win.Toggle
+  W.orbMenu.OpenAt = function() orbOpenCalls = orbOpenCalls + 1 end
+  Win.Toggle = function() orbToggleCalls = orbToggleCalls + 1 end
+  W.icon:GetScript("OnClick")(W.icon, "RightButton")
+  check(orbOpenCalls == 1 and orbToggleCalls == 0,
+    "P8-02: orb RightButton opens orbMenu without toggling the window")
+  orbOpenCalls, orbToggleCalls = 0, 0
+  W.icon:GetScript("OnClick")(W.icon, "MiddleButton")
+  check(orbOpenCalls == 0 and orbToggleCalls == 0,
+    "P8-02: orb MiddleButton neither opens orbMenu nor toggles the window")
+  W.orbMenu.OpenAt = origOpenAt
+  Win.Toggle = origToggle
+
+  -- P8-07: tab hover paints borderFrame on actual slice vertexColors; toast
+  -- close button hover/click; T.ClassWash contract pin (defined on T, unused by
+  -- standalone Whispers neutral bubbles).
+  Win.SelectTab("whispers")
+  W.tabs.groups.hover = true
+  Win.PaintTabs()
+  local bfFrameR, bfFrameG, bfFrameB = T.R("borderFrame")
+  local gHoverBorder = W.tabs.groups.button._roundedSurface.border
+  local gHoverOk = true
+  for _, tex in pairs(gHoverBorder) do
+    local vc = tex.vertexColor
+    if vc == nil or math.abs(vc[1] - bfFrameR) >= 0.002
+      or math.abs(vc[2] - bfFrameG) >= 0.002 or math.abs(vc[3] - bfFrameB) >= 0.002 then
+      gHoverOk = false
+    end
+  end
+  check(gHoverOk, "P8-07: hovered inactive tab paints borderFrame on all 8 border slices")
+  W.tabs.groups.hover = false
+  Win.PaintTabs()
+
+  local savedInCombat = _G.InCombatLockdown
+  _G.InCombatLockdown = function() return false end
+  Win.Hide()
+  Win.Toast("wow::WOW::ui_alice", { kind = "user", direction = "in", playerName = "Alice", text = "ping" }, false)
+  local tc = W.toastClose
+  check(type(tc) == "table" and W.toast:IsShown() == true, "P8-07: toast close button exists when toast shown")
+  local dmR, dmG, dmB = T.R("dangerMuted")
+  local wpR, wpG, wpB = T.R("whisperTextPrimary")
+  tc:GetScript("OnEnter")(tc)
+  check(tc._hover == true
+    and tc.backdropColor ~= nil
+    and math.abs(tc.backdropColor[1] - dmR) < 0.002
+    and math.abs(tc.backdropColor[2] - dmG) < 0.002
+    and math.abs(tc.backdropColor[3] - dmB) < 0.002
+    and math.abs(tc.backdropColor[4] - 0.14) < 0.002
+    and tc.backdropBorderColor ~= nil
+    and math.abs(tc.backdropBorderColor[1] - dmR) < 0.002
+    and math.abs(tc.backdropBorderColor[4] - 0.65) < 0.002
+    and tc._label ~= nil and tc._label.color ~= nil
+    and math.abs(tc._label.color[1] - wpR) < 0.002
+    and math.abs(tc._label.color[2] - wpG) < 0.002
+    and math.abs(tc._label.color[3] - wpB) < 0.002,
+    "P8-07: hovering toast close button sets hover state and paints dangerMuted wash + edge + whisperTextPrimary label")
+  tc:GetScript("OnLeave")(tc)
+  check(tc._hover == false and tc.backdropColor ~= nil and math.abs(tc.backdropColor[4]) < 0.002,
+    "P8-07: leaving toast close button clears hover state and restores transparent fill")
+  tc:GetScript("OnClick")(tc)
+  check(W.toast:IsShown() == false, "P8-07: clicking toast close button hides the toast")
+  _G.InCombatLockdown = savedInCombat
+
+  -- T.ClassWash status pin: helper remains available on Theme (returns class wash
+  -- for known class and neutral base for unknown), though standalone Whispers
+  -- intentionally uses neutral bgBubbleIn / bgBubbleOut instead of T.ClassWash.
+  local cwKnown = { T.ClassWash("bubbleWashIn", "MAGE") }
+  local cwNil = { T.ClassWash("bubbleWashIn", nil) }
+  local biR, biG, biB = T.R("bubbleIn")
+  check(type(T.ClassWash) == "function" and #cwKnown >= 3
+    and math.abs(cwNil[1] - biR) < 0.002 and math.abs(cwNil[2] - biG) < 0.002
+    and math.abs(cwNil[3] - biB) < 0.002,
+    "P8-07: T.ClassWash remains defined on Theme and falls back to bubbleIn when class is nil")
+
+  -- P9-02 & P9-03: assert actual tex.vertexColor across ALL 9 fill + 8 border
+  -- textures on rounded surfaces and all 8 W.chromeOverlay.edge slices, plus
+  -- exact 9-slice 1/3, 2/3 texCoord splits and 12x12 outer frame corners.
+  local function assertAllVertexColor(pieces, expectedCount, er, eg, eb, ea, label)
+    local n = 0
+    for name, tex in pairs(pieces or {}) do
+      n = n + 1
+      local vc = tex.vertexColor
+      local ok = vc ~= nil
+        and math.abs(vc[1] - er) < 0.002
+        and math.abs(vc[2] - eg) < 0.002
+        and math.abs(vc[3] - eb) < 0.002
+        and (ea == nil or math.abs(vc[4] - ea) < 0.002)
+      check(ok, label .. " slice " .. tostring(name) .. " vertexColor mismatch")
+    end
+    check(n == expectedCount, label .. " slice count expected " .. expectedCount .. " got " .. n)
+  end
+  local T3 = 1 / 3
+  local expectedUV = {
+    tl = { 0, T3, 0, T3 },
+    tr = { 2 * T3, 1, 0, T3 },
+    bl = { 0, T3, 2 * T3, 1 },
+    br = { 2 * T3, 1, 2 * T3, 1 },
+    top = { T3, 2 * T3, 0, T3 },
+    bottom = { T3, 2 * T3, 2 * T3, 1 },
+    left = { 0, T3, T3, 2 * T3 },
+    right = { 2 * T3, 1, T3, 2 * T3 },
+    center = { T3, 2 * T3, T3, 2 * T3 },
+  }
+  local function assertSliceUVs(pieces, expectedCount, label)
+    local n = 0
+    for name, tex in pairs(pieces or {}) do
+      n = n + 1
+      local tcCoord = tex.texCoord
+      local exp = expectedUV[name]
+      local ok = tcCoord ~= nil and exp ~= nil
+        and math.abs(tcCoord[1] - exp[1]) < 0.0005
+        and math.abs(tcCoord[2] - exp[2]) < 0.0005
+        and math.abs(tcCoord[3] - exp[3]) < 0.0005
+        and math.abs(tcCoord[4] - exp[4]) < 0.0005
+      check(ok, label .. " slice " .. tostring(name) .. " texCoord 1/3 split mismatch")
+    end
+    check(n == expectedCount, label .. " UV slice count expected " .. expectedCount .. " got " .. n)
+  end
+
+  local inR2, inG2, inB2, inA2 = T.R("bgBubbleIn")
+  local bsR3, bsG3, bsB3, bsA3 = T.R("borderSubtle")
+  local outR2, outG2, outB2, outA2 = T.R("bgBubbleOut")
+  local bboR2, bboG2, bboB2, bboA2 = T.R("borderBubbleOut")
+  assertAllVertexColor(gRow1._bubble._roundedSurface.fill, 9, inR2, inG2, inB2, inA2, "P9-02 incoming bubble fill")
+  assertAllVertexColor(gRow1._bubble._roundedSurface.border, 8, bsR3, bsG3, bsB3, bsA3, "P9-02 incoming bubble border")
+  assertAllVertexColor(gRow2._bubble._roundedSurface.fill, 9, outR2, outG2, outB2, outA2, "P9-02 outgoing bubble fill")
+  assertAllVertexColor(gRow2._bubble._roundedSurface.border, 8, bboR2, bboG2, bboB2, bboA2, "P9-02 outgoing bubble border")
+  local bfR2, bfG2, bfB2, bfA2 = T.R("borderFrame")
+  assertAllVertexColor(W.chromeOverlay.edge, 8, bfR2, bfG2, bfB2, bfA2, "P9-02 chromeOverlay.edge")
+
+  assertSliceUVs(gRow1._bubble._roundedSurface.fill, 9, "P9-03 roundFill")
+  assertSliceUVs(gRow1._bubble._roundedSurface.border, 8, "P9-03 roundBorder")
+  assertSliceUVs(W.chromeOverlay.edge, 8, "P9-03 chromeOverlay.edge")
+  for _, cName in ipairs({ "tl", "tr", "bl", "br" }) do
+    local cTex = W.chromeOverlay.edge[cName]
+    check(type(cTex) == "table" and cTex:GetWidth() == 12 and cTex:GetHeight() == 12,
+      "P9-03 chromeOverlay.edge corner " .. cName .. " is 12x12")
+  end
 end
 
 -- ── N31-C2: inCombatLockdown reads ONLY InCombatLockdown (fail closed) ───────

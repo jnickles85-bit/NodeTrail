@@ -962,7 +962,6 @@ do
     emoji = "whisper-emoji.tga",
     send = "whisper-send.tga",
     orbSpeech = "whisper-orb-speech.tga",
-    rivet = "whisper-rivet.tga",
     roundFill = "whisper-round-fill.tga",
     roundBorder = "whisper-round-border.tga",
     frameEdge = "whisper-frame-edge.tga",

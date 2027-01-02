@@ -11,10 +11,11 @@
 --
 -- VISUAL POLISH (Card B, Dec 27 2026 — Neon's spec as Bruce amended it): the
 -- window separates its surfaces by TONAL ELEVATION instead of gold wireframes.
--- LAYOUT B (Dec 28 2026, approved Rev 2 + AMENDMENT A1): the window is no
--- longer a 900x560 two-pane desktop. It is a ~420px CONVERSATION COLUMN with a
--- collapsible <=220px CONTACTS RAIL (a drawer, open or closed — never a drag),
--- capped at 960 wide and 85% of the screen tall (UIParent:GetHeight(), UI
+-- LAYOUT B (Dec 28 2026, approved Rev 2 + AMENDMENT A1; standalone v3 shell):
+-- the window is no longer a 900x560 two-pane desktop. It is a 539px default
+-- (379px min) CONVERSATION COLUMN with a collapsible 220px CONTACTS RAIL (a
+-- drawer, open or closed — never a drag), capped at 1200 wide and 85% of the
+-- screen tall (UIParent:GetHeight(), UI units). The thread header replaces the
 -- units). The thread header replaces the window title: rail toggle, the
 -- contact's class icon + name (in the class colour when it clears 4.5:1 on the
 -- header base, else the warm cream), the presence glyph in a reserved 32px
@@ -26,7 +27,7 @@
 -- becomes a pencil in the rail's search row. Tab toggles the rail ONLY while
 -- one of the window's own EditBoxes holds focus; the rail auto-opens on new
 -- unread on another thread, never in combat lockdown (§2.3). Saved geometry
--- gains railOpen + layoutVersion (2) and the old 900px table is migrated once
+-- gains railOpen + layoutVersion (3) and older tables are migrated once
 -- by Win.NormalizeWindowState (Enable step 3a).
 --
 -- AMENDMENT A1 (Jeremy, Dec 28 2026 — Whispers converges to the pack theme):
@@ -49,9 +50,8 @@
 --   type        13px title, 12px bubble body / row names, 11px floor for every
 --               label, timestamp, count and the Seen line (Bruce's amendment 3);
 --               the header buttons stay 24px tall (pack mouse density).
---   header      32px: title at 12px; right to left the close x, the tick
---               (Read) before it, Del, Pin, + New — 4px apart, 11px labels,
---               + New the quiet primary, the rest ghosts.
+--   bars        top bar 36px (actions, rail toggle, title pill, gear, close),
+--               contact header 56px (avatar, name, subline, note, Invite).
 --   bubbles     shrink-wrapped (text + 24, min 48, 12×8 padding, 72% column
 --               cap, 12px well margins), body in textPrimary. POLISH #2 (Dec 28
 --               2026, Jeremy's ruling): BORDERLESS, CLASS-TINTED — the plate
@@ -78,13 +78,11 @@
 --               cardLine @0.35 split, states rest transparent / hover
 --               rowHover / selected rowSelected + 2px goldDim bar / unread
 --               whisperRose @0.08 wash + 2px rose bar + 16px rose count pill.
---   composer    48px footer on `panel` at ONE line (top hairline, 8×12
---               padding): 32px box on panelDeep, rose border on focus, "Enter
---               to send"; Send is the box's own height, 56 wide — sendIdle
---               #181615 + muted label when empty, bubbleOut + whisperRose
---               @0.65 when ready, whisperRose @0.30 wash on hover. The footer
+--   composer    52px footer on bgHeader at ONE line (top hairline, 8×12
+--               padding): 36px box on bgInput, borderFocus on focus, "Enter
+--               to send"; Send is an inline composer icon. The footer
 --               GROWS with the box — COMPOSER_LINE_HEIGHT per extra visible
---               line to a cap of 3 (footer 84, box 68, Send 68), the transcript
+--               line to a cap of 3 (footer 88, box 72), the transcript
 --               well giving up exactly that much — and returns to one line when
 --               the box empties (live defect on 691d4fe: a long message painted
 --               below the panel); past the cap the EditBox scrolls its own text.
@@ -94,9 +92,9 @@
 --               front textPrimary), the unread badge TOPRIGHT (-4,-4), 16px
 --               tall in whisperRose with a 1px panelDeep knockout rim, hidden
 --               at zero.
---   toast       280×48, toastCard @0.96, a 2px whisperRose left bar, the
---               sender at 12px rose over the preview at 11px, × top-right, and
---               the hover border whisperRose @0.75.
+--   toast       260×104, bgToast @0.94, 4px rounded 9-slice borderFrame card,
+--               serif goldActive title, sender over 2-line preview, × top-right,
+--               footer hints, and hover border borderFocus (pauses auto-dismiss).
 --   grip        a ghost affordance (polish #2, Item 2): the bottom-right
 --               GRIP_SIZE hit box carries only a corner glyph — three diagonal
 --               ticks from the module's own whisper-grip mask — hidden at rest
@@ -358,12 +356,12 @@ local function sizeText(fs, px)
 end
 
 -- ── Metrics (§13) ───────────────────────────────────────────────────────────
--- The layout numbers the spec states, named once. LAYOUT B (Dec 28 2026): the
--- window is a conversation column (COLUMN_WIDTH 420, floor 360) with a
+-- The layout numbers the spec states, named once. Standalone v3 shell: the
+-- window is a conversation column (COLUMN_WIDTH 539, floor 379) with a
 -- collapsible contacts rail (RAIL_WIDTH 220, a 1px RAIL_DIVIDER; closed = the
--- pane is hidden) — total 641 open, hard-capped at WINDOW_MAX_WIDTH 960 and
+-- pane is hidden) — total 760 open, hard-capped at WINDOW_MAX_WIDTH 1200 and
 -- 85% of the screen tall (WINDOW_MAX_HEIGHT_FRACTION, UIParent:GetHeight());
--- the column's own max is 960 - railPart (739 open / 960 closed).
+-- the column's own max is 1200 - railPart (979 open / 1200 closed).
 -- The old two-pane constants retired: WINDOW_MIN_WIDTH 640, CONTACTS_MIN_WIDTH
 -- 180, CONTACTS_RAIL_WIDTH 46, RAIL_COLLAPSE_BELOW 110 / RAIL_EXPAND_ABOVE 125
 -- (divider hysteresis), DIVIDER, DIVIDER_HANDLE_WIDTH, and the old header
@@ -389,8 +387,6 @@ local M = {
   UTIL_ICON_SIZE = 16,
   UTIL_GAP = 8,
   UTIL_DIVIDER_HEIGHT = 16,
-  RIVET_SIZE = 10,
-  PILL_RIVET_SIZE = 8,
   -- Right pane contact header (56px).
   CONTACT_HEADER_HEIGHT = 56,
   CONTACT_HEADER_PAD_X = 16,
@@ -434,7 +430,6 @@ local M = {
   TAB_HEIGHT = 24,
   TAB_INNER_GAP = 4,
   TAB_PAD_X = 8,
-  TAB_UNDERLINE = 2,
   TAB_LABEL_SIZE = 11,
   TAB_PILL_SIZE = 14,
   TAB_COUNT = 3,
@@ -569,7 +564,7 @@ end
 -- ── Layout B geometry helpers (§2.5, §3.1) ───────────────────────────────────
 -- screenH is UI units (UIParent:GetHeight()), not pixels: at retail auto UI
 -- scale on a 1080p screen UIParent is ~768 tall, so the 85% cap lands at ~652
--- and the 560 default fits under it. A headless host with no UIParent (a spec)
+-- and the 520 default fits under it. A headless host with no UIParent (a spec)
 -- falls back to WINDOW_DEFAULT_HEIGHT, so the pure function is deterministic.
 function Win.ScreenHeight()
   local parent = rawget(_G, "UIParent")
@@ -598,12 +593,12 @@ function Win.RailPart(open)
   return M.RAIL_WIDTH + M.RAIL_DIVIDER
 end
 
--- 420 closed / 641 open — the width the column plus its rail asks for.
+-- 539 closed / 760 open — the width the column plus its rail asks for.
 function Win.WindowDefaultWidth(open)
   return M.COLUMN_WIDTH + Win.RailPart(open ~= false)
 end
 
--- 360 closed / 581 open — the resizable floor, tracking the rail.
+-- 379 closed / 600 open — the resizable floor, tracking the rail.
 function Win.WindowMinWidth(open)
   return M.COLUMN_MIN_WIDTH + Win.RailPart(open ~= false)
 end
@@ -640,20 +635,20 @@ local function frameRight(f)
 end
 
 -- ── The one-time saved-state migration (§2.5) ────────────────────────────────
--- A Layout B window is <= 960 wide and <= 85% of the screen tall, so a
+-- A standalone v3 window is <= 1200 wide and <= 85% of the screen tall, so a
 -- previously saved 900x560 / contactsWidth 300 table is read through this pure
 -- seam: the RAW MightiePackWhisperCharDB.window table (or nil) is mutated in
 -- place and returned. It is the ONLY writer of railOpen and layoutVersion —
 -- Enable step 3a calls it on the raw table BEFORE FillCharacterDefaults can
 -- fill a nil over it, and ensureFrame calls it again idempotently before
 -- sizing.
---   layoutVersion absent / < 2 => migrate: width RESET to the Layout B default
---     for the rail state (641 open / 420 closed; there is no honest mapping
---     from a 900px two-pane width to a 420px column, so an upgraded account is
---     not clamped to the cap); railOpen = contactsCollapsed ~= true (the old
---     collapsed 46px strip is the new closed drawer, otherwise open);
---     contactsWidth / contactsCollapsed dropped; height clamped.
---   layoutVersion >= 2 => kept; width re-clamped to [min, 960]; height
+--   layoutVersion absent / < 3 => migrate: width RESET to the v3 default
+--     for the rail state (760 open / 539 closed; there is no honest mapping
+--     from an older layout width to a 539px column, so an upgraded account is
+--     not clamped to the cap); railOpen preserved from v2 or derived from
+--     contactsCollapsed ~= true for pre-v2; contactsWidth / contactsCollapsed
+--     dropped; height reset/clamped to 520 (<= maxH).
+--   layoutVersion >= 3 => kept; width re-clamped to [min, 1200]; height
 --     clamped; railOpen = railOpen ~= false.
 -- Nothing throws on a hand-edited save: every numeric read is tonumber plus a
 -- finiteness test, every clamp is math.min/max on numbers, the anchor fields
@@ -711,7 +706,7 @@ function Win.RailOpen()
 end
 
 -- Clamp a requested composer visible-line count into the shell's 1..cap range.
--- The growth math lives on the CalculateLayout seam: 1 line is today's 48px
+-- The growth math lives on the CalculateLayout seam: 1 line is today's 52px
 -- footer, each extra line steps by COMPOSER_LINE_HEIGHT up to COMPOSER_MAX_LINES;
 -- past the cap the height stays and the EditBox scrolls its own text.
 function Win.ComposerVisibleLines(lines)
@@ -730,13 +725,13 @@ end
 -- state.composerLines is the composer's visible line count (Win.ComposerLineCount
 -- clamped to 1..COMPOSER_MAX_LINES): the footer grows COMPOSER_LINE_HEIGHT per
 -- extra line and the well gives up exactly that much, so the outer frame and
--- the rail never move. At the WINDOW_MIN_HEIGHT floor (320) three lines leave
--- threadHeight = 288 - 84 - 1 = 203; the math.max guards below are a belt-and-
--- braces floor for a height below the minimum, never reached in the window.
--- Defence in depth (§2.5): this function clamps everything it is handed — width
--- into [windowMinWidth(railOpen), 960], height into [320, maxH], railOpen
--- default true — so a hand-edited or half-migrated SavedVariables table can
--- never lay out a frame wider than the cap even if the migration were skipped.
+-- the rail never move. At the WINDOW_MIN_HEIGHT floor (400) three lines leave
+-- threadHeight = 364 - 56 - 1 - 88 - 1 = 218; the math.max guards below are a
+-- belt-and-braces floor for a height below the minimum, never reached in the
+-- window. Defence in depth (§2.5): this function clamps everything it is handed
+-- — width into [windowMinWidth(railOpen), 1200], height into [400, maxH],
+-- railOpen default true — so a hand-edited or half-migrated SavedVariables table
+-- can never lay out a frame wider than the cap even if the migration were skipped.
 function Win.CalculateLayout(state, width, height)
   state = type(state) == "table" and state or {}
   local railOpen = state.railOpen ~= false
@@ -761,7 +756,7 @@ function Win.CalculateLayout(state, width, height)
     composerHeight = math.max(M.COMPOSER_HEIGHT, contentHeight - M.RAIL_DIVIDER)
   end
   -- The box keeps its 8px top + 8px bottom padding inside the footer: one line
-  -- is 48 - 16 = 32, each extra line adds COMPOSER_LINE_HEIGHT to both. The
+  -- is 52 - 16 = 36, each extra line adds COMPOSER_LINE_HEIGHT to both. The
   -- status band never grows the box — it sits under it.
   local composerEditHeight = M.COMPOSER_EDIT_HEIGHT + composerExtra
   local channelPickBand = state.channelPickShown == true and M.CHANNEL_PICK_BAND_HEIGHT or 0
@@ -2299,7 +2294,7 @@ function Win.AutoOpenRail()
 end
 
 -- Re-apply the resize bounds for the current rail state: width
--- [windowMinWidth(railOpen), 960], height [320, 85% of the screen].
+-- [windowMinWidth(railOpen), 1200], height [400, 85% of the screen].
 function Win.ApplyResizeBounds()
   local f = W.frame
   if type(f) ~= "table" then
@@ -4646,7 +4641,7 @@ local function buildSidebar(f)
         call(pill, "SetWordWrap", false)
         call(pill, "Hide")
       end
-      W.tabs[tab] = { button = btn, label = tabLabel, pill = pill, underline = nil, index = index, hover = false }
+      W.tabs[tab] = { button = btn, label = tabLabel, pill = pill, index = index, hover = false }
       call(btn, "SetScript", "OnClick", function() Win.SelectTab(tab) end)
       call(btn, "SetScript", "OnEnter", function()
         W.tabs[tab].hover = true
@@ -5678,7 +5673,20 @@ local function stringHeightOf(fs, fallback)
   return fallback or M.META_HEIGHT
 end
 
--- Native BackdropTemplate bubbles replaced the 9-slice bubble plate.
+-- Rounded 9-slice bubbles (whisper-round-fill.tga + whisper-round-border.tga).
+local failedBubbleWash = {}
+local function failedBubbleFill(outgoing)
+  local key = outgoing and "out" or "in"
+  local cached = failedBubbleWash[key]
+  if cached ~= nil then
+    return cached
+  end
+  local _, _, _, washA = T.R("bubbleWashFailed")
+  local r, g, b = T.Wash(outgoing and "bgBubbleOut" or "bgBubbleIn", "dangerMuted", washA)
+  cached = { r, g, b, 1 }
+  failedBubbleWash[key] = cached
+  return cached
+end
 
 local function buildTranscriptRow(parent)
   local row = T.NewFrame("Frame", nil, parent)
@@ -5737,6 +5745,7 @@ local function buildTranscriptRow(parent)
   if type(bubble) == "table" then
     buildRoundedSurface(bubble, M.BUBBLE_CORNER, { layer = "ARTWORK", fillSublevel = 0, borderSublevel = 1 })
     paintRoundedSurface(bubble, "bgBubbleIn", "borderSubtle")
+    row._bubbleSide = "in"
     call(bubble, "EnableMouse", true)
     call(bubble, "SetScript", "OnMouseDown", function(_, button)
       if button == "RightButton" then
@@ -5884,7 +5893,7 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     end
   end
 
-  -- Message bubble (native BackdropTemplate: neutral bgBubbleIn / rose-tinted bgBubbleOut).
+  -- Message bubble (rounded 9-slice: neutral bgBubbleIn / rose-tinted bgBubbleOut).
   local bubble = row._bubble
   local textFs = row._text
   local text = tostring(descriptor.text or "")
@@ -5909,9 +5918,7 @@ local function layoutBubbleRow(row, descriptor, columnWidth)
     if row._bubbleSide ~= look then
       row._bubbleSide = look
       if failed then
-        local _, _, _, washA = T.R("bubbleWashFailed")
-        local r, g, b = T.Wash(outgoing and "bgBubbleOut" or "bgBubbleIn", "dangerMuted", washA)
-        paintRoundedSurface(bubble, { r, g, b, 1 }, "dangerEdge")
+        paintRoundedSurface(bubble, failedBubbleFill(outgoing), "dangerEdge")
       elseif outgoing then
         paintRoundedSurface(bubble, "bgBubbleOut", "borderBubbleOut")
       else
@@ -6337,9 +6344,6 @@ function Win.PaintTabs()
         else
           call(entry.pill, "Hide")
         end
-      end
-      if entry.underline ~= nil then
-        call(entry.underline, "Hide")
       end
     end
   end
