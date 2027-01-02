@@ -974,6 +974,70 @@ do
   local merged9 = Store.MigrateConversation(st9, "wow::WOW::s9", "wow::WOW::t9")
   check(#merged9.messages == 2 and merged9.unreadCount == 1,
     "B19-01: read duplicate does not deduct new unread whisper (got " .. tostring(merged9.unreadCount) .. ")")
+
+  -- B21-01: MigrateConversation must transfer only genuinely-unread activity
+  -- into target.unreadActivityCount (sibling of B19-01).
+  -- 1. Read source with stale unreadActivityCount = 1, unreadCount = 0.
+  local st10 = newStore({ maxMessagesPerConversation = 200 })
+  Store.AppendIncoming(st10, "wow::WOW::t10", msg({ id = "a0", lineID = 1, sentAt = NOW - 20, text = "read" }), true)
+  st10.conversations["wow::WOW::s10"] = {
+    conversationKey = "wow::WOW::s10", channel = "WOW", displayName = "S10",
+    unreadCount = 0, unreadActivityCount = 1, lastActivityAt = NOW - 10,
+    messages = {
+      msg({ id = "a1", lineID = 2, sentAt = NOW - 10, text = "already read activity", unreadCounted = nil }),
+    },
+  }
+  local merged10 = Store.MigrateConversation(st10, "wow::WOW::s10", "wow::WOW::t10")
+  check(merged10.unreadCount == 0 and merged10.unreadActivityCount == 0,
+    "B21-01: read source with stale unreadActivityCount adds 0 (got unread="
+      .. tostring(merged10.unreadCount) .. ", activity=" .. tostring(merged10.unreadActivityCount) .. ")")
+
+  -- 2. Duplicate unreadCounted line already present in target.
+  local st11 = newStore({ maxMessagesPerConversation = 200 })
+  Store.AppendIncoming(st11, "wow::WOW::t11", msg({ id = "f1", lineID = 1, sentAt = NOW - 20, text = "dup unread" }), false)
+  local target11 = Store.Find(st11, "wow::WOW::t11")
+  target11.unreadActivityCount = 1
+  st11.conversations["wow::WOW::s11"] = {
+    conversationKey = "wow::WOW::s11", channel = "WOW", displayName = "S11",
+    unreadCount = 1, unreadActivityCount = 1, lastActivityAt = NOW - 20,
+    messages = {
+      msg({ id = "f1", lineID = 1, sentAt = NOW - 20, text = "dup unread", unreadCounted = true }),
+    },
+  }
+  local merged11 = Store.MigrateConversation(st11, "wow::WOW::s11", "wow::WOW::t11")
+  check(merged11.unreadCount == 1 and merged11.unreadActivityCount == 1,
+    "B21-01: duplicate unreadCounted line does not inflate unreadActivityCount (got unread="
+      .. tostring(merged11.unreadCount) .. ", activity=" .. tostring(merged11.unreadActivityCount) .. ")")
+
+  -- 3. 1 duplicate unreadCounted line + 1 genuinely new unread line (adds 1, not 2).
+  st11.conversations["wow::WOW::s11b"] = {
+    conversationKey = "wow::WOW::s11b", channel = "WOW", displayName = "S11b",
+    unreadCount = 2, unreadActivityCount = 2, lastActivityAt = NOW - 10,
+    messages = {
+      msg({ id = "f1", lineID = 1, sentAt = NOW - 20, text = "dup unread", unreadCounted = true }),
+      msg({ id = "f2", lineID = 2, sentAt = NOW - 10, text = "new unread", unreadCounted = true }),
+    },
+  }
+  local merged11b = Store.MigrateConversation(st11, "wow::WOW::s11b", "wow::WOW::t11")
+  check(merged11b.unreadCount == 2 and merged11b.unreadActivityCount == 2,
+    "B21-01: 1 duplicate + 1 new unread line adds exactly 1 activity (got unread="
+      .. tostring(merged11b.unreadCount) .. ", activity=" .. tostring(merged11b.unreadActivityCount) .. ")")
+
+  -- 4. B19-01 sibling: 1 read duplicate + 1 genuinely new unread line.
+  local st12 = newStore({ maxMessagesPerConversation = 200 })
+  Store.AppendIncoming(st12, "wow::WOW::t12", msg({ id = "g1", lineID = 1, sentAt = NOW - 20, text = "read dup" }), true)
+  st12.conversations["wow::WOW::s12"] = {
+    conversationKey = "wow::WOW::s12", channel = "WOW", displayName = "S12",
+    unreadCount = 1, unreadActivityCount = 1, lastActivityAt = NOW - 10,
+    messages = {
+      msg({ id = "g1", lineID = 1, sentAt = NOW - 20, text = "read dup", unreadCounted = nil }),
+      msg({ id = "g2", lineID = 2, sentAt = NOW - 10, text = "new unread", unreadCounted = true }),
+    },
+  }
+  local merged12 = Store.MigrateConversation(st12, "wow::WOW::s12", "wow::WOW::t12")
+  check(merged12.unreadCount == 1 and merged12.unreadActivityCount == 1,
+    "B21-01: read duplicate does not deduct genuinely-unread activity (got unread="
+      .. tostring(merged12.unreadCount) .. ", activity=" .. tostring(merged12.unreadActivityCount) .. ")")
 end
 
 -- ── B4-61 (leg 7): Retention clock fallback returns 0 when os is absent ─────
