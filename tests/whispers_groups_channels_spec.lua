@@ -567,6 +567,12 @@ do
     "B4-58. session:: prefix (9 chars) marks party fallback read-only")
   eq(Actions.ThreadReadOnly(rtColon, "group::raid::session::xyz789"), true,
     "B4-58. session:: prefix (9 chars) marks raid fallback read-only")
+  local rtSingle = makeRt()
+  rtSingle.unitIsGroupLeader = function(u) return u == "player" end
+  rtSingle.unitExists = function(u) return u == "player" end
+  rtSingle.unitGUID = function(u) return u == "player" and "session:abc" or nil end
+  eq(Actions.ThreadReadOnly(rtSingle, "group::party::session:abc"), false,
+    "H-16. single-colon 8-char 'session:' prefix is not treated as session:: fallback")
 end
 
 -- ── B4-59: Mention escapes |A...|a and |K...|k ──────────────────────────────

@@ -867,8 +867,9 @@ end
 do
   local rt, key = fresh()
   local nameKey = Who.NameKey(rt.store.conversations[key].displayName)
-  rt.whoAsked = { [nameKey] = 100 }
+  rt.whoAsked = { [nameKey] = 100, ["other"] = 999999 }
   rt.whoLastSentAt = 200
+  rt.whoChatDrained = true
   local savedSendWho = h.fl.SendWho
   h.fl.SendWho = function() return false end
   local okSend = Who.MaybeLookup(rt, key)
@@ -876,6 +877,10 @@ do
   check(okSend == false, "B4-55. MaybeLookup returns false when SendWho fails")
   check(rt.whoAsked[nameKey] == 100,
     "B4-55. whoAsked[nameKey] rolls back on SendWho failure (got " .. tostring(rt.whoAsked[nameKey]) .. ")")
+  check(rt.whoAsked["other"] == 999999,
+    "H-18. unrelated whoAsked entries survive SendWho failure rollback")
+  check(rt.whoChatDrained == true,
+    "H-18. whoChatDrained rolls back on SendWho failure")
   check(rt.whoLastSentAt == 200,
     "B4-55. whoLastSentAt rolls back on SendWho failure (got " .. tostring(rt.whoLastSentAt) .. ")")
   check(rt.whoInFlight == nil, "B4-55. whoInFlight cleared on SendWho failure")

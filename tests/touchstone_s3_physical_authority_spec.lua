@@ -633,7 +633,9 @@ local GRID_WORDS = {
 -- J4 and W unchanged from d080c36.
 local J4_LEN, J4_HASH = 63026, 196016064
 -- Batch 4 PR 6 (B4-65..B4-75 ladder sweep): E shifted 151430/523595351 -> 163178/511127068.
-local E_LEN, E_HASH = 163178, 511127068
+-- Batch 5 PR 3 (B5-34 Enhancement caveat 'Spell Penetration' -> 'Spell Piercing', -3 bytes x 80 cells):
+-- E shifted 163178/511127068 -> 162938/922704556 (-240 bytes).
+local E_LEN, E_HASH = 162938, 922704556
 local W_LEN, W_HASH = 1525, 10083964
 local WEAPON_FIXTURES = {
   { label = "W1 2H dps swap (Slow vs Old)",

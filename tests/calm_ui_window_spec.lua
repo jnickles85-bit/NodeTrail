@@ -117,6 +117,36 @@ tab.CycleFont("ui")
 check(C.GetConfig().fonts.ui.font ~= prevFont, "CycleFont updates ui font in SavedVariables")
 check(applyCount == 1, "CycleFont invokes Fonts.ApplyAll")
 
+-- H-09: failed sub Enable returns false from EnableAll and leaves loaded=false;
+-- subsequent success sets loaded=true and clears stale loadError/refused.
+do
+  pkg.modules.CalmUI.loaded = false
+  pkg.modules.CalmUI.loadError = "stale error"
+  pkg.modules.CalmUI.refused = "stale refusal"
+  local savedSub = C._subs.fonts
+  local failOnce = true
+  C._subs.fonts = {
+    Enable = function()
+      if failOnce then error("boom enable") end
+    end,
+    Disable = function() end,
+  }
+  pkg.SetModuleEnabled("CalmUI", false)
+  tab._enableBtn:GetScript("OnClick")(tab._enableBtn)
+  check(pkg.modules.CalmUI.loaded == false,
+    "H-09: failing sub Enable leaves pkg.modules.CalmUI.loaded = false")
+  check(pkg.modules.CalmUI.loadError == "stale error" and pkg.modules.CalmUI.refused == "stale refusal",
+    "H-09: failing sub Enable does not clear stale loadError/refused")
+  failOnce = false
+  pkg.SetModuleEnabled("CalmUI", false)
+  tab._enableBtn:GetScript("OnClick")(tab._enableBtn)
+  check(pkg.modules.CalmUI.loaded == true,
+    "H-09: succeeding EnableAll marks pkg.modules.CalmUI.loaded = true")
+  check(pkg.modules.CalmUI.loadError == nil and pkg.modules.CalmUI.refused == nil,
+    "H-09: succeeding EnableAll clears loadError and refused")
+  C._subs.fonts = savedSub
+end
+
 if fails > 0 then
   io.stderr:write(string.format("calm_ui_window_spec: %d failure(s)\n", fails))
   os.exit(1)

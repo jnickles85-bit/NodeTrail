@@ -833,8 +833,12 @@ function Who.MaybeLookup(rt, key)
   if Who.IsBlocked(rt) then
     return false
   end
-  local prevAsked = rt.whoAsked[nameKey]
+  local prevAsked = {}
+  for k, v in pairs(rt.whoAsked) do
+    prevAsked[k] = v
+  end
   local prevLastSentAt = rt.whoLastSentAt
+  local prevChatDrained = rt.whoChatDrained
   rememberAsked(rt, nameKey, now)
   rt.whoLastSentAt = now
   rt.whoChatDrained = nil
@@ -843,8 +847,9 @@ function Who.MaybeLookup(rt, key)
   setOnUpdate(rt, true)
   local sent = sendWhoQuery(rt, name)
   if not sent then
-    rt.whoAsked[nameKey] = prevAsked
+    rt.whoAsked = prevAsked
     rt.whoLastSentAt = prevLastSentAt
+    rt.whoChatDrained = prevChatDrained
     rt.whoInFlight = nil
     rt.whoInFlightAt = nil
     rt.whoInFlightBase = nil

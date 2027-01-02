@@ -1430,7 +1430,7 @@
  	FeralAttackPower = { "in cat, bear", "feral attack power",
  	                     "dire bear", "moonkin" },
  	-- card t_4e1e1b1d (DD-2): healing-only and the six schools. The parser now
-@@ -2243,19 +2836,145 @@
+@@ -2243,18 +2836,144 @@
  	WeaponDps = { "weapon dps", "damage per second" },
  }
  
@@ -1471,9 +1471,10 @@
  	local needles = API_WORD_TEXT[word]
  	if type(needles) ~= "table" then
 -		return lowerLine:find(word:lower(), 1, true) ~= nil
+-	end
 +		local own = word:lower()
 +		return needleInLine(lowerLine, own) and #own or nil
- 	end
++	end
 +	local best = nil
  	for _, needle in ipairs(needles) do
 -		if lowerLine:find(needle, 1, true) then return true end
@@ -1546,7 +1547,7 @@
 +		if hit then return true end
  	end
  	return false
- end
++end
 +-- The tooltip spellings of one KNOWN word: the recogniser's needles
 +-- where it has them, plus the word's own name — camel-split into its
 +-- words ("AttackPower" -> "attack power") and whole, lower-cased
@@ -1576,10 +1577,9 @@
 +		end
 +	end
 +	return true
-+end
+ end
  
  -- Lines another addon appends to the RENDERED tooltip are not the item.
- -- RestedXP adds "Item used in guide:" and a comparison block
 @@ -2453,7 +3172,470 @@
  -- not captured AND the line's own text talks about that stat. Nothing else about
  -- the parse changes, and with `apiWords` nil every branch below is byte-identical
@@ -2052,10 +2052,11 @@
  	local stats, procWord, unknown, ignored, foreign = {}, nil, nil, {}, {}
  	if type(lines) ~= "table" then return stats, procWord, unknown, ignored, foreign end
  	-- Card t_4ff4ebef: the foreign split happens HERE, at the parse boundary, and
-@@ -2468,6 +3650,36 @@
+@@ -2467,6 +3649,36 @@
+ 	foreign = type(setAside) == "table" and setAside or {}
  	local nonblank = function(l)
  		return type(l) == "string" and l:gsub("^%s+", ""):gsub("%s+$", "") ~= ""
- 	end
++	end
 +	-- Set-block carve-out (Phase 1 / Phase 2A): when the pair-level
 +	-- plan allowed the swap, this side's set block is inert chrome.
 +	-- Locate it in the KEPT lines: the qualified header and everything
@@ -2085,10 +2086,9 @@
 +			carveLo = headerIdx
 +			carveHi = lastTier or headerIdx
 +		end
-+	end
+ 	end
  	-- The API words, in a stable order so which word claims a line cannot vary
  	-- between runs (pairs() is unordered).
- 	local api = type(apiWords) == "table" and apiWords or nil
 @@ -2490,7 +3702,20 @@
  	--
  	-- `rawget(stats, w) == nil` is what stops a stat the text parse ALREADY read
@@ -2111,7 +2111,7 @@
  	local function explain(line)
  		if not api then return nil end
  		-- A line that is suppressive BY DESIGN is never explained away.
-@@ -2499,18 +3724,54 @@
+@@ -2499,17 +3724,53 @@
  			return nil
  		end
  		local low = line:lower()
@@ -2133,7 +2133,7 @@
  	local function fold(word)
  		apiUsed[word] = true
  		stats[word] = api[word]
- 	end
++	end
 +	-- THE SECOND PASS (audit S2-01). The main loop below CLASSIFIES every
 +	-- line and accumulates the text-placed stats, but it does not run
 +	-- `explain` inline: a line the text parse could not place is recorded
@@ -2166,10 +2166,9 @@
 +			sideIsWeapon = true
 +			break
 +		end
-+	end
+ 	end
  	-- Name-line rule (gate C1): a real item tooltip's position 1 is the item
  	-- NAME — free text no content pattern can enumerate, and a chest's name
- 	-- may itself start with "Chest "+material. A name-shape is a letter-first
 @@ -2522,7 +3783,20 @@
  		local isNameShape = nonblank(line) and i == 1
  			and line:match("^%s*[%a]") ~= nil
@@ -2394,7 +2393,7 @@
  			end
  		end
  	end
-@@ -2701,9 +4069,216 @@
+@@ -2701,8 +4069,215 @@
  			for i = 1, #pending do fold(pending[i]) end
  		end
  	end
@@ -2424,7 +2423,7 @@
 +	end
  	return stats, procWord, unknown, ignored, foreign
  end
- 
++
 +-- ── Phase 2B: the pair's stat tables, once, for every consumer ───────────────
 +-- Runs setBlockPlan + parseSide per side + the crossing-tier fold in ONE place
 +-- so the verdict, the disclosure and the tooltip arithmetic cannot disagree
@@ -2607,10 +2606,9 @@
 +-- True while the set-bonus ablation's "without the delta" re-run of evaluate is
 +-- in flight: the re-run prices the pair's own lines only, and cannot recurse.
 +local setBonusAblating = false
-+
+ 
  -- Compare two sides along an ordered list of stat names.
  --   "wins"     — the candidate is strictly better at the first differing stat
- --   "loses"    — the candidate is strictly worse  at the first differing stat
 @@ -2743,6 +4318,15 @@
  	ShadowPower = "Shadow Power",
  	NaturePower = "Nature Power",
@@ -2818,7 +2816,7 @@
  -- Returns the proof's term list: the order's words (deduplicated, order kept)
  -- followed by this pack's priced words that the order does not already name.
  -- Neither input is mutated; a no-table weights argument returns just the order
-@@ -2991,9 +4721,23 @@
+@@ -2991,8 +4721,22 @@
  			local w = rawget(weights, key)
  			if type(w) == "number" and w > 0 then
  				local word = WEIGHT_WORD[key]
@@ -2826,7 +2824,7 @@
 +				if word ~= nil and not rawget(Verdict.PROOF_EXEMPT, word)
 +					and not rawget(Verdict.WEIGHT_SCHEMA_ONLY, word) then
  					add(word)
- 				end
++				end
 +				if key == "SPOW" then
 +					-- SpellDamage is a term beside SpellPower: the one
 +					-- key prices both words (WEIGHT_KEY_FOR_WORD reads
@@ -2839,10 +2837,9 @@
 +					-- here, and the weighted resolution below (whose
 +					-- SPOW term folds the same two words) never ran.
 +					add("SpellDamage")
-+				end
+ 				end
  			end
  		end
- 	end
 @@ -3097,7 +4841,8 @@
  			local w = rawget(weights, key)
  			local word = WEIGHT_WORD[key]
@@ -3138,6 +3135,14 @@
  		reason = reason .. " — the weighted loss outweighs the " .. playerWord(gain) .. " gain"
  	end
 -	return "NOT_UPGRADE", reason
+-end
+-
+--- PUBLIC, and deliberately NOT read by any Step 1 verdict (card t_0bf5c207).
+--- The weighted layer is the STEP 3 engine: with character totals it can price a
+--- trade honestly. Until then it decides nothing, and the cascade above never calls
+--- it — but it stays reachable, exercised and in one piece so Step 3 inherits a
+--- measured function rather than a resurrected one.
+-Verdict.weightedResolution = weightedResolution
 +	return "NOT_UPGRADE", reason, wMeta
 +end
 +
@@ -4163,8 +4168,8 @@
 +		resto = {
 +			name = "Restoration",
 +			kind = "order",
-+			url = "https://www.wowhead.com/forever/guide/classes/druid/restoration/stat-priority-pve-healer",
-+			updated = "2026-12-13",
++			url = "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide",
++			updated = "2026-12-30",
 +			fetched = "2026-12-31",
 +			tiers = {
 +				{ name = "Spirit", stats = { "Spirit" } },
@@ -4173,7 +4178,7 @@
 +				{ name = "Intellect", stats = { "Intellect" } },
 +				{ name = "Stamina", stats = { "Stamina" } },
 +			},
-+			source = "https://www.wowhead.com/forever/guide/classes/druid/restoration/stat-priority-pve-healer (updated 2026-12-13, fetched 2026-12-31). Wowhead Restoration Druid Stat Priority in WoW Forever, by Frankensteak. The page is built from beta data and says the priority will shift once level 60 dungeon and raid gear is available. Order-only; no invented numeric weights.",
++			source = "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide (updated 2026-12-30, fetched 2026-12-31). Maxroll Restoration Druid Stat Priority in WoW Forever, by Maxroll. The page is built from beta data and says the priority will shift once level 60 dungeon and raid gear is available. Order-only; no invented numeric weights.",
 +			leveling = {
 +				name = "Restoration",
 +				kind = "order",
@@ -4267,7 +4272,7 @@
 +			url = "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/stat-priority-pve-dps",
 +			updated = "2026-12-06",
 +			fetched = "2026-12-31",
-+			caveat = "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
++			caveat = "Hit past the listed 8% melee minimum is not scored. Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 +			tiers = {
 +				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
 +				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
@@ -4291,7 +4296,7 @@
 +				url = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide",
 +				updated = "2026-12-30",
 +				fetched = "2026-12-31",
-+				caveat = "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
++				caveat = "Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 +				-- order note: Maxroll Dec 2026 Shaman leveling guide (Enhancement): weapon upgrades first, then Str/Int/AP/SP tied, then same-level Hit 5% and Expertise 5% (Batch 2, D-03/Ruling 4).
 +				tiers = {
 +					{ name = "Weapon DPS", stats = { "WeaponDps" } },
@@ -4305,7 +4310,7 @@
 +				name = "Enhancement",
 +				kind = "order",
 +				context = "dungeon",
-+				caveat = "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
++				caveat = "Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 +				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Enhancement Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 5.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Batch 4 (Dec 31, 2026, N-505-3): Spell Piercing — item #8 on the 2026-12-06 page, formerly #6 — removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json. Batch 4 (Dec 31, 2026, B4-75 / N-505-4): dropped Nature Damage and Fire Damage from the Spell Damage tier so tier 8 ranks Spell Damage alone.
 +				tiers = {
 +					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
@@ -9891,14 +9896,8 @@
 +		return verdict, reason, detail
 +	end
 +	return "NOT_UPGRADE", Verdict.weightedReason(w, profile, "no change", nil, src), detail
- end
- 
---- PUBLIC, and deliberately NOT read by any Step 1 verdict (card t_0bf5c207).
---- The weighted layer is the STEP 3 engine: with character totals it can price a
---- trade honestly. Until then it decides nothing, and the cascade above never calls
---- it — but it stays reachable, exercised and in one piece so Step 3 inherits a
---- measured function rather than a resurrected one.
--Verdict.weightedResolution = weightedResolution
++end
++
 +-- ⚠ TEST INSTRUMENTATION ONLY, exactly like Verdict.LEGACY_ORDER_DECIDES above.
 +-- `true` restores the pre-card direction count so a fixture can be run through
 +-- both comparators in one VM and diffed. No shipped path sets it.
@@ -9915,10 +9914,12 @@
  	if type(side) ~= "table" then return nil, nil end
  	local words = rawget(side, "words")
  	if type(words) == "table" then
-@@ -4307,6 +12955,77 @@
+@@ -4305,6 +12953,77 @@
+ 		return "UNKNOWN", reason .. " (" .. qualifier .. "; on the " .. which .. " item)"
+ 	end
  	return "UNKNOWN", reason .. " (on the " .. which .. " item)"
- end
- 
++end
++
 +-- ── THE SCOPED AC-C GATE (Jeremy's ruling, Dec 5, 2026; v0.3.61) ──────
 +--
 +-- The unverified-key gates (5a/8a on the armour path, the pair on the
@@ -9988,11 +9989,9 @@
 +	local suffix = ""
 +	if notes ~= nil then suffix = " (" .. table.concat(notes, "; ") .. ")" end
 +	return pricedCand, pricedWorn, suffix, labels
-+end
-+
+ end
+ 
  -- ── CARD t_9d718a77: SILENCE IS NOT "NOTHING THERE" ───────────────────────
- -- The equal-damage-per-second claim is a claim ABOUT THE READ: "these two
- -- weapons are the same" is only sayable over two tooltips that were both
 @@ -4458,6 +13177,24 @@
  	return CANNOT_EQUIP_LEAD .. "this character cannot use it"
  end
@@ -10080,10 +10079,12 @@
  				reason = reason:sub(1, pos - 1) .. SURVIVAL_SENTENCE[sv]
  					.. reason:sub(pos + #TIE_SENTENCE)
  			end
-@@ -4605,6 +13381,79 @@
+@@ -4603,6 +13379,79 @@
+ 		reason = reason .. " " .. Verdict.BUFF_WARNING .. "."
+ 	end
  	return token, reason, v
- end
- 
++end
++
 +Verdict.models = Verdict.models or {}
 +function Verdict.registerModel(model)
 +	if type(model) ~= "table" or type(model.judge) ~= "function" then return false end
@@ -10155,11 +10156,9 @@
 +		end
 +	end
 +	return nil
-+end
-+
+ end
+ 
  function Verdict.evaluate(candidate, equipped, spec, apiBySide, slotWord, totals)
- 	local function norm(side)
- 		-- Returns: explicit (bool), canUse (nil|true|false), lines (nil|table)
 @@ -4650,12 +13499,73 @@
  	-- these labels the worn fold is unreachable dead code — the defect
  	-- this card exists for.
@@ -10266,10 +10265,12 @@
  			return "UNKNOWN", Verdict.cannotEquipReason(candLines, spec_)
  		end
  		local detail
-@@ -4713,6 +13635,22 @@
+@@ -4711,6 +13633,22 @@
+ 		end
+ 		return "UNKNOWN", "eligibility unconfirmed (fail-closed): " .. detail
  		.. " — the client did not affirmatively confirm this character can use this item"
- 	end
- 
++	end
++
 +	-- Gate (4) — a set-bonus tier this swap CROSSES that cannot be priced
 +	--     (Phase 2B, the owner-ruled Option A). setBlockPlan prices every
 +	--     crossing tier; a proc / activated sentence / unplaceable body is
@@ -10284,11 +10285,9 @@
 +		local bt = plan.blockingTier
 +		return cannotClassify(bt.side or "candidate", bt.line,
 +			"a set bonus tier this addon cannot price")
-+	end
-+
+ 	end
+ 
  	-- Gate (5a) — the client's own stat read for the CANDIDATE returns a key
- 	--     this module has not verified (card t_795eee9e, AC-C): the item
- 	--     carries a stat the comparison cannot classify. House doctrine
 @@ -4722,14 +13660,17 @@
  	--     the empty-slot shortcut (gate 6) and the gate-5 text suppress
  	--     alike: an unclassified stat on the candidate wins in both slot
@@ -10360,11 +10359,12 @@
  		if slotName ~= nil then
 -			return allow("UPGRADE",
 -				"no " .. slotName .. " equipped; this item would fill the slot", true)
-+			return withIgnored(allow("UPGRADE",
-+				"no " .. slotName .. " equipped; this item would fill the slot", true))
- 		end
+-		end
 -		return allow("UPGRADE",
 -			"nothing equipped in that slot; this item would fill it", true)
++			return withIgnored(allow("UPGRADE",
++				"no " .. slotName .. " equipped; this item would fill the slot", true))
++		end
 +		return withIgnored(allow("UPGRADE",
 +			"nothing equipped in that slot; this item would fill it", true))
  	end
@@ -10388,71 +10388,6 @@
  	end
  
 -	-- (card t_0bf5c207, Touchstone Step 1) THE ORDERED VERDICT.
--	--
--	-- The cascade itself lives in ONE place — Verdict.rankedVerdict above — and
--	-- takes the ORDER AS AN INPUT (`order`, this spec's resolved list). Nothing
--	-- in it reads Verdict.ORDERS, so Step 2 can hand it a leveling or endgame
--	-- list per character without touching the comparator.
--	--
--	-- This gate owns exactly the two things the cascade deliberately leaves to its
--	-- caller:
--	--   * the Armor/Block tiebreak, for a pair the order calls level (E2:
--	--     "armour is never a win, only a tiebreak" — absence NEUTRAL, a literal
--	--     0 a VALUE, so rawget is what keeps them distinguishable);
--	--   * the lower-material rule (allow), which has always outranked the green
--	--     arrow and the trade-off and does not govern a DOWNGRADE or an equality
--	--     (nothing to soften there).
--	-- The Oct 19 off-order hand-off is GONE from this path: a priced word the order
--	-- does not rank is read by the cascade itself, as movement (card t_0bf5c207,
--	-- clause A/B; declared on the card, not slipped in).
--	--
--	-- Gate 8d (card t_e2ebb44e) stays ABSENT — see the SUPERSEDED record above.
--	-- It was a cost with no remaining protection once every priced word was
--	-- weighed; the cascade now reads those words directly, which is the same
--	-- coverage on a stricter rule.
--	local verdict, reason, state = Verdict.rankedVerdict(candStats, eqStats, order, specWeights)
--
--	if state == "unresolved" then
--		-- No order for this class/role: refuse. Never a guessed arrow (C1b).
--		return "UNKNOWN", reason
--	end
--
--	if state == "equal" then
--		-- The role's own terms are all EQUAL (or absent on both sides) AND no
--		-- priced off-order word moved. Only now are the two UNIVERSAL terms
--		-- consulted — in their set order, Armor first then Block — exactly as
--		-- E2 (t_8bc7d7f2, §4.1a) and Tier B (t_73e20edb) ruled: "Armor and Block
--		-- break a remaining tie, and only that" (the Tier B/AC-E comment,
--		-- verbatim).
--		--
--		-- ⚠ WHY Armor/Block are members of the relevance SET (relevanceSet,
--		-- above: unconditional per RULING (b)) but NOT terms of the ranked
--		-- cascade:
--		--   * E2 ruled "armour is never a win, only a tiebreak" and graded
--		--     AC-E13(b) "armour never overturns a class-order loss — worse primary
--		--     + higher armor is NOT_UPGRADE". If Armor sat inside the cascade, that
--		--     pair would read TRADE_OFF and overturn the loss. The maintainer: "E2 … stands".
--		--   * Their semantics are a two-sided value comparison, absence NEUTRAL
--		--     (never a fabricated 0), a literal 0 a VALUE. rawget keeps absence
--		--     distinguishable from zero (AC-E13(c)/(d)).
--		--   * Card t_ea260b42 makes this the ONLY place their prices can decide:
--		--     `weightedScore` no longer spends a PROOF_EXEMPT word, so the same 40
--		--     Block is silent on a trade-off pair (W4f) exactly as it is on a
--		--     one-sided one (W4e) — and still decides an otherwise-equal two-sided
--		--     pair (W4c), which is the tiebreak doing its one job. On THIS path
--		--     the cascade already treats Armor/Block as PROOF_EXEMPT movement
--		--     (see Verdict.rankedCore), so the tiebreak stays the only reader.
--		-- The universal terms are read from the SAME relevanceSet the set is
--		-- built from, so the tiebreak order (Armor, Block) has one definition.
--		-- Iterating it after the cascade has already found nothing moving
--		-- (state == "equal") reaches exactly the Armor/Block tail.
--		for _, word in ipairs(Verdict.relevanceSet(order)) do
--			local c = rawget(candStats, word)
--			local e = rawget(eqStats, word)
--			if c ~= nil and e ~= nil and c ~= e then
--				if c > e then
--					return allow("UPGRADE", "upgrade: more " .. word .. " (" .. c .. " vs "
--						.. e .. ") on an otherwise equal item")
 +	-- (card t_da23ec75) THE PROOF'S TERM LIST — order first (wording), then
 +	-- every word this pair's own pack prices (proof). One list, built by one
 +	-- function, read by the proof AND by the two loops that word its answer
@@ -10508,9 +10443,7 @@
 +				if type(ln) == "string" then
 +					local plain = deColour_(ln:lower()):gsub("^%s+", ""):gsub("%s+$", "")
 +					if plain == target then return true end
- 				end
--				return "NOT_UPGRADE", "less " .. word .. " (" .. c .. " vs "
--					.. e .. ") on an otherwise equal item"
++				end
 +			end
 +			return false
 +		end
@@ -10654,35 +10587,9 @@
 +					eqIsDagger = (eEqFam == "dagger"),
 +					candIsDagger = (eCandFam == "dagger"),
 +				}
- 			end
- 		end
--		return verdict, reason
- 	end
--
--	-- "upgrade" | "downgrade" | "trade_off": the cascade's own answer, worded by
--	-- the cascade, with the lower-material rule applied where it has always
--	-- applied (it passes a NOT_UPGRADE through untouched).
--	--
--	-- TRADE_OFF_SEAM (card t_8e171c28). ONLY the trade-off state is offered to
--	-- the arbitration, and only after the cascade declined to settle the pair.
--	--
--	-- `allow` runs FIRST and its answer is what this branch returns unless it
--	-- left the trade-off alone. That ordering is the §1.3 exception made
--	-- structural rather than promised: a pair the lower-material rule softens
--	-- (TRADE_OFF -> NOT_UPGRADE) has already been decided by that rule, so the
--	-- model is never asked about it and its bytes cannot move. A nil from the
--	-- judge (every caller that passes no totals, every refusal, any raise)
--	-- falls through to the same `allowed` answer, which is today's.
--	--
--	-- THE FLAG (card t_ce1c4a4f). This call used to run whenever totals were
--	-- present, so the model was live while `Arbitration.ENABLED` read false and
--	-- the flag only LOOKED like a switch. It is the switch now: the flag is the
--	-- whole gate, read through the global at CALL time exactly as arbitrate
--	-- resolves the module (a VM that loads the two files separately is the same
--	-- machine as the client). Turning it back to false restores the bytes that
--	-- predate the seam with no revert, which is why the gate is kept.
--	local allowedV, allowedR = allow(verdict, reason)
--	if state == "trade_off" and allowedV == verdict and type(totals) == "table" then
++			end
++		end
++	end
 +	local evalTieCtx
 +	if setBonusAblating then
 +		evalTieCtx = { skip = true }
@@ -10846,7 +10753,103 @@
 +	-- card t_58762500). The arbitration call belongs in THIS region: a trade-off
 +	-- pair is the only thing this engine ever offers the model, and this is the
 +	-- only place the shipped path hands one back.
-+	--
+ 	--
+-	-- The cascade itself lives in ONE place — Verdict.rankedVerdict above — and
+-	-- takes the ORDER AS AN INPUT (`order`, this spec's resolved list). Nothing
+-	-- in it reads Verdict.ORDERS, so Step 2 can hand it a leveling or endgame
+-	-- list per character without touching the comparator.
+-	--
+-	-- This gate owns exactly the two things the cascade deliberately leaves to its
+-	-- caller:
+-	--   * the Armor/Block tiebreak, for a pair the order calls level (E2:
+-	--     "armour is never a win, only a tiebreak" — absence NEUTRAL, a literal
+-	--     0 a VALUE, so rawget is what keeps them distinguishable);
+-	--   * the lower-material rule (allow), which has always outranked the green
+-	--     arrow and the trade-off and does not govern a DOWNGRADE or an equality
+-	--     (nothing to soften there).
+-	-- The Oct 19 off-order hand-off is GONE from this path: a priced word the order
+-	-- does not rank is read by the cascade itself, as movement (card t_0bf5c207,
+-	-- clause A/B; declared on the card, not slipped in).
+-	--
+-	-- Gate 8d (card t_e2ebb44e) stays ABSENT — see the SUPERSEDED record above.
+-	-- It was a cost with no remaining protection once every priced word was
+-	-- weighed; the cascade now reads those words directly, which is the same
+-	-- coverage on a stricter rule.
+-	local verdict, reason, state = Verdict.rankedVerdict(candStats, eqStats, order, specWeights)
+-
+-	if state == "unresolved" then
+-		-- No order for this class/role: refuse. Never a guessed arrow (C1b).
+-		return "UNKNOWN", reason
+-	end
+-
+-	if state == "equal" then
+-		-- The role's own terms are all EQUAL (or absent on both sides) AND no
+-		-- priced off-order word moved. Only now are the two UNIVERSAL terms
+-		-- consulted — in their set order, Armor first then Block — exactly as
+-		-- E2 (t_8bc7d7f2, §4.1a) and Tier B (t_73e20edb) ruled: "Armor and Block
+-		-- break a remaining tie, and only that" (the Tier B/AC-E comment,
+-		-- verbatim).
+-		--
+-		-- ⚠ WHY Armor/Block are members of the relevance SET (relevanceSet,
+-		-- above: unconditional per RULING (b)) but NOT terms of the ranked
+-		-- cascade:
+-		--   * E2 ruled "armour is never a win, only a tiebreak" and graded
+-		--     AC-E13(b) "armour never overturns a class-order loss — worse primary
+-		--     + higher armor is NOT_UPGRADE". If Armor sat inside the cascade, that
+-		--     pair would read TRADE_OFF and overturn the loss. The maintainer: "E2 … stands".
+-		--   * Their semantics are a two-sided value comparison, absence NEUTRAL
+-		--     (never a fabricated 0), a literal 0 a VALUE. rawget keeps absence
+-		--     distinguishable from zero (AC-E13(c)/(d)).
+-		--   * Card t_ea260b42 makes this the ONLY place their prices can decide:
+-		--     `weightedScore` no longer spends a PROOF_EXEMPT word, so the same 40
+-		--     Block is silent on a trade-off pair (W4f) exactly as it is on a
+-		--     one-sided one (W4e) — and still decides an otherwise-equal two-sided
+-		--     pair (W4c), which is the tiebreak doing its one job. On THIS path
+-		--     the cascade already treats Armor/Block as PROOF_EXEMPT movement
+-		--     (see Verdict.rankedCore), so the tiebreak stays the only reader.
+-		-- The universal terms are read from the SAME relevanceSet the set is
+-		-- built from, so the tiebreak order (Armor, Block) has one definition.
+-		-- Iterating it after the cascade has already found nothing moving
+-		-- (state == "equal") reaches exactly the Armor/Block tail.
+-		for _, word in ipairs(Verdict.relevanceSet(order)) do
+-			local c = rawget(candStats, word)
+-			local e = rawget(eqStats, word)
+-			if c ~= nil and e ~= nil and c ~= e then
+-				if c > e then
+-					return allow("UPGRADE", "upgrade: more " .. word .. " (" .. c .. " vs "
+-						.. e .. ") on an otherwise equal item")
+-				end
+-				return "NOT_UPGRADE", "less " .. word .. " (" .. c .. " vs "
+-					.. e .. ") on an otherwise equal item"
+-			end
+-		end
+-		return verdict, reason
+-	end
+-
+-	-- "upgrade" | "downgrade" | "trade_off": the cascade's own answer, worded by
+-	-- the cascade, with the lower-material rule applied where it has always
+-	-- applied (it passes a NOT_UPGRADE through untouched).
+-	--
+-	-- TRADE_OFF_SEAM (card t_8e171c28). ONLY the trade-off state is offered to
+-	-- the arbitration, and only after the cascade declined to settle the pair.
+-	--
+-	-- `allow` runs FIRST and its answer is what this branch returns unless it
+-	-- left the trade-off alone. That ordering is the §1.3 exception made
+-	-- structural rather than promised: a pair the lower-material rule softens
+-	-- (TRADE_OFF -> NOT_UPGRADE) has already been decided by that rule, so the
+-	-- model is never asked about it and its bytes cannot move. A nil from the
+-	-- judge (every caller that passes no totals, every refusal, any raise)
+-	-- falls through to the same `allowed` answer, which is today's.
+-	--
+-	-- THE FLAG (card t_ce1c4a4f). This call used to run whenever totals were
+-	-- present, so the model was live while `Arbitration.ENABLED` read false and
+-	-- the flag only LOOKED like a switch. It is the switch now: the flag is the
+-	-- whole gate, read through the global at CALL time exactly as arbitrate
+-	-- resolves the module (a VM that loads the two files separately is the same
+-	-- machine as the client). Turning it back to false restores the bytes that
+-	-- predate the seam with no revert, which is why the gate is kept.
+-	local allowedV, allowedR = allow(verdict, reason)
+-	if state == "trade_off" and allowedV == verdict and type(totals) == "table" then
 +	-- WHY IT WAS MISSING, named so the next re-cut can look for it: the region
 +	-- was replaced WHOLE by the weighted layer (card t_3a744b4a), and the
 +	-- replacement did not carry the call across with it. The old side of that
@@ -10923,9 +10926,10 @@
 +				d = (type(d) == "table") and d or {}
 +				d.arbitration = aDetail
 +				return withIgnored(v, r, d)
-+			end
-+		end
-+	end
+ 			end
+ 		end
+ 	end
+-	return allowedV, allowedR
 +	if (v == TRADE_OFF or lopV ~= nil) and type(totals) == "table"
 +		and not Verdict.healingContext(spec_) and not authorityOwns
 +		and not healerAuthorityOwns and not casterAuthorityOwns and not physicalAuthorityOwns then
@@ -11096,8 +11100,8 @@
 +		for _, word in ipairs(terms) do
 +			if termSign(word, rawget(candStats, word), rawget(eqStats, word)) > 0 then
 +				return allow("UPGRADE", winReason(word))
- 			end
- 		end
++			end
++		end
 +		return allow("UPGRADE", winReason())
 +	end
 +
@@ -11161,8 +11165,7 @@
 +	local uv, ur = Verdict.universalTiebreak(candStats, eqStats, order, allow)
 +	if uv ~= nil then return uv, ur end
 +	return "NOT_UPGRADE", "equal to what's equipped — not a strict improvement"
- 	end
--	return allowedV, allowedR
++	end
  end
  
  
@@ -11318,10 +11321,11 @@
  			local w = rawget(weights, k)
  			if type(w) == "number" and w > 0 then words[#words + 1] = WEIGHT_WORD[k] end
  		end
-@@ -6499,6 +16045,293 @@
+@@ -6498,6 +16044,293 @@
+ -- its own value (spelled ONCE, at its definition above) so a re-spelling of that
  -- literal cannot silently drop it from the set.
  local WEAPON_JUDGED = { UPGRADE = true, NOT_UPGRADE = true, [TRADE_OFF] = true }
- 
++
 +-- ---- THE HEALER WEAPON SEAM (NodeTrail fk/healer-weapon-verdict) -----------
 +--
 +-- WHY. The order-only weapon path below returned straight out of
@@ -11608,10 +11612,9 @@
 +	end
 +	return out .. ")"
 +end
-+
+ 
  function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUse, apiBySide, ctx, totals)
  	local candNumbers = weaponNumbers(candLines)
- 	local wornNumbers = weaponNumbers(wornLines)
 @@ -6553,6 +16386,24 @@
  			disclosure = " (judged, with " .. table.concat(parts, " and ") .. ")"
  		end
@@ -11675,7 +11678,7 @@
 +				if type(d) ~= "table" then d = {} end
 +				d.orderOutcome = "trade-off"
 +				d.tradeOffText = mergedNote
-+				d.shieldGiveUp = mergedNote
++				d.shieldGiveUp = true
 +			end
 +		end
  		-- (card t_fc11dd1c) ONLY A JUDGED VERDICT CARRIES THE CLAUSE. The note means
@@ -12356,16 +12359,16 @@
  		local c = (cand and cand[word]) or 0
  		local e = (eq   and eq[word])   or 0
  		if c ~= e then out[#out + 1] = { word = word, delta = c - e } end
-@@ -7159,6 +17568,12 @@
+@@ -7158,6 +17567,12 @@
+ 	end
  	for word in pairs(eq or {}) do
  		if not seen[word] then rest[#rest + 1] = word end
- 	end
++	end
 +	-- A folded pair can carry its whole damage movement in Spell Power
 +	-- alone, a word the fold removes from both tables: the collapsed
 +	-- Spell Damage term must still be offered to the tail.
 +	if folding and not seen["SpellDamage"] then
 +		rest[#rest + 1] = "SpellDamage"
-+	end
+ 	end
  	table.sort(rest)
  	for _, word in ipairs(rest) do consider(word) end
- 

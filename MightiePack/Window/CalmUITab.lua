@@ -238,9 +238,15 @@ function TAB.Build(host)
       if type(pkg.SetModuleEnabled) == "function" then
         pkg.SetModuleEnabled("CalmUI", true)
       end
-      C.EnableAll()
+      local ok = C.EnableAll()
       if type(pkg.modules) == "table" and type(pkg.modules.CalmUI) == "table" then
-        pkg.modules.CalmUI.loaded = true
+        if ok then
+          pkg.modules.CalmUI.loaded = true
+          pkg.modules.CalmUI.loadError = nil
+          pkg.modules.CalmUI.refused = nil
+        else
+          pkg.modules.CalmUI.loaded = false
+        end
       end
       TAB.Refresh()
     end

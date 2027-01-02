@@ -324,8 +324,8 @@ for _, ctx in ipairs({ "leveling", "dungeon", "raid" }) do
       tag .. " quest: merged reason verbatim present (got " .. tostring(qr) .. ")")
     check(not contains(qr, "(the off-hand's"),
       tag .. " quest: old set-aside note absent (no duplication)")
-    check(qrow and qrow.shieldGiveUp == MERGED_FULL and qrow.tradeOffText == MERGED_FULL,
-      tag .. " quest: qrow carries shieldGiveUp and tradeOffText")
+    check(qrow and qrow.shieldGiveUp == true and qrow.tradeOffText == MERGED_FULL,
+      tag .. " quest: qrow carries shieldGiveUp=true and tradeOffText")
     local qw = CA.tooltipUI.weighted(qrow)
     check(qw and qw.word == "Not an upgrade" and contains(qw.head, MERGED_FULL),
       tag .. " quest tooltip: weighted head carries merged reason with S4 word (got "
@@ -385,8 +385,11 @@ do
     shieldSetAside = true,
     setAsideLines = { "207 Armor", "4 Block" },
   }, TOTALS)
-  check(dv == "TRADE_OFF" and contains(dr, MERGED_FULL) and dd and dd.shieldGiveUp == MERGED_FULL,
+  check(dv == "TRADE_OFF" and contains(dr, MERGED_FULL) and dd and dd.shieldGiveUp == true and dd.tradeOffText == MERGED_FULL,
     "direct compareWeapon fallback: weightsKey='prot' without clientRole still caps")
+  local rtText = CA.tooltipUI.rowText({ verdict = dv, reason = dr, judgement = dd })
+  check(type(rtText) == "string" and contains(rtText, MERGED_FULL),
+    "B5-03: rowText emits MERGED_FULL when shieldGiveUp == true (got " .. tostring(rtText) .. ")")
 end
 
 -- ═══════════════════════════════════════════════════════════════════════════════
@@ -448,19 +451,19 @@ do
         tag .. " bag: verdict capped at TRADE_OFF (got " .. tostring(row and row.verdict) .. ")")
       check(row and row.class == "PALADIN",
         tag .. " bag: really judged as PALADIN (got " .. tostring(row and row.class) .. ")")
-      check(row and row.judgement and row.judgement.shieldGiveUp == MERGED_FULL,
-        tag .. " bag: guard actually fired (judgement.shieldGiveUp set)")
+      check(row and row.judgement and row.judgement.shieldGiveUp == true and row.judgement.tradeOffText == MERGED_FULL,
+        tag .. " bag: guard actually fired (judgement.shieldGiveUp=true, tradeOffText=MERGED_FULL)")
       check(contains(row and row.reason, MERGED_FULL) and not contains(row and row.reason, "(the off-hand's"),
         tag .. " bag: merged reason verbatim, no duplication (got " .. tostring(row and row.reason) .. ")")
 
       local qv, qr, qrow = judgeQuestOne(PAL_2H, 15994)
       check(qv == "TRADE_OFF" and contains(qr, MERGED_FULL) and not contains(qr, "(the off-hand's")
-        and qrow and qrow.shieldGiveUp == MERGED_FULL,
+        and qrow and qrow.shieldGiveUp == true and qrow.tradeOffText == MERGED_FULL,
         tag .. " quest: verdict capped with merged reason")
 
       local snap = CA._inspectPair(PAL_2H)
       check(snap and snap.verdict == "TRADE_OFF" and contains(snap.reason, MERGED_FULL) and snap.w0Notes == nil
-        and snap.detail and snap.detail.shieldGiveUp == MERGED_FULL,
+        and snap.detail and snap.detail.shieldGiveUp == true and snap.detail.tradeOffText == MERGED_FULL,
         tag .. " inspectPair: verdict capped with merged reason and nil w0Notes")
     end
   end
@@ -681,7 +684,7 @@ do
   end)
   check(vU1 == "UPGRADE" and not contains(rU1, "gives up your shield") and (dU1 == nil or dU1.shieldGiveUp == nil),
     "B5-02 order 1: unguarded returns UPGRADE (got " .. tostring(vU1) .. ")")
-  check(vG1 == "TRADE_OFF" and contains(rG1, MERGED_FULL) and dG1 and dG1.shieldGiveUp == MERGED_FULL,
+  check(vG1 == "TRADE_OFF" and contains(rG1, MERGED_FULL) and dG1 and dG1.shieldGiveUp == true and dG1.tradeOffText == MERGED_FULL,
     "B5-02 order 1: guarded is NOT poisoned by cached unguarded verdict (got " .. tostring(vG1) .. ")")
 
   -- Order 2: guarded -> unguarded
@@ -692,7 +695,7 @@ do
   local vU2, rU2, dU2 = CA._memoVerdict(kNoFlag, function()
     return V.compareWeapon(LINES[MAUL], side, true, tankSpec, true, nil, ctxNoFlag, TOTALS)
   end)
-  check(vG2 == "TRADE_OFF" and contains(rG2, MERGED_FULL) and dG2 and dG2.shieldGiveUp == MERGED_FULL,
+  check(vG2 == "TRADE_OFF" and contains(rG2, MERGED_FULL) and dG2 and dG2.shieldGiveUp == true and dG2.tradeOffText == MERGED_FULL,
     "B5-02 order 2: guarded returns TRADE_OFF (got " .. tostring(vG2) .. ")")
   check(vU2 == "UPGRADE" and not contains(rU2, "gives up your shield") and (dU2 == nil or dU2.shieldGiveUp == nil),
     "B5-02 order 2: unguarded is NOT poisoned by cached guarded verdict (got " .. tostring(vU2) .. ")")

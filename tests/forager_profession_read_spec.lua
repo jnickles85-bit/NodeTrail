@@ -174,8 +174,15 @@ check(countKeys(profsB) == 2, "shape B: headers and non-professions are filtered
 -- ── B4-42: secret slot / name / skill returns screened safely ──────────
 do
   local realType = rawget(_G, "type")
-  local SECRET_NUM = setmetatable({}, { __tostring = function() return "secret-num" end })
-  local SECRET_STR = setmetatable({}, { __tostring = function() return "secret-str" end })
+  local function boom() error("secret value touched") end
+  local SECRET_NUM = setmetatable({}, {
+    __tostring = function() return "secret-num" end,
+    __index = boom, __eq = boom, __lt = boom, __le = boom, __concat = boom, __len = boom,
+  })
+  local SECRET_STR = setmetatable({}, {
+    __tostring = function() return "secret-str" end,
+    __index = boom, __eq = boom, __lt = boom, __le = boom, __concat = boom, __len = boom,
+  })
   local proxies = { [SECRET_NUM] = "number", [SECRET_STR] = "string" }
   rawset(_G, "issecretvalue", function(v) return proxies[v] ~= nil end)
   rawset(_G, "type", function(v)

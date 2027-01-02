@@ -596,9 +596,20 @@ local function trimMessagesWithNotice(state, conversation)
   local before = type(conversation) == "table" and type(conversation.messages) == "table"
     and #conversation.messages or 0
   Retention.TrimMessages(type(conversation) == "table" and conversation.messages or nil, cap)
+  local after = type(conversation) == "table" and type(conversation.messages) == "table"
+    and #conversation.messages or 0
+  if after < before and type(conversation) == "table" then
+    local curUnread = tonumber(conversation.unreadCount) or 0
+    if curUnread > 0 then
+      local recounted = Store.CountUnansweredIncoming(conversation)
+        + (tonumber(conversation.unreadActivityCount) or 0)
+      if recounted < curUnread then
+        conversation.unreadCount = recounted
+      end
+    end
+  end
   if type(conversation) == "table" and conversation.pinned and type(state) == "table"
-    and not state._pinnedTrimNoted and type(conversation.messages) == "table"
-    and #conversation.messages < before then
+    and not state._pinnedTrimNoted and after < before then
     state._pinnedTrimNoted = true
     if type(pkg) == "table" and type(pkg.Print) == "function" then
       pkg.Print("A pinned chat passed " .. tostring(cap)

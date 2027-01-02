@@ -147,12 +147,16 @@ end
 function C.EnableAll()
   C._started = true
   C.GetConfig()
+  local allOk = true
   for _, key in ipairs(C.SUB_ORDER) do
     local impl = C._subs[key]
     if type(impl) == "table" and C.IsSubEnabled(key) and type(impl.Enable) == "function" then
-      callSub("Calm UI (" .. tostring(key) .. " enable)", impl.Enable)
+      if not callSub("Calm UI (" .. tostring(key) .. " enable)", impl.Enable) then
+        allOk = false
+      end
     end
   end
+  return allOk
 end
 
 function C.DisableAll()

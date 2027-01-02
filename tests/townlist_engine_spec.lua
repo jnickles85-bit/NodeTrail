@@ -499,6 +499,13 @@ check(#corruptDb.chars[CHAR_A].entries == 1 and corruptDb.chars[CHAR_A].entries[
 local hugeDb = { nextId = math.huge, account = { entries = {} }, chars = {} }
 Engine.Ensure(hugeDb)
 check(hugeDb.nextId == 0, "B4-39: +huge nextId resets to 0")
+local hugeSeqDb = {
+  nextId = 0,
+  account = { entries = { { id = "tl_" .. string.rep("9", 400), kind = "note", text = "ovf", done = false } } },
+  chars = {},
+}
+Engine.Ensure(hugeSeqDb)
+check(hugeSeqDb.nextId == 0, "H-15: overflowing entry id sequence (math.huge) is ignored")
 
 -- B4-38: engine clock fallback returns 0 when time and os are absent
 do

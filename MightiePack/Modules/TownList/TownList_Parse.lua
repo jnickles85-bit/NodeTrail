@@ -120,7 +120,7 @@ function Parse.ExtractLink(text)
       local startPos = hStart
       local prefix = text:sub(1, hStart - 1)
       local colourStart = prefix:match("()|c%x%x%x%x%x%x%x%x$")
-        or prefix:match("()|cn[^:]+:$")
+        or prefix:match("()|cn[^:|]+:$")
       if colourStart then
         startPos = colourStart
       end

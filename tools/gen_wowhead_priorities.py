@@ -738,9 +738,10 @@ def source_string(rec: dict) -> str:
     fetched = rec.get("fetched") or "2026-11-11"
     author = rec.get("author") or "unknown"
     heading = rec.get("heading") or (rec["spec"] + " Stat Priority in WoW Forever")
+    source_label = "Maxroll" if "maxroll.gg" in url else "Wowhead"
     bits = [
         f"{url} (updated {updated}, fetched {fetched}). ",
-        f"Wowhead {heading}, by {author}. ",
+        f"{source_label} {heading}, by {author}. ",
     ]
     intro = rec.get("intro") or ""
     notes = " ".join(rec.get("notes") or []) if isinstance(rec.get("notes"), list) else (rec.get("notes") or "")

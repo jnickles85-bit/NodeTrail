@@ -444,7 +444,7 @@ do
   end
   check(totalHits >= 3,
     "S5: precondition — the scan saw the os. surface (hits=" .. totalHits
-      .. ", expected >= 5 across " .. filesRead .. " files)")
+      .. ", expected >= 3 across " .. filesRead .. " files)")
   local detail = ""
   if #allViolations > 0 then
     detail = " — " .. table.concat(allViolations, "; ")

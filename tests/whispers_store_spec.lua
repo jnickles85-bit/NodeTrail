@@ -903,6 +903,25 @@ do
   local merged5 = Store.MigrateConversation(st5, "wow::WOW::s", "wow::WOW::t")
   check(#merged5.messages == 2 and merged5.messages[2].id == "dw-merge",
     "B4-62: distinct non-nil wireIds survive merge and re-key colliding id")
+
+  -- H-18: trimMessagesWithNotice clamps unreadCount down when messages are dropped,
+  -- and never marks an already-read conversation unread.
+  local st6 = newStore({ maxMessagesPerConversation = 2 })
+  Store.AppendIncoming(st6, "wow::WOW::a", msg({ id = "u1", lineID = 1, sentAt = NOW - 40, text = "1" }), false)
+  Store.AppendIncoming(st6, "wow::WOW::a", msg({ id = "u2", lineID = 2, sentAt = NOW - 30, text = "2" }), false)
+  Store.AppendIncoming(st6, "wow::WOW::b", msg({ id = "u3", lineID = 3, sentAt = NOW - 20, text = "3" }), false)
+  Store.AppendIncoming(st6, "wow::WOW::b", msg({ id = "u4", lineID = 4, sentAt = NOW - 10, text = "4" }), false)
+  local merged6 = Store.MigrateConversation(st6, "wow::WOW::a", "wow::WOW::b")
+  check(#merged6.messages == 2 and merged6.unreadCount == 2,
+    "H-18: trim after merge recounts unread down to surviving lines (got " .. tostring(merged6.unreadCount) .. ")")
+
+  local st7 = newStore({ maxMessagesPerConversation = 2 })
+  Store.AppendIncoming(st7, "wow::WOW::r", msg({ id = "r1", lineID = 1, sentAt = NOW - 30, text = "1" }), true)
+  Store.AppendIncoming(st7, "wow::WOW::r", msg({ id = "r2", lineID = 2, sentAt = NOW - 20, text = "2" }), true)
+  Store.AppendIncoming(st7, "wow::WOW::r", msg({ id = "r3", lineID = 3, sentAt = NOW - 10, text = "3" }), true)
+  local readConv = Store.Find(st7, "wow::WOW::r")
+  check(#readConv.messages == 2 and readConv.unreadCount == 0,
+    "H-18: trimming an already-read conversation does not resurrect unreadCount (got " .. tostring(readConv.unreadCount) .. ")")
 end
 
 -- ── B4-61 (leg 7): Retention clock fallback returns 0 when os is absent ─────

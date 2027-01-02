@@ -7121,8 +7121,8 @@ Verdict.WEIGHTS = {
 		resto = {
 			name = "Restoration",
 			kind = "order",
-			url = "https://www.wowhead.com/forever/guide/classes/druid/restoration/stat-priority-pve-healer",
-			updated = "2026-12-13",
+			url = "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide",
+			updated = "2026-12-30",
 			fetched = "2026-12-31",
 			tiers = {
 				{ name = "Spirit", stats = { "Spirit" } },
@@ -7131,7 +7131,7 @@ Verdict.WEIGHTS = {
 				{ name = "Intellect", stats = { "Intellect" } },
 				{ name = "Stamina", stats = { "Stamina" } },
 			},
-			source = "https://www.wowhead.com/forever/guide/classes/druid/restoration/stat-priority-pve-healer (updated 2026-12-13, fetched 2026-12-31). Wowhead Restoration Druid Stat Priority in WoW Forever, by Frankensteak. The page is built from beta data and says the priority will shift once level 60 dungeon and raid gear is available. Order-only; no invented numeric weights.",
+			source = "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide (updated 2026-12-30, fetched 2026-12-31). Maxroll Restoration Druid Stat Priority in WoW Forever, by Maxroll. The page is built from beta data and says the priority will shift once level 60 dungeon and raid gear is available. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Restoration",
 				kind = "order",
@@ -7225,7 +7225,7 @@ Verdict.WEIGHTS = {
 			url = "https://www.wowhead.com/forever/guide/classes/shaman/enhancement/stat-priority-pve-dps",
 			updated = "2026-12-06",
 			fetched = "2026-12-31",
-			caveat = "Hit past the listed 8% melee minimum is not scored. Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+			caveat = "Hit past the listed 8% melee minimum is not scored. Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 			tiers = {
 				{ name = "Hit", stats = { "Hit" }, capPercent = 8, hitKind = "melee", ratingPerPercent = 10 },
 				{ name = "Expertise", stats = { "Expertise" }, capPercent = 6.5, valueUnit = "percent" },
@@ -7249,7 +7249,7 @@ Verdict.WEIGHTS = {
 				url = "https://maxroll.gg/wow-forever/class-guides/shaman-leveling-guide",
 				updated = "2026-12-30",
 				fetched = "2026-12-31",
-				caveat = "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+				caveat = "Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 				-- order note: Maxroll Dec 2026 Shaman leveling guide (Enhancement): weapon upgrades first, then Str/Int/AP/SP tied, then same-level Hit 5% and Expertise 5% (Batch 2, D-03/Ruling 4).
 				tiers = {
 					{ name = "Weapon DPS", stats = { "WeaponDps" } },
@@ -7263,7 +7263,7 @@ Verdict.WEIGHTS = {
 				name = "Enhancement",
 				kind = "order",
 				context = "dungeon",
-				caveat = "Spell Penetration is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
+				caveat = "Spell Piercing is named, not measured: it is not ranked for Enhancement Shaman and no price is invented for it.",
 				-- order note: DIRECTIONAL (Jeremy, Dec 13, 2026): the Enhancement Shaman DUNGEON order. No source publishes a dungeon-only ordered list, so this mirrors the pack's own Raid order and moves only what the level-62 dungeon caps move: melee Hit to 6% total, Expertise at its 5.5% soft cap. The stat order itself is inherited from the Raid list, not re-derived; no invented numeric weights. Batch 4 (Dec 31, 2026, N-505-3): Spell Piercing — item #8 on the 2026-12-06 page, formerly #6 — removed from ranked tiers (PR #401 pattern); named as unmeasured in data/wowhead_profile_caveats.json. Batch 4 (Dec 31, 2026, B4-75 / N-505-4): dropped Nature Damage and Fire Damage from the Spell Damage tier so tier 8 ranks Spell Damage alone.
 				tiers = {
 					{ name = "Hit", stats = { "Hit" }, capPercent = 6, hitKind = "melee", ratingPerPercent = 10 },
@@ -16445,7 +16445,7 @@ function Verdict.compareWeapon(candLines, wornLines, wornSlotFilled, spec, canUs
 				if type(d) ~= "table" then d = {} end
 				d.orderOutcome = "trade-off"
 				d.tradeOffText = mergedNote
-				d.shieldGiveUp = mergedNote
+				d.shieldGiveUp = true
 			end
 		end
 		-- (card t_fc11dd1c) ONLY A JUDGED VERDICT CARRIES THE CLAUSE. The note means
