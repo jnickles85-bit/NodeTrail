@@ -2366,28 +2366,25 @@ local function resolvePhysicalSetup(spec, totals)
         effProf.apPerInt = 0.20 * caRank
       end
     end
-    -- B5-10/11: Mental Dexterity (0..3 -> 0/0.33/0.66/1.0) + Mental Quickness
-    -- (0..2 -> 0/0.15/0.30). Coupled: spPerInt is always derived from the
-    -- effective apPerInt * MQ rank, never set independently.
+    -- B5-10/11: Mental Dexterity (0..3 -> 0/0.33/0.66/1.0) owns apPerInt;
+    -- Mental Quickness (0..2 -> 0/0.15/0.30) owns spPerInt directly. The two
+    -- talents are independent: MQ is never derived from apPerInt, and an
+    -- unread MQ rank contributes nothing (no default).
     if mdExplicit then
       local mdRank = math.floor(spec.mentalDexterityRank)
       if mdRank < 0 then mdRank = 0 elseif mdRank > 3 then mdRank = 3 end
       effProf.apPerInt = (mdRank == 3 and 1.0) or (mdRank == 2 and 0.66) or (mdRank == 1 and 0.33) or 0.0
     end
-    -- Apply measured apPerInt BEFORE Mental Quickness so MQ derives spPerInt
-    -- from the effective (measured when present) apPerInt; measured spPerInt
-    -- stays AFTER MQ so it still wins when present.
+    -- Apply measured apPerInt after Mental Dexterity; measured spPerInt
+    -- stays AFTER Mental Quickness so it still wins when present.
     if apPerInt ~= nil and (type(effProf.apPerInt) == "number" or isSvCarefulAim) then
       effProf.apPerInt = apPerInt
       effProf.apPerIntMeasured = true
     end
-    if mdExplicit or mqExplicit then
-      local mqRank = 2
-      if mqExplicit then
-        mqRank = math.floor(spec.mentalQuicknessRank)
-        if mqRank < 0 then mqRank = 0 elseif mqRank > 2 then mqRank = 2 end
-      end
-      effProf.spPerInt = (effProf.apPerInt or 0) * (0.15 * mqRank)
+    if mqExplicit then
+      local mqRank = math.floor(spec.mentalQuicknessRank)
+      if mqRank < 0 then mqRank = 0 elseif mqRank > 2 then mqRank = 2 end
+      effProf.spPerInt = 0.15 * mqRank
     end
     -- B5-16/17 (B5-C1): %-stat multipliers read inside buildCandDelta.
     if akExplicit then
