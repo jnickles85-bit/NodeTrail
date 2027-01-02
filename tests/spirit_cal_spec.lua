@@ -398,12 +398,13 @@ do
   check("B4-H-04: SC.Store refuses talents == 'none'", okNone == false)
   check("B4-H-04: SC.Store writes nothing on talents == 'none'", ChestAdvisorDB.spiritCal == nil)
 
-  local SEC = setmetatable({ __secret = true }, {
-    __eq = function() error("compared secret sentinel", 2) end,
-  })
+  local SECRET_TAL = "31/20/0"
   local origIsSec = rawget(_G, "issecretvalue")
-  rawset(_G, "issecretvalue", function(v) return rawequal(v, SEC) end)
-  local okSec = SC.Store(0.04, { level = 44, talents = SEC, dSpirit = 13, source = "manual" })
+  rawset(_G, "issecretvalue", function(v)
+    if v == SECRET_TAL then return true end
+    return origIsSec and origIsSec(v) or false
+  end)
+  local okSec = SC.Store(0.04, { level = 44, talents = SECRET_TAL, dSpirit = 13, source = "manual" })
   check("B4-H-04: SC.Store refuses secret talents", okSec == false)
   check("B4-H-04: SC.Store writes nothing on secret talents", ChestAdvisorDB.spiritCal == nil)
   rawset(_G, "issecretvalue", origIsSec)

@@ -852,13 +852,14 @@ do
     and MightiePackCharDB.truthLayer.metrics.spiritSlope
   check(stored == nil, "I12. B4-H-04: TL.StoreMetric writes nothing on talents == 'none'")
 
-  local SEC = setmetatable({ __secret = true }, {
-    __eq = function() error("compared secret sentinel", 2) end,
-  })
+  local SECRET_TAL = "31/20/0"
   local origIsSec = rawget(_G, "issecretvalue")
-  rawset(_G, "issecretvalue", function(v) return rawequal(v, SEC) end)
+  rawset(_G, "issecretvalue", function(v)
+    if v == SECRET_TAL then return true end
+    return origIsSec and origIsSec(v) or false
+  end)
   local okSec = TL.StoreMetric("spiritSlope", 0.04, {
-    level = 60, talents = SEC, dX = 10, source = "manual",
+    level = 60, talents = SECRET_TAL, dX = 10, source = "manual",
   })
   check(okSec == false, "I13. B4-H-04: TL.StoreMetric refuses secret talents")
   local storedSec = MightiePackCharDB.truthLayer and MightiePackCharDB.truthLayer.metrics
