@@ -783,5 +783,66 @@ do
   end
 end
 
+-- ── B5-25 / B7-06: _tooltipEvidenceFor catches throws in _totals / pairStatTables / apiStats ──
+do
+  local spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid" }
+  local origTotals = ChestAdvisor._totals
+  local origPair = Verdict.pairStatTables
+  local origApi = Verdict.apiStats
+  local origGetItemStats = C_Item.GetItemStats
+
+  -- 1. Throw in ChestAdvisor._totals
+  local throwCountTotals = 0
+  local rThrowT = { id = 9301, verdict = "UPGRADE", reason = "test",
+    lines = { "T1", "+10 Intellect" }, chestWornLines = { "T0", "+5 Intellect" } }
+  ChestAdvisor._rowJudgeKey[rThrowT] = "jk_b706_totals"
+  ChestAdvisor._evidenceMemo["jk_b706_totals"] = nil
+  ChestAdvisor._totals = function()
+    throwCountTotals = throwCountTotals + 1
+    error("simulated _totals throw")
+  end
+  local okT, resT = pcall(ChestAdvisor._tooltipEvidenceFor, rThrowT, spec)
+  check(okT and resT == nil, "B7-06: throw in _totals returns nil without propagating")
+  eq(ChestAdvisor._evidenceMemo["jk_b706_totals"], false, "B7-06: _totals throw caches false sentinel")
+  local okT2, resT2 = pcall(ChestAdvisor._tooltipEvidenceFor, rThrowT, spec)
+  check(okT2 and resT2 == nil and throwCountTotals == 1,
+    "B7-06: repeat call after _totals throw hits cached false sentinel")
+  ChestAdvisor._totals = origTotals
+
+  -- 2. Throw in Verdict.pairStatTables
+  local throwCountPair = 0
+  local rThrowP = { id = 9302, verdict = "UPGRADE", reason = "test",
+    lines = { "P1", "+10 Intellect" }, chestWornLines = { "P0", "+5 Intellect" } }
+  ChestAdvisor._rowJudgeKey[rThrowP] = "jk_b706_pair"
+  ChestAdvisor._evidenceMemo["jk_b706_pair"] = nil
+  Verdict.pairStatTables = function()
+    throwCountPair = throwCountPair + 1
+    error("simulated pairStatTables throw")
+  end
+  local okP, resP = pcall(ChestAdvisor._tooltipEvidenceFor, rThrowP, spec)
+  check(okP and resP == nil, "B7-06: throw in Verdict.pairStatTables returns nil without propagating")
+  eq(ChestAdvisor._evidenceMemo["jk_b706_pair"], false, "B7-06: pairStatTables throw caches false sentinel")
+  eq(throwCountPair, 1, "B7-06: pairStatTables was invoked once")
+  Verdict.pairStatTables = origPair
+
+  -- 3. Throw in Verdict.apiStats
+  local throwCountApi = 0
+  local rThrowA = { id = 9303, verdict = "UPGRADE", reason = "test",
+    lines = { "A1", "+10 Intellect" }, chestWornLines = { "A0", "+5 Intellect" } }
+  ChestAdvisor._rowJudgeKey[rThrowA] = "jk_b706_api"
+  ChestAdvisor._evidenceMemo["jk_b706_api"] = nil
+  C_Item.GetItemStats = function() return { ITEM_MOD_INTELLECT_SHORT = 10 } end
+  Verdict.apiStats = function()
+    throwCountApi = throwCountApi + 1
+    error("simulated apiStats throw")
+  end
+  local okA, resA = pcall(ChestAdvisor._tooltipEvidenceFor, rThrowA, spec)
+  check(okA and resA == nil, "B7-06: throw in Verdict.apiStats returns nil without propagating")
+  eq(ChestAdvisor._evidenceMemo["jk_b706_api"], false, "B7-06: apiStats throw caches false sentinel")
+  eq(throwCountApi, 1, "B7-06: apiStats was invoked once")
+  Verdict.apiStats = origApi
+  C_Item.GetItemStats = origGetItemStats
+end
+
 print(string.format("%d check(s), %d failed", checks, failed))
 if failed > 0 then os.exit(1) end

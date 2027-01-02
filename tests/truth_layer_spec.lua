@@ -840,6 +840,35 @@ do
   check(schedCalls >= 1, "I10. TL.Install checks all PASSIVE_METRICS before skipping ScheduleReseed")
 end
 
+-- B5-28 (B4-H-04): TL.StoreMetric refuses talents = "none" and secret talents.
+do
+  local savedCharDB = MightiePackCharDB
+  MightiePackCharDB = {}
+  local okNone = TL.StoreMetric("spiritSlope", 0.04, {
+    level = 60, talents = "none", dX = 10, source = "manual",
+  })
+  check(okNone == false, "I11. B4-H-04: TL.StoreMetric refuses talents == 'none'")
+  local stored = MightiePackCharDB.truthLayer and MightiePackCharDB.truthLayer.metrics
+    and MightiePackCharDB.truthLayer.metrics.spiritSlope
+  check(stored == nil, "I12. B4-H-04: TL.StoreMetric writes nothing on talents == 'none'")
+
+  local SECRET_TAL = "31/20/0"
+  local origIsSec = rawget(_G, "issecretvalue")
+  rawset(_G, "issecretvalue", function(v)
+    if v == SECRET_TAL then return true end
+    return origIsSec and origIsSec(v) or false
+  end)
+  local okSec = TL.StoreMetric("spiritSlope", 0.04, {
+    level = 60, talents = SECRET_TAL, dX = 10, source = "manual",
+  })
+  check(okSec == false, "I13. B4-H-04: TL.StoreMetric refuses secret talents")
+  local storedSec = MightiePackCharDB.truthLayer and MightiePackCharDB.truthLayer.metrics
+    and MightiePackCharDB.truthLayer.metrics.spiritSlope
+  check(storedSec == nil, "I14. B4-H-04: TL.StoreMetric writes nothing on secret talents")
+  rawset(_G, "issecretvalue", origIsSec)
+  MightiePackCharDB = savedCharDB
+end
+
 if failed == 0 then
   print(string.format("truth_layer_spec: ok (%d checks)", checks))
 else

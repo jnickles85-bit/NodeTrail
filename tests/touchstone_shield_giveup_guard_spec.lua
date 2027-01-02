@@ -593,6 +593,111 @@ do
     "BestSet Prot Paladin 2H alone refused")
 end
 
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- 8. B5-01 — Strong 1H candidate with shieldSetAside=true is NEVER capped
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local strong1H = {
+    "Aldric's Stout Waraxe",
+    "One-Hand  Axe",
+    "28 - 46 Damage  Speed 2.20",
+    "(16.8 damage per second)",
+    "+5 Strength",
+    "+5 Stamina",
+  }
+  local tankSpec = {
+    class = "WARRIOR", role = "melee", clientRole = "TANK", weightsKey = "prot",
+    level = 25, context = "leveling", profileSource = "talents",
+    order = V.classRoleOrder("WARRIOR", "melee"),
+  }
+  local side = CA._twoHandCombinedWorn(true, LINES[TOMAHAWK], true, LINES[SHIELD], "INVTYPE_SHIELD")
+  for _, candLoc in ipairs({ "INVTYPE_WEAPON", "INVTYPE_WEAPONMAINHAND", false }) do
+    local locArg = (candLoc == false) and nil or candLoc
+    local label = tostring(locArg)
+    local ctx = {
+      candLoc = locArg,
+      shieldSetAside = true,
+      setAsideLines = { "207 Armor", "4 Block" },
+    }
+    local dv, dr, dd = V.compareWeapon(strong1H, side, true, tankSpec, true, nil, ctx, TOTALS)
+    check(dv == "UPGRADE",
+      ("B5-01 (candLoc=%s): strong 1H stays UPGRADE (got %s: %s)"):format(label, tostring(dv), tostring(dr)))
+    check(not contains(dr, "gives up your shield"),
+      ("B5-01 (candLoc=%s): reason does not mention giving up shield (got %s)"):format(label, tostring(dr)))
+    check(dd == nil or dd.shieldGiveUp == nil,
+      ("B5-01 (candLoc=%s): detail.shieldGiveUp is nil"):format(label))
+  end
+end
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- 9. B5-02 — _judgeKey distinguishes guard ctx & _memoVerdict never leaks
+-- ═══════════════════════════════════════════════════════════════════════════════
+do
+  local tankSpec = {
+    class = "WARRIOR", role = "melee", clientRole = "TANK", weightsKey = "prot",
+    level = 25, context = "leveling", profileSource = "talents",
+    order = V.classRoleOrder("WARRIOR", "melee"),
+  }
+  local side = CA._twoHandCombinedWorn(true, LINES[TOMAHAWK], true, LINES[SHIELD], "INVTYPE_SHIELD")
+  local ctxGuarded = {
+    offHand = false, offFilled = true, offLines = LINES[SHIELD],
+    candLoc = "INVTYPE_2HWEAPON", shieldSetAside = true,
+    setAsideLines = { "207 Armor", "4 Block" },
+  }
+  local ctxNon2H = {
+    offHand = false, offFilled = true, offLines = LINES[SHIELD],
+    candLoc = "INVTYPE_WEAPON", shieldSetAside = true,
+    setAsideLines = { "207 Armor", "4 Block" },
+  }
+  local ctxNoFlag = {
+    offHand = false, offFilled = true, offLines = LINES[SHIELD],
+    candLoc = "INVTYPE_2HWEAPON", shieldSetAside = false,
+    setAsideLines = { "207 Armor", "4 Block" },
+  }
+  local ctxDiffLines = {
+    offHand = false, offFilled = true, offLines = LINES[SHIELD],
+    candLoc = "INVTYPE_2HWEAPON", shieldSetAside = true,
+    setAsideLines = { "207 Armor" },
+  }
+
+  local kGuarded   = CA._judgeKey("weapon", MAUL, TOMAHAWK, 16, tankSpec, LINES[MAUL], side, true, ctxGuarded)
+  local kNil       = CA._judgeKey("weapon", MAUL, TOMAHAWK, 16, tankSpec, LINES[MAUL], side, true, nil)
+  local kNon2H     = CA._judgeKey("weapon", MAUL, TOMAHAWK, 16, tankSpec, LINES[MAUL], side, true, ctxNon2H)
+  local kNoFlag    = CA._judgeKey("weapon", MAUL, TOMAHAWK, 16, tankSpec, LINES[MAUL], side, true, ctxNoFlag)
+  local kDiffLines = CA._judgeKey("weapon", MAUL, TOMAHAWK, 16, tankSpec, LINES[MAUL], side, true, ctxDiffLines)
+
+  check(kGuarded ~= kNil,       "B5-02: _judgeKey differs for ctxGuarded vs nil")
+  check(kGuarded ~= kNon2H,     "B5-02: _judgeKey differs for ctxGuarded vs non-2H candLoc")
+  check(kGuarded ~= kNoFlag,    "B5-02: _judgeKey differs for ctxGuarded vs shieldSetAside=false")
+  check(kGuarded ~= kDiffLines, "B5-02: _judgeKey differs for ctxGuarded vs differing setAsideLines")
+
+  -- Order 1: unguarded -> guarded
+  CA._invalidateJudgements("B5-02 order 1")
+  local vU1, rU1, dU1 = CA._memoVerdict(kNoFlag, function()
+    return V.compareWeapon(LINES[MAUL], side, true, tankSpec, true, nil, ctxNoFlag, TOTALS)
+  end)
+  local vG1, rG1, dG1 = CA._memoVerdict(kGuarded, function()
+    return V.compareWeapon(LINES[MAUL], side, true, tankSpec, true, nil, ctxGuarded, TOTALS)
+  end)
+  check(vU1 == "UPGRADE" and not contains(rU1, "gives up your shield") and (dU1 == nil or dU1.shieldGiveUp == nil),
+    "B5-02 order 1: unguarded returns UPGRADE (got " .. tostring(vU1) .. ")")
+  check(vG1 == "TRADE_OFF" and contains(rG1, MERGED_FULL) and dG1 and dG1.shieldGiveUp == MERGED_FULL,
+    "B5-02 order 1: guarded is NOT poisoned by cached unguarded verdict (got " .. tostring(vG1) .. ")")
+
+  -- Order 2: guarded -> unguarded
+  CA._invalidateJudgements("B5-02 order 2")
+  local vG2, rG2, dG2 = CA._memoVerdict(kGuarded, function()
+    return V.compareWeapon(LINES[MAUL], side, true, tankSpec, true, nil, ctxGuarded, TOTALS)
+  end)
+  local vU2, rU2, dU2 = CA._memoVerdict(kNoFlag, function()
+    return V.compareWeapon(LINES[MAUL], side, true, tankSpec, true, nil, ctxNoFlag, TOTALS)
+  end)
+  check(vG2 == "TRADE_OFF" and contains(rG2, MERGED_FULL) and dG2 and dG2.shieldGiveUp == MERGED_FULL,
+    "B5-02 order 2: guarded returns TRADE_OFF (got " .. tostring(vG2) .. ")")
+  check(vU2 == "UPGRADE" and not contains(rU2, "gives up your shield") and (dU2 == nil or dU2.shieldGiveUp == nil),
+    "B5-02 order 2: unguarded is NOT poisoned by cached guarded verdict (got " .. tostring(vU2) .. ")")
+end
+
 print("")
 if failed > 0 then
   print(("%d of %d check(s) failed"):format(failed, checks))

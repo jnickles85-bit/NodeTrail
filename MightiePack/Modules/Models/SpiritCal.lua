@@ -412,7 +412,7 @@ end
 function SC.Store(slope, meta)
   if not num(slope) or slope < 0 or slope > SC.MAX_SLOPE then return false end
   meta = type(meta) == "table" and meta or {}
-  if not num(meta.level) or type(meta.talents) ~= "string" or meta.talents == "" then
+  if not num(meta.level) or safeIsSecret(meta.talents) or type(meta.talents) ~= "string" or meta.talents == "" or meta.talents == "none" then
     return false
   end
   local d = db()

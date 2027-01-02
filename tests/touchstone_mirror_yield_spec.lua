@@ -874,16 +874,6 @@ for _, id in ipairs({
 }) do FIXTURE[id] = true end
 
 -- Batch 4 PR 6 (B4-65..B4-75 ladder sweep): updated shared-totals fixture
--- (-0 removed, +0 added -> 648 total).
-for _, id in ipairs({
-}) do FIXTURE[id] = true end
-
--- Batch 4 PR 6 (B4-65..B4-75 ladder sweep): updated shared-totals fixture
--- (-0 removed, +0 added -> 648 total).
-for _, id in ipairs({
-}) do FIXTURE[id] = true end
-
--- Batch 4 PR 6 (B4-65..B4-75 ladder sweep): updated shared-totals fixture
 -- (-107 removed, +86 added -> 627 total).
 for _, id in ipairs({
   "grid|without|DRUID|resto|dungeon|G|full|l10|g10|sd0|o0",

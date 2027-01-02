@@ -6048,81 +6048,83 @@ ChestAdvisor._tooltipEvidenceFor = function(row, spec)
 		local hit = ChestAdvisor._evidenceMemo[jk]
 		if hit ~= nil then return (hit ~= false) and hit or nil end
 	end
-	local memoHit = (jk ~= nil and type(ChestAdvisor._verdictMemo) == "table")
-		and ChestAdvisor._verdictMemo[jk] or nil
-	local detail = (type(memoHit) == "table" and type(memoHit[3]) == "table")
-		and memoHit[3] or nil
-	if detail == nil then
-		local j = type(row.judgement) == "table" and row.judgement or nil
-		detail = {
-			arbitration = row.arbitration,
-			tieBreak = row.tieBreak,
-			shieldGiveUp = (j and j.shieldGiveUp) or row.shieldGiveUp,
-			total = row.weighted,
-			orderOutcome = (j and j.orderOutcome) or row.orderOutcome,
-			decidedBy = (j and j.decidedBy) or row.decidedBy,
-			caveat = (j and j.caveat) or row.caveat,
-		}
-	end
-	local totals = (ChestAdvisor._totals())
-	local candStats, eqStats = nil, nil
-	if type(row.lines) == "table" and Verdict ~= nil then
-		local api = (type(row.api) == "table") and row.api
-			or apiBySideOf(row.id, type(row.wornLink) == "string" and itemIDOf(row.wornLink) or nil)
-		local cRaw, eRaw = pairTablesFor(row.lines, row.chestWornLines, api)
-		candStats, eqStats = cRaw, eRaw
-		local isWeapon = false
-		if type(row.equipLoc) == "string" then
-			if type(Verdict.WEAPON_TOKENS) == "table" and Verdict.WEAPON_TOKENS[row.equipLoc] == true then
-				isWeapon = true
-			elseif type(Verdict.OFF_HAND_WEAPON_TOKENS) == "table" and Verdict.OFF_HAND_WEAPON_TOKENS[row.equipLoc] == true then
-				isWeapon = true
+	local ok, ev = pcall(function()
+		local memoHit = (jk ~= nil and type(ChestAdvisor._verdictMemo) == "table")
+			and ChestAdvisor._verdictMemo[jk] or nil
+		local detail = (type(memoHit) == "table" and type(memoHit[3]) == "table")
+			and memoHit[3] or nil
+		if detail == nil then
+			local j = type(row.judgement) == "table" and row.judgement or nil
+			detail = {
+				arbitration = row.arbitration,
+				tieBreak = row.tieBreak,
+				shieldGiveUp = (j and j.shieldGiveUp) or row.shieldGiveUp,
+				total = row.weighted,
+				orderOutcome = (j and j.orderOutcome) or row.orderOutcome,
+				decidedBy = (j and j.decidedBy) or row.decidedBy,
+				caveat = (j and j.caveat) or row.caveat,
+			}
+		end
+		local totals = (ChestAdvisor._totals())
+		local candStats, eqStats = nil, nil
+		if type(row.lines) == "table" and Verdict ~= nil then
+			local api = (type(row.api) == "table") and row.api
+				or apiBySideOf(row.id, type(row.wornLink) == "string" and itemIDOf(row.wornLink) or nil)
+			local cRaw, eRaw = pairTablesFor(row.lines, row.chestWornLines, api)
+			candStats, eqStats = cRaw, eRaw
+			local isWeapon = false
+			if type(row.equipLoc) == "string" then
+				if type(Verdict.WEAPON_TOKENS) == "table" and Verdict.WEAPON_TOKENS[row.equipLoc] == true then
+					isWeapon = true
+				elseif type(Verdict.OFF_HAND_WEAPON_TOKENS) == "table" and Verdict.OFF_HAND_WEAPON_TOKENS[row.equipLoc] == true then
+					isWeapon = true
+				end
+			end
+			if type(Verdict.weaponNumbers) == "function" then
+				local cNums = Verdict.weaponNumbers(row.lines)
+				if not isWeapon and type(cNums) == "table" and cNums.dps ~= nil then
+					isWeapon = true
+				end
+				if isWeapon then
+					local cCopy = {}
+					if type(cRaw) == "table" then
+						for k, v in pairs(cRaw) do cCopy[k] = v end
+					end
+					if type(cNums) == "table" then
+						if cNums.dps ~= nil then cCopy.WeaponDps = cNums.dps end
+						if cNums.speed ~= nil then cCopy.WeaponSpeed = cNums.speed end
+					end
+					candStats = cCopy
+					if type(row.chestWornLines) == "table" then
+						local eCopy = {}
+						if type(eRaw) == "table" then
+							for k, v in pairs(eRaw) do eCopy[k] = v end
+						end
+						local eNums = Verdict.weaponNumbers(row.chestWornLines)
+						if type(eNums) == "table" then
+							if eNums.dps ~= nil then eCopy.WeaponDps = eNums.dps end
+							if eNums.speed ~= nil then eCopy.WeaponSpeed = eNums.speed end
+						end
+						eqStats = eCopy
+					end
+				end
 			end
 		end
-		if type(Verdict.weaponNumbers) == "function" then
-			local cNums = Verdict.weaponNumbers(row.lines)
-			if not isWeapon and type(cNums) == "table" and cNums.dps ~= nil then
-				isWeapon = true
-			end
-			if isWeapon then
-				local cCopy = {}
-				if type(cRaw) == "table" then
-					for k, v in pairs(cRaw) do cCopy[k] = v end
-				end
-				if type(cNums) == "table" then
-					if cNums.dps ~= nil then cCopy.WeaponDps = cNums.dps end
-					if cNums.speed ~= nil then cCopy.WeaponSpeed = cNums.speed end
-				end
-				candStats = cCopy
-				if type(row.chestWornLines) == "table" then
-					local eCopy = {}
-					if type(eRaw) == "table" then
-						for k, v in pairs(eRaw) do eCopy[k] = v end
-					end
-					local eNums = Verdict.weaponNumbers(row.chestWornLines)
-					if type(eNums) == "table" then
-						if eNums.dps ~= nil then eCopy.WeaponDps = eNums.dps end
-						if eNums.speed ~= nil then eCopy.WeaponSpeed = eNums.speed end
-					end
-					eqStats = eCopy
-				end
-			end
-		end
-	end
-	local isShieldSwap = (type(detail) == "table" and detail.shieldGiveUp ~= nil)
-		or (type(row.judgement) == "table" and row.judgement.shieldGiveUp ~= nil)
-		or (row.shieldGiveUp ~= nil)
-	local ok, ev = pcall(VE.Evaluate, {
-		verdict = row.verdict,
-		reason = row.reason,
-		detail = detail,
-		spec = spec,
-		totals = totals,
-		candStats = candStats,
-		eqStats = eqStats,
-		slotWord = row.slotWord,
-		isShieldSwap = isShieldSwap,
-	})
+		local isShieldSwap = (type(detail) == "table" and detail.shieldGiveUp ~= nil)
+			or (type(row.judgement) == "table" and row.judgement.shieldGiveUp ~= nil)
+			or (row.shieldGiveUp ~= nil)
+		return VE.Evaluate({
+			verdict = row.verdict,
+			reason = row.reason,
+			detail = detail,
+			spec = spec,
+			totals = totals,
+			candStats = candStats,
+			eqStats = eqStats,
+			slotWord = row.slotWord,
+			isShieldSwap = isShieldSwap,
+		})
+	end)
 	local result = (ok and type(ev) == "table") and ev or nil
 	if jk ~= nil then
 		if type(ChestAdvisor._evidenceMemo) ~= "table" then

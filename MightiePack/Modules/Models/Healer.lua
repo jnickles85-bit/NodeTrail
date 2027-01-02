@@ -1139,7 +1139,7 @@ function H.prepareScorer(spec, totals, mode)
     -- the word unmeasured off it); a Bloom profile prices Spirit, so it
     -- stays false there even with no regen slope measured.
     spiritUnmeasured = unmeasured and not spiritMeasured and not bloom,
-    spiritRegenUnmeasured = (unmeasured and not spiritMeasured and effectiveSpPerSpirit(prof, effHs.level, effHs) > 0) == true,
+    spiritRegenUnmeasured = (unmeasured and not spiritMeasured and bloom) == true,
     scoreDelta = scoreDelta,
     evaluateDelta = evaluateDelta,
   }
@@ -1181,7 +1181,7 @@ function H.judge(candStats, eqStats, spec, totals, mode)
 
   local candD = buildCandDelta(cand, eq, mode)
   local spiritRegenUnmeasured = (candD.dSpirit ~= 0 and effHs.spiritSlope == nil
-    and effectiveSpPerSpirit(prof, effHs.level, effHs) > 0)
+    and bloomPriced(prof, effHs.level, effHs))
 
   if candD.dSpirit ~= 0 and effHs.spiritSlope == nil and not bloomPriced(prof, effHs.level, effHs) then
     if not unmeasured then
