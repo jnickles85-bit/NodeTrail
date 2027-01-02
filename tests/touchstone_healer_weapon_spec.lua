@@ -901,12 +901,41 @@ if not LEG_MODE then
   -- counted from 1), and a leftover could be committed — the privacy
   -- guard scans every repo file. os.tmpname() returns an unopenable
   -- "\sij8." on this Windows Lua 5.1, so the name is built by hand.
-  local legBase = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp")
+  local legDir = os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "/tmp"
+  legDir = legDir:gsub("([^:/\\])[/\\]+$", "%1")
+  local function sweepStaleLegs(dir, prefix, maxAgeSec)
+    maxAgeSec = maxAgeSec or 1800
+    local now = os.time()
+    local pat = "^" .. prefix:gsub("(%W)", "%%%1") .. "(%d+)%-"
+    local sep = IS_WIN and "\\" or "/"
+    local cmd
+    if IS_WIN then
+      local winDir = dir:gsub("/", "\\"):gsub("\\+$", "")
+      cmd = 'dir /b /a-d "' .. winDir .. "\\" .. prefix .. '*" 2>nul'
+    else
+      cmd = "ls -1 " .. qPath(dir) .. " 2>/dev/null"
+    end
+    local p = io.popen(cmd)
+    if not p then return end
+    for line in p:lines() do
+      local name = line:gsub("\r$", "")
+      local ts = tonumber(name:match(pat))
+      if ts ~= nil and (now - ts) > maxAgeSec then
+        os.remove(dir:gsub("[/\\]+$", "") .. sep .. name)
+      end
+    end
+    p:close()
+  end
+  sweepStaleLegs(legDir, "mp-leg-hw-")
+  local legBase = legDir
     .. "/mp-leg-hw-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000))
   local function legFile(text)
     legCounter = legCounter + 1
     local path = legBase .. "-" .. legCounter .. ".lua"
-    local f = io.open(path, "w"); f:write(text); f:close()
+    local f, err = io.open(path, "w")
+    assert(f, "failed to write temp leg file " .. path .. ": " .. tostring(err))
+    f:write(text)
+    f:close()
     return path
   end
   local basePath, baseCA = legFile(shipped), legFile(shippedCA)
