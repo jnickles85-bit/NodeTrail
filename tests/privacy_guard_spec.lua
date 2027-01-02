@@ -45,11 +45,12 @@
 --       inside camelCase identifiers (B18-02/04).
 --       (Whitemane is deliberately NOT listed — it is a realm name.)
 --       plus a lowercase substring scan (HASH_DENY_SUBSTR, 18 hashes covering
---       the 4 single-word entries + 14 space-stripped joined pairs, gated by
---       HASH_SUBSTR_PREFIX3 at the exact known lengths with SUBSTR_MIN_LEN = 8)
---       over `%a+` tokens to catch all-lowercase joins (`myname`, `namething`,
---       `namereport.md`) and `-es` plurals (B18-05); HASH_DENY_WORD is NOT
---       included in HASH_DENY_SUBSTR;
+--       the 4 single-word entries + 14 space-stripped joined pairs) checking
+--       every offset across all lengths SUBSTR_MIN_LEN..SUBSTR_MAX_LEN (8..16,
+--       no prefix gate and no exact-length leak) over `%a+` tokens to catch
+--       all-lowercase joins (`myname`, `namething`, `namereport.md`) and `-es`
+--       plurals (B18-05, B20-01); HASH_DENY_WORD is NOT included in
+--       HASH_DENY_SUBSTR;
 --       plus 1 word-boundary token (HASH_DENY_WORD), matched per `%w+` token
 --       and camelCase/digit sub-token so `IsTankRole`, `specTank`, `totalsTank`
 --       never match;
@@ -126,16 +127,6 @@ local function memoSha256(tok)
   return h
 end
 
-local prefix3Cache = {}
-local function memoPrefix3(p3)
-  local h = prefix3Cache[p3]
-  if not h then
-    h = sha256(SALT .. "p3:" .. p3)
-    prefix3Cache[p3] = h
-  end
-  return h
-end
-
 local function unhex(h)
   return (h:gsub("%x%x", function(cc)
     return string.char(tonumber(cc, 16))
@@ -205,10 +196,12 @@ local HASH_PAIR_FIRST = {
   ["f02710d27929d0ee999ac02b91fae20bdf457e583aee756e3fca1f99618851a1"] = true,
 }
 
--- Lowercase substring denylist (B18-05): 4 single-word + 14 space-stripped
--- joined pairs (HASH_DENY_WORD is intentionally excluded). Gated by salted
--- 3-char prefix hashes mapped to the exact known target lengths.
+-- Lowercase substring denylist (B18-05, B20-01): 4 single-word + 14
+-- space-stripped joined pairs (HASH_DENY_WORD is intentionally excluded).
+-- Checks every offset across the full contiguous length range 8..16 (no prefix
+-- gate and no exact-length leak).
 local SUBSTR_MIN_LEN = 8
+local SUBSTR_MAX_LEN = 16
 
 local HASH_DENY_SUBSTR = {
   ["04a7517e16d0e9499f56aeb846b2d82146ecfbe98365c4b55620b0fe1f410613"] = true,
@@ -231,24 +224,6 @@ local HASH_DENY_SUBSTR = {
   ["efd39da0a4b963aded2fc22cd582ae237639ad4d9e48b8cd8d671838196e8e59"] = true,
 }
 
-local HASH_SUBSTR_PREFIX3 = {
-  ["0d80f9dd03f76d417b787964261e1f53fbf4e58fe8d69b97b50ba3cbd4adbb59"] = { 15 },
-  ["1e72872f6a4679c3fef5ce3dda52ab94c447c9567212fcac9f38afb8d99c5fe2"] = { 15 },
-  ["2f00936f1639d7f8281678563abcc7591a76ffe116dcd4988adda0a8484a1e82"] = { 9 },
-  ["5f56265536d5f0f8bdc6d6e71ac646ff8fa467dd7025e7f022a6ea9eb634f468"] = { 16 },
-  ["5ff13ef0b88015b409741b0b59a54361b0ad52769b8fec4ce862dc6eff18e1bf"] = { 14 },
-  ["8007d8d59459485b0141a9f7e7a98acb3b678b2ae757a1c76af08e170a9b5a0d"] = { 12 },
-  ["a9d09feaa6e446486810ba77f3211be320b6d2c95e69d89527a9c7a2546a6d0d"] = { 11, 12 },
-  ["b49da8002d94ef22564b72e5a1ca1206c612199764638c85d485684d2e9debf2"] = { 11 },
-  ["b5b034ab5ecab0e0ae31063bd419a745868a13778109449112918739d99e1438"] = { 15 },
-  ["b996c8b0da0235e890147d0a4fb11a524e89c9f47b9a27e838e5dbd0d9ff5b72"] = { 9 },
-  ["bfb9bed6a4ea4ff874914acab26eea67fa2ac0750521b3adaab82ca58e4eff3b"] = { 13 },
-  ["ec8a5c033cc36406a6a146ead8e8d3e2fb48e4e7333fa169c2b7a98808c11494"] = { 13 },
-  ["f58cfb4b9b21307771bac2cb628ba7421eaac086d35d500e9d75fda16b15c1cf"] = { 15 },
-  ["f6a4d5499ec917dfe893d799287a9bd2802e8a03d739730acf6b685354d92901"] = { 11 },
-  ["fda5e66fe1e216c06fd5ddcd4e6a3bd180a0806a4964bd08fa7dad593f57778b"] = { 8 },
-}
-
 -- Word-boundary denylist entry: never matches IsTankRole / specTank / totalsTank.
 local HASH_DENY_WORD = {
   ["b74f3583bd1e91cf382be56c9cd0a344ce8214b51910eeabc21828889dc24ad6"] = true,
@@ -266,8 +241,8 @@ local LIVE_MATCHERS = {
   hashPair = HASH_DENY_PAIR,
   hashPairFirst = HASH_PAIR_FIRST,
   hashDenySubstr = HASH_DENY_SUBSTR,
-  hashSubstrPrefix3 = HASH_SUBSTR_PREFIX3,
   substrMinLen = SUBSTR_MIN_LEN,
+  substrMaxLen = SUBSTR_MAX_LEN,
   hashWord = HASH_DENY_WORD,
   denyOsuser = DENY_OSUSER,
   allowedSlug = ALLOWED_SLUG,
@@ -527,7 +502,7 @@ end
 local substrTokChecked = setmetatable({}, { __mode = "k" })
 local function scanLowerSubstrings(lowerText, m, subHits)
   local minLen = m.substrMinLen
-  local p3map = m.hashSubstrPrefix3
+  local maxLen = m.substrMaxLen
   local denySub = m.hashDenySubstr
   local tokCache = substrTokChecked[m]
   if not tokCache then
@@ -540,20 +515,15 @@ local function scanLowerSubstrings(lowerText, m, subHits)
       local found = tokCache[tok]
       if found == nil then
         local hits
-        for i = 1, tlen - minLen + 1 do
-          local lens = p3map[memoPrefix3(tok:sub(i, i + 2))]
-          if lens then
-            for j = 1, #lens do
-              local L = lens[j]
-              if i + L - 1 <= tlen then
-                local h = memoSha256(tok:sub(i, i + L - 1))
-                if denySub[h] then
-                  if not hits then
-                    hits = {}
-                  end
-                  hits[#hits + 1] = h
-                end
+        local upperL = tlen < maxLen and tlen or maxLen
+        for L = minLen, upperL do
+          for i = 1, tlen - L + 1 do
+            local h = memoSha256(tok:sub(i, i + L - 1))
+            if denySub[h] then
+              if not hits then
+                hits = {}
               end
+              hits[#hits + 1] = h
             end
           end
         end
@@ -655,14 +625,12 @@ do
     hashPair = { [h("alphafoo betabar")] = true },
     hashPairFirst = { [h("alphafoo")] = true },
     hashDenySubstr = {
-      [h("zyxword")] = true,
+      [h("zyxwordx")] = true,
+      [h("shortzz")] = true,
       [h("alphafoobetabar")] = true,
     },
-    hashSubstrPrefix3 = {
-      [h("p3:zyx")] = { 7 },
-      [h("p3:alp")] = { 15 },
-    },
-    substrMinLen = 7,
+    substrMinLen = SUBSTR_MIN_LEN,
+    substrMaxLen = SUBSTR_MAX_LEN,
     hashWord = { [h("gammabaz")] = true },
     denyOsuser = "fakeuser",
     allowedSlug = "fake-slug",
@@ -714,14 +682,18 @@ do
     "self-test: comment with pluralized spaced pair fails cleanly")
   check(#scanBuffer("-- AlphafooBetabars", "a.lua", synth) > 0,
     "self-test: comment with pluralized camelCase pair fails cleanly")
-  check(countRule(scanBuffer("myzyxword", "a.lua", synth), "denylist substr hash") == 1,
-    "self-test: lowercase substr hit (prefix join)")
-  check(countRule(scanBuffer("zyxwordthing", "a.lua", synth), "denylist substr hash") == 1,
-    "self-test: lowercase substr hit (suffix join)")
-  check(countRule(scanBuffer("zyxwordreport.md", "a.lua", synth), "denylist substr hash") == 1,
-    "self-test: lowercase substr hit (filename stem)")
-  check(countRule(scanBuffer("zyxwordes", "a.lua", synth), "denylist substr hash") == 1,
-    "self-test: lowercase substr hit ('-es' plural)")
+  check(countRule(scanBuffer("myzyxwordx", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (8-char prefix join)")
+  check(countRule(scanBuffer("zyxwordxthing", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (8-char suffix join)")
+  check(countRule(scanBuffer("zyxwordxreport.md", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (8-char filename stem)")
+  check(countRule(scanBuffer("zyxwordxes", "a.lua", synth), "denylist substr hash") == 1,
+    "self-test: lowercase substr hit (8-char '-es' plural)")
+  check(countRule(scanBuffer("shortzz", "a.lua", synth), "denylist substr hash") == 0,
+    "self-test: 7-char substr entry ignored below live SUBSTR_MIN_LEN=8")
+  check(countRule(scanBuffer("myshortzz", "a.lua", synth), "denylist substr hash") == 0,
+    "self-test: 7-char joined substr ignored below live SUBSTR_MIN_LEN=8")
   check(countRule(scanBuffer("myalphafoobetabarreport.md", "a.lua", synth), "denylist substr hash") == 1,
     "self-test: lowercase substr hit (joined pair embedded in filename)")
   check(countRule(scanBuffer("alphafoobetabares", "a.lua", synth), "denylist substr hash") == 1,
