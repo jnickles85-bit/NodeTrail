@@ -16,7 +16,7 @@
 -- (379px min) CONVERSATION COLUMN with a collapsible 220px CONTACTS RAIL (a
 -- drawer, open or closed — never a drag), capped at 1200 wide and 85% of the
 -- screen tall (UIParent:GetHeight(), UI units). The thread header replaces the
--- units). The thread header replaces the window title: rail toggle, the
+-- window title: rail toggle, the
 -- contact's class icon + name (in the class colour when it clears 4.5:1 on the
 -- header base, else the warm cream), the presence glyph in a reserved 32px
 -- slot (for /who later) and the close x. Pin / Read / Del / the game actions
@@ -4965,7 +4965,6 @@ local function ensureFrame()
     return nil
   end
   W.frame = f
-  W.cornerRivets = nil
 
   local state = activeState() or {}
   local defaults = (type(W.CHARACTER_DEFAULTS) == "table" and W.CHARACTER_DEFAULTS.window) or {}

@@ -92,8 +92,7 @@ for _, entry in ipairs(Emoji.LIST) do
   end
 end
 
--- Legacy reaction keys dropped in df7d7bb6 mapped to valid current BY_KEY
--- entries so older persisted reactions continue to resolve and render.
+-- Legacy reaction keys added in df7d7bb6 and dropped in 1a54265d mapped to valid current BY_KEY entries so older persisted reactions continue to resolve and render.
 local LEGACY_KEY_ALIASES = {
   heart_filled  = "heart",
   heart_outline = "heart",

@@ -2199,7 +2199,11 @@ do
   -- Lifetime: 5s with a fade over the last 0.6s (P8-01 literal pins).
   check(Win.UpdateToast(1) == 4, "the toast counts down by elapsed from 5s")
   check(W.toast:GetAlpha() == 1, "no fade until the tail")
-  local remaining = Win.UpdateToast(3.8)
+  local beforeFade = Win.UpdateToast(3.3)
+  check(beforeFade > 0.6 and math.abs(beforeFade - 0.7) < 0.001,
+    "at 0.7s remaining the toast has not entered the 0.6s fade tail")
+  check(W.toast:GetAlpha() == 1, "alpha stays 1 just before the 0.6s fade tail")
+  local remaining = Win.UpdateToast(0.5)
   check(remaining > 0 and math.abs(remaining - 0.2) < 0.001 and remaining < 0.6,
     "the toast fades over its last 0.6s")
   check(W.toast:GetAlpha() < 1 and W.toast:GetAlpha() > 0, "the fade dims the frame")
