@@ -2299,8 +2299,6 @@ local function computeBearThreat(snap, sheet, ctx, d, p)
   local genesis = tal.genesis or 0
 
   local total, terms = 0, {}
-  local totalW, totalO = 0, 0
-  local splitActive = (collectParts == true) or (otherScale ~= nil and otherScale < 1.0)
   for _, a in ipairs(sheet.abilities) do
     if top >= (a.unlockTop or 1)
       and (a.talent == nil or (tal[a.talent] or 0) > 0) then
@@ -3193,8 +3191,6 @@ local function computeThreat(snap, sheet, ctx, d, p)
   end
 
   local total, terms = 0, {}
-  local totalW, totalO = 0, 0
-  local splitActive = (collectParts == true) or (otherScale ~= nil and otherScale < 1.0)
   for _, a in ipairs(sheet.abilities) do
     local rate
     if a.id == "holy_strike_weapon" or a.id == "holy_strike_holy" then
