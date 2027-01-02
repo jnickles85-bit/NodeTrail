@@ -185,6 +185,25 @@ local function nonEmptyStr(v)
   return type(v) == "string" and v ~= ""
 end
 
+local function trimGearIncompleteWhy(why)
+  local _, endPlaced = why:find("could not be placed", 1, true)
+  local _, endPriced = why:find("could not be priced", 1, true)
+  local phraseEnd = endPlaced
+  if endPriced ~= nil and (phraseEnd == nil or endPriced < phraseEnd) then
+    phraseEnd = endPriced
+  end
+  if phraseEnd ~= nil then
+    local cut = why:find(" (", phraseEnd + 1, true)
+    if cut ~= nil then
+      why = why:sub(1, cut - 1)
+    end
+  end
+  if #why > 90 then
+    why = why:sub(1, 87) .. "..."
+  end
+  return why
+end
+
 local function getVerdictTable()
   local V = rawget(_G, "Verdict")
   if type(V) == "table" then return V end
@@ -759,7 +778,7 @@ function VE.Evaluate(input)
   end
   if gearComplete == false then
     local gMsg = "Worn gear read incomplete"
-    if nonEmptyStr(gearWhy) then gMsg = gMsg .. " (" .. gearWhy .. ")" end
+    if nonEmptyStr(gearWhy) then gMsg = gMsg .. " (" .. trimGearIncompleteWhy(gearWhy) .. ")" end
     appendItem(structuralGaps, "gear_incomplete", gMsg)
   end
 
