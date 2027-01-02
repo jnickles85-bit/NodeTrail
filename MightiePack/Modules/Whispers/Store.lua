@@ -1535,7 +1535,7 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
           indexLine(byId, byIdentity, message)
           targetMessages[#targetMessages + 1] = message
           addedAny = true
-        elseif MessageMetadata.IsIncomingUser(message) then
+        elseif message.unreadCounted then
           skippedIncoming = skippedIncoming + 1
         end
       end

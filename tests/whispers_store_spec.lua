@@ -936,7 +936,7 @@ do
     conversationKey = "wow::WOW::s8", channel = "WOW", displayName = "S8",
     unreadCount = 1, unreadActivityCount = 0, lastActivityAt = NOW - 20,
     messages = {
-      msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three" }),
+      msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three", unreadCounted = true }),
     },
   }
   local merged8 = Store.MigrateConversation(st8, "wow::WOW::s8", "wow::WOW::t8")
@@ -948,13 +948,32 @@ do
     conversationKey = "wow::WOW::s8b", channel = "WOW", displayName = "S8b",
     unreadCount = 2, unreadActivityCount = 0, lastActivityAt = NOW - 10,
     messages = {
-      msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three" }),
-      msg({ id = "d4", lineID = 4, sentAt = NOW - 10, text = "four" }),
+      msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three", unreadCounted = true }),
+      msg({ id = "d4", lineID = 4, sentAt = NOW - 10, text = "four", unreadCounted = true }),
     },
   }
   local merged8b = Store.MigrateConversation(st8, "wow::WOW::s8b", "wow::WOW::t8")
   check(#merged8b.messages == 4 and merged8b.unreadCount == 2,
     "B14-04: merge with 1 duplicate + 1 new incoming unread line adds exactly 1 (got " .. tostring(merged8b.unreadCount) .. ")")
+
+  -- B19-01 (Hark reproduction): a read duplicate (unreadCounted = nil) must not
+  -- deduct from source.unreadCount and swallow a new unread incoming line.
+  local st9 = newStore({ maxMessagesPerConversation = 200 })
+  Store.AppendIncoming(st9, "wow::WOW::t9", msg({ id = "e1", lineID = 1, sentAt = NOW - 20, text = "already read" }), true)
+  local target9 = Store.Find(st9, "wow::WOW::t9")
+  check(target9.unreadCount == 0,
+    "B19-01 precondition: target has unreadCount=0")
+  st9.conversations["wow::WOW::s9"] = {
+    conversationKey = "wow::WOW::s9", channel = "WOW", displayName = "S9",
+    unreadCount = 1, unreadActivityCount = 0, lastActivityAt = NOW - 10,
+    messages = {
+      msg({ id = "e1", lineID = 1, sentAt = NOW - 20, text = "already read", unreadCounted = nil }),
+      msg({ id = "e9", lineID = 9, sentAt = NOW - 10, text = "new unread", unreadCounted = true }),
+    },
+  }
+  local merged9 = Store.MigrateConversation(st9, "wow::WOW::s9", "wow::WOW::t9")
+  check(#merged9.messages == 2 and merged9.unreadCount == 1,
+    "B19-01: read duplicate does not deduct new unread whisper (got " .. tostring(merged9.unreadCount) .. ")")
 end
 
 -- ── B4-61 (leg 7): Retention clock fallback returns 0 when os is absent ─────
