@@ -73,15 +73,33 @@ local CONTEXT_LABELS = {
 }
 
 -- Only traits actually CONSUMED by the active spec's model belong here.
--- The 8 wired-but-unconsumed PlayerTraits defs (bastionRank, defianceRank,
+-- Wired-but-unconsumed PlayerTraits defs are deliberately EXCLUDED so they
+-- never cause false confidence downgrades: bastionRank, defianceRank,
 -- illuminationRank, moonkinFormRank, suppressionRank, ruinRank,
--- shadowMasteryRank, demonicKnowledgeRank) are deliberately EXCLUDED so they
--- never cause false confidence downgrades.
+-- shadowMasteryRank, demonicKnowledgeRank, plus the Batch 5 hold
+-- shadowFocusRank (sheet inclusion unverified). Batch 5's 12 consumed
+-- defs (naturalist/genesis via the Threat bear snapshot only,
+-- rogueDwSpec/lethality via Physical, ancestralKnowledge /
+-- mentalDexterity / mentalQuickness / elementalFury via Physical/Caster,
+-- lightningReflexes via Physical, iceShards / arcaneMind / ignite via
+-- Caster) are included under the spec keys whose model reads them.
 VE.CONSUMED_TRAITS = {
   ROGUE = {
-    assassination = { { field = "efficientStrikesRank", label = "Efficient Strikes", skipIf = "ssEnergyCost" } },
-    combat        = { { field = "efficientStrikesRank", label = "Efficient Strikes", skipIf = "ssEnergyCost" } },
-    subtlety      = { { field = "efficientStrikesRank", label = "Efficient Strikes", skipIf = "ssEnergyCost" } },
+    assassination = {
+      { field = "efficientStrikesRank", label = "Efficient Strikes", skipIf = "ssEnergyCost" },
+      { field = "rogueDwSpecRank",      label = "Rogue Dual Wield Spec" },
+      { field = "lethalityRank",        label = "Lethality" },
+    },
+    combat        = {
+      { field = "efficientStrikesRank", label = "Efficient Strikes", skipIf = "ssEnergyCost" },
+      { field = "rogueDwSpecRank",      label = "Rogue Dual Wield Spec" },
+      { field = "lethalityRank",        label = "Lethality" },
+    },
+    subtlety      = {
+      { field = "efficientStrikesRank", label = "Efficient Strikes", skipIf = "ssEnergyCost" },
+      { field = "rogueDwSpecRank",      label = "Rogue Dual Wield Spec" },
+      { field = "lethalityRank",        label = "Lethality" },
+    },
   },
   WARRIOR = {
     arms = {
@@ -126,23 +144,42 @@ VE.CONSUMED_TRAITS = {
       { field = "thickHideRank",        label = "Thick Hide" },
       { field = "hotwRank",             label = "Heart of the Wild" },
       { field = "predatoryStrikesRank", label = "Predatory Strikes" },
+      { field = "naturalistRank",       label = "Naturalist" },
+      { field = "genesisRank",          label = "Genesis" },
     },
     feral_bear_offensive = {
       { field = "thickHideRank",        label = "Thick Hide" },
       { field = "hotwRank",             label = "Heart of the Wild" },
       { field = "predatoryStrikesRank", label = "Predatory Strikes" },
+      { field = "naturalistRank",       label = "Naturalist" },
+      { field = "genesisRank",          label = "Genesis" },
     },
   },
   MAGE = {
-    arcane = { { field = "magePrecisionRank", label = "Precision" } },
-    fire   = { { field = "magePrecisionRank", label = "Precision" } },
-    frost  = { { field = "magePrecisionRank", label = "Precision" } },
+    arcane = {
+      { field = "magePrecisionRank", label = "Precision" },
+      { field = "arcaneMindRank",    label = "Arcane Mind" },
+    },
+    fire   = {
+      { field = "magePrecisionRank", label = "Precision" },
+      { field = "igniteRank",        label = "Ignite" },
+    },
+    frost  = {
+      { field = "magePrecisionRank", label = "Precision" },
+      { field = "iceShardsRank",     label = "Ice Shards" },
+    },
   },
   SHAMAN = {
+    elemental = {
+      { field = "elementalFuryRank", label = "Elemental Fury" },
+    },
     enhancement = {
       { field = "maelstromWeaponRank",      label = "Maelstrom Weapon" },
       { field = "tidalFocusRank",           label = "Tidal Focus" },
       { field = "elementalDevastationRank", label = "Elemental Devastation" },
+      { field = "ancestralKnowledgeRank",   label = "Ancestral Knowledge" },
+      { field = "mentalDexterityRank",      label = "Mental Dexterity" },
+      { field = "mentalQuicknessRank",      label = "Mental Quickness" },
     },
     resto = {
       { field = "waterShieldRank", label = "Water Shield" },
@@ -160,18 +197,21 @@ VE.CONSUMED_TRAITS = {
       { field = "mortalShotsRank",   label = "Mortal Shots" },
       { field = "predatorsEdgeRank", label = "Predator's Edge" },
       { field = "loneWolfRank",      label = "Lone Wolf" },
+      { field = "lightningReflexesRank", label = "Lightning Reflexes" },
     },
     marksmanship = {
       { field = "carefulAimRank",    label = "Careful Aim" },
       { field = "mortalShotsRank",   label = "Mortal Shots" },
       { field = "predatorsEdgeRank", label = "Predator's Edge" },
       { field = "loneWolfRank",      label = "Lone Wolf" },
+      { field = "lightningReflexesRank", label = "Lightning Reflexes" },
     },
     survival = {
       { field = "carefulAimRank",    label = "Careful Aim" },
       { field = "mortalShotsRank",   label = "Mortal Shots" },
       { field = "predatorsEdgeRank", label = "Predator's Edge" },
       { field = "loneWolfRank",      label = "Lone Wolf" },
+      { field = "lightningReflexesRank", label = "Lightning Reflexes" },
     },
   },
 }
@@ -950,13 +990,17 @@ end
 --- (High, ordinary Medium, or refusal).
 function VE.FormatTooltipDefaultTag(ev)
   if type(ev) ~= "table" or ev.isRefusal == true or ev.tier == nil then return nil end
+  local parts = {}
   if ev.tier == "low" then
-    return " \194\183 Low confidence (Shift: details)"
+    parts[#parts + 1] = "Low confidence"
+  elseif ev.tier == "medium" and ev.disagreement ~= nil then
+    parts[#parts + 1] = "differs from guide"
   end
-  if ev.tier == "medium" and ev.disagreement ~= nil then
-    return " \194\183 differs from guide (Shift: details)"
+  if ev.tier == "low" and ev.disagreement ~= nil then
+    parts[#parts + 1] = "differs from guide"
   end
-  return nil
+  if #parts == 0 then return nil end
+  return " \194\183 " .. table.concat(parts, " \194\183 ") .. " (Shift: details)"
 end
 
 --- Expanded modifier-HELD tooltip lines (Q4: A). Returns 0..3 compact strings.
@@ -964,9 +1008,15 @@ function VE.FormatTooltipExpandedLines(ev)
   if type(ev) ~= "table" or ev.isRefusal == true or ev.tier == nil then return {} end
   local lines = {}
 
-  -- Line 1: Confidence + top 1-2 reasons
+  -- Line 1: Confidence + top 1-2 reasons. "scanned talents" is claimed
+  -- only when traits were actually consumed for this spec.
+  local ts = ev.traitStatus
+  local scannedTalents = type(ts) == "table" and ts.state ~= "none_consumed"
+    and (#(ts.scanned or {}) > 0 or #(ts.explicit or {}) > 0)
   if ev.tier == "high" and #ev.reasons == 0 then
-    lines[1] = "Confidence: High \226\128\148 Calibrated model + scanned talents"
+    lines[1] = scannedTalents
+      and "Confidence: High \226\128\148 Calibrated model + scanned talents"
+      or "Confidence: High \226\128\148 Calibrated model"
   else
     local shown = {}
     for i = 1, math.min(2, #ev.reasons) do
@@ -1024,7 +1074,12 @@ function VE.FormatBestSetHoverLines(ev)
       lines[#lines + 1] = "\226\128\162 " .. r
     end
   else
-    lines[#lines + 1] = "Calibrated model inputs with scanned talents."
+    local ts = ev.traitStatus
+    local scannedTalents = type(ts) == "table" and ts.state ~= "none_consumed"
+      and (#(ts.scanned or {}) > 0 or #(ts.explicit or {}) > 0)
+    lines[#lines + 1] = scannedTalents
+      and "Calibrated model inputs with scanned talents."
+      or "Calibrated model inputs."
   end
   if nonEmptyStr(ev.guideSource) then
     local g = ev.guideSource

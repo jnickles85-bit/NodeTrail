@@ -3,9 +3,8 @@
 -- Pins Evidence PR 2 (feat/evidence-pr2):
 --   Part A1/A3 — Verdict.weightsFor second return `meta`:
 --     - leastCertain (DRUID.damager)
---     - spec-level bridged only (5 dynamic bridged specs + DRUID.damager = 6 total;
---       Shockadin follows resolver -> PALADIN.melee, unbridged; per-key bridged
---       SRC tables stay unflagged)
+--     - spec-level bridged only (5 dynamic bridged specs + DRUID.damager + PALADIN.shockadin = 7 total;
+--       per-key bridged SRC tables stay unflagged)
 --     - 5 self-declared placeholders (DRUID.melee/tank, SHAMAN.melee,
 --       HUNTER.melee/survival); WARRIOR.tank unflagged
 --     - narrowed f17Fallback (arms->melee NOT flagged; unknown weightsKey flagged;
@@ -290,7 +289,7 @@ do
   local ev1 = VE.Evaluate({
     verdict = "UPGRADE",
     detail = { casterAuthority = { context = "raid", weightsKey = "fire", level = 60, ignored = {}, stamp = Caster.STAMP } },
-    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0 },
+    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, igniteRank = 0 },
     totals = tot1,
     checkGuide = false,
   })
@@ -305,7 +304,7 @@ do
   local evSet = VE.Evaluate({
     verdict = "UPGRADE",
     detail = { casterAuthority = { context = "raid", weightsKey = "fire", level = 60, ignored = {}, stamp = Caster.STAMP } },
-    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0 },
+    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, igniteRank = 0 },
     totals = totSet,
     checkGuide = false,
   })
@@ -318,7 +317,7 @@ do
   local ev2 = VE.Evaluate({
     verdict = "UPGRADE",
     detail = { casterAuthority = { context = "raid", weightsKey = "fire", level = 60, ignored = {}, stamp = Caster.STAMP } },
-    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0 },
+    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, igniteRank = 0 },
     totals = { level = 60, gearComplete = false, gearIncompleteWhy = shortWhy },
     checkGuide = false,
   })
@@ -329,7 +328,7 @@ do
   local ev3 = VE.Evaluate({
     verdict = "UPGRADE",
     detail = { casterAuthority = { context = "raid", weightsKey = "fire", level = 60, ignored = {}, stamp = Caster.STAMP } },
-    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0 },
+    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, igniteRank = 0 },
     totals = { level = 60, gearComplete = false, gearIncompleteWhy = longNoParen },
     checkGuide = false,
   })
@@ -511,7 +510,7 @@ end
 -- ── B1/B2: default tag (Low, Medium+disagreement, silence on High/ordinary Medium) ──
 do
   local spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid",
-    magePrecisionRank = 0, _traitMeta = { state = "ok", scanned = { magePrecisionRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true }, unreadable = {} } }
+    magePrecisionRank = 0, _traitMeta = { state = "ok", scanned = { magePrecisionRank = true, igniteRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true, igniteRank = true }, unreadable = {} } }
 
   local linkLow = "|cff1eff00|Hitem:9001:0:0:0:0:0:0:0|h[Low Mantle]|h|r"
   local linkDis = "|cff1eff00|Hitem:9002:0:0:0:0:0:0:0|h[Dis Mantle]|h|r"
