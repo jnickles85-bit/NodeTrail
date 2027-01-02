@@ -544,11 +544,13 @@ local snap60 = {
   weaponDps = 50, weaponSpeed = 2, crit = 5, hit = 0, expertise = 0, blockValue = 25, level = 60,
 }
 -- Batch A (T-03 + T-04) + W-10 (0.05*dStr on bv) + W-11 (blockChance60 = 5, revengeRate 0.19) re-pin.
+-- Jan 2, 2027 owner ruling: L48/leveling re-pinned for declared 50% weapon+AP threat share
+-- (sub-60 Warrior leveling only; L48 dungeon/raid and all L60 pins unchanged).
 local ANCHORS = {
   { id = "A1", name = "+15 Strength vs +15 Stamina", cand = { Strength = 15 }, eq = { Stamina = 15 },
     state = "pos", driving = "Revenge",
     pins = {
-      { "L48", "leveling", 0.0141135439, 0.0023597480, 1.41, 0.24, false },
+      { "L48", "leveling", 0.0291785045, 0.0038036970, 2.92, 0.38, false },
       { "L48", "dungeon",  0.0140226937, 0.0023718831, 1.40, 0.24, false },
       { "L48", "raid",     0.0137868065, 0.0024060186, 1.38, 0.24, false },
       { "L60", "dungeon",  0.0115823678, 0.0018591429, 1.16, 0.19, false },
@@ -556,7 +558,7 @@ local ANCHORS = {
   { id = "A2", name = "+10 Hit Rating vs +8 Agility", cand = { Hit = 10 }, eq = { Agility = 8 },
     state = "pos", driving = "Revenge",
     pins = {
-      { "L48", "leveling", 0.0092516377, 0.0009620893, 0.93, 0.10, false },
+      { "L48", "leveling", 0.0087544996, 0.0011181575, 0.88, 0.11, false },
       { "L48", "dungeon",  0.0105996347, 0.0011042652, 1.06, 0.11, false },
       { "L48", "raid",     0.0120335093, 0.0016350234, 1.20, 0.16, false },
       { "L60", "dungeon",  0.0111595212, 0.0011052730, 1.12, 0.11, false },
@@ -564,7 +566,7 @@ local ANCHORS = {
   { id = "A3", name = "+50 Block, +5 Stamina vs +12 Stamina", cand = { Block = 50, Stamina = 5 }, eq = { Stamina = 12 },
     state = "pos", driving = "Shield Slam",
     pins = {
-      { "L48", "leveling", 0.0171027948, 0.0042281371, 1.71, 0.42, false },
+      { "L48", "leveling", 0.0112345668, 0.0027881451, 1.12, 0.28, false },
       { "L48", "dungeon",  0.0171719105, 0.0042450301, 1.72, 0.42, false },
       { "L48", "raid",     0.0173702630, 0.0042935020, 1.74, 0.43, false },
       { "L60", "dungeon",  0.0141835361, 0.0035269906, 1.42, 0.35, false },
@@ -572,7 +574,7 @@ local ANCHORS = {
   { id = "A4", name = "+10 Crit Rating vs +8 Stamina", cand = { Crit = 10 }, eq = { Stamina = 8 },
     state = "neu", driving = "Revenge",
     pins = {
-      { "L48", "leveling", 0.0046190429, 0.0008997572, 0.46, 0.09, false },
+      { "L48", "leveling", 0.0053682960, 0.0010411379, 0.54, 0.10, false, "pos" },
       { "L48", "dungeon",  0.0046075286, 0.0008975745, 0.46, 0.09, false },
       { "L48", "raid",     0.0045795535, 0.0008922701, 0.46, 0.09, false },
       { "L60", "dungeon",  0.0046632478, 0.0009081341, 0.47, 0.09, false },
@@ -588,7 +590,9 @@ local ANCHORS = {
 }
 for _, anchor in ipairs(ANCHORS) do
   for _, pin in ipairs(anchor.pins) do
-    local nm, ck, mPin, bPin, dMargin, dBand, erratum = pin[1], pin[2], pin[3], pin[4], pin[5], pin[6], pin[7]
+    local nm, ck, mPin, bPin, dMargin, dBand, erratum, pinState =
+      pin[1], pin[2], pin[3], pin[4], pin[5], pin[6], pin[7], pin[8]
+    local wantState = pinState or anchor.state
     local lv = (nm == "L48") and 48 or 60
     local snap = (nm == "L48") and snap48 or snap60
     local v, why, cause = T.judge(anchor.cand, anchor.eq,
@@ -600,16 +604,18 @@ for _, anchor in ipairs(ANCHORS) do
         string.format("E. %s %s/%s margin pinned %.10f (got %.10f)", anchor.id, nm, ck, mPin, v.margin))
       check(near(v.band, bPin, 1e-9),
         string.format("E. %s %s/%s band pinned %.10f (got %.10f)", anchor.id, nm, ck, bPin, v.band))
-      check(v.state == anchor.state and v.driving == anchor.driving
+      check(v.state == wantState and v.driving == anchor.driving
         and v.kit == "prot_warrior" and v.stamp == T.WARRIOR_STAMP,
         "E. " .. anchor.id .. " " .. nm .. "/" .. ck .. " state/driving/kit/stamp")
       -- The judge honours spec.context and fills byContext for all 3.
       for _, k2 in ipairs({ "leveling", "dungeon", "raid" }) do
         local bc = v.byContext[k2]
-        check(type(bc) == "table" and bc.state == anchor.state
+        local ctxWantState = (anchor.id == "A4" and nm == "L48" and k2 == "leveling")
+          and "pos" or anchor.state
+        check(type(bc) == "table" and bc.state == ctxWantState
           and type(bc.margin) == "number" and type(bc.band) == "number",
           "E. " .. anchor.id .. " " .. nm .. " byContext." .. k2 .. " present with state "
-            .. anchor.state)
+            .. ctxWantState)
       end
       if v.byContext[ck] then
         check(v.byContext[ck].margin == v.margin and v.byContext[ck].band == v.band,
@@ -1295,8 +1301,10 @@ do
     s48.abilities[#s48.abilities + 1] = b
   end
   T.WARRIOR_SHEETS["45-49"] = s48
-  local L48_FIXTURE = { leveling = 922.8354886464, dungeon = 832.8946429608, raid = 755.1000520123 }
-  local L48_DESIGN = { leveling = 922.8, dungeon = 832.9, raid = 755.1 }
+  -- Jan 2, 2027 owner ruling: leveling re-pinned for declared 50% weapon+AP threat share
+  -- (447.6229361280 / 447.6); dungeon and raid unchanged.
+  local L48_FIXTURE = { leveling = 447.6229361280, dungeon = 832.8946429608, raid = 755.1000520123 }
+  local L48_DESIGN = { leveling = 447.6, dungeon = 832.9, raid = 755.1 }
   for _, ck in ipairs({ "leveling", "dungeon", "raid" }) do
     local v = T.judge({ Strength = 15 }, { Stamina = 15 }, wspec("prot", ck, 48),
       { level = 48, threat = snap48 })

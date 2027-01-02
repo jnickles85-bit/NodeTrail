@@ -544,7 +544,13 @@ function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
   local okG, gate, gWhy, gCause = pcall(Threat.postureVerdict, posture,
     { margin = s.margin, band = s.band },
     { margin = t.margin, band = t.band }, ctx,
-    { candNoLoss = candNoLoss, eqNoLoss = eqNoLoss })
+    {
+      candNoLoss = candNoLoss,
+      eqNoLoss = eqNoLoss,
+      isWeaponPair = modeledWeapon,
+      kit = t.kit,
+      level = num(t.level) and t.level or level,
+    })
   if not okG then return fallback(nil, "raise", tostring(gate)) end
   if type(gate) ~= "table" then
     return fallback(nil,
@@ -602,8 +608,13 @@ function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
       },
       threat = {
         margin = t.margin,
-        band = t.band,
-        bandSource = t.bandSource,
+        band = num(gate.tBand) and gate.tBand or t.band,
+        rawBand = (gate.tBandCapped == true) and t.band or nil,
+        bandSource = (gate.tBandCapped == true)
+          and ((type(t.bandSource) == "string" and t.bandSource ~= "")
+            and (t.bandSource .. " (capped at declared 2.5% weapon-pair band)")
+            or "declared 2.5% weapon-pair band cap")
+          or t.bandSource,
         confidence = t.confidence,
         state = gate.tState,
         judgeState = t.state,
@@ -612,6 +623,8 @@ function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
         reason = t.reason,
         byContext = t.byContext,
         stamp = t.stamp,
+        levelingWeaponShare = (t.levelingWeaponShareApplied == true)
+          and Threat.LEVELING_WEAPON_THREAT_SHARE or nil,
       },
     },
   }
@@ -633,8 +646,8 @@ function TA.decide(cand, eq, spec, totals, slotWord, tieCtx)
           sBand = s.band,
           sBandSource = s.bandSource,
           tMargin = t.margin,
-          tBand = t.band,
-          tBandSource = t.bandSource,
+          tBand = detail.tankAuthority.threat.band,
+          tBandSource = detail.tankAuthority.threat.bandSource,
           ignored = Ignored,
           setPlan = tc.setPlan,
           postAblation = tc.postAblation,

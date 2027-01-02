@@ -777,6 +777,8 @@ T.WARRIOR_STAMP = {
     "all rank bases", "all rotation rates", "reference pools", "reference weapon",
     "talent profiles", "flat threat values", "threat multipliers",
     "block value coefficient", "target avoidance table", "glancing table",
+    "leveling weapon+AP threat share (declared 50%, sub-60 Warrior leveling only)",
+    "weapon-pair threat band cap (declared 2.5%, sub-60 Warrior leveling only)",
   },
   source = "Forever client build 1.60.1.71346 tooltips/effects (read 2026-12-17) + Blizzard Development Notes "
     .. "Oct 8 / Nov 2 2026 + Classic live threat measurements 1.13.6 (declared Classic baseline) "
@@ -799,6 +801,13 @@ T.WARRIOR_DEFIANCE_PCT = { 0, 0.07, 0.13, 0.20 } -- 1-based: index = rank + 1, D
 T.WARRIOR_AGI_PER_CRIT60 = 20 -- 20 Agi = 1% crit at 60, scaled by top/60
 T.WARRIOR_HS_RATE_CAP = 0.20  -- Heroic Strike: min(0.20 s^-1, 1/weaponSpeed)
 T.WARRIOR_REVENGE_RATE_CAP = 0.20 -- Revenge: min(1/5 s, own avoidance)
+-- Owner-ruled Jan 2, 2027 (declared assumptions; sub-60 Warrior leveling only):
+-- rage-starved leveling tanks derive more threat from white swings + AP-fed
+-- weapon hits than from the endgame flat-threat rotation.
+T.LEVELING_WEAPON_THREAT_SHARE = 0.50
+-- Owner-ruled Jan 2, 2027 (declared assumption; weapon pairs only inside
+-- T.postureVerdict): caps the weapon-pair threat "about even" band at 2.5%.
+T.WEAPON_THREAT_BAND_CAP = 0.025
 -- B3-05 / C1-8 (flagged D-2): Thunder Clap AP coefficient perturbation band.
 T.THUNDER_CLAP_KAP_CENTER = 0.031 -- ~3.1% AP (Foreverhead log fit)
 T.THUNDER_CLAP_KAP_HIGH = 0.09    -- ~9.0% AP (forum upper bound)
@@ -1144,7 +1153,7 @@ local function checkWarriorPair(cand, eq, top, spec, mode)
 end
 
 -- ── Warrior core calculator (design §5.1) ───────────────────────────────────
-local function computeWarriorThreat(snap, sheet, ctx, d, p)
+local function computeWarriorThreat(snap, sheet, ctx, d, p, otherScale, collectParts)
   p = p or {}
   d = d or ZERO_WARRIOR_DELTA
   local tal = sheet.talentProfile or {}
@@ -1223,6 +1232,8 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
   local effDefiance = hasShield and defiance or 1
 
   local total, terms = 0, {}
+  local totalW, totalO = 0, 0
+  local splitActive = (collectParts == true) or (otherScale ~= nil and otherScale < 1.0)
   for _, a in ipairs(sheet.abilities) do
     if top >= (a.unlockTop or 1) then
       local id = a.id
@@ -1286,14 +1297,49 @@ local function computeWarriorThreat(snap, sheet, ctx, d, p)
       -- Classic threat structure: the ability's multiplier is on damage only
       -- and the flat is added after it; the stance/Defiance multiplier applies
       -- to ALL threat (damage and flat) [C1 "Increases all threat ... by 80%"].
-      local contrib = rate * factor * (mult * dmg * dmgMult + flat) * stance * effDefiance
+      local contrib
+      if splitActive then
+        local revMult = (id == "revenge") and (1 + 0.20 * (tal.improvedRevenge or 0)) or 1.0
+        local dmgW = (kAP * ap + wm * swing) * revMult * effBastion
+        local dmgO = (base + bvcoef * bv) * revMult * effBastion
+        local cW = rate * factor * (mult * dmgW * dmgMult) * stance * effDefiance
+        local cO = rate * factor * (mult * dmgO * dmgMult + flat) * stance * effDefiance
+        if not num(cW) or cW < 0 then cW = 0 end
+        if not num(cO) or cO < 0 then cO = 0 end
+        totalW = totalW + cW
+        totalO = totalO + cO
+        contrib = cW + cO * (otherScale or 1.0)
+      else
+        contrib = rate * factor * (mult * dmg * dmgMult + flat) * stance * effDefiance
+      end
       if not num(contrib) or contrib < 0 then contrib = 0 end
       total = total + contrib
       terms[id] = contrib
     end
   end
   if not num(total) or total <= 0 then return nil end
+  if collectParts then return total, terms, totalW, totalO end
   return total, terms
+end
+
+-- Declared sub-60 Warrior leveling reweight (owner ruling, Jan 2, 2027):
+-- scale the non-(weapon+AP) leg so the pure weapon+AP-fed leg
+-- (`wm * swing + kAP * ap`) represents `T.LEVELING_WEAPON_THREAT_SHARE` (0.50)
+-- at the nominal equipped baseline. Never increases non-weapon threat (> 1.0),
+-- and never fires for dungeon, raid, or level >= 60.
+local function warriorLevelingOtherScale(snap, sheet, ctx, baseDelta)
+  if ctx == nil or ctx.key ~= "leveling" or (sheet.top or 60) >= 60 then
+    return 1.0
+  end
+  local _, _, w0, o0 = computeWarriorThreat(
+    snap, sheet, ctx, baseDelta or ZERO_WARRIOR_DELTA, nil, 1.0, true
+  )
+  if num(w0) and w0 > 0 and num(o0) and o0 > 0 then
+    local share = T.LEVELING_WEAPON_THREAT_SHARE
+    local sc = (w0 * (1 - share)) / (o0 * share)
+    if sc < 1.0 then return sc end
+  end
+  return 1.0
 end
 
 -- ── Warrior band: perturb the declared sheet (design §7) ───────────────────
@@ -1414,8 +1460,9 @@ local function buildWarriorPerturbations(sheet, ctx, snap, d)
 end
 
 local function evaluateWarriorContext(snap, sheet, ctx, d, perturbList)
-  local c0, cp = computeWarriorThreat(snap, sheet, ctx, d, nil)
-  local e0, ep = computeWarriorThreat(snap, sheet, ctx, ZERO_WARRIOR_DELTA, nil)
+  local otherScale = warriorLevelingOtherScale(snap, sheet, ctx, ZERO_WARRIOR_DELTA)
+  local c0, cp = computeWarriorThreat(snap, sheet, ctx, d, nil, otherScale)
+  local e0, ep = computeWarriorThreat(snap, sheet, ctx, ZERO_WARRIOR_DELTA, nil, otherScale)
   if c0 == nil or e0 == nil then return nil, "no_output" end
   local margin = (c0 - e0) / e0
   if not num(margin) then return nil, "no_output" end
@@ -1423,8 +1470,8 @@ local function evaluateWarriorContext(snap, sheet, ctx, d, perturbList)
   local band, worst, produced = 0, nil, 0
   local items = perturbList or buildWarriorPerturbations(sheet, ctx, snap, d)
   for _, item in ipairs(items) do
-    local c = computeWarriorThreat(snap, sheet, ctx, d, item.p)
-    local e = computeWarriorThreat(snap, sheet, ctx, ZERO_WARRIOR_DELTA, item.p)
+    local c = computeWarriorThreat(snap, sheet, ctx, d, item.p, otherScale)
+    local e = computeWarriorThreat(snap, sheet, ctx, ZERO_WARRIOR_DELTA, item.p, otherScale)
     if c ~= nil and e ~= nil and e > 0 then
       local m = (c - e) / e
       local spread = math.abs(m - margin)
@@ -1451,6 +1498,7 @@ local function evaluateWarriorContext(snap, sheet, ctx, d, perturbList)
     threatEq = e0,
     cp = cp,
     ep = ep,
+    levelingWeaponShareApplied = (otherScale < 1.0) or nil,
   }
 end
 -- Exported for the spec's band-refusal path (optional perturbation list:
@@ -3554,7 +3602,15 @@ function T.prepareScorer(spec, totals, mode)
   baseZeroDelta.ohIsShield = baseOhIsShield
   baseZeroDelta.baseOhIsShield = baseOhIsShield
 
-  local baseM, baseMeta = kit.compute(snap, sheet, ctx, baseZeroDelta, nil)
+  local computeFn = kit.compute
+  if prof.kit == "prot_warrior" then
+    local warriorOtherScale = warriorLevelingOtherScale(snap, sheet, ctx, baseZeroDelta)
+    computeFn = function(sArg, shArg, cArg, dArg, pArg)
+      return computeWarriorThreat(sArg, shArg, cArg, dArg, pArg, warriorOtherScale)
+    end
+  end
+
+  local baseM, baseMeta = computeFn(snap, sheet, ctx, baseZeroDelta, nil)
   if baseM == nil or not num(baseM) or baseM <= 0 then
     return nil, "the threat model could not produce a positive output", "no_output"
   end
@@ -3563,7 +3619,7 @@ function T.prepareScorer(spec, totals, mode)
   local perturbEntries = {}
   local baseProduced = 0
   for i, item in ipairs(kit.buildPerturbations(sheet, ctx, snap, perturbSeed) or {}) do
-    local e = kit.compute(snap, sheet, ctx, baseZeroDelta, item.p)
+    local e = computeFn(snap, sheet, ctx, baseZeroDelta, item.p)
     local validBase = (e ~= nil and num(e) and e > 0) and e or nil
     if validBase ~= nil and not item.speedOnly then baseProduced = baseProduced + 1 end
     perturbEntries[i] = { name = item.name, p = item.p, base = validBase, speedOnly = item.speedOnly == true }
@@ -3596,12 +3652,12 @@ function T.prepareScorer(spec, totals, mode)
   end
 
   local function scoreDelta(netStatDelta)
-    return kit.compute(snap, sheet, ctx, deltaFromNet(netStatDelta), nil)
+    return computeFn(snap, sheet, ctx, deltaFromNet(netStatDelta), nil)
   end
 
   local function evaluateDelta(netStatDelta)
     local d = deltaFromNet(netStatDelta)
-    local c0, cp = kit.compute(snap, sheet, ctx, d, nil)
+    local c0, cp = computeFn(snap, sheet, ctx, d, nil)
     if c0 == nil or not num(c0) then
       return nil, "the threat model could not produce a positive output", "no_output"
     end
@@ -3617,7 +3673,7 @@ function T.prepareScorer(spec, totals, mode)
     for _, entry in ipairs(perturbEntries) do
       local e = entry.base
       if e ~= nil and (not entry.speedOnly or speedMoved) then
-        local c = kit.compute(snap, sheet, ctx, d, entry.p)
+        local c = computeFn(snap, sheet, ctx, d, entry.p)
         if c ~= nil then
           local m = (c - e) / e
           if num(m) then
@@ -3759,6 +3815,7 @@ function T.judge(candStats, eqStats, spec, totals, mode)
       terms = wverdict.cp,
       zeroTerms = wverdict.ep,
       pricedMove = wPriced == true,
+      levelingWeaponShareApplied = wverdict.levelingWeaponShareApplied,
     }
   end
 
@@ -3960,10 +4017,11 @@ function T.weightTable(bracketKey, spec)
     for _, key in ipairs(T.CONTEXT_ORDER) do
       local wctx = T.WARRIOR_CONTEXTS[key]
       local wrow = {}
-      local we0 = computeWarriorThreat(wsnap, wsheet, wctx, ZERO_WARRIOR_DELTA, nil)
+      local wOtherScale = warriorLevelingOtherScale(wsnap, wsheet, wctx, ZERO_WARRIOR_DELTA)
+      local we0 = computeWarriorThreat(wsnap, wsheet, wctx, ZERO_WARRIOR_DELTA, nil, wOtherScale)
       for _, word in ipairs(WARRIOR_PRICED_ORDER) do
         local wd = buildWarriorDelta({ [word] = 1 }, {})
-        local wc0 = computeWarriorThreat(wsnap, wsheet, wctx, wd, nil)
+        local wc0 = computeWarriorThreat(wsnap, wsheet, wctx, wd, nil, wOtherScale)
         if wc0 ~= nil and we0 ~= nil and we0 > 0 then
           wrow[word] = (wc0 - we0) / we0
         else
@@ -4152,6 +4210,16 @@ function T.postureVerdict(posture, s, t, context, opts)
     return nil, "threat axis needs a numeric margin and band", "bad_axis"
   end
 
+  local tBandCapped = false
+  if type(opts) == "table" and opts.isWeaponPair == true
+    and opts.kit == "prot_warrior"
+    and context == "leveling"
+    and num(opts.level) and opts.level < 60
+    and num(T.WEAPON_THREAT_BAND_CAP) and tBand > T.WEAPON_THREAT_BAND_CAP then
+    tBand = T.WEAPON_THREAT_BAND_CAP
+    tBandCapped = true
+  end
+
   local sPos = sNet > math.max(sBand, T.FLOOR)
   local sNeg = sNet < -sBand
   local tPos = tNet > math.max(tBand, T.FLOOR)
@@ -4219,6 +4287,7 @@ function T.postureVerdict(posture, s, t, context, opts)
     sBand = sBand,
     tNet = tNet,
     tBand = tBand,
+    tBandCapped = tBandCapped or nil,
   }
 end
 
