@@ -816,107 +816,143 @@ if not IN_LEG then
   -- counted from 1), and a leftover could be committed — the privacy
   -- guard scans every repo file. os.tmpname() returns an unopenable
   -- "\sij8." on this Windows Lua 5.1, so the name is built by hand.
-  local legBase = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp")
+  local legDir = os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "/tmp"
+  legDir = legDir:gsub("([^:/\\])[/\\]+$", "%1")
+  local function sweepStaleLegs(dir, prefix, maxAgeSec)
+    maxAgeSec = maxAgeSec or 1800
+    local now = os.time()
+    local pat = "^" .. prefix:gsub("(%W)", "%%%1") .. "(%d+)%-"
+    local sep = IS_WIN and "\\" or "/"
+    local cmd
+    if IS_WIN then
+      local winDir = dir:gsub("/", "\\"):gsub("\\+$", "")
+      cmd = 'dir /b /a-d "' .. winDir .. "\\" .. prefix .. '*" 2>nul'
+    else
+      cmd = "ls -1 " .. qPath(dir) .. " 2>/dev/null"
+    end
+    local p = io.popen(cmd)
+    if not p then return end
+    for line in p:lines() do
+      local name = line:gsub("\r$", "")
+      local ts = tonumber(name:match(pat))
+      if ts ~= nil and (now - ts) > maxAgeSec then
+        os.remove(dir:gsub("[/\\]+$", "") .. sep .. name)
+      end
+    end
+    p:close()
+  end
+  sweepStaleLegs(legDir, "mp-leg-tr-")
+  local legBase = legDir
     .. "/mp-leg-tr-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000))
   local function legFile(text)
     legCounter = legCounter + 1
     local path = legBase .. "-" .. legCounter .. ".lua"
-    local f = io.open(path, "w"); f:write(text); f:close()
+    local f, err = io.open(path, "w")
+    assert(f, "failed to write temp leg file " .. path .. ": " .. tostring(err))
+    f:write(text)
+    f:close()
     return path
   end
-  local baseCA, baseOpt = legFile(shippedCA), legFile(shippedOpt)
-  local bn, bk, bout = runLeg(baseCA, baseOpt)
-  print(("M. baseline (unmutated, same command): %s check(s), %s failed"):format(tostring(bn), tostring(bk)))
-  check(bn ~= nil and bn > 0 and bk == 0,
-    "M: the unmutated files must run through the leg command and report 0 failed. Output:\n" .. bout:sub(-600))
-  local MUTANTS = {
-    { "the name cross-check dropped", "if j ~= i and (f == foldTree(m.name) or f == foldTree(m.alias)) then", "if false then" },
-    { "the trees not sorted by orderIndex",
-      "\ttable.sort(trees, function(a, b) return a.orderIndex < b.orderIndex end)\n", "" },
-    { "a tie picks the first tree", "\tif tie then return nil, \"a tie between talent trees\" end\n", "" },
-    { "no points still picks", "\tif total == 0 then return nil, \"no talent points spent\" end\n", "" },
-    { "the tree count not checked", "if type(trees) ~= \"table\" or #trees ~= #map then", "if type(trees) ~= \"table\" then" },
-    { "the outer pcall dropped",
-      "\tlocal ok, trees, why = pcall(readTrees)\n\tif not ok then return nil, \"the talent read failed\" end\n\treturn trees, why",
-      "\treturn readTrees()" },
-    { "the config-info route dropped", "if treeID == nil and type(TR.GetConfigInfo) == \"function\" then", "if false then" },
-    { "an event does not re-read", "\tcache.dirty = true\n\tlocal pick = ChestAdvisor.autoTalentPick(classToken())",
-      "\tlocal pick = ChestAdvisor.autoTalentPick(classToken())" },
-    { "a failed read is not retried", "\t\t\tcache.dirty = false\n\t\tend\n\t\tcache.pick",
-      "\t\tend\n\t\tcache.dirty = false\n\t\tcache.pick" },
-    { "every build re-reads", "\tif cache.dirty or cache.token ~= token then", "\tif true then" },
-    { "the new events not registered", "\t\t\tpcall(frame.RegisterEvent, frame, tev)\n", "\t\t\tlocal _ = tev\n" },
-    { "the new events unguarded", "\t\t\tpcall(frame.RegisterEvent, frame, tev)\n", "\t\t\tframe:RegisterEvent(tev)\n" },
-    { "a talent event does not re-judge",
-      "\t\t\t\tor ev == \"TRAIT_CONFIG_LIST_UPDATED\" or ev == \"ACTIVE_COMBAT_CONFIG_CHANGED\" then\n\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n",
-      "\t\t\t\tor ev == \"TRAIT_CONFIG_LIST_UPDATED\" or ev == \"ACTIVE_COMBAT_CONFIG_CHANGED\" then\n" },
-    { "TRAIT_CONFIG_LIST_UPDATED not registered", "\"TRAIT_CONFIG_LIST_UPDATED\", \"ACTIVE_COMBAT_CONFIG_CHANGED\" }) do",
-      "\"ACTIVE_COMBAT_CONFIG_CHANGED\" }) do" },
-    { "TRAIT_CONFIG_LIST_UPDATED not handled", "or ev == \"TRAIT_CONFIG_LIST_UPDATED\" or ev == \"ACTIVE_COMBAT_CONFIG_CHANGED\" then",
-      "or ev == \"ACTIVE_COMBAT_CONFIG_CHANGED\" then" },
-    { "PLAYER_ENTERING_WORLD does not re-read",
-      "\t\t\t\tif ev == \"PLAYER_ENTERING_WORLD\" then\n\t\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n",
-      "\t\t\t\tif false then\n\t\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n" },
-    { "PLAYER_TALENT_UPDATE does not re-read",
-      "\t\t\t\tif ev == \"PLAYER_TALENT_UPDATE\" or ev == \"ACTIVE_TALENT_GROUP_CHANGED\" then\n\t\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n",
-      "\t\t\t\tif false then\n\t\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n" },
-    { "re-judges when nothing moved", "\tif before == after then return false end\n", "" },
-    { "Feral reads as Bear", "alias = \"Feral\", key = \"feral_cat\"", "alias = \"Feral\", key = \"feral_bear\"" },
-    { "the role word for a healer", "\tif r == \"HEALER\" then return \"healer\" end\n", "" },
-    { "the role word for a tank", "\tif r == \"TANK\" then return \"tank\" end\n", "" },
-    { "Auto never consulted by buildSpec", "\t\tif talent == nil and auto ~= nil then talent, fromTree = auto.entry, auto.tree end\n", "" },
-    { "the talents command missing", "elseif subword == \"talents\" then", "elseif subword == \"talents-off\" then" },
-    { "diag without the talent read", "\tchatOut(ChestAdvisor.talentsReport())\n", "" },
-    { "help without /up talents", "\t\t.. \"  /up talents    show the talent trees Touchstone reads and what Auto picked (read-only)\\n\"\n", "" },
-    { "the probe hides orderIndex", "(\"  tree %d: %s, orderIndex %s, %s points spent\"):format(\n\t\t\t\ti, tostring(t.name), tostring(t.orderIndex), tostring(t.spent))",
-      "(\"  tree %d: %s, %s points spent\"):format(\n\t\t\t\ti, tostring(t.name), tostring(t.spent))" },
-    { "a missing currency entry counted as read", "\t\tif spentBy[t.groupID] ~= nil then any = true end\n", "\t\tany = true\n" },
-    { "a non-number point value accepted", "if type(n) ~= \"number\" or n < 0 then return nil, \"unreadable talent points\" end",
-      "n = tonumber(n) or 0" },
-  }
-  -- One mapping mutant per class: its first two trees' keys swapped.
-  local block = shippedCA:find("ChestAdvisor.TALENT_TREES = {", 1, true) or 1
-  for _, token in ipairs(ORDER) do
-    local e = EXPECT[token]
-    local a = ("{ name = %q, key = %q }"):format(e[2][1], e[3][1])
-    local at = shippedCA:find("\t" .. token .. " ", block, true)
-    local s1 = at and shippedCA:find(a, at, true) or nil
-    check(s1 ~= nil and s1 - at < 20, "M: mapping anchor for " .. token)
-    MUTANTS[#MUTANTS + 1] = { token .. " tree 1 mapped to tree 2's spec", a,
-      ("{ name = %q, key = %q }"):format(e[2][1], e[3][2]), at = s1 }
-  end
-  local OPT_MUTANTS = {
-    { "the recorded role hidden from the note", "    host.roleNote:SetText(gearForNote(role))\n",
-      "    host.roleNote:SetText(gearForNote(nil))\n" },
-    { "the recorded role hidden from the hover", "    lines[#lines + 1] = \"Recorded /up role: \" .. w\n",
-      "    lines[#lines + 0] = \"Recorded /up role: \" .. w\n" },
-    { "the Auto item not named from the tree", "    if ok and type(text) == \"string\" and text ~= \"\" then autoLabel = text end\n", "" },
-  }
-  for _, m in ipairs(OPT_MUTANTS) do m.opt = true; MUTANTS[#MUTANTS + 1] = m end
-  for _, m in ipairs(MUTANTS) do
-    local srcText = m.opt and shippedOpt or shippedCA
-    local s, e
-    if m.at then
-      s, e = m.at, m.at + #m[2] - 1
-      check(srcText:sub(s, e) == m[2], "M: mutation anchor present: " .. m[1])
-    else
-      s, e = srcText:find(m[2], 1, true)
-      check(s ~= nil, "M: mutation anchor present: " .. m[1])
-      check(s == nil or srcText:find(m[2], e + 1, true) == nil, "M: mutation anchor is unique: " .. m[1])
+  local baseCA, baseOpt
+  local okLoop, loopErr = pcall(function()
+    baseCA, baseOpt = legFile(shippedCA), legFile(shippedOpt)
+    local bn, bk, bout = runLeg(baseCA, baseOpt)
+    print(("M. baseline (unmutated, same command): %s check(s), %s failed"):format(tostring(bn), tostring(bk)))
+    check(bn ~= nil and bn > 0 and bk == 0,
+      "M: the unmutated files must run through the leg command and report 0 failed. Output:\n" .. bout:sub(-600))
+    local MUTANTS = {
+      { "the name cross-check dropped", "if j ~= i and (f == foldTree(m.name) or f == foldTree(m.alias)) then", "if false then" },
+      { "the trees not sorted by orderIndex",
+        "\ttable.sort(trees, function(a, b) return a.orderIndex < b.orderIndex end)\n", "" },
+      { "a tie picks the first tree", "\tif tie then return nil, \"a tie between talent trees\" end\n", "" },
+      { "no points still picks", "\tif total == 0 then return nil, \"no talent points spent\" end\n", "" },
+      { "the tree count not checked", "if type(trees) ~= \"table\" or #trees ~= #map then", "if type(trees) ~= \"table\" then" },
+      { "the outer pcall dropped",
+        "\tlocal ok, trees, why = pcall(readTrees)\n\tif not ok then return nil, \"the talent read failed\" end\n\treturn trees, why",
+        "\treturn readTrees()" },
+      { "the config-info route dropped", "if treeID == nil and type(TR.GetConfigInfo) == \"function\" then", "if false then" },
+      { "an event does not re-read", "\tcache.dirty = true\n\tlocal pick = ChestAdvisor.autoTalentPick(classToken())",
+        "\tlocal pick = ChestAdvisor.autoTalentPick(classToken())" },
+      { "a failed read is not retried", "\t\t\tcache.dirty = false\n\t\tend\n\t\tcache.pick",
+        "\t\tend\n\t\tcache.dirty = false\n\t\tcache.pick" },
+      { "every build re-reads", "\tif cache.dirty or cache.token ~= token then", "\tif true then" },
+      { "the new events not registered", "\t\t\tpcall(frame.RegisterEvent, frame, tev)\n", "\t\t\tlocal _ = tev\n" },
+      { "the new events unguarded", "\t\t\tpcall(frame.RegisterEvent, frame, tev)\n", "\t\t\tframe:RegisterEvent(tev)\n" },
+      { "a talent event does not re-judge",
+        "\t\t\t\tor ev == \"TRAIT_CONFIG_LIST_UPDATED\" or ev == \"ACTIVE_COMBAT_CONFIG_CHANGED\" then\n\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n",
+        "\t\t\t\tor ev == \"TRAIT_CONFIG_LIST_UPDATED\" or ev == \"ACTIVE_COMBAT_CONFIG_CHANGED\" then\n" },
+      { "TRAIT_CONFIG_LIST_UPDATED not registered", "\"TRAIT_CONFIG_LIST_UPDATED\", \"ACTIVE_COMBAT_CONFIG_CHANGED\" }) do",
+        "\"ACTIVE_COMBAT_CONFIG_CHANGED\" }) do" },
+      { "TRAIT_CONFIG_LIST_UPDATED not handled", "or ev == \"TRAIT_CONFIG_LIST_UPDATED\" or ev == \"ACTIVE_COMBAT_CONFIG_CHANGED\" then",
+        "or ev == \"ACTIVE_COMBAT_CONFIG_CHANGED\" then" },
+      { "PLAYER_ENTERING_WORLD does not re-read",
+        "\t\t\t\tif ev == \"PLAYER_ENTERING_WORLD\" then\n\t\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n",
+        "\t\t\t\tif false then\n\t\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n" },
+      { "PLAYER_TALENT_UPDATE does not re-read",
+        "\t\t\t\tif ev == \"PLAYER_TALENT_UPDATE\" or ev == \"ACTIVE_TALENT_GROUP_CHANGED\" then\n\t\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n",
+        "\t\t\t\tif false then\n\t\t\t\t\tChestAdvisor._onTalentsChanged(ev)\n" },
+      { "re-judges when nothing moved", "\tif before == after then return false end\n", "" },
+      { "Feral reads as Bear", "alias = \"Feral\", key = \"feral_cat\"", "alias = \"Feral\", key = \"feral_bear\"" },
+      { "the role word for a healer", "\tif r == \"HEALER\" then return \"healer\" end\n", "" },
+      { "the role word for a tank", "\tif r == \"TANK\" then return \"tank\" end\n", "" },
+      { "Auto never consulted by buildSpec", "\t\tif talent == nil and auto ~= nil then talent, fromTree = auto.entry, auto.tree end\n", "" },
+      { "the talents command missing", "elseif subword == \"talents\" then", "elseif subword == \"talents-off\" then" },
+      { "diag without the talent read", "\tchatOut(ChestAdvisor.talentsReport())\n", "" },
+      { "help without /up talents", "\t\t.. \"  /up talents    show the talent trees Touchstone reads and what Auto picked (read-only)\\n\"\n", "" },
+      { "the probe hides orderIndex", "(\"  tree %d: %s, orderIndex %s, %s points spent\"):format(\n\t\t\t\ti, tostring(t.name), tostring(t.orderIndex), tostring(t.spent))",
+        "(\"  tree %d: %s, %s points spent\"):format(\n\t\t\t\ti, tostring(t.name), tostring(t.spent))" },
+      { "a missing currency entry counted as read", "\t\tif spentBy[t.groupID] ~= nil then any = true end\n", "\t\tany = true\n" },
+      { "a non-number point value accepted", "if type(n) ~= \"number\" or n < 0 then return nil, \"unreadable talent points\" end",
+        "n = tonumber(n) or 0" },
+    }
+    -- One mapping mutant per class: its first two trees' keys swapped.
+    local block = shippedCA:find("ChestAdvisor.TALENT_TREES = {", 1, true) or 1
+    for _, token in ipairs(ORDER) do
+      local e = EXPECT[token]
+      local a = ("{ name = %q, key = %q }"):format(e[2][1], e[3][1])
+      local at = shippedCA:find("\t" .. token .. " ", block, true)
+      local s1 = at and shippedCA:find(a, at, true) or nil
+      check(s1 ~= nil and s1 - at < 20, "M: mapping anchor for " .. token)
+      MUTANTS[#MUTANTS + 1] = { token .. " tree 1 mapped to tree 2's spec", a,
+        ("{ name = %q, key = %q }"):format(e[2][1], e[3][2]), at = s1 }
     end
-    if s ~= nil and bk == 0 then
-      local mutated = srcText:sub(1, s - 1) .. m[3] .. srcText:sub(e + 1)
-      local caP = m.opt and baseCA or legFile(mutated)
-      local opP = m.opt and legFile(mutated) or baseOpt
-      local n, k, out = runLeg(caP, opP)
-      if m.opt then os.remove(opP) else os.remove(caP) end
-      print(("M. mutant %-44s %s"):format(m[1],
-        (n == nil) and "NO RESULT LINE" or (k > 0 and ("killed (" .. k .. "/" .. n .. ")") or "SURVIVED")))
-      check(n ~= nil, "M: the mutant leg printed its result line: " .. m[1] .. ". Output:\n" .. out:sub(-400))
-      check(n ~= nil and k > 0, "M: the spec fails on the mutant: " .. m[1])
+    local OPT_MUTANTS = {
+      { "the recorded role hidden from the note", "    host.roleNote:SetText(gearForNote(role))\n",
+        "    host.roleNote:SetText(gearForNote(nil))\n" },
+      { "the recorded role hidden from the hover", "    lines[#lines + 1] = \"Recorded /up role: \" .. w\n",
+        "    lines[#lines + 0] = \"Recorded /up role: \" .. w\n" },
+      { "the Auto item not named from the tree", "    if ok and type(text) == \"string\" and text ~= \"\" then autoLabel = text end\n", "" },
+    }
+    for _, m in ipairs(OPT_MUTANTS) do m.opt = true; MUTANTS[#MUTANTS + 1] = m end
+    for _, m in ipairs(MUTANTS) do
+      local srcText = m.opt and shippedOpt or shippedCA
+      local s, e
+      if m.at then
+        s, e = m.at, m.at + #m[2] - 1
+        check(srcText:sub(s, e) == m[2], "M: mutation anchor present: " .. m[1])
+      else
+        s, e = srcText:find(m[2], 1, true)
+        check(s ~= nil, "M: mutation anchor present: " .. m[1])
+        check(s == nil or srcText:find(m[2], e + 1, true) == nil, "M: mutation anchor is unique: " .. m[1])
+      end
+      if s ~= nil and bk == 0 then
+        local mutated = srcText:sub(1, s - 1) .. m[3] .. srcText:sub(e + 1)
+        local tmpP = legFile(mutated)
+        local caP = m.opt and baseCA or tmpP
+        local opP = m.opt and tmpP or baseOpt
+        local okRun, n, k, out = pcall(runLeg, caP, opP)
+        os.remove(tmpP)
+        if not okRun then error(n, 0) end
+        print(("M. mutant %-44s %s"):format(m[1],
+          (n == nil) and "NO RESULT LINE" or (k > 0 and ("killed (" .. k .. "/" .. n .. ")") or "SURVIVED")))
+        check(n ~= nil, "M: the mutant leg printed its result line: " .. m[1] .. ". Output:\n" .. out:sub(-400))
+        check(n ~= nil and k > 0, "M: the spec fails on the mutant: " .. m[1])
+      end
     end
-  end
-  os.remove(baseCA); os.remove(baseOpt)
+  end)
+  if baseCA then os.remove(baseCA) end
+  if baseOpt then os.remove(baseOpt) end
+  if not okLoop then error(loopErr, 0) end
 end
 
 print(("%d check(s), %d failed"):format(checks, failed))
