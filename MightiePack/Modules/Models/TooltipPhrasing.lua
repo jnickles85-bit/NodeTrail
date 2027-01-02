@@ -68,6 +68,7 @@ local DRIVING_PHRASES = {
 	expertise = "the expertise it carries",
 	haste = "the haste it adds",
 	health = "the health pool it adds",
+	regeneration = "the health regeneration it adds",
 	armor = "the armor mitigation it adds",
 	defense = "the defense it adds",
 	avoidance = "the avoidance it adds",
