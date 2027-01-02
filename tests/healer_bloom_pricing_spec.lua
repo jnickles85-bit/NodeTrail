@@ -1,7 +1,7 @@
 -- healer_bloom_pricing_spec.lua — Bloom pricing for DRUID resto in Healer v2
 -- (MightiePack/Modules/Models/Healer.lua), owner rulings Dec 22, 2026.
 --
--- Facts behind the rulings (measured live on Fiona Fern, L25 Resto):
+-- Facts behind the rulings (measured live on the owner's L25 resto druid):
 --   * Bloom 1/1: when Rejuvenation or Regrowth expires by duration, the
 --     target is healed for 100% of the druid's Spirit (50% if dispelled —
 --     the dispel case is NOT priced).

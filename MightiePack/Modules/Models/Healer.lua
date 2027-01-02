@@ -77,8 +77,8 @@ end
 -- tooltip; Priest dossier Dec 22, 2026); 0.0 elsewhere.
 -- bloomPerSpirit: Bloom profiles only (DRUID resto). Bloom heals the target
 -- for 100% of the druid's Spirit when Rejuvenation or Regrowth expires by
--- duration (50% if dispelled — the dispel case is NOT priced). Measured live
--- Dec 22, 2026: Bloom healed 92 at Spirit 92 on Fiona Fern (Bloom 1/1).
+-- duration (50% if dispelled — the dispel case is NOT priced). Dec 22, 2026
+-- (measured live on the owner's L25 resto druid): Bloom healed 92 at Spirit 92 (Bloom 1/1).
 -- Owner ruling (Dec 22, 2026): price it CONSERVATIVELY — exactly ONE Bloom
 -- per fight, whatever the context window. It is an event heal, not a
 -- per-cast conversion: it must never ride spPerSpirit (that knob prices
