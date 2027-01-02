@@ -26,7 +26,8 @@
 -- Specialization 13715, Lethality 14128; Hunter Lightning Reflexes 19168;
 -- Shaman Ancestral Knowledge 17485, Mental Dexterity 415140, Mental
 -- Quickness 30812, Elemental Fury 16089; Druid Naturalist 17069, Genesis
--- 1223081 [Threat Bear half only]).
+-- 1223081 [Threat Bear half only], Living Spirit 1309631 [3 ranks, +5%
+-- Spirit per rank; owner-measured Jan 1, 2027]).
 --
 -- Deliberate no-ops (no def, no model branch):
 --   - B5-06 (Caster half) Druid Genesis (1223081) on Balance: a uniform
@@ -38,8 +39,6 @@
 --     via GetManaRegen() and prices Spirit from a measured slope by design.
 --
 -- Parked (no def, no model change — awaiting design/data):
---   - B5-20 Druid Living Spirit (1309631): per-rank Spirit % unsettled in
---     the corpus; sheet totals already carry it, so parking costs nothing.
 --   - B5-21 Druid Eclipse (408248): Caster.lua has no per-spell/Wrath
 --     share; flat application overstates ~3x. Needs a declared wrathShare.
 --   - B5-22 Druid Nature's Reach (16819): hit scope (spells-only vs all
@@ -116,6 +115,7 @@ PT.TRAIT_DEFS = {
     { field = "moonkinFormRank",      maxRank = 1, spellIDs = { 24858 } },
     { field = "naturalistRank",       maxRank = 5, spellIDs = { 17069 } },
     { field = "genesisRank",          maxRank = 5, spellIDs = { 1223081 } },
+    { field = "livingSpiritRank",     maxRank = 3, spellIDs = { 1309631 } },
   },
   MAGE = {
     { field = "magePrecisionRank",    maxRank = 3, spellIDs = { 29438 } },
@@ -231,10 +231,25 @@ function PT.ScanState()
   return _cacheScanState
 end
 
+local function rankVal(v)
+  if isSecret(v) then return nil end
+  if type(v) == "number" then
+    if v ~= v or v == math.huge or v == -math.huge then return nil end
+    return v
+  end
+  if type(v) == "string" then
+    local n = tonumber(v)
+    if type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge then
+      return n
+    end
+  end
+  return nil
+end
+
 local function extractRank(ninfo, maxRank)
-  local r = numVal(ninfo.ranksPurchased)
-    or numVal(ninfo.currentRank)
-    or numVal(ninfo.activeRank)
+  local r = rankVal(ninfo.ranksPurchased)
+    or rankVal(ninfo.currentRank)
+    or rankVal(ninfo.activeRank)
   if r == nil then return nil end
   r = math.floor(r)
   if r < 0 then r = 0 elseif r > maxRank then r = maxRank end

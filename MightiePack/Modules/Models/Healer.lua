@@ -101,6 +101,11 @@ H.SPEC_PROFILES = {
     },
   },
   DRUID = {
+    -- LIVING SPIRIT (spell 1309631, 0..3, +5%/rank Spirit; owner-measured
+    -- Jan 1, 2027): when spec.livingSpiritRank arrives, effHs.spiritMult =
+    -- 1.0 + 0.05 * r scales raw item Spirit deltas once inside buildCandDelta
+    -- on every path (both measured spiritSlope per B12-01 and Bloom). Sheet
+    -- totals (hs.spirit, totals) are untouched; absent rank keeps 1.0.
     resto = {
       baseHeal60 = 1600, cost60 = 440, castTime = 2.5, coef = 0.857,
       critMult = 1.50, critRefund = 0.0,
@@ -925,12 +930,13 @@ local ZERO_DELTA = {
   dHealing = 0, dInt = 0, dSpirit = 0, dMP5 = 0, dCritPct = 0, dHastePct = 0, dWandDps = 0,
 }
 
-local function buildCandDelta(cand, eq, mode)
+local function buildCandDelta(cand, eq, mode, spiritMult)
   local wand = type(mode) == "table" and mode.wand == true
+  local sMult = (type(spiritMult) == "number" and spiritMult > 0) and spiritMult or 1.0
   return {
     dHealing  = delta(cand, eq, "Healing") + delta(cand, eq, "SpellPower"),
     dInt      = delta(cand, eq, "Intellect"),
-    dSpirit   = delta(cand, eq, "Spirit"),
+    dSpirit   = delta(cand, eq, "Spirit") * sMult,
     dMP5      = delta(cand, eq, "MP5"),
     dCritPct  = delta(cand, eq, "Crit") / H.CRIT_RATING_PER_PCT,
     dHastePct = delta(cand, eq, "Haste") / H.HASTE_RATING_PER_PCT,
@@ -971,6 +977,16 @@ local function resolveHealerSetup(spec, totals)
   end
   if type(spec.tidalFocusRank) == "number" then
     effHs.tidalFocusRank = spec.tidalFocusRank
+  end
+  effHs.spiritMult = 1.0
+  if prof == H.SPEC_PROFILES.DRUID.resto and not safeIsSecret(spec.livingSpiritRank) then
+    local rawLS = spec.livingSpiritRank
+    if type(rawLS) == "string" then rawLS = tonumber(rawLS) end
+    if num(rawLS) then
+      local r = math.floor(rawLS)
+      if r < 0 then r = 0 elseif r > 3 then r = 3 end
+      effHs.spiritMult = 1.0 + 0.05 * r
+    end
   end
 
   -- Spirit prices ONLY through a slope MEASURED on the character. Touchstone's
@@ -1067,7 +1083,7 @@ function H.prepareScorer(spec, totals, mode)
 
   local function resolveNetDelta(netStatDelta)
     if type(netStatDelta) ~= "table" then return ZERO_DELTA end
-    local candD = buildCandDelta(netStatDelta, EMPTY_STATS, mode)
+    local candD = buildCandDelta(netStatDelta, EMPTY_STATS, mode, effHs.spiritMult)
     if candD.dSpirit ~= 0 and not spiritMeasured and not bloom then
       if not unmeasured then
         return nil, "Spirit moves and the regen slope is unmeasured", "spirit_slope_unmeasured"
@@ -1179,7 +1195,7 @@ function H.judge(candStats, eqStats, spec, totals, mode)
     wandCtx = { baseWandDps = baseWandDps }
   end
 
-  local candD = buildCandDelta(cand, eq, mode)
+  local candD = buildCandDelta(cand, eq, mode, effHs.spiritMult)
   local spiritRegenUnmeasured = (candD.dSpirit ~= 0 and effHs.spiritSlope == nil
     and bloomPriced(prof, effHs.level, effHs))
 

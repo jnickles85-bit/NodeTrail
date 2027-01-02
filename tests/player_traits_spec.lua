@@ -261,8 +261,8 @@ do
       end
     end
   end
-  check(classCount == 9 and totalDefs == 44 and not badKey and not badRank and not badSpell,
-    "9. PT.TRAIT_DEFS covers 9 classes / 44 spellID-keyed traits with zero # keys (classes="
+  check(classCount == 9 and totalDefs == 45 and not badKey and not badRank and not badSpell,
+    "9. PT.TRAIT_DEFS covers 9 classes / 45 spellID-keyed traits with zero # keys (classes="
       .. tostring(classCount) .. ", defs=" .. tostring(totalDefs) .. ")")
 end
 
@@ -559,6 +559,42 @@ do
       and spCfg._traitMeta.missing.efficientStrikesRank == true
       and PT.ScanState() == "config_unavailable",
     "12. nil configID sets state='config_unavailable' and marks missing")
+end
+
+do
+  -- 13. extractRank tolerates numeric string ranks, rejects non-numeric strings,
+  --     and DRUID livingSpiritRank (1309631, maxRank=3) honors explicit numeric win.
+  local savedCT, savedT = _G.C_ClassTalents, _G.C_Traits
+  local liveRanks = { [1] = "2", [2] = "abc" }
+  _G.C_ClassTalents = { GetActiveConfigID = function() return 130 end }
+  _G.C_Traits = {
+    GetConfigInfo = function() return { treeIDs = { 1 } } end,
+    GetTreeNodes = function() return { 1, 2 } end,
+    GetNodeInfo = function(_, nid)
+      return {
+        activeEntry = { entryID = 100 + nid },
+        entryIDs = { 100 + nid },
+        ranksPurchased = liveRanks[nid],
+      }
+    end,
+    GetEntryInfo = function(_, eid) return { definitionID = eid + 100 } end,
+    GetDefinitionInfo = function(did)
+      if did == 201 then return { spellID = 1309631 } end
+      if did == 202 then return { spellID = 17069 } end
+      return { spellID = 9999 }
+    end,
+  }
+  PT.InvalidateCache()
+  local dr = PT.EnrichSpec({ class = "DRUID", weightsKey = "resto" })
+  check(dr.livingSpiritRank == 2 and dr.naturalistRank == nil
+      and dr._traitMeta.unreadable.naturalistRank == true,
+    "13. string rank '2' parsed for livingSpiritRank; non-numeric 'abc' returns nil/unreadable")
+  local drExpIn = { class = "DRUID", weightsKey = "resto", livingSpiritRank = 1 }
+  local drExp = PT.EnrichSpec(drExpIn)
+  check(drExp.livingSpiritRank == 1 and drExpIn.livingSpiritRank == 1,
+    "13. explicit numeric livingSpiritRank=1 wins over live string rank '2'")
+  _G.C_ClassTalents, _G.C_Traits = savedCT, savedT
+  PT.InvalidateCache()
 end
 
 clearFake()
