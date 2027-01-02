@@ -62,7 +62,9 @@ end
 -- True when the UTF-8 character starting at lead byte index `idx` counts as
 -- a word character for mention boundaries. Non-word punctuation/symbols
 -- (ASCII non-alnum, 2-byte 0xC2 such as NBSP/«/»/·/¡/¿, 3-byte General
--- Punctuation U+2000..U+206F, and 4-byte emoji/symbols) act as boundaries.
+-- Punctuation U+2000..U+206F, CJK Symbols and Punctuation U+3000..U+303F,
+-- Fullwidth ASCII forms and halfwidth CJK punctuation U+FF00..U+FF65, and
+-- 4-byte emoji/symbols) act as boundaries. Name characters are not widened.
 local function isWordCharAtLead(str, idx)
   if idx == nil or idx < 1 or idx > #str then
     return false
@@ -82,12 +84,27 @@ local function isWordCharAtLead(str, idx)
     return true
   end
   if b1 >= 224 and b1 <= 239 then
+    local b2, b3 = string.byte(str, idx + 1, idx + 2)
     if b1 == 226 then
-      local b2, b3 = string.byte(str, idx + 1, idx + 2)
+      -- General Punctuation U+2000..U+206F
       if b2 == 128 and b3 ~= nil and b3 >= 128 and b3 <= 191 then
         return false
       end
       if b2 == 129 and b3 ~= nil and b3 >= 128 and b3 <= 175 then
+        return false
+      end
+    elseif b1 == 227 then
+      -- CJK Symbols and Punctuation U+3000..U+303F (　、。「」 etc.)
+      if b2 == 128 and b3 ~= nil and b3 >= 128 and b3 <= 191 then
+        return false
+      end
+    elseif b1 == 239 then
+      -- Fullwidth ASCII forms and halfwidth CJK punctuation U+FF00..U+FF65
+      -- (，：；！？（） fullwidth digits/letters Ａ..Ｚ ａ..ｚ and ｡｢｣､･)
+      if b2 == 188 and b3 ~= nil and b3 >= 128 and b3 <= 191 then
+        return false
+      end
+      if b2 == 189 and b3 ~= nil and b3 >= 128 and b3 <= 165 then
         return false
       end
     end

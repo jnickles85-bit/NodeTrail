@@ -419,6 +419,44 @@ do
     "B9-01: ASCII mention rejects leading letter 'xAlice'")
   check(Mention.Matches("Jos\195\169\195\169", "Jos\195\169") == false,
     "B9-01: accented mention rejects trailing accented letter 'Joséé'")
+
+  -- B15-02: CJK punctuation and fullwidth ASCII boundaries (boundary-only; no name widening).
+  check(Mention.Matches("Alice\227\128\130", "Alice") == true,
+    "B15-02: ASCII mention matches ideographic full stop 'Alice。'")
+  check(Mention.Matches("\227\128\130Alice", "Alice") == true,
+    "B15-02: ASCII mention matches leading ideographic full stop '。Alice'")
+  check(Mention.Matches("Zo\195\171\227\128\130", "Zo\195\171") == true,
+    "B15-02: accented mention matches ideographic full stop 'Zoë。'")
+  check(Mention.Matches("Alice\227\128\129", "Alice") == true,
+    "B15-02: ASCII mention matches ideographic comma 'Alice、'")
+  check(Mention.Matches("\227\128\129Alice", "Alice") == true,
+    "B15-02: ASCII mention matches leading ideographic comma '、Alice'")
+  check(Mention.Matches("Alice\239\188\140", "Alice") == true,
+    "B15-02: ASCII mention matches fullwidth comma 'Alice，'")
+  check(Mention.Matches("\239\188\140Alice", "Alice") == true,
+    "B15-02: ASCII mention matches leading fullwidth comma '，Alice'")
+  check(Mention.Matches("Alice\239\188\154", "Alice") == true,
+    "B15-02: ASCII mention matches fullwidth colon 'Alice：'")
+  check(Mention.Matches("\239\188\154Alice", "Alice") == true,
+    "B15-02: ASCII mention matches leading fullwidth colon '：Alice'")
+  check(Mention.Matches("Alice\239\188\129", "Alice") == true,
+    "B15-02: ASCII mention matches fullwidth exclamation 'Alice！'")
+  check(Mention.Matches("Alice\239\188\159", "Alice") == true,
+    "B15-02: ASCII mention matches fullwidth question mark 'Alice？'")
+  check(Mention.Matches("\227\128\140Alice\227\128\141", "Alice") == true,
+    "B15-02: ASCII mention matches CJK corner brackets '「Alice」'")
+  check(Mention.Matches("Zo\195\171\227\128\141", "Zo\195\171") == true,
+    "B15-02: accented mention matches CJK closing bracket 'Zoë」'")
+  check(Mention.Matches("\227\128\128Alice\227\128\128", "Alice") == true,
+    "B15-02: ASCII mention matches ideographic space '　Alice　'")
+  check(Mention.Matches("Alice\239\188\161", "Alice") == true,
+    "B15-02: ASCII mention matches trailing fullwidth 'Ａ'")
+  check(Mention.Matches("\239\189\129Alice", "Alice") == true,
+    "B15-02: ASCII mention matches leading fullwidth 'ａ'")
+  check(Mention.HighlightText("Alice\227\128\130", "Alice", "ffd100") == "|cffffd100Alice|r\227\128\130",
+    "B15-02: HighlightText wraps mention cleanly before CJK full stop '。'")
+  check(Mention.Matches("Alice\228\184\173", "Alice") == false,
+    "B15-02: CJK ideograph U+4E2D stays a word character ('Alice中' rejected)")
 end
 
 -- ── N3-render: own reaction renders as "You" ────────────────────────────────
