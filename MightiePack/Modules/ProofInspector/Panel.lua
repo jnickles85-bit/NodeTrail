@@ -1410,7 +1410,11 @@ local function renderBody(proof, bodyTop)
       if type(ev.reasons) == "table" and #ev.reasons > 0 then
         tierText = tierText .. " \226\128\148 " .. table.concat(ev.reasons, "; ")
       elseif ev.tier == "high" then
-        tierText = tierText .. " \226\128\148 Calibrated model with scanned talents"
+        local ts = ev.traitStatus
+        local scannedTalents = type(ts) == "table" and ts.state ~= "none_consumed"
+          and (#(ts.scanned or {}) > 0 or #(ts.explicit or {}) > 0)
+        tierText = tierText .. " \226\128\148 Calibrated model"
+          .. (scannedTalents and " with scanned talents" or "")
       end
       addLine(tierText, tierTok, "small", 0)
       local srcLine = "Source: " .. tostring(ev.source or "Unknown")

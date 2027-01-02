@@ -100,8 +100,8 @@ end
 do
   local spec = {
     class = "MAGE", weightsKey = "fire", level = 60, context = "raid",
-    magePrecisionRank = 0, -- verified rank 0!
-    _traitMeta = { state = "ok", scanned = { magePrecisionRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true }, unreadable = {} },
+    magePrecisionRank = 0, igniteRank = 0, -- verified rank 0!
+    _traitMeta = { state = "ok", scanned = { magePrecisionRank = true, igniteRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true, igniteRank = true }, unreadable = {} },
   }
   local ev = VE.Evaluate({
     verdict = "UPGRADE",
@@ -187,6 +187,88 @@ do
   end
 end
 
+-- 4b. Batch 5 traits (PR #528): every newly consumed field now downgrades
+-- when missing/unreadable. Mapping derived from the model consumers:
+-- Caster (elemental/frost/arcane/fire), Physical (enhancement, rogue_,
+-- hunter), Threat bear snapshot (feral_bear only — Balance/Caster do not
+-- consume Naturalist/Genesis).
+do
+  local cases = {
+    { class = "SHAMAN", weightsKey = "elemental", field = "elementalFuryRank", label = "Elemental Fury", engineKey = "casterAuthority" },
+    { class = "SHAMAN", weightsKey = "enhancement", field = "ancestralKnowledgeRank", label = "Ancestral Knowledge", engineKey = "physicalAuthority" },
+    { class = "SHAMAN", weightsKey = "enhancement", field = "mentalDexterityRank", label = "Mental Dexterity", engineKey = "physicalAuthority" },
+    { class = "SHAMAN", weightsKey = "enhancement", field = "mentalQuicknessRank", label = "Mental Quickness", engineKey = "physicalAuthority" },
+    { class = "DRUID", weightsKey = "feral_bear", field = "naturalistRank", label = "Naturalist", engineKey = "tankAuthority" },
+    { class = "DRUID", weightsKey = "feral_bear", field = "genesisRank", label = "Genesis", engineKey = "tankAuthority" },
+    { class = "ROGUE", weightsKey = "assassination", field = "lethalityRank", label = "Lethality", engineKey = "physicalAuthority" },
+    { class = "ROGUE", weightsKey = "assassination", field = "rogueDwSpecRank", label = "Rogue Dual Wield Spec", engineKey = "physicalAuthority" },
+    { class = "MAGE", weightsKey = "frost", field = "iceShardsRank", label = "Ice Shards", engineKey = "casterAuthority" },
+    { class = "MAGE", weightsKey = "arcane", field = "arcaneMindRank", label = "Arcane Mind", engineKey = "casterAuthority" },
+    { class = "MAGE", weightsKey = "fire", field = "igniteRank", label = "Ignite", engineKey = "casterAuthority" },
+    { class = "HUNTER", weightsKey = "beast_mastery", field = "lightningReflexesRank", label = "Lightning Reflexes", engineKey = "physicalAuthority" },
+  }
+  for _, case in ipairs(cases) do
+    -- Mark every sibling consumed trait as scanned so only the target
+    -- field is missing (the engine treats unlisted consumed traits as
+    -- missing too).
+    local scanned = {}
+    for _, e in ipairs(VE.CONSUMED_TRAITS[case.class][case.weightsKey] or {}) do
+      if e.field ~= case.field then scanned[e.field] = true end
+    end
+    local s = {
+      class = case.class, weightsKey = case.weightsKey, level = 60, context = "raid",
+      _traitMeta = { state = "api_unavailable", scanned = scanned, explicit = {},
+        missing = { [case.field] = true }, rankZero = {}, unreadable = {} },
+    }
+    local det = {}
+    if case.engineKey == "tankAuthority" then
+      det.tankAuthority = { context = "raid", weightsKey = case.weightsKey, level = 60,
+        ignored = {}, gearComplete = true, traitMeta = s._traitMeta,
+        survival = { stamp = Tank.STAMP }, threat = { stamp = Threat.BEAR_STAMP } }
+    else
+      det[case.engineKey] = { context = "raid", weightsKey = case.weightsKey, level = 60,
+        ignored = {}, gearComplete = true, traitMeta = s._traitMeta }
+    end
+    local ev = VE.Evaluate({ verdict = "UPGRADE", detail = det, spec = s, checkGuide = false })
+    eq(ev.tier, "medium", "4b. missing " .. case.label .. " (" .. case.class .. "." .. case.weightsKey .. ") drops High -> Medium")
+    if type(ev.structuralGaps) == "table" and type(ev.structuralGaps[1]) == "table" then
+      eq(ev.structuralGaps[1].code, "unscanned_traits", "4b. gap code is unscanned_traits for " .. case.label)
+      check(ev.structuralGaps[1].text:find(case.label, 1, true) ~= nil, "4b. gap names " .. case.label)
+    else
+      check(false, "4b. missing " .. case.label .. " produces an unscanned_traits gap")
+    end
+  end
+  -- Pre-existing consumed fields stay put (dwSpecRank / carefulAimRank).
+  local function hasField(cls, key, field)
+    for _, e in ipairs(VE.CONSUMED_TRAITS[cls][key] or {}) do
+      if e.field == field then return true end
+    end
+    return false
+  end
+  check(hasField("WARRIOR", "arms", "dwSpecRank"), "4b. WARRIOR.arms still consumes dwSpecRank")
+  check(hasField("HUNTER", "survival", "carefulAimRank"), "4b. HUNTER.survival still consumes carefulAimRank")
+end
+
+-- 4c. Formatter honesty: Low + disagreement shows both tags; High with no
+-- consumed traits does not claim "scanned talents".
+do
+  eq(VE.FormatTooltipDefaultTag({ tier = "low", disagreement = { kind = "polarity" } }),
+    " \194\183 Low confidence \194\183 differs from guide (Shift: details)",
+    "4c. Low + disagreement shows both tags")
+  local spec = { class = "WARLOCK", weightsKey = "affliction", level = 60, context = "raid" }
+  local ev = VE.Evaluate({
+    verdict = "UPGRADE",
+    detail = { casterAuthority = { context = "raid", weightsKey = "affliction", level = 60,
+      ignored = {}, gearComplete = true, stamp = Caster.STAMP } },
+    spec = spec, checkGuide = false,
+  })
+  eq(ev.tier, "high", "4c. Warlock (no consumed traits) reaches High with zero reasons")
+  eq(ev.traitStatus.state, "none_consumed", "4c. traitStatus is none_consumed for Warlock")
+  local exp = VE.FormatTooltipExpandedLines(ev)
+  eq(exp[1], "Confidence: High \226\128\148 Calibrated model",
+    "4c. no-consumed-traits High wording is plain 'Calibrated model'")
+end
+
 -- 5. Revision 2: Tightened compound Low rules (ambient vs structural)
 do
   -- 4 ambient factors, 0 structural gaps -> MUST STAY MEDIUM
@@ -203,8 +285,8 @@ do
     },
     spec = {
       class = "MAGE", weightsKey = "fire", level = 52, context = "leveling",
-      magePrecisionRank = 0,
-      _traitMeta = { state = "ok", scanned = { magePrecisionRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true }, unreadable = {} },
+      magePrecisionRank = 0, igniteRank = 0,
+      _traitMeta = { state = "ok", scanned = { magePrecisionRank = true, igniteRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true, igniteRank = true }, unreadable = {} },
     },
     candStats = { Intellect = 10 },
     eqStats = { Crit = 14 },
@@ -229,8 +311,8 @@ do
     },
     spec = {
       class = "MAGE", weightsKey = "fire", level = 52, context = "leveling",
-      magePrecisionRank = 0,
-      _traitMeta = { state = "ok", scanned = { magePrecisionRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true }, unreadable = {} },
+      magePrecisionRank = 0, igniteRank = 0,
+      _traitMeta = { state = "ok", scanned = { magePrecisionRank = true, igniteRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true, igniteRank = true }, unreadable = {} },
     },
     checkGuide = false,
   })
@@ -252,8 +334,8 @@ do
     },
     spec = {
       class = "MAGE", weightsKey = "fire", level = 60, context = "raid",
-      magePrecisionRank = 0,
-      _traitMeta = { state = "ok", scanned = { magePrecisionRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true }, unreadable = {} },
+      magePrecisionRank = 0, igniteRank = 0,
+      _traitMeta = { state = "ok", scanned = { magePrecisionRank = true, igniteRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true, igniteRank = true }, unreadable = {} },
     },
     checkGuide = false,
   })
@@ -295,7 +377,7 @@ do
   local spec = {
     class = "MAGE", weightsKey = "fire", level = 60, context = "raid",
     magePrecisionRank = 0,
-    _traitMeta = { state = "ok", scanned = { magePrecisionRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true }, unreadable = {} },
+    _traitMeta = { state = "ok", scanned = { magePrecisionRank = true, igniteRank = true }, explicit = {}, missing = {}, rankZero = { magePrecisionRank = true, igniteRank = true }, unreadable = {} },
   }
   local evDis = VE.Evaluate({
     verdict = "UPGRADE",
@@ -351,7 +433,7 @@ do
   local ok, res = pcall(VE.Evaluate, {
     verdict = "UPGRADE",
     detail = { casterAuthority = { context = "raid", weightsKey = "fire", level = 60, ignored = {}, gearComplete = true } },
-    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0 },
+    spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, igniteRank = 0 },
     checkGuide = false,
   })
   setfenv(VE.Evaluate, savedEnv)
@@ -394,7 +476,7 @@ do
   check(type(td.tankAuthority.threat.bandSource) == "string" or td.tankAuthority.threat.band == 0,
     "8. TankAuthority threat carries bandSource when band > 0")
 
-  local cSpec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, _traitsSnapshot = true }
+  local cSpec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, igniteRank = 0, _traitsSnapshot = true }
   local cTot = { level = 60, gearComplete = false, caster = { spellPower = 200, crit = 15, hit = 2, haste = 0, level = 60 } }
   local _, _, cd = CA.decide({ SpellPower = 20 }, {}, cSpec, cTot, "Chest")
   check(cd.casterAuthority.gearComplete == false, "8. CasterAuthority preserves explicit gearComplete=false")
@@ -414,7 +496,7 @@ end
 
 -- 9. Formatters + BestSet integration (skips CompareAgainstGuide)
 do
-  local spec = { class = "ROGUE", weightsKey = "combat", level = 60, context = "raid", efficientStrikesRank = 2, _traitsSnapshot = true }
+  local spec = { class = "ROGUE", weightsKey = "combat", level = 60, context = "raid", efficientStrikesRank = 2, rogueDwSpecRank = 0, lethalityRank = 0, _traitsSnapshot = true }
   local totals = {
     level = 60, gearComplete = true,
     physical = { attackPower = 400, weaponDps = 50, weaponSpeed = 2.0, crit = 20, hit = 5, expertise = 6.5, haste = 0, level = 60 },
@@ -437,7 +519,7 @@ end
 -- 10. ProofInspector Core populates proof.evidence & Panel places section AFTER Context Strip
 do
   local PI = assert(loadfile(root .. "/MightiePack/Modules/ProofInspector/Core.lua"))("MightiePack", pkg)
-  local spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, _traitsSnapshot = true }
+  local spec = { class = "MAGE", weightsKey = "fire", level = 60, context = "raid", magePrecisionRank = 0, igniteRank = 0, _traitsSnapshot = true }
   local proof = PI.BuildProof({
     verdict = "UPGRADE",
     reason = "caster DPS +2.1%",
