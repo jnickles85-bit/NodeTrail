@@ -8,6 +8,28 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ## [Unreleased]
 
+## [0.4.51] - 2027-01-02
+
+### Fixed
+
+- **Touchstone — Elemental Fury now scales with its ranks (PR #539).** The Shaman talent was priced as all-or-nothing; on this client it has five ranks worth 20% each, so Elemental verdicts mispriced crit damage at every partial rank. It now scales rank by rank. The same pass corrects Ignite's baseline, which sat above the no-talent value at rank zero.
+
+- **Touchstone — Mental Quickness is no longer tied to Mental Dexterity (PR #540).** Spell power from Intellect was derived from the other talent's rank and quietly defaulted when only one of the two was read. The two talents are independent here; Quickness now prices at 15% of Intellect per its own rank, with no default.
+
+- **Touchstone — the confidence engine now knows the twelve talents wired in 0.4.50 (PR #541).** The evidence pass could not downgrade a verdict for resting on one of the newly read talents, because its consumed-talent list was never extended. It can now. Two evidence lines are corrected with it: the tooltip tag can show Low confidence and differs-from-guide together, and the "scanned talents" line no longer prints when no talent was actually consumed.
+
+- **Whispers — mentions register next to CJK punctuation and fullwidth characters (PR #538).** A name followed by CJK punctuation or a fullwidth character now counts as a mention; names written with CJK characters still match in full.
+
+- **Whispers — merging conversations no longer inflates the unread activity count (PR #544).** Already-read activity lines from a merged thread were added to the surviving thread's unread activity total a second time. The transfer is now bounded to activity that is genuinely unread — the same correction 0.4.50 made for unread messages in the same merge.
+
+### Added
+
+- **Touchstone — Living Spirit is read live for Restoration Druids (PR #536).** The talent's +5% Spirit per rank (measured on this client) now feeds the healer model on every path, including characters with a measured regen slope, joining the talents wired in #518 and #528.
+
+### Internal
+
+- The pack's privacy guard now also covers the Forager saved-variables table, and its name-scanning self-test covers the longest names it scans for (PRs #537, #542).
+
 ## [0.4.50] - 2027-01-01
 
 ### Added
@@ -34,7 +56,7 @@ About and diagnostic lines; the Touchstone window header shows the pack version.
 
 ### Added
 
-- **Touchstone \u2014 every verdict now shows how confident the pack is, and what the call rests on (PR #524).** The Proof Inspector gains an **EVIDENCE & CONFIDENCE** section: a plain confidence level (High / Medium / Low) with the reasons behind it \u2014 a sub-60 character judged on level-60 numbers, stats the model does not measure, gear it could not fully read, active buffs \u2014 plus the dated source behind the model or priority list used, and a flag when the guide order and the model disagree on a piece. Best Set proposals carry the same confidence as a one-line footer (hover it for the detail). The verdicts themselves are unchanged; the pack now shows its working.
+- **Touchstone \u2014 every verdict now shows how confident the pack is, and what the call rests on (PR #524).** The Proof Inspector gains an **EVIDENCE & CONFIDENCE** section: a plain confidence level (High / Medium / Low) with the reasons behind it \u2014 a sub-60 character judged on level-60 numbers, stats the model does not measure, gear it could not fully read, active buffs \u2014 plus the dated source behind the model or priority list used, and a flag when the guide order and the model disagree on a piece. Best Set proposals carry the same confidence as a one-line footer (hover it for the detail). The verdicts themselves are unchanged, with one corner worth naming: when a talent rank cannot be read cleanly, the pack now leaves it unread instead of falling back to a guessed value, so a verdict resting on such a rank may shift. Otherwise, the pack now shows its working.
 
 ### Fixed
 
