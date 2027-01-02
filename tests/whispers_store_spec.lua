@@ -794,6 +794,13 @@ if type(W.RepairMisplacedThreads) == "function" then
     and collide._corrupt.misplacedThreads["group::guild::dup"] ~= nil
     and collide._corrupt.misplacedThreads["group::guild::dup"].messages[1].id == "old1",
     "S13: the older colliding record is kept under _corrupt.misplacedThreads (never dropped)")
+  -- B5-37: a second session's collision on the same key must not clobber the first.
+  collide.conversations["group::guild::dup"] = activityRecord(NOW - 50, "session2")
+  W.RepairMisplacedThreads(collide)
+  check(collide._corrupt.misplacedThreads["group::guild::dup"].messages[1].id == "old1"
+    and collide._corrupt.misplacedThreads["group::guild::dup#2"] ~= nil
+    and collide._corrupt.misplacedThreads["group::guild::dup#2"].messages[1].id == "newer",
+    "B5-37: RepairMisplacedThreads preserves earlier _corrupt.misplacedThreads record under #2")
   check(collide.settings.maxThreads == 12,
     "S13: a saved numeric maxThreads string normalises to its number (got " .. tostring(collide.settings.maxThreads) .. ")")
   -- A clean store: nothing to do, nothing printed.

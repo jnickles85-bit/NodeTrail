@@ -590,6 +590,41 @@ do
     "B4-61 leg 4: ResolvePlayerInfo never receives a secret playerGuid (calls = " .. #seenGuids .. ")")
 end
 
+-- ── B5-38: no-op channel events do not reset rt.ingestErrorCount ────────────
+do
+  local rtNoOp = H.NewRuntime(W)
+  rtNoOp.ingestErrorCount = 2
+  local _, _, flag1 = Ingest.Dispatch(rtNoOp, "CHANNEL_COUNT_UPDATED")
+  check(flag1 == true and rtNoOp.ingestErrorCount == 2,
+    "B5-38: CHANNEL_COUNT_UPDATED returns isNoOp=true and leaves ingestErrorCount intact")
+  local _, _, flag2 = Ingest.Dispatch(rtNoOp, "CHANNEL_UI_UPDATE")
+  check(flag2 == true and rtNoOp.ingestErrorCount == 2,
+    "B5-38: CHANNEL_UI_UPDATE returns isNoOp=true and leaves ingestErrorCount intact")
+  local _, _, flag3 = Ingest.Dispatch(rtNoOp, "BN_FRIEND_INFO_CHANGED")
+  check(flag3 == true and rtNoOp.ingestErrorCount == 2,
+    "B5-38: BN_FRIEND_INFO_CHANGED returns isNoOp=true and leaves ingestErrorCount intact")
+  local _, _, flag4 = Ingest.Dispatch(rtNoOp, "BN_FRIEND_ACCOUNT_ONLINE")
+  check(flag4 == true and rtNoOp.ingestErrorCount == 2,
+    "B5-38: BN_FRIEND_ACCOUNT_ONLINE returns isNoOp=true and leaves ingestErrorCount intact")
+end
+
+-- ── B5-44 (Ingest): outgoing senderName prefers localPlayerFullName ─────────
+do
+  local rtFull = H.NewRuntime(W, {
+    localPlayerName = "Alice",
+    localPlayerFullName = "Alice Carter",
+  })
+  local mFull = Ingest.BuildMessage(rtFull, { text = "hi", lineID = 901 }, nil, "out", "user", 1000)
+  check(mFull.senderName == "Alice Carter",
+    "B5-44: outgoing senderName uses localPlayerFullName when present (got " .. tostring(mFull.senderName) .. ")")
+  local rtShort = H.NewRuntime(W, {
+    localPlayerName = "Alice",
+  })
+  local mShort = Ingest.BuildMessage(rtShort, { text = "hi", lineID = 902 }, nil, "out", "user", 1001)
+  check(mShort.senderName == "Alice",
+    "B5-44: outgoing senderName falls back to localPlayerName (got " .. tostring(mShort.senderName) .. ")")
+end
+
 if failed == 0 then
   print(("whispers_ingest_spec: ok (%d checks)"):format(checks))
 else

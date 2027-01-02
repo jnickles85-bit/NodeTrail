@@ -235,6 +235,19 @@ do
   check(deliver(rt, "1|H|31", "Nobody Here") == false
     and ((rt.commStats and rt.commStats.unresolvedSender) or 0) == before + 2,
     "N4: an unknown two-word sender is dropped and counted too")
+
+  -- B5-43: Ambiguate("Name-Realm", "none") strips -Realm before lookup.
+  local savedAmbiguate = _G.Ambiguate
+  _G.Ambiguate = function(name, kind)
+    if kind == "none" and type(name) == "string" then
+      return (string.gsub(name, "%-.*$", ""))
+    end
+    return name
+  end
+  local okAmb = deliver(rt, "1|T|1", "Alice Smith-TestRealm")
+  _G.Ambiguate = savedAmbiguate
+  check(okAmb == true and key == "wow::WOW::alice smith" and Comm.IsTyping(rt, "wow::WOW::alice smith") == true,
+    "N4/B5-43: Alice Smith-TestRealm resolves to wow::WOW::alice smith via Ambiguate")
 end
 
 -- ── N5: isOwnSpeaker — full "First Surname" event name ──────────────────────
@@ -368,6 +381,18 @@ do
   local near = { kind = "user", direction = "in", text = "hey @Alice Smythe" }
   check(Mention.Mark(near, "Alice", "Alice Carter") == false and near.mention == nil,
     "N6: Mark does not flag a near-name line")
+
+  -- B5-42: accented UTF-8 names respect word boundaries under Lua 5.1.
+  check(Mention.Matches("hey Zo\195\171!", "Zo\195\171") == true,
+    "B5-42: accented mention matches 'hey Zoë!'")
+  check(Mention.Matches("@Zo\195\171,", "Zo\195\171") == true,
+    "B5-42: accented mention matches '@Zoë,'")
+  check(Mention.Matches("Zo\195\171", "Zo\195\171") == true,
+    "B5-42: accented mention matches standalone 'Zoë'")
+  check(Mention.Matches("Zo\195\171s", "Zo\195\171") == false,
+    "B5-42: accented mention rejects trailing letter 'Zoës'")
+  check(Mention.Matches("xZo\195\171", "Zo\195\171") == false,
+    "B5-42: accented mention rejects leading letter 'xZoë'")
 end
 
 -- ── N3-render: own reaction renders as "You" ────────────────────────────────

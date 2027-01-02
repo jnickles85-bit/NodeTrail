@@ -54,7 +54,7 @@ local function candidatePatterns(playerName, fullName)
     local lowered = lowerOrNil(name)
     if lowered ~= nil and not seen[lowered] then
       seen[lowered] = true
-      out[#out + 1] = { pattern = "%f[%w]" .. escapePattern(lowered) .. "%f[%W]", bare = bare }
+      out[#out + 1] = { pattern = "%f[%w\128-\255]" .. escapePattern(lowered) .. "%f[^%w\128-\255]", bare = bare }
     end
   end
   if fullName ~= nil then

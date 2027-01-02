@@ -761,6 +761,8 @@ do
   check(#chat == before, "S9/RAW. neither guildless-answer line reaches chat")
   check(rt5.whoInFlight == nil, "S9/RAW. the guildless raw answer closes the query")
   Who.Tick(rt5)
+  check(#filters == 0 and rt5.whoChatFilterFn == nil,
+    "S9/RAW. the guildless positive raw answer leaves no filter behind")
 
   -- Drain: a repeat of the raw zero line inside the answer's frame is eaten.
   local rt3, key3 = fresh()

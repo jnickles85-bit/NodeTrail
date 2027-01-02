@@ -202,10 +202,11 @@ end
 local function isSenderToken(value)
   -- B-04: WoW Forever names are "First Surname", so the sender field
   -- carries a space. Admit any trimmed 1..48-byte string that is not
-  -- the `|` frame delimiter and holds no control character (Neon's
-  -- shape, `^[^|%c]+$`, after trim); the broader pattern also admits
-  -- accented UTF-8 names that Lua 5.1 `%w` would reject. The other
-  -- isToken validators stay ASCII-strict — only senders widen.
+  -- the `|` frame delimiter and holds no ASCII control character
+  -- (`%z\001-\031\127`; Lua 5.1 stops pattern parsing at a literal NUL,
+  -- and `%c` can reject UTF-8 continuation bytes 0x80-0x9F under some
+  -- C locales). The other isToken validators stay ASCII-strict — only
+  -- senders widen.
   if type(value) ~= "string" then
     return false
   end
@@ -213,7 +214,7 @@ local function isSenderToken(value)
   if trimmed == "" or #trimmed > 48 then
     return false
   end
-  return string.match(trimmed, "^[^|%c]+$") ~= nil
+  return string.match(trimmed, "^[^|%z\001-\031\127]+$") ~= nil
 end
 
 local function trimName(value)
@@ -1168,6 +1169,28 @@ Comm.LocalReactionSender = localReactionSender
 -- ApplyReaction; the thread's display name for an incoming frame,
 -- whose reactor IS the peer on that thread; the local identity for
 -- ApplyLocalReaction) — this function only stores and toggles.
+local function findReactionKey(reactions, storageKey)
+  if type(reactions) ~= "table" or type(storageKey) ~= "string" then
+    return nil
+  end
+  if reactions[storageKey] ~= nil then
+    return storageKey
+  end
+  local ok, target = pcall(string.lower, storageKey)
+  if not ok or type(target) ~= "string" then
+    return nil
+  end
+  for existingKey in pairs(reactions) do
+    if type(existingKey) == "string" then
+      local okKey, lowered = pcall(string.lower, existingKey)
+      if okKey and lowered == target then
+        return existingKey
+      end
+    end
+  end
+  return nil
+end
+
 local function applyReactionStored(rt, key, messageId, operation, emojiKey, storageKey)
   if type(rt) ~= "table" or key == nil or type(rt.store) ~= "table" then
     return false
@@ -1186,12 +1209,13 @@ local function applyReactionStored(rt, key, messageId, operation, emojiKey, stor
     return false
   end
   local reactions = type(message.reactions) == "table" and message.reactions or nil
-  local existing = reactions ~= nil and reactions[storageKey] or nil
+  local matchedKey = findReactionKey(reactions, storageKey)
+  local existing = matchedKey ~= nil and reactions[matchedKey] or nil
   if operation == "remove" then
-    if existing == nil then
+    if matchedKey == nil then
       return false
     end
-    reactions[storageKey] = nil
+    reactions[matchedKey] = nil
     if next(reactions) == nil then
       message.reactions = nil
     end
@@ -1206,6 +1230,9 @@ local function applyReactionStored(rt, key, messageId, operation, emojiKey, stor
   if reactions == nil then
     reactions = {}
     message.reactions = reactions
+  end
+  if matchedKey ~= nil and matchedKey ~= storageKey then
+    reactions[matchedKey] = nil
   end
   reactions[storageKey] = emojiKey
   return true
@@ -1286,13 +1313,38 @@ end
 -- scans it in. An announcement whose whisper has not arrived yet registers
 -- through the same call (pushExpectation) — Send keeps it as a reservation
 -- the next build folds in, so a mint in between cannot reissue it.
-local function rememberWireId(rt, wireId)
+local function rememberWireId(rt, wireId, reserve)
   if type(rt) ~= "table" or type(wireId) ~= "string" then
     return
   end
   if type(W.Send) == "table" and type(W.Send.RememberWireId) == "function" then
-    pcall(W.Send.RememberWireId, rt, wireId)
+    pcall(W.Send.RememberWireId, rt, wireId, reserve)
   end
+end
+
+local function releaseWireId(rt, wireId)
+  if type(rt) ~= "table" or type(wireId) ~= "string" then
+    return
+  end
+  if type(W.Send) == "table" and type(W.Send.ReleaseWireId) == "function" then
+    pcall(W.Send.ReleaseWireId, rt, wireId)
+  end
+end
+
+local function hasPendingExpectationForWireId(rt, wireId)
+  if type(rt) ~= "table" or type(rt.commExpect) ~= "table" or type(wireId) ~= "string" then
+    return false
+  end
+  for _, list in pairs(rt.commExpect) do
+    if type(list) == "table" then
+      for _, item in ipairs(list) do
+        if type(item) == "table" and item.wireId == wireId then
+          return true
+        end
+      end
+    end
+  end
+  return false
 end
 
 -- ── Long-whisper reassembly ─────────────────────────────────────────────────
@@ -1301,17 +1353,32 @@ local function pruneExpectations(rt, key, now)
   if type(list) ~= "table" then
     return nil
   end
-  local kept = {}
+  local kept, expired = {}, nil
   for _, item in ipairs(list) do
     if now - (tonumber(item.at) or 0) <= Comm.PART_TTL then
       kept[#kept + 1] = item
+    elseif type(item) == "table" and type(item.wireId) == "string" then
+      if expired == nil then
+        expired = {}
+      end
+      expired[#expired + 1] = item.wireId
     end
   end
   if #kept == 0 then
     rt.commExpect[key] = nil
+  else
+    rt.commExpect[key] = kept
+  end
+  if expired ~= nil then
+    for _, wireId in ipairs(expired) do
+      if not hasPendingExpectationForWireId(rt, wireId) then
+        releaseWireId(rt, wireId)
+      end
+    end
+  end
+  if #kept == 0 then
     return nil
   end
-  rt.commExpect[key] = kept
   return kept
 end
 
@@ -1326,10 +1393,10 @@ local function pushExpectation(rt, key, item)
   -- its expectation is queued, not only when the whisper lands and pairs.
   -- Until then the id sits in no stored line, so a local mint in between
   -- could reissue it and the pairing would stamp a second line with the
-  -- same id. Send.RememberWireId keeps the reservation even while its
-  -- used set is cold (see Send.lua).
+  -- same id. Pass reserve = true so it is kept even across a store swap
+  -- until pairing or TTL expiry releases it.
   if type(item) == "table" and type(item.wireId) == "string" then
-    rememberWireId(rt, item.wireId)
+    rememberWireId(rt, item.wireId, true)
   end
 end
 
@@ -1482,6 +1549,9 @@ function Comm.NoteIncoming(rt, key, message)
         if #list == 0 then
           rt.commExpect[key] = nil
         end
+        if not hasPendingExpectationForWireId(rt, item.wireId) then
+          releaseWireId(rt, item.wireId)
+        end
         bump(rt, "identitiesPaired")
         return true
       end
@@ -1494,6 +1564,9 @@ function Comm.NoteIncoming(rt, key, message)
           table.remove(list, index)
           if #list == 0 then
             rt.commExpect[key] = nil
+          end
+          if not hasPendingExpectationForWireId(rt, item.wireId) then
+            releaseWireId(rt, item.wireId)
           end
           Comm.MergeReceivedParts(rt, key, item.wireId, item.partCount)
         end

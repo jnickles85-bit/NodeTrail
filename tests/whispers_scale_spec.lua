@@ -433,6 +433,26 @@ local keptEntries = type(dupAccount._corrupt) == "table" and dupAccount._corrupt
 check(#keptEntries == 3 and keptEntries[1] == "junkA" and keptEntries[2] == "junkB" and keptEntries[3] == 42,
   "QUA2: bad entries from BOTH buckets are kept under the one key, in bucket order")
 
+-- ── B5-37: QuarantineMalformedConversations preserves earlier _corrupt entries ─
+local prevCorrupt = {
+  conversations = { ["bnet::BN::alice#1234"] = "session-2-bad" },
+  threads = {},
+  _corrupt = {
+    conversationRecords = {
+      ["bnet::BN::alice#1234"] = "session-1-bad",
+    },
+  },
+}
+check(W.QuarantineMalformedConversations(prevCorrupt) == 1,
+  "B5-37: second-session malformed record counted")
+check(prevCorrupt._corrupt.conversationRecords["bnet::BN::alice#1234"] == "session-1-bad"
+  and prevCorrupt._corrupt.conversationRecords["bnet::BN::alice#1234#2"] == "session-2-bad",
+  "B5-37: earlier session quarantined record is preserved under original key, new one under #2")
+prevCorrupt.conversations["bnet::BN::alice#1234"] = "session-3-bad"
+W.QuarantineMalformedConversations(prevCorrupt)
+check(prevCorrupt._corrupt.conversationRecords["bnet::BN::alice#1234#3"] == "session-3-bad",
+  "B5-37: third-session malformed record lands under #3")
+
 -- ── OTG: SaveSession caps history at 200 ───────────────────────────────────
 local otgClock = 1700000000
 _G.time = function() return otgClock end
