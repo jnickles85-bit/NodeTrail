@@ -1382,7 +1382,7 @@ do
   -- / 3 refused. The 16-word unmeasured list is the one the authority's S5
   -- tail walks; dropThreatPriced (Threat.wordClass with the bear spec) must
   -- leave the §8.3 13-word tail.
-  local P1_PRICED = { "Stamina", "Armor", "BonusArmor", "Defense", "Dodge", "Agility" }
+  local P1_PRICED = { "Stamina", "Armor", "BonusArmor", "Defense", "Dodge", "Agility", "HP5" }
   local P1_ZERO = {
     -- the shared 21: the three attack powers, the five school powers, WandDps
     -- and the 12 profession words
@@ -1396,14 +1396,14 @@ do
     "Strength", "Parry", "Block", "BlockChance",
   }
   local P1_UNMEASURED = {
-    "Intellect", "Spirit", "MP5", "HP5", "Hit", "Crit", "Haste", "Expertise",
+    "Intellect", "Spirit", "MP5", "Hit", "Crit", "Haste", "Expertise",
     "ExpertiseRating", "SpellPenetration",
     "HolyResistance", "FireResistance", "NatureResistance", "FrostResistance",
     "ShadowResistance", "ArcaneResistance",
   }
   local P1_REFUSED = { "WeaponDps", "WeaponSpeed", "WeaponSkill" }
-  check(#P1_PRICED == 6 and #P1_ZERO == 29 and #P1_UNMEASURED == 16 and #P1_REFUSED == 3,
-    "K. P1's bear survival table is 6 priced / 29 zero / 16 unmeasured / 3 refused")
+  check(#P1_PRICED == 7 and #P1_ZERO == 29 and #P1_UNMEASURED == 15 and #P1_REFUSED == 3,
+    "K. P1's bear survival table is 7 priced / 29 zero / 15 unmeasured / 3 refused")
   local dropped, tail = {}, {}
   for _, w in ipairs(P1_UNMEASURED) do
     if T.wordClass(w, 49, bearSpec) == "priced" then
@@ -1415,10 +1415,10 @@ do
   check(join(dropped) == "Hit,Crit,Expertise",
     "K. the threat axis drops exactly Hit/Crit/Expertise from P1's unmeasured list (got "
       .. join(dropped) .. ")")
-  check(join(tail) == "Intellect,Spirit,MP5,HP5,Haste,ExpertiseRating,SpellPenetration,"
+  check(join(tail) == "Intellect,Spirit,MP5,Haste,ExpertiseRating,SpellPenetration,"
     .. "HolyResistance,FireResistance,NatureResistance,FrostResistance,"
-    .. "ShadowResistance,ArcaneResistance" and #tail == 13,
-    "K. the surviving tail is the §8.3 13-word list (got " .. join(tail) .. ")")
+    .. "ShadowResistance,ArcaneResistance" and #tail == 12,
+    "K. the surviving tail is the 12-word list after HP5 pricing (got " .. join(tail) .. ")")
   -- Every word the survival axis prices or zeroes (35) is priced or zero on
   -- the threat axis — no word is priced by neither axis (§8.3 item 3).
   for _, w in ipairs(P1_PRICED) do

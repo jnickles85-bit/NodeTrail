@@ -1095,12 +1095,12 @@ do
         elseif cls == "unmeasured" then c.unmeasured = c.unmeasured + 1
         else c.refused = c.refused + 1 end
       end
-      -- Batch A (T-01): Healing moved from PRICED_PALADIN_SOF to ZERO_SHIELD -> 13/22 at L48.
-      local wantPriced, wantZero = 13, 22
-      if lv < 10 then wantPriced, wantZero = 10, 25 end
-      check(c.priced == wantPriced and c.zero == wantZero and c.unmeasured == 16 and c.refused == 3,
+      -- Batch A (T-01): Healing -> ZERO_SHIELD; Jan 2, 2027: HP5 -> PRICED_SHIELD -> 14/22/15/3 at L48.
+      local wantPriced, wantZero = 14, 22
+      if lv < 10 then wantPriced, wantZero = 11, 25 end
+      check(c.priced == wantPriced and c.zero == wantZero and c.unmeasured == 15 and c.refused == 3,
         "G. " .. key .. " L" .. lv .. ": " .. wantPriced .. "/" .. wantZero
-          .. "/16/3 (got " .. c.priced .. "/" .. c.zero .. "/" .. c.unmeasured .. "/" .. c.refused .. ")")
+          .. "/15/3 (got " .. c.priced .. "/" .. c.zero .. "/" .. c.unmeasured .. "/" .. c.refused .. ")")
     end
   end
 
@@ -1134,7 +1134,7 @@ do
   -- Tail order + tail last: Tank.UNMEASURED_ORDER (Spirit before MP5), then the
   -- tail is the very end of the clause.
   local ORDER = T.UNMEASURED_ORDER
-  check(type(ORDER) == "table" and #ORDER == 16, "G. Tank.UNMEASURED_ORDER is the 16-word list")
+  check(type(ORDER) == "table" and #ORDER == 15, "G. Tank.UNMEASURED_ORDER is the 15-word list")
   for _, key in ipairs({ "prot_defensive", "prot_offensive" }) do
     local tok, clause = TA.decide({ MP5 = 5, Spirit = 3 }, {},
       specFor(key, "dungeon", 48, "balanced"), totalsAt(48), "Shoulder")
