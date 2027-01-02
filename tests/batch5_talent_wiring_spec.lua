@@ -7,7 +7,7 @@
 --   B5-10/11 Mental Dexterity + Mental Quickness (415140/30812): coupled spPerInt = apPerInt * MQ, truth wins, B12-03 order
 --   B5-12/13 Elemental Fury + Ice Shards (16089/11207): Caster effectiveCritMult
 --   B5-14 Arcane Mind (11232): critMult 1.50..2.00 + intMult 1.00..1.10 via effCs, intCritSlope applies intMult (B12-02)
---   B5-15 Ignite (11119): 2.00..2.10 (rank 0 reads 2.00, not 1.50)
+--   B5-15 Ignite (11119): 1.50 * (1 + 0.08 * r) — 1.50..2.10 over 0..5
 --   B5-16/17 Ancestral Knowledge + Lightning Reflexes (17485/19168): B5-C1/B12-01 single delta scaling on every path
 --
 -- Run from the repo root: lua tests/batch5_talent_wiring_spec.lua
@@ -52,7 +52,7 @@ do
     SHAMAN = {
       mentalDexterityRank = { 415140, 3 },
       mentalQuicknessRank = { 30812, 2 },
-      elementalFuryRank   = { 16089, 1 },
+      elementalFuryRank   = { 16089, 5 },
       ancestralKnowledgeRank = { 17485, 5 },
     },
     MAGE   = {
@@ -171,12 +171,18 @@ do
     }
   end
 
-  -- B5-12 Elemental Fury (0 -> 1.50, 1 -> 2.00)
+  -- B5-12 Elemental Fury (0..5 -> 1.50 + 0.10 * r; Forever 5 ranks, 20..100%)
   local efNil = C.judge({ Crit = 14 }, {}, { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60 }, cTot())
   local ef0   = C.judge({ Crit = 14 }, {}, { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60, elementalFuryRank = 0 }, cTot())
   local ef1   = C.judge({ Crit = 14 }, {}, { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60, elementalFuryRank = 1 }, cTot())
-  check(near(efNil.margin, ef1.margin, 1e-9) and ef1.margin > ef0.margin,
-    "B5-12: Elemental Fury rank 1 matches baked 2.00 and exceeds rank 0 (1.50)")
+  local ef2   = C.judge({ Crit = 14 }, {}, { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60, elementalFuryRank = 2 }, cTot())
+  local ef3   = C.judge({ Crit = 14 }, {}, { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60, elementalFuryRank = 3 }, cTot())
+  local ef5   = C.judge({ Crit = 14 }, {}, { class = "SHAMAN", weightsKey = "elemental", context = "raid", level = 60, elementalFuryRank = 5 }, cTot())
+  check(near(efNil.margin, ef5.margin, 1e-9) and ef5.margin > ef3.margin and ef3.margin > ef2.margin
+    and ef2.margin > ef1.margin and ef1.margin > ef0.margin,
+    "B5-12: Elemental Fury scales 1.50 + 0.10 * r over 0..5, rank 5 == baked 2.00")
+  check(near(ef2.margin, (0.01 * 0.70) / (1 + 0.15 * 0.70), 1e-6),
+    "B5-12: Elemental Fury rank 2 reads critMult=1.70 (got " .. tostring(ef2.margin) .. ")")
 
   -- B5-13 Ice Shards (0 -> 1.50, 5 -> 2.00)
   local isNil = C.judge({ Crit = 14 }, {}, { class = "MAGE", weightsKey = "frost", context = "raid", level = 60 }, cTot())
@@ -207,14 +213,17 @@ do
     "B5-14/B12-02: measured intCritSlope applies intMult (got "
       .. tostring(amSlope0.margin) .. "/" .. tostring(amSlope5.margin) .. ")")
 
-  -- B5-15 Ignite (2.00 + 0.02 * r; rank 0 reads 2.00, NOT 1.50!)
+  -- B5-15 Ignite (1.50 * (1 + 0.08 * r); Forever 8..40% per rank, rank 0 = 1.50)
   local igNil = C.judge({ Crit = 14 }, {}, { class = "MAGE", weightsKey = "fire", context = "raid", level = 60 }, cTot())
   local ig0   = C.judge({ Crit = 14 }, {}, { class = "MAGE", weightsKey = "fire", context = "raid", level = 60, igniteRank = 0 }, cTot())
+  local ig1   = C.judge({ Crit = 14 }, {}, { class = "MAGE", weightsKey = "fire", context = "raid", level = 60, igniteRank = 1 }, cTot())
   local ig5   = C.judge({ Crit = 14 }, {}, { class = "MAGE", weightsKey = "fire", context = "raid", level = 60, igniteRank = 5 }, cTot())
   check(near(igNil.margin, ig5.margin, 1e-9), "B5-15: Ignite rank 5 matches baked 2.10")
-  -- Exact check: rank 0 critMult == 2.00 -> margin for +1% crit at 15% base crit is 1.00 / (1 + 0.15 * 1.00)
-  check(near(ig0.margin, (0.01 * 1.00) / (1 + 0.15 * 1.00), 1e-6),
-    "B5-15: Ignite rank 0 reads critMult=2.00, not 1.50 spell base (got " .. tostring(ig0.margin) .. ")")
+  -- Exact checks: margin = 0.01 * (critMult - 1) / (1 + 0.15 * (critMult - 1))
+  check(near(ig0.margin, (0.01 * 0.50) / (1 + 0.15 * 0.50), 1e-6),
+    "B5-15: Ignite rank 0 reads critMult=1.50 spell base (got " .. tostring(ig0.margin) .. ")")
+  check(near(ig1.margin, (0.01 * 0.62) / (1 + 0.15 * 0.62), 1e-6),
+    "B5-15: Ignite rank 1 reads critMult=1.62 (got " .. tostring(ig1.margin) .. ")")
 end
 
 -- ── 4. B5-08 Rogue DW Spec + B5-09 Lethality ───────────────────────────────
