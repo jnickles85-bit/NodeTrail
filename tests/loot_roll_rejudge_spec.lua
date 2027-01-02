@@ -1,7 +1,7 @@
 -- loot_roll_rejudge_spec.lua — the loot-roll badge re-judges when the
 -- data it judged on completes (Modules/LootRoll/Core.lua).
 --
--- Jeremy's live report (Dec 12, 2026, Fiona Fern, resto druid): the
+-- Jeremy's live report (Dec 12, 2026, measured live on the owner's L25 resto druid): the
 -- roll badge stamped Serpent's Shoulders UPGRADE while the bag verdict
 -- for the same pair said TRADE_OFF. Diagnosis (harness-proven): the two
 -- surfaces run the SAME judge; the badge judged once, 0.05s after the
@@ -158,7 +158,7 @@ end
 
 -- ═══════════════════════════════════════════════════════════════════
 -- The diagnosis environment: Serpent's Shoulders vs the worn
--- Slime-encrusted Pads, Fiona Fern (Restoration). The pads' MP5
+-- Slime-encrusted Pads (measured live on the owner's L25 resto druid). The pads' MP5
 -- exists only through the client stat read; the two "Restores" lines
 -- are the pair's only priced loss (MP5 pool 12 -> 3 is a 25% share,
 -- far past the pool fence).
@@ -214,7 +214,7 @@ function GetInventoryItemID(unit, slot)
 end
 function UnitClass(unit) if unit == "player" then return "Druid", "DRUID", 11 end end
 function UnitLevel(unit) if unit == "player" then return 20 end end
-function UnitName(unit) if unit == "player" then return "Fiona Fern" end end
+function UnitName(unit) if unit == "player" then return "Fixturechar" end end
 
 C_Item = {
   GetItemInfoInstant = function(id)
