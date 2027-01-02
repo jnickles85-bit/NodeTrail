@@ -70,7 +70,7 @@ if failed > 0 then os.exit(1) end
 
 -- The player, as the client would report them (the same fixture the
 -- hosted chip spec uses, so the two files read as one story).
-UnitName = function() return "Fiona Fern" end
+UnitName = function() return "Fixturechar" end
 UnitLevel = function() return 34 end
 UnitClass = function() return "Druid", "DRUID" end
 CA.autoGearForText = function() return "Auto (Restoration)" end
@@ -135,7 +135,7 @@ check(not C.Visible(chrome.chipPortrait), "S2: the medallion hides when collapse
 check(not C.Visible(chrome.chipPill), "S2: the pill hides when collapsed")
 check(C.Visible(chrome.chipLine), "S2: the one-line form shows")
 local line = chrome.chipLine:GetText() or ""
-check(line:find("Fiona Fern") ~= nil and line:find("Restoration") ~= nil
+check(line:find("Fixturechar") ~= nil and line:find("Restoration") ~= nil
   and line:find("Leveling") ~= nil,
   "S2: the line reads name · spec · context (got " .. line .. ")")
 SF.SelectTab("upgrades")

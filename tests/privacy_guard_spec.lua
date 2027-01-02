@@ -282,24 +282,153 @@ local function scanHyphenTokens(text, hashOldFixture, hits)
   end
 end
 
-local function scanWordTokens(text, m, singleHits, wordHits, pairHits)
-  local prevTok, prevHash
-  for tok in text:gmatch("%w+") do
-    local h = memoSha256(tok)
-    if m.hashSingle[h] then
-      singleHits[h] = (singleHits[h] or 0) + 1
+local subtokCache = {}
+local function rawTokenSubtokens(rawTok)
+  local entry = subtokCache[rawTok]
+  if entry then
+    return entry
+  end
+  local full = rawTok:lower()
+  local subs
+  if not rawTok:find("%u") and not rawTok:find("%d") then
+    subs = { full }
+  else
+    local s = rawTok
+      :gsub("(%u+)(%u%l)", "%1 %2")
+      :gsub("(%l)(%u)", "%1 %2")
+      :gsub("(%a)(%d)", "%1 %2")
+      :gsub("(%d)(%a)", "%1 %2")
+    subs = {}
+    for part in s:gmatch("%w+") do
+      subs[#subs + 1] = part:lower()
     end
-    if m.hashWord[h] then
-      wordHits[h] = (wordHits[h] or 0) + 1
+  end
+  local seen, cands = {}, {}
+  local function addCand(c)
+    if not seen[c] then
+      seen[c] = true
+      cands[#cands + 1] = c
     end
-    if prevHash and m.hashPairFirst[prevHash] then
-      local ph = memoSha256(prevTok .. " " .. tok)
-      if m.hashPair[ph] then
-        pairHits[ph] = (pairHits[ph] or 0) + 1
+    if #c >= 4 and c:sub(-1) == "s" then
+      local stripped = c:sub(1, -2)
+      if not seen[stripped] then
+        seen[stripped] = true
+        cands[#cands + 1] = stripped
       end
     end
-    prevTok = tok
-    prevHash = h
+  end
+  addCand(full)
+  for i = 1, #subs do
+    addCand(subs[i])
+  end
+  local firstAlpha, lastAlpha
+  for i = 1, #subs do
+    local sub = subs[i]
+    if sub:find("%a") then
+      if not firstAlpha then
+        firstAlpha = sub
+      end
+      lastAlpha = sub
+    end
+  end
+  local startToks, endToks = {}, {}
+  local seenS, seenE = {}, {}
+  local function addUniq(list, seenSet, v)
+    if v and not seenSet[v] then
+      seenSet[v] = true
+      list[#list + 1] = v
+    end
+  end
+  addUniq(startToks, seenS, full)
+  addUniq(startToks, seenS, subs[1])
+  addUniq(startToks, seenS, firstAlpha)
+  addUniq(endToks, seenE, full)
+  addUniq(endToks, seenE, subs[#subs])
+  addUniq(endToks, seenE, lastAlpha)
+  entry = {
+    full = full,
+    subs = subs,
+    cands = cands,
+    startToks = startToks,
+    endToks = endToks,
+  }
+  subtokCache[rawTok] = entry
+  return entry
+end
+
+local function scanWordTokens(text, m, singleHits, wordHits, pairHits)
+  local prevEndToks, prevEndHashes
+  local hashSingle = m.hashSingle
+  local hashWord = m.hashWord
+  local hashPairFirst = m.hashPairFirst
+  local hashPair = m.hashPair
+  for rawTok in text:gmatch("%w+") do
+    local info = rawTokenSubtokens(rawTok)
+    local cands = info.cands
+    for i = 1, #cands do
+      local h = memoSha256(cands[i])
+      if hashSingle[h] then
+        singleHits[h] = (singleHits[h] or 0) + 1
+      end
+      if hashWord[h] then
+        wordHits[h] = (wordHits[h] or 0) + 1
+      end
+    end
+
+    -- Cross-token pairs (consecutive full %w+ tokens and boundary sub-tokens).
+    if prevEndToks then
+      local startToks = info.startToks
+      for i = 1, #prevEndToks do
+        if hashPairFirst[prevEndHashes[i]] then
+          local pt = prevEndToks[i]
+          for j = 1, #startToks do
+            local ph = memoSha256(pt .. " " .. startToks[j])
+            if hashPair[ph] then
+              pairHits[ph] = (pairHits[ph] or 0) + 1
+            end
+          end
+        end
+      end
+    end
+
+    -- Intra-token pairs (consecutive sub-tokens and consecutive alpha sub-tokens).
+    local subs = info.subs
+    local n = #subs
+    if n > 1 then
+      local prevAlpha, prevAlphaHash
+      local prevSub, prevSubHash = subs[1], memoSha256(subs[1])
+      if prevSub:find("%a") then
+        prevAlpha, prevAlphaHash = prevSub, prevSubHash
+      end
+      for i = 2, n do
+        local sub = subs[i]
+        local sh = memoSha256(sub)
+        if hashPairFirst[prevSubHash] then
+          local ph = memoSha256(prevSub .. " " .. sub)
+          if hashPair[ph] then
+            pairHits[ph] = (pairHits[ph] or 0) + 1
+          end
+        end
+        if prevAlpha and prevAlpha ~= prevSub and hashPairFirst[prevAlphaHash] and sub:find("%a") then
+          local ph = memoSha256(prevAlpha .. " " .. sub)
+          if hashPair[ph] then
+            pairHits[ph] = (pairHits[ph] or 0) + 1
+          end
+        end
+        prevSub, prevSubHash = sub, sh
+        if sub:find("%a") then
+          prevAlpha, prevAlphaHash = sub, sh
+        end
+      end
+    end
+
+    local endToks = info.endToks
+    local endHashes = {}
+    for i = 1, #endToks do
+      endHashes[i] = memoSha256(endToks[i])
+    end
+    prevEndToks = endToks
+    prevEndHashes = endHashes
   end
 end
 
@@ -334,9 +463,10 @@ local function scanBuffer(content, rel, m)
   noteHashHits(rules, "live fixture/evidence hash", fixHits)
 
   -- Rule 4: hashed token denylist (single-word, word-boundary, two-word pairs).
+  -- Pass raw (un-lowercased) text so camelCase splitting happens before lowercasing.
   local singleHits, wordHits, pairHits = {}, {}, {}
-  scanWordTokens(lower, m, singleHits, wordHits, pairHits)
-  scanWordTokens(relLower, m, singleHits, wordHits, pairHits)
+  scanWordTokens(content, m, singleHits, wordHits, pairHits)
+  scanWordTokens(rel, m, singleHits, wordHits, pairHits)
   noteHashHits(rules, "denylist single hash", singleHits)
   noteHashHits(rules, "denylist word hash", wordHits)
   noteHashHits(rules, "denylist pair hash", pairHits)
@@ -405,8 +535,24 @@ do
     "self-test: non-matching 2-word pair does not hit")
   check(countRule(scanBuffer("a gammabaz b", "a.lua", synth), "denylist word hash") == 1,
     "self-test: DENY_WORD hit")
-  check(countRule(scanBuffer("isGammabazRole", "a.lua", synth), "denylist word hash") == 0,
-    "self-test: DENY_WORD respects word boundaries")
+  check(countRule(scanBuffer("isgammabazrole", "a.lua", synth), "denylist word hash") == 0,
+    "self-test: DENY_WORD respects non-split word boundaries")
+  check(countRule(scanBuffer("Zyxword85", "a.lua", synth), "denylist single hash") == 1,
+    "self-test: single-word hash hit across letter/digit boundary")
+  check(countRule(scanBuffer("fooZyxwordBar", "a.lua", synth), "denylist single hash") == 1,
+    "self-test: single-word hash hit inside camelCase identifier")
+  check(countRule(scanBuffer("Zyxwords", "a.lua", synth), "denylist single hash") == 1,
+    "self-test: single-word hash hit with trailing 's' stripped")
+  check(countRule(scanBuffer("Zyxwords85", "a.lua", synth), "denylist single hash") == 1,
+    "self-test: single-word hash hit with trailing 's' before digits")
+  check(countRule(scanBuffer("AlphafooBetabar", "a.lua", synth), "denylist pair hash") == 1,
+    "self-test: 2-word pair hash hit across camelCase boundary")
+  check(countRule(scanBuffer("Alphafoo85 Betabar", "a.lua", synth), "denylist pair hash") == 1,
+    "self-test: 2-word pair hash hit across digit boundary before space")
+  check(countRule(scanBuffer("Gammabaz99", "a.lua", synth), "denylist word hash") == 1,
+    "self-test: DENY_WORD hit across letter/digit boundary")
+  check(countRule(scanBuffer("myGammabaz", "a.lua", synth), "denylist word hash") == 1,
+    "self-test: DENY_WORD hit across camelCase boundary")
   check(countRule(scanBuffer("pre_fake-fix-tok_post", "a.lua", synth), "live fixture/evidence hash") == 1,
     "self-test: 3-segment hyphenated fixture hash hit")
   check(countRule(scanBuffer("pre-wrap-pair-post", "a.lua", synth), "live fixture/evidence hash") == 1,
