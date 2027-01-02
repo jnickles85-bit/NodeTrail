@@ -1524,11 +1524,11 @@ do
   -- Store swap keeps active commExpect reservations while pruning persisted ids.
   local swapRt, swapClock = seedRig()
   incoming(swapRt, "seed", "Alice", 1)
-  local activeId = base36(swapClock.now) .. "-1"
-  check(deliver(swapRt, Comm.EncodeIdentity(activeId, "still pending"), "Alice") == true,
-    "B5-36 swap: active identity queued")
   Send.RememberWireId(swapRt, "persisted-id")
-  Send.NewWireId(swapRt) -- warm on store A
+  Send.NewWireId(swapRt) -- warm on store A first (sets usedWireIdsStore = store A, seq = 1)
+  local activeId = base36(swapClock.now) .. "-" .. base36((swapRt.messageReactionWireSequence or 0) + 1)
+  check(deliver(swapRt, Comm.EncodeIdentity(activeId, "still pending"), "Alice") == true,
+    "B5-36 swap: active identity queued after warm")
   local newStore = {
     conversations = {
       ["wow::WOW::alice"] = {
@@ -1546,7 +1546,8 @@ do
   check(swapRt.reservedWireIds["persisted-id"] == nil,
     "B5-36 swap: already-persisted id is pruned from reservedWireIds")
   check(swapRt.reservedWireIds[activeId] == true and minted ~= activeId,
-    "B5-36 swap: active expectation reservation survives store swap and blocks collision")
+    "B5-36 swap: active expectation reservation survives store swap and blocks collision (minted "
+      .. tostring(minted) .. ", active " .. tostring(activeId) .. ")")
 end
 
 -- ── B5-44: isSenderToken ASCII controls + case-insensitive reaction keys ────

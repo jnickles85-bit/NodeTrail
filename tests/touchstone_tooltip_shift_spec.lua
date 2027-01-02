@@ -457,33 +457,12 @@ if ADVISOR_SRC == nil then
   -- counted from 1), and a leftover could be committed — the privacy
   -- guard scans every repo file. os.tmpname() returns an unopenable
   -- "\sij8." on this Windows Lua 5.1, so the name is built by hand.
-  local legTmpDir = (IS_WIN and (os.getenv("TEMP") or os.getenv("TMP") or ".") or (os.getenv("TMPDIR") or "/tmp"))
-  local function sweepStaleLegs(tag)
-    local pat = "mp-leg-" .. tag .. "-*.lua"
-    local cmd = IS_WIN
-      and ('dir /b "' .. legTmpDir .. '\\' .. pat .. '" 2>nul')
-      or ('ls -1 "' .. legTmpDir .. '"/' .. pat .. ' 2>/dev/null')
-    local p = io.popen(cmd)
-    if p then
-      for line in p:lines() do
-        local name = line:gsub("^%s+", ""):gsub("%s+$", "")
-        if name ~= "" then
-          local full = (name:find("[/\\]") and name) or (legTmpDir .. (IS_WIN and "\\" or "/") .. name)
-          os.remove(full)
-        end
-      end
-      p:close()
-    end
-  end
-  sweepStaleLegs("ts")
-  local legBase = legTmpDir .. "/mp-leg-ts-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000))
+  local legBase = (IS_WIN and (os.getenv("TEMP") or ".") or "/tmp")
+    .. "/mp-leg-ts-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000))
   local function legFile(text)
     legCounter = legCounter + 1
     local path = legBase .. "-" .. legCounter .. ".lua"
-    local f, err = io.open(path, "w")
-    assert(f ~= nil, "failed to open temp leg file " .. tostring(path) .. ": " .. tostring(err))
-    f:write(text)
-    f:close()
+    local f = io.open(path, "w"); f:write(text); f:close()
     return path
   end
   local base = legFile(shipped)
