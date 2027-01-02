@@ -28,7 +28,7 @@ local function check(cond, msg)
 end
 
 local src = debug.getinfo(1, "S").source:gsub("^@", "")
-local root = src:match("^(.*)/tests/[^/]+$") or "."
+local root = src:match("^(.*)[/\\]tests[/\\][^/\\]+$") or "."
 
 local PROBE = [[
 import io, json, sys, contextlib
@@ -49,16 +49,54 @@ run("otherwise_no_prior", "7. Defense (Otherwise)", ["Defense"], set())
 run("gt_unknown_unit", "9. Attack Power (>50)", ["AttackPower"], set())
 ]]
 
-local probe = root .. "/tests/_gen_postcap_probe_tmp.py"
-local fh = assert(io.open(probe, "w"))
+local IS_WIN = package.config:sub(1, 1) == "\\"
+local function qPath(s)
+  if IS_WIN then return '"' .. s .. '"' end
+  return ("%q"):format(s)
+end
+local tmpDir = os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "/tmp"
+tmpDir = tmpDir:gsub("([^:/\\])[/\\]+$", "%1")
+local function sweepStaleTemp(dir, prefix, maxAgeSec)
+  maxAgeSec = maxAgeSec or 1800
+  local now = os.time()
+  local pat = "^" .. prefix:gsub("(%W)", "%%%1") .. "(%d+)%-"
+  local sep = IS_WIN and "\\" or "/"
+  local cmd
+  if IS_WIN then
+    local winDir = dir:gsub("/", "\\"):gsub("\\+$", "")
+    cmd = 'dir /b /a-d "' .. winDir .. "\\" .. prefix .. '*" 2>nul'
+  else
+    cmd = "ls -1 " .. qPath(dir) .. " 2>/dev/null"
+  end
+  local p = io.popen(cmd)
+  if not p then return end
+  for line in p:lines() do
+    local name = line:gsub("\r$", "")
+    local ts = tonumber(name:match(pat))
+    if ts ~= nil and (now - ts) > maxAgeSec then
+      os.remove(dir:gsub("[/\\]+$", "") .. sep .. name)
+    end
+  end
+  p:close()
+end
+sweepStaleTemp(tmpDir, "mp-gen-postcap-", 1800)
+
+local probe = tmpDir
+  .. "/mp-gen-postcap-" .. tostring(os.time()) .. "-" .. tostring(math.floor(os.clock() * 100000)) .. ".py"
+local fh, ferr = io.open(probe, "w")
+assert(fh, "failed to write temp probe " .. probe .. ": " .. tostring(ferr))
 fh:write(PROBE)
 fh:close()
 
-local cmd = string.format('python3 "%s" "%s" 2>&1', probe, root)
-local p = io.popen(cmd)
-local out = p and p:read("*a") or ""
-if p then p:close() end
+local okRun, out = pcall(function()
+  local cmd = string.format('python3 "%s" "%s" 2>&1', probe, root)
+  local p = io.popen(cmd)
+  local res = p and p:read("*a") or ""
+  if p then p:close() end
+  return res
+end)
 os.remove(probe)
+if not okRun then error(out, 0) end
 
 local got = {}
 for line in out:gmatch("[^\r\n]+") do
