@@ -449,6 +449,62 @@ check(id3 ~= id1, "a candidate already present on a stored message is bumped to 
 check(id3 ~= id2, "an already-issued wire id stays reserved in the session set")
 check(rtWire.messageReactionWireSequence == 3, "the bump lands on sequence 3, past both reserved ids")
 
+-- ── W8b (B15-01): reservedWireIds fold across store swaps (no commExpect) ───
+do
+  local rtRes, _ = H.NewRuntime(W)
+  local prefix = Send.NewWireId(rtRes):match("^([0-9a-z]+)%-")
+  local res1 = prefix .. "-1"
+  local res2 = prefix .. "-2"
+  Send.RememberWireId(rtRes, res1, true)
+  Send.RememberWireId(rtRes, res2, true)
+  check(rtRes.reservedWireIds[res1] == true and rtRes.reservedWireIds[res2] == true,
+    "B15-01: explicit reservations stored in rt.reservedWireIds")
+
+  local storeB = Store.New(rtRes.store.config, rtRes.now)
+  rtRes.store = storeB
+  rtRes.messageReactionWireSequence = 0
+  local minted1 = Send.NewWireId(rtRes)
+  check(rtRes.usedWireIdsStore == storeB,
+    "B15-01: usedWireIds rebuilt for storeB after swap")
+  check(rtRes.usedWireIds[res1] == true and rtRes.usedWireIds[res2] == true,
+    "B15-01: reserved ids folded into usedWireIds after store swap")
+  check(minted1 ~= res1 and minted1 ~= res2 and rtRes.messageReactionWireSequence == 3,
+    "B15-01: reserved ids are never re-issued after store swap (got " .. tostring(minted1) .. ")")
+  check(rtRes.reservedWireIds[res1] == true and rtRes.reservedWireIds[res2] == true,
+    "B15-01: unpersisted reservations remain in rt.reservedWireIds after swap")
+
+  local storeC = Store.New(rtRes.store.config, rtRes.now)
+  rtRes.store = storeC
+  rtRes.messageReactionWireSequence = 0
+  local minted2 = Send.NewWireId(rtRes)
+  check(minted2 ~= res1 and minted2 ~= res2
+    and rtRes.usedWireIds[res1] == true and rtRes.usedWireIds[res2] == true,
+    "B15-01: reservations survive repeated store swaps")
+
+  local rtCold, _ = H.NewRuntime(W)
+  rtCold.now = rtRes.now
+  Send.RememberWireId(rtCold, res1)
+  rtCold.store = Store.New(rtCold.store.config, rtCold.now)
+  local coldMinted = Send.NewWireId(rtCold)
+  check(coldMinted ~= res1 and rtCold.usedWireIds[res1] == true,
+    "B15-01: cold reservation before first NewWireId survives store swap")
+
+  local storeD = Store.New(rtRes.store.config, rtRes.now)
+  Store.AppendOutgoing(storeD, KEY, {
+    id = "persisted-res1", direction = "out", kind = "user",
+    text = "saved", sentAt = clock.now, wireId = res1,
+  })
+  rtRes.store = storeD
+  rtRes.messageReactionWireSequence = 0
+  local mintedD = Send.NewWireId(rtRes)
+  check(rtRes.usedWireIds[res1] == true and rtRes.reservedWireIds[res1] == nil,
+    "B15-01: persisted reserved id is pruned from rt.reservedWireIds while staying in usedWireIds")
+  check(rtRes.usedWireIds[res2] == true and rtRes.reservedWireIds[res2] == true,
+    "B15-01: unpersisted reservation stays folded alongside pruned persisted id")
+  check(mintedD ~= res1 and mintedD ~= res2,
+    "B15-01: minted id skips both persisted and still-reserved ids")
+end
+
 -- ── W9/W10: delivery records, actions, Retry/Discard ────────────────────────
 local rtAct, _ = H.NewRuntime(W)
 local actKey = KEY
