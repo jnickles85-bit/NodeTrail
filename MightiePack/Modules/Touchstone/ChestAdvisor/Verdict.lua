@@ -7131,7 +7131,7 @@ Verdict.WEIGHTS = {
 				{ name = "Intellect", stats = { "Intellect" } },
 				{ name = "Stamina", stats = { "Stamina" } },
 			},
-			source = "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide (updated 2026-12-30, fetched 2026-12-31). Maxroll Restoration Druid Stat Priority in WoW Forever, by Maxroll. The page is built from beta data and says the priority will shift once level 60 dungeon and raid gear is available. Order-only; no invented numeric weights.",
+			source = "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide (updated 2026-12-30, fetched 2026-12-31). Maxroll Restoration Druid Endgame Stat Priority. Order-only; no invented numeric weights.",
 			leveling = {
 				name = "Restoration",
 				kind = "order",

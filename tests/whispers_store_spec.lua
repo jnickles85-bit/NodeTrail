@@ -922,6 +922,39 @@ do
   local readConv = Store.Find(st7, "wow::WOW::r")
   check(#readConv.messages == 2 and readConv.unreadCount == 0,
     "H-18: trimming an already-read conversation does not resurrect unreadCount (got " .. tostring(readConv.unreadCount) .. ")")
+
+  -- B14-04: merge-with-duplicates-and-no-trim must not inflate target.unreadCount,
+  -- while a non-duplicate incoming unread line still adds properly.
+  local st8 = newStore({ maxMessagesPerConversation = 200 })
+  Store.AppendIncoming(st8, "wow::WOW::t8", msg({ id = "d1", lineID = 1, sentAt = NOW - 40, text = "one" }), true)
+  Store.AppendIncoming(st8, "wow::WOW::t8", msg({ id = "d2", lineID = 2, sentAt = NOW - 30, text = "two" }), true)
+  Store.AppendIncoming(st8, "wow::WOW::t8", msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three" }), false)
+  local target8 = Store.Find(st8, "wow::WOW::t8")
+  check(target8.unreadCount == 1 and Store.CountUnansweredIncoming(target8) == 3,
+    "B14-04 precondition: target has unreadCount=1 and CountUnansweredIncoming=3")
+  st8.conversations["wow::WOW::s8"] = {
+    conversationKey = "wow::WOW::s8", channel = "WOW", displayName = "S8",
+    unreadCount = 1, unreadActivityCount = 0, lastActivityAt = NOW - 20,
+    messages = {
+      msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three" }),
+    },
+  }
+  local merged8 = Store.MigrateConversation(st8, "wow::WOW::s8", "wow::WOW::t8")
+  check(#merged8.messages == 3 and merged8.unreadCount == 1,
+    "B14-04: duplicate incoming unread line without trim keeps target.unreadCount at 1 (got " .. tostring(merged8.unreadCount) .. ")")
+
+  -- Non-duplicate incoming unread line alongside a duplicate still adds 1 (2 - 1).
+  st8.conversations["wow::WOW::s8b"] = {
+    conversationKey = "wow::WOW::s8b", channel = "WOW", displayName = "S8b",
+    unreadCount = 2, unreadActivityCount = 0, lastActivityAt = NOW - 10,
+    messages = {
+      msg({ id = "d3", lineID = 3, sentAt = NOW - 20, text = "three" }),
+      msg({ id = "d4", lineID = 4, sentAt = NOW - 10, text = "four" }),
+    },
+  }
+  local merged8b = Store.MigrateConversation(st8, "wow::WOW::s8b", "wow::WOW::t8")
+  check(#merged8b.messages == 4 and merged8b.unreadCount == 2,
+    "B14-04: merge with 1 duplicate + 1 new incoming unread line adds exactly 1 (got " .. tostring(merged8b.unreadCount) .. ")")
 end
 
 -- ── B4-61 (leg 7): Retention clock fallback returns 0 when os is absent ─────

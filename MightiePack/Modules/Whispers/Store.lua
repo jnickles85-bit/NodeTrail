@@ -1520,19 +1520,24 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
     indexLine(byId, byIdentity, existing)
   end
   local addedAny = false
+  local skippedIncoming = 0
   if type(source.messages) == "table" then
     for _, message in ipairs(source.messages) do
-      if type(message) == "table" and not indexHasSameLine(byIdentity, message) then
-        if keepSourceClass and message.direction == "in" and message.kind == "user"
-          and message.classTag == nil then
-          message.classTag = sourceClassTag
+      if type(message) == "table" then
+        if not indexHasSameLine(byIdentity, message) then
+          if keepSourceClass and message.direction == "in" and message.kind == "user"
+            and message.classTag == nil then
+            message.classTag = sourceClassTag
+          end
+          if message.id ~= nil and byId[message.id] then
+            message.id = freshMergedId(byId, message.id)
+          end
+          indexLine(byId, byIdentity, message)
+          targetMessages[#targetMessages + 1] = message
+          addedAny = true
+        elseif MessageMetadata.IsIncomingUser(message) then
+          skippedIncoming = skippedIncoming + 1
         end
-        if message.id ~= nil and byId[message.id] then
-          message.id = freshMergedId(byId, message.id)
-        end
-        indexLine(byId, byIdentity, message)
-        targetMessages[#targetMessages + 1] = message
-        addedAny = true
       end
     end
   end
@@ -1583,7 +1588,8 @@ function Store.MigrateConversation(state, fromKey, toKey, targetMetadata)
     target.lastIncomingAt = source.lastIncomingAt
     target.lastIncomingLineID = source.lastIncomingLineID
   end
-  target.unreadCount = (tonumber(target.unreadCount) or 0) + (tonumber(source.unreadCount) or 0)
+  local addedUnread = math.max(0, (tonumber(source.unreadCount) or 0) - skippedIncoming)
+  target.unreadCount = (tonumber(target.unreadCount) or 0) + addedUnread
   target.unreadActivityCount = (tonumber(target.unreadActivityCount) or 0) + (tonumber(source.unreadActivityCount) or 0)
   if source.hasUnreadMention then
     target.hasUnreadMention = true

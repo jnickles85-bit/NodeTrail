@@ -1130,13 +1130,13 @@
       "profile": null,
       "role": "healer",
       "url": "https://maxroll.gg/wow-forever/class-guides/druid-endgame-guide",
-      "author": "Maxroll",
+      "author": null,
       "reviewed_by": null,
       "updated": "2026-12-30",
       "fetched": "2026-12-31",
       "status": "owner-adopted",
-      "heading": "Restoration Druid Stat Priority in WoW Forever",
-      "intro": "Given that the beta was level-locked at Level 30, it's unclear not only what stats are important for Restoration Druid, but also the availability of stats at Level 60. The priority below is purely speculative for endgame and is based on what we know from beta testing, but has not been tested in-game at Level 60.",
+      "heading": "Restoration Druid Endgame Stat Priority",
+      "intro": "",
       "verbatim": [
         "1. Spirit",
         "2. Healing Power",
@@ -1682,9 +1682,9 @@
         "3. Spell Damage (+Frost and Arcane Damage)",
         "2. Critical Strike Chance",
         "(owner-adopted) Haste — cast speed, which the page does not rank (Jeremy, Dec 13, 2026)",
-        "5. Intellect",
-        "6. Spirit",
-        "7. Stamina"
+        "4. Intellect",
+        "5. Spirit",
+        "6. Stamina"
       ],
       "tiers": [
         [
@@ -2150,7 +2150,7 @@
         "1. % Hit Chance until 8%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "4. Agility",
-        "(owner-adopted) Attack Power / (Ranged) Attack Power / Intellect — pack construction merging #6 (Ranged) Attack Power with Attack Power and Intellect (Dec 13 / B4-66)",
+        "(owner-adopted) Attack Power / (Ranged) Attack Power / Intellect — pack construction merging #5 Intellect and #6 (Ranged) Attack Power with Attack Power (Dec 13 / B4-66)",
         "2. % Critical Strike Chance",
         "3. % Haste",
         "7. Spirit",
@@ -2214,7 +2214,7 @@
         "1. % Hit Chance until 8%",
         "(owner-adopted) Weapon DPS — after the caps, ahead of crit/stats (Jeremy, Dec 13, 2026)",
         "4. Agility",
-        "(owner-adopted) Attack Power / (Ranged) Attack Power / Intellect — pack construction merging #6 (Ranged) Attack Power with Attack Power and Intellect (Dec 13 / B4-66)",
+        "(owner-adopted) Attack Power / (Ranged) Attack Power / Intellect — pack construction merging #5 Intellect and #6 (Ranged) Attack Power with Attack Power (Dec 13 / B4-66)",
         "2. % Critical Strike Chance",
         "3. % Haste",
         "7. Spirit",
